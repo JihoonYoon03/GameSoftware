@@ -52,7 +52,7 @@ constexpr int kMapSize = 128;
 constexpr int kEnemyPopulation = 120;
 constexpr float kSafeAreaRadius = 4.f;
 constexpr float kEnemySpawnRadius = 7.f;
-constexpr int kEnemyMaxHealth = 40;
+constexpr int kEnemyMaxHealth = 48;
 constexpr int kExperiencePerKill = 20;
 constexpr tutorial::Vector2 kMineEntry = {8.5f, 9.5f};
 constexpr tutorial::Vector2 kPowerBypass = {51.5f, 49.5f};
@@ -100,7 +100,7 @@ enum class MineEnemyKind
 };
 
 enum class MineAttackPhase { Idle, ChargeWindup, Charge, EnergyWindup, EnergyBurst, Volley, Absorb, Recovery };
-constexpr int kRuinEliteHealth = 240;
+constexpr int kRuinEliteHealth = 288;
 constexpr int kRuinBossHealth = kRuinEliteHealth * 5;
 constexpr int kSalvageDropAmount = 2;
 enum class MineNodeKind
@@ -424,6 +424,7 @@ class MineLevel final : public Level
     void RuinDialogue(const std::string &event, std::vector<tutorial::DialogueLine> lines);
     std::string NearbyResourceLabel() const;
     bool PowerAvailable() const;
+    bool CanBypassPower() const;
     void SyncInvestigation();
     void UseRecoveryKit();
 

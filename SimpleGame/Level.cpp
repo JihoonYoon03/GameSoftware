@@ -483,14 +483,14 @@ void MineMap::Generate(std::uint32_t seed)
         else if (idx % 5 == 2)
         {
             spawned.kind = MineEnemyKind::Spitter;
-            spawned.maxHealth = 36;
-            spawned.health = 36;
+            spawned.maxHealth = 43;
+            spawned.health = 43;
         }
         else if (idx % 7 == 4)
         {
             spawned.kind = MineEnemyKind::ArmoredBrute;
-            spawned.maxHealth = 82;
-            spawned.health = 82;
+            spawned.maxHealth = 98;
+            spawned.health = 98;
         }
         else
         {
@@ -794,7 +794,7 @@ void MineCombat::Attack()
 void MineCombat::Melee()
 {
     auto &world = tutorial::Game::Get().GetState();
-    if (!combat::PlayerCombat::Allow(combat::CombatAction::Melee, combat::CombatArea::Mine))
+    if (state.meleeSeconds > 0 || !combat::PlayerCombat::Allow(combat::CombatAction::Melee, combat::CombatArea::Mine))
     {
         return;
     }
@@ -818,7 +818,7 @@ void MineCombat::Melee()
     }
     if (closest < state.enemies.size())
     {
-        DamageEnemy(closest, int((30 + (state.player.level - 1) * 4) * (focused ? 1.3f : 1.f)));
+        DamageEnemy(closest, int((9 + (std::min)(10, (state.player.level - 1) / 2)) * (focused ? 1.3f : 1.f)));
     }
 }
 
@@ -1191,15 +1191,25 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
         enemy.patternCooldown = (std::max)(0.f, enemy.patternCooldown-dt);
         if (distance > (boss ? 22.f : 9.f) || !level.Map().HasLineOfSight(enemy.position, player)) return boss;
         if (enemy.patternCooldown > 0) return boss;
-        if (!boss || enemy.patternCycle % 4 == 0)
+        int pattern = 0;
+        if (boss)
+        {
+            // Saved as one plus the last choice (zero means no previous attack).
+            static thread_local std::mt19937 random(std::random_device{}());
+            const int previous = enemy.patternCycle - 1;
+            pattern = std::uniform_int_distribution<int>(0, previous >= 0 && previous < 4 ? 2 : 3)(random);
+            if (previous >= 0 && previous < 4 && pattern >= previous) ++pattern;
+            enemy.patternCycle = pattern + 1;
+        }
+        if (pattern == 0)
         {
             enemy.comboRemaining = boss ? 3 : 1;
             charge();
         }
-        else if (enemy.patternCycle % 4 == 1)
+        else if (pattern == 1)
         {
             enemy.phase = MineAttackPhase::EnergyWindup;
-            enemy.patternSeconds = 1.6f / tempo;
+            enemy.patternSeconds = 2.f;
             for (size_t z = 0; z < enemy.safeZones.size(); ++z)
             {
                 const float angle = enemy.facing.yaw + float(z) * tutorial::kPi * 2.f / 3.f;
@@ -1221,7 +1231,7 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
             }
             tutorial::Game::Get().ShowNotice("에너지 발산 전조 / 바닥의 푸른 원 안으로 대피하세요!");
         }
-        else if (enemy.patternCycle % 4 == 2)
+        else if (pattern == 2)
         {
             enemy.phase = MineAttackPhase::Volley;
             enemy.patternSeconds = 2.8f / tempo;
@@ -1231,11 +1241,11 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
         else
         {
             enemy.phase = MineAttackPhase::Absorb;
-            enemy.patternSeconds = 3.f;
+            enemy.patternSeconds = 4.f;
             enemy.absorbedEnergy = 0;
-            tutorial::Game::Get().ShowNotice("피해 흡수 / 3초 동안 피해를 에너지로 전환합니다. 지금은 사격을 멈추세요!");
+            tutorial::Game::Get().ShowNotice("피해 흡수 / 4초 동안 피해를 에너지로 전환합니다. 지금은 사격을 멈추세요!");
         }
-        enemy.patternCycle = (enemy.patternCycle+1)%4;
+        return true;
     }
     enemy.facing.walking = false;
     enemy.patternSeconds -= dt;
@@ -1261,7 +1271,7 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
             }
         }
         enemy.facing.walking = true;
-        PatternDamage(from, enemy.position, boss ? .95f : .7f, boss ? 44 : 24);
+        PatternDamage(from, enemy.position, boss ? .95f : .7f, boss ? 132 : 72);
         if (enemy.patternSeconds <= 0 || tutorial::Game::Distance(enemy.position, enemy.patternTarget) < .12f)
         {
             if (--enemy.comboRemaining > 0) charge();
@@ -1270,7 +1280,7 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
     }
     else if (enemy.phase == MineAttackPhase::EnergyWindup && enemy.patternSeconds <= 0)
     {
-        PatternDamage(enemy.position, enemy.position, 8.f, 52, &enemy);
+        PatternDamage(enemy.position, enemy.position, 8.f, 156, &enemy);
         enemy.phase = MineAttackPhase::EnergyBurst;
         enemy.patternSeconds = .35f;
     }
@@ -1281,7 +1291,7 @@ bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
         {
             const float angle = std::atan2(player.y-enemy.position.y, player.x-enemy.position.x);
             enemy.facing.yaw = angle;
-            state.bullets.push_back({enemy.position, {std::cos(angle), std::sin(angle)}, 10.f, 22.f, 14, false, false, 0.f, true});
+            state.bullets.push_back({enemy.position, {std::cos(angle), std::sin(angle)}, 10.f, 22.f, 8, false, false, 0.f, true});
             enemy.fireCooldown += .15f / tempo;
         }
         if (enemy.patternSeconds <= 0) { enemy.phase = MineAttackPhase::Recovery; enemy.patternSeconds = 1.f / tempo; }
@@ -1481,7 +1491,7 @@ void MineCombat::UpdateEnemies(float deltaSeconds)
                 const tutorial::Vector2 dir{(target.x - enemy.position.x) / dist,
                                             (target.y - enemy.position.y) / dist};
                 enemy.facing.yaw = std::atan2(dir.y, dir.x);
-                Bullet bolt{enemy.position, dir, 7.2f, 8.2f, 8, false, false, 0.f, true};
+                Bullet bolt{enemy.position, dir, 7.2f, 8.2f, 10, false, false, 0.f, true};
                 state.bullets.push_back(bolt);
                 enemy.fireCooldown = 2.1f;
             }
@@ -1492,9 +1502,9 @@ void MineCombat::UpdateEnemies(float deltaSeconds)
             continue;
         }
         enemy.facing.yaw = std::atan2(target.y - enemy.position.y, target.x - enemy.position.x);
-        const int meleeDamage = enemy.kind == MineEnemyKind::RuinElite      ? 18
-                                : enemy.kind == MineEnemyKind::ArmoredBrute ? 15
-                                                                            : 10;
+        const int meleeDamage = enemy.kind == MineEnemyKind::RuinElite      ? 22
+                                : enemy.kind == MineEnemyKind::ArmoredBrute ? 18
+                                                                            : 12;
         if (victim)
         {
             if (victim->hitGrace > 0)
@@ -2276,6 +2286,13 @@ bool MineLevel::PowerAvailable() const
 {
     return state.powerBypassed || state.quest.IsPowerBypassed();
 }
+bool MineLevel::CanBypassPower() const
+{
+    const auto &w = tutorial::Game::Get().GetState();
+    return !w.surfaceExploration ||
+           (w.missions.Active(tutorial::MissionId::Mine) &&
+            state.quest.GetStage() >= MineQuestStage::BypassPower && state.quest.IsRiaJoined());
+}
 void MineLevel::SyncInvestigation()
 {
     const auto &world = tutorial::Game::Get().GetState();
@@ -2319,6 +2336,12 @@ void MineLevel::Interact()
     if (tutorial::HospitalRecovery::Active() || tutorial::Dialogue::Active() || world.mapVisible ||
         world.isPaused || world.journalVisible || world.dialogueHistoryVisible)
     {
+        return;
+    }
+    if (!PowerAvailable() && !CanBypassPower() &&
+        (IsNear(kPowerBypass) || IsNear(kRuinSignal) || IsNear(kObserverGlyph) || IsNear(kCoordinateTerminal)))
+    {
+        tutorial::Game::Get().ShowNotice("격벽 잠금 / 메인 스토리에서 광산 조사를 수락하고 리아와 합류하세요.");
         return;
     }
     if (IsNear(kCoordinateTerminal) && !state.bossDefeated &&
@@ -2672,6 +2695,12 @@ void MineLevel::InteractInteractive()
         world.isPaused || world.journalVisible || world.dialogueHistoryVisible ||
         tutorial::FieldMinigame::Active())
     {
+        return;
+    }
+    if (!PowerAvailable() && !CanBypassPower() &&
+        (IsNear(kPowerBypass) || IsNear(kRuinSignal) || IsNear(kObserverGlyph) || IsNear(kCoordinateTerminal)))
+    {
+        tutorial::Game::Get().ShowNotice("격벽 잠금 / 메인 스토리에서 광산 조사를 수락하고 리아와 합류하세요.");
         return;
     }
     if (IsNear(kPowerBypass) && !PowerAvailable())

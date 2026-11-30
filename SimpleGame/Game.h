@@ -486,8 +486,6 @@ enum class UiAction
     WardrobeOutfit,
     WardrobeHair,
     WardrobeCoatColor,
-    WardrobeModularMode,
-    WardrobeModularPart,
     WardrobeRotate,
     WardrobeAutoRotate,
     StorageAction,
@@ -540,6 +538,7 @@ struct UiState
     UiScreen screen = UiScreen::None, returnTo = UiScreen::Pause;
     UiAction confirmation = UiAction::Restart;
     int focus = 0, pressed = -1;
+    int activityChapterChoice = -1;
     MissionId activityMission = MissionId::Count;
     std::string activityRegion;
     int activityDetailPage = 0;
@@ -766,8 +765,7 @@ struct GameState
     models::HairStyle playerHair = models::HairStyle::SidePart;
     models::CharacterType playerOutfit = models::CharacterType::Explorer;
     int playerCoatColor = 0;
-    bool playerModularMedic = false;
-    unsigned playerModularPartsMask = 0x7FFu; // Bits 0..10 toggle the 11 swappable Field Medic modular parts.
+    unsigned outfitUnlocks = 0;
     Vector2 cameraPosition = {0, 0};
     std::string noticeText;
     std::vector<Building> buildings;
@@ -887,6 +885,9 @@ class Game
                (surface && surface->Planet().SameWorld(world::WorldCatalog::Erma()));
     }
     bool IsGroundVehicleUnlocked() const;
+    unsigned AvailableOutfits() const;
+    const char *OutfitRestriction(models::CharacterType outfit) const;
+    models::CharacterType EquippedOutfit() const;
     bool IsAircraftUnlocked() const;
     bool EnterSurfaceMine();
     bool LeaveSurfaceMine();

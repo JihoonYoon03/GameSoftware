@@ -41,6 +41,7 @@ assert.ok(data.length <= maxPackBytes);
 assert.equal(data.length, manifest.bytes);
 assert.ok(data.length >= 16 && data.length <= 512 * 1024 * 1024, 'Resource pack exceeds runtime size limit');
 assert.equal(crypto.createHash('sha256').update(data).digest('hex'), manifest.sha256);
+let maxTextureLayer = 0;
 let offset = 0, vertices = 0, uniqueVerticesTotal = 0, lod0IndicesTotal = 0, shadowIndicesTotal = 0, animationFrames = 0;
 function u32() { const value = data.readUInt32LE(offset); offset += 4; return value; }
 function u16() { const value = data.readUInt16LE(offset); offset += 2; return value; }
@@ -173,7 +174,8 @@ for (let asset = 0; asset < count; ++asset) {
         assert.ok(Math.abs(Math.hypot(...normal) - 1) < 1e-4, 'Invalid normal');
         assert.ok([0, 1, 2, 3].includes(palette), 'Invalid palette slot');
         assert.ok([0, 1, 2, 3, 4].includes(visibility), 'Invalid visibility');
-        assert.ok(flags <= 1, 'Invalid vertex flags');
+        assert.ok(flags === 0 || (flags & 1) !== 0, 'Invalid vertex flags');
+        maxTextureLayer = Math.max(maxTextureLayer, flags >> 1);
         let sum = 0;
         for (let weight = 0; weight < 4; ++weight) {
             const joint = joints[weight], amount = weights[weight];
@@ -223,6 +225,13 @@ for (let asset = 0; asset < count; ++asset) {
     lod0IndicesTotal += lodCounts[0];
     shadowIndicesTotal += lodCounts[3];
 }
+if (offset < data.length) {
+    assert.equal(u32(), 0x32584554, 'Missing material texture section');
+    const size = u32(), layers = u32();
+    assert.equal(size, 256);
+    assert.ok(layers <= 127 && maxTextureLayer <= layers, 'Invalid material texture layers');
+    offset += size * size * 12 * layers;
+} else assert.equal(maxTextureLayer, 0);
 assert.equal(offset, data.length, 'Unexpected trailing data');
 const mixamoCatalogPath = path.join(root, 'Resource/Documentation/mixamo_characters.json');
 if (fs.existsSync(mixamoCatalogPath)) {

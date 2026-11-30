@@ -31,7 +31,7 @@ namespace tutorial
 namespace
 {
 constexpr std::uint64_t kMaximumFile = 16 * 1024 * 1024;
-constexpr unsigned kSchema = 17;
+constexpr unsigned kSchema = 18;
 void Require(bool value, const char *message)
 {
     if (!value)
@@ -229,6 +229,7 @@ class SaveArchive
         c.bikeHeading = g.surfaceBikeHeading;
         c.mineReturn = g.surfaceMineReturn;
         c.game = g.state;
+        c.game.outfitUnlocks = g.AvailableOutfits();
         c.mine = game::GameLevels::Mine().GetState();
         c.chapter = game::GameLevels::Chapter().GetState();
         c.storyArc = story::StoryArc::Get().State();
@@ -278,6 +279,7 @@ class SaveArchive
         writer.EncounterRecord(c.encounters);
         writer.MineCombatRecord(c.mine);
         writer.EncounterNodeRecords(c.encounters);
+        writer.WardrobeRecord(c.game);
         Checkpoint clean;
         SaveArchive reader(true, writer.Bytes());
         reader.Value(clean);
@@ -295,6 +297,7 @@ class SaveArchive
         reader.EncounterRecord(clean.encounters);
         reader.MineCombatRecord(clean.mine);
         reader.EncounterNodeRecords(clean.encounters);
+        reader.WardrobeRecord(clean.game);
         Require(reader.Finished(), "메모리 월드 기록에 지원하지 않는 데이터가 있습니다.");
         clean.game.playerMotion.mobility.RestoreStamina(c.game.playerMotion.mobility.Stamina(),
                                                         c.game.playerMotion.mobility.RegenDelay());
@@ -1408,11 +1411,22 @@ class SaveArchive
             Require(int(e.kind) >= 0 && int(e.kind) <= int(game::MineEnemyKind::RuinBoss) &&
                         e.maxHealth > 0 && e.maxHealth <= game::kRuinBossHealth && e.health >= 0 &&
                         e.health <= e.maxHealth && e.absorbedEnergy >= 0 && e.absorbedEnergy <= 100000 &&
-                        e.patternCycle >= 0, "저장된 광산 적 상태가 올바르지 않습니다.");
+                        e.patternCycle >= 0 && e.patternCycle <= 4, "저장된 광산 적 상태가 올바르지 않습니다.");
             if (reading) { e.phase = game::MineAttackPhase::Idle; e.patternCooldown = 1.5f; }
         }
     }
-    void MineCombatRecords(Campaign &v)
+    void WardrobeRecord(GameState &state)
+    {
+        auto outfit = unsigned(state.playerOutfit);
+        Fields(outfit, state.playerCoatColor, state.outfitUnlocks);
+        constexpr unsigned validOutfits = ((1u << unsigned(models::CharacterType::Count)) - 1u) &
+                                          ~(1u << unsigned(models::CharacterType::Medic));
+        Require(outfit < unsigned(models::CharacterType::Count) && state.playerCoatColor >= 0 &&
+                    state.playerCoatColor < 6 && (state.outfitUnlocks & ~validOutfits) == 0,
+                "저장된 옷장 선택이 올바르지 않습니다.");
+        state.playerOutfit = models::CharacterType(outfit);
+    }
+    void MineCombatRecords(Campaign &v, unsigned schema)
     {
         std::uint64_t count = v.worlds.size();
         Value(count);
@@ -1426,6 +1440,14 @@ class SaveArchive
             Require(v.worlds.count(key) && keys.insert(key).second, "광산 전투 확장의 월드 ID가 올바르지 않습니다.");
             MineCombatRecord(v.worlds.at(key).mine);
             EncounterNodeRecords(v.worlds.at(key).encounters);
+            if (schema >= 18) WardrobeRecord(v.worlds.at(key).game);
+            else if (reading)
+                for (auto &enemy : v.worlds.at(key).mine.enemies)
+                {
+                    enemy.maxHealth = (enemy.maxHealth * 6 + 2) / 5;
+                    enemy.health = (enemy.health * 6 + 2) / 5;
+                    enemy.patternCycle = 0;
+                }
         }
     }
     void Value(Checkpoint &v)
@@ -2063,7 +2085,7 @@ Campaign Decode(const std::filesystem::path &path)
     if (envelope.schema >= 17)
     {
         SaveArchive mineCombat(true, std::move(mineCombatExtension));
-        mineCombat.MineCombatRecords(result);
+        mineCombat.MineCombatRecords(result, envelope.schema);
         Require(mineCombat.Finished(), "광산 전투 확장에 지원하지 않는 데이터가 있습니다.");
     }
     else
@@ -2095,8 +2117,8 @@ Campaign Decode(const std::filesystem::path &path)
                          i%5 == 2 ? game::MineEnemyKind::Spitter : i%7 == 4 ? game::MineEnemyKind::ArmoredBrute : game::MineEnemyKind::Crawler;
                 if (e.kind == game::MineEnemyKind::RuinElite) ++elites;
                 e.maxHealth = e.kind == game::MineEnemyKind::RuinElite ? game::kRuinEliteHealth :
-                              e.kind == game::MineEnemyKind::ArmoredBrute ? 82 :
-                              e.kind == game::MineEnemyKind::Spitter ? 36 : game::kEnemyMaxHealth;
+                              e.kind == game::MineEnemyKind::ArmoredBrute ? 98 :
+                              e.kind == game::MineEnemyKind::Spitter ? 43 : game::kEnemyMaxHealth;
                 e.health = (std::min)(e.health, e.maxHealth);
             }
         }
@@ -2371,6 +2393,9 @@ void CarryTraveler(const Checkpoint &source, Checkpoint &target)
     target.mine.carbine = source.mine.carbine;
     target.game.playerGender = source.game.playerGender;
     target.game.playerHair = source.game.playerHair;
+    target.game.playerOutfit = source.game.playerOutfit;
+    target.game.playerCoatColor = source.game.playerCoatColor;
+    target.game.outfitUnlocks |= source.game.outfitUnlocks;
     target.game.uiPreferences = source.game.uiPreferences;
     target.game.playTimeSeconds = source.game.playTimeSeconds;
     target.game.residence.armorTier = source.game.residence.armorTier;
@@ -2575,7 +2600,7 @@ bool SaveSystem::Save(const std::filesystem::path &path)
         payload.insert(payload.end(), encArch.Bytes().begin(), encArch.Bytes().end());
         payload.insert(payload.end(), encFooter.Bytes().begin(), encFooter.Bytes().end());
         SaveArchive mineCombat(false), mineFooter(false);
-        mineCombat.MineCombatRecords(candidate);
+        mineCombat.MineCombatRecords(candidate, kSchema);
         std::uint64_t mineSize = mineCombat.Bytes().size();
         mineFooter.Value(mineSize);
         payload.insert(payload.end(), mineCombat.Bytes().begin(), mineCombat.Bytes().end());

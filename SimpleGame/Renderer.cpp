@@ -137,6 +137,7 @@ out float coverage;
 out float holographic;
 out vec2 meshUv;
 out float hasAuthoredUv;
+flat out int materialLayer;
 vec3 decodeOctNormal(vec2 e) {
     vec3 v = vec3(e.xy, 1.0 - abs(e.x) - abs(e.y));
     if (v.z < 0.0) {
@@ -169,7 +170,9 @@ void main() {
     localPosition = p;
     surface = vertexInfo.z;
     meshUv = vertexUv;
-    hasAuthoredUv = vertexInfo.w;
+    int uvFlags = int(vertexInfo.w + 0.5);
+    hasAuthoredUv = float(uvFlags & 1);
+    materialLayer = (uvFlags >> 1) - 1;
     tint = vertexColor;
     if (vertexInfo.x > 2.5) tint *= instanceEmission;
     else if (vertexInfo.x > 1.5) tint *= instanceAccent;
@@ -256,6 +259,7 @@ out float coverage;
 out float holographic;
 out vec2 meshUv;
 out float hasAuthoredUv;
+flat out int materialLayer;
 vec3 decodeOctNormal(vec2 e) {
     vec3 v = vec3(e.xy, 1.0 - abs(e.x) - abs(e.y));
     if (v.z < 0.0) {
@@ -287,7 +291,9 @@ void main() {
     localPosition = p;
     surface = vertexInfo.z;
     meshUv = vertexUv;
-    hasAuthoredUv = vertexInfo.w;
+    int uvFlags = int(vertexInfo.w + 0.5);
+    hasAuthoredUv = float(uvFlags & 1);
+    materialLayer = (uvFlags >> 1) - 1;
     tint = vertexColor;
     if (vertexInfo.x > 2.5) tint *= instanceEmission;
     else if (vertexInfo.x > 1.5) tint *= instanceAccent;
@@ -364,6 +370,7 @@ uniform sampler2DArray pbrDetailNormalArray;
 uniform sampler2DArray pbrDetailOrmArray;
 uniform sampler2DArray assetAlbedoArray;
 uniform sampler2DArray assetNormalArray;
+uniform sampler2DArray assetOrmArray;
 uniform sampler2D damageMask;
 uniform int hasPbr;
 uniform int hasPbrDetail;
@@ -388,6 +395,7 @@ in float coverage;
 in float holographic;
 in vec2 meshUv;
 in float hasAuthoredUv;
+flat in int materialLayer;
 out vec4 fragColor;
 vec3 srgbToLinear(vec3 c) {
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
@@ -487,16 +495,28 @@ void main() {
     vec2 triUv = (abs(n.z) > 0.72) ? localPosition.xy : ((abs(n.x) > abs(n.y)) ? localPosition.yz : localPosition.xz);
     triUv *= 0.45;
     vec2 sampleUv = hasAuthoredUv > 0.5 ? meshUv : triUv;
-    bool useAssetAlbedo = hasAssetAlbedo != 0 && finish.z < -0.5 && hasAuthoredUv > 0.5;
+    bool useAssetAlbedo = hasAssetAlbedo != 0 && materialLayer >= 0;
+    vec2 dUvX = dFdx(meshUv), dUvY = dFdy(meshUv);
+    vec3 dPosX = dFdx(localPosition), dPosY = dFdy(localPosition);
     if (useAssetAlbedo) {
-        float assetLayer = floor(-finish.z - 0.5);
-        baseColor = texture(assetAlbedoArray, vec3(meshUv, assetLayer)).rgb * tint.rgb;
-        vec3 assetN = texture(assetNormalArray, vec3(meshUv, assetLayer)).xyz * 2.0 - 1.0;
-        vec3 upRef = abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
-        vec3 tangent = normalize(cross(upRef, n));
-        vec3 bitangent = cross(n, tangent);
-        vec3 perturbed = normalize(tangent * assetN.x + bitangent * assetN.y + n * max(0.25, assetN.z));
-        n = normalize(mix(n, perturbed, 0.55));
+        vec4 texel = texture(assetAlbedoArray, vec3(meshUv, float(materialLayer)));
+        baseColor = texel.rgb * tint.rgb;
+        vec4 assetOrm = texture(assetOrmArray, vec3(meshUv, float(materialLayer)));
+        if (assetOrm.a > 0.5) {
+            ao *= assetOrm.r;
+            rough = clamp(assetOrm.g, 0.05, 1.0);
+            metal = assetOrm.b;
+        }
+        vec3 assetN = texture(assetNormalArray, vec3(meshUv, float(materialLayer))).xyz * 2.0 - 1.0;
+        float det = dUvX.x * dUvY.y - dUvX.y * dUvY.x;
+        if (abs(det) > 1.e-9) {
+            vec3 tangent = (dPosX * dUvY.y - dPosY * dUvX.y) / det;
+            vec3 bitangent = (dPosY * dUvX.x - dPosX * dUvY.x) / det;
+            tangent -= n * dot(n, tangent);
+            bitangent -= n * dot(n, bitangent);
+            if (length(tangent) > 1.e-6 && length(bitangent) > 1.e-6)
+                n = normalize(normalize(tangent) * assetN.x + normalize(bitangent) * assetN.y + n * assetN.z);
+        }
     }
     bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && (surface > 4.5);
     bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && (surface < 3.5 || (surface > 4.5 && surface < 6.5));
@@ -870,7 +890,6 @@ struct Mesh::Data
     bool staticResource = false;
     bool identityBindPose = true;
     bool holographic = false;
-    int albedoLayer = -1;
     unsigned int boneCount = 0;
     models::SkinMatrices bindPose = {};
 };
@@ -1038,7 +1057,7 @@ struct Renderer::MeshData
         GLint bones = -1, useBones = -1, armed = -1, imported = -1;
         GLint pbrBaseArray = -1, pbrNormalArray = -1, pbrOrmArray = -1, damageMask = -1;
         GLint pbrDetailBaseArray = -1, pbrDetailNormalArray = -1, pbrDetailOrmArray = -1;
-        GLint assetAlbedoArray = -1, assetNormalArray = -1;
+        GLint assetAlbedoArray = -1, assetNormalArray = -1, assetOrmArray = -1;
         GLint hasPbr = -1, hasPbrDetail = -1, hasAssetAlbedo = -1, hasDamageMask = -1;
         GLint keyDir = -1, keyColor = -1, skyColor = -1, groundColor = -1, rimColor = -1;
         GLint pointLightCount = -1, pointLightPos = -1, pointLightColor = -1;
@@ -1063,6 +1082,7 @@ struct Renderer::MeshData
             pbrDetailOrmArray = glGetUniformLocation(program, "pbrDetailOrmArray");
             assetAlbedoArray = glGetUniformLocation(program, "assetAlbedoArray");
             assetNormalArray = glGetUniformLocation(program, "assetNormalArray");
+            assetOrmArray = glGetUniformLocation(program, "assetOrmArray");
             damageMask = glGetUniformLocation(program, "damageMask");
             hasPbr = glGetUniformLocation(program, "hasPbr");
             hasPbrDetail = glGetUniformLocation(program, "hasPbrDetail");
@@ -1269,7 +1289,6 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
             geometry.boundSpan = (std::max)({resource.maximum.x - resource.minimum.x,
                                              resource.maximum.y - resource.minimum.y,
                                              resource.maximum.z - resource.minimum.z});
-            geometry.albedoLayer = m_assets ? m_assets->AssetAlbedoLayer(resource.name) : -1;
             if (model.count)
             {
                 const auto unpacked = models::ResourceAssets::UnpackLod0Triangles(resource);
@@ -1706,7 +1725,7 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
 
     const float clampedDamage = std::clamp(damage, 0.f, 1.f);
     const unsigned int visFlags = (armed ? 1u : 0u) | (unsigned(visibilityMask & 0x7u) << 1u);
-    const float finishZ = (mesh->data->albedoLayer >= 0) ? -float(mesh->data->albedoLayer + 1) : 1.f;
+    const float finishZ = 1.f;
     MeshData::Instance instance = {
         {screen.x, screen.y, depth, mesh->data->holographic ? 1.f : 0.f},
         {scale.x, scale.y, scale.z, float(visFlags)},
@@ -1995,44 +2014,48 @@ void Renderer::DrawModels()
         {
             glUniform1i(data.uniforms.hasDamageMask, dmgReady ? 1 : 0);
         }
+        // Array and 2D samplers need distinct units even when their optional texture is absent.
+        glUniform1i(data.uniforms.pbrBaseArray, 1);
+        glUniform1i(data.uniforms.pbrNormalArray, 2);
+        glUniform1i(data.uniforms.pbrOrmArray, 3);
+        glUniform1i(data.uniforms.damageMask, 4);
+        glUniform1i(data.uniforms.pbrDetailBaseArray, 5);
+        glUniform1i(data.uniforms.pbrDetailNormalArray, 6);
+        glUniform1i(data.uniforms.pbrDetailOrmArray, 7);
+        glUniform1i(data.uniforms.assetAlbedoArray, 8);
+        glUniform1i(data.uniforms.assetNormalArray, 9);
+        glUniform1i(data.uniforms.assetOrmArray, 10);
         if (pbrReady)
         {
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrBaseArray());
-            glUniform1i(data.uniforms.pbrBaseArray, 1);
             glActiveTexture(GL_TEXTURE2);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrNormalArray());
-            glUniform1i(data.uniforms.pbrNormalArray, 2);
             glActiveTexture(GL_TEXTURE3);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrOrmArray());
-            glUniform1i(data.uniforms.pbrOrmArray, 3);
         }
         if (dmgReady)
         {
             glActiveTexture(GL_TEXTURE4);
             glBindTexture(GL_TEXTURE_2D, m_assets->DamageMaskTexture());
-            glUniform1i(data.uniforms.damageMask, 4);
         }
         if (pbrDetailReady)
         {
             glActiveTexture(GL_TEXTURE5);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrDetailBaseArray());
-            glUniform1i(data.uniforms.pbrDetailBaseArray, 5);
             glActiveTexture(GL_TEXTURE6);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrDetailNormalArray());
-            glUniform1i(data.uniforms.pbrDetailNormalArray, 6);
             glActiveTexture(GL_TEXTURE7);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->PbrDetailOrmArray());
-            glUniform1i(data.uniforms.pbrDetailOrmArray, 7);
         }
         if (assetAlbedoReady)
         {
             glActiveTexture(GL_TEXTURE8);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->AssetAlbedoArray());
-            glUniform1i(data.uniforms.assetAlbedoArray, 8);
             glActiveTexture(GL_TEXTURE9);
             glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->AssetNormalArray());
-            glUniform1i(data.uniforms.assetNormalArray, 9);
+            glActiveTexture(GL_TEXTURE10);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, m_assets->AssetOrmArray());
         }
         if (pbrReady || pbrDetailReady || assetAlbedoReady || dmgReady)
         {

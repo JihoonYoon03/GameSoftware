@@ -3090,7 +3090,8 @@ void MineHud::Draw()
         {
             if (level.IsNear(p))
             {
-                hint = "조사 지점 / 확인";
+                hint = !level.PowerAvailable() && !level.CanBypassPower() ? "격벽 잠김 / 메인 임무에서 전력 우회 해금"
+                                                                          : "조사 지점 / 확인";
             }
         }
         if (level.IsNear(s.entry))
@@ -3147,6 +3148,62 @@ bool LocalActivities()
     auto &g = Game::Get();
     return g.GetState().journalLocalActivities || !g.IsStoryWorld();
 }
+std::vector<ActivityRow> StoryChapterRows()
+{
+    auto &g = Game::Get();
+    const auto &w = g.GetState();
+    const auto &arc = story::StoryArc::Get();
+    const auto &chapter = arc.State();
+    const auto tracked = ActivityJournal::Current().mission;
+    std::vector<ActivityRow> rows;
+    auto add = [&](int chapterIndex, const char *title, MissionId task, bool complete, std::string objective = {}) {
+        ActivityRow row;
+        row.choice = task == MissionId::Count ? int(MissionId::Count) + chapterIndex : int(task);
+        row.mission = task;
+        row.title = title;
+        row.subtitle = std::move(objective);
+        const auto status = task == MissionId::Count ? MissionStatus::Active : w.missions.Status(task);
+        row.eligible = task != MissionId::Count && g.MissionEligible(task);
+        row.trackable = !complete && task != MissionId::Count && status == MissionStatus::Active;
+        row.tracked = row.trackable && tracked == task;
+        row.status = complete ? "완료" : status == MissionStatus::Paused ? "보류" :
+                     row.eligible && status == MissionStatus::NotAccepted ? "현장 제안" : "진행 중";
+        row.icon = complete ? "activity_complete" : status == MissionStatus::Paused ? "activity_paused" :
+                   row.eligible && status == MissionStatus::NotAccepted ? "activity_offer" : "activity_active";
+        rows.push_back(std::move(row));
+    };
+    const auto mineStatus = w.missions.Status(MissionId::Mine);
+    const auto signalStatus = w.missions.Status(MissionId::Signal);
+    const bool mineDone = mineStatus == MissionStatus::Completed || w.isComplete ||
+                          game::GameLevels::Mine().GetState().quest.GetStage() == game::MineQuestStage::Complete;
+    const bool mineCurrent = mineDone || mineStatus != MissionStatus::NotAccepted ||
+                             signalStatus == MissionStatus::Completed ||
+                             (signalStatus == MissionStatus::NotAccepted && w.gateSignalHeard &&
+                              w.hasDescendedObservatory);
+    add(0, "서장 · 전망대의 목소리", mineCurrent ? MissionId::Mine : MissionId::Signal, mineDone);
+    const bool actOneDone = w.missions.Status(MissionId::Frontier) == MissionStatus::Completed || arc.IsActTwoUnlocked();
+    if (mineDone) add(1, "1장 · 빛나는 개척지", MissionId::Frontier, actOneDone);
+    const auto objective = arc.CurrentObjectiveAction();
+    if (mineDone && actOneDone) add(2, "2장 · 돌아오지 않은 사람들", MissionId::Count, chapter.chapter2Reported,
+                                  chapter.chapter2Reported && chapter.chapter3Committed ? "" : objective);
+    if (mineDone && actOneDone && chapter.chapter2Reported && chapter.chapter3Committed)
+        add(3, "3장 · 관문이 열리는 밤", MissionId::Count, chapter.chapter3Complete,
+            chapter.chapter3Complete ? "" : objective);
+    if (mineDone && actOneDone && chapter.chapter3Complete)
+        add(4, "4장 · 닫히는 문", MissionId::Count, chapter.chapter4Complete, chapter.chapter4Complete ? "" : objective);
+    if (mineDone && actOneDone && chapter.chapter4Complete)
+        add(5, "에필로그 · 복구된 헤일로", MissionId::Count, chapter.nereusSignalReceived, objective);
+    if (w.missions.Status(MissionId::Mara) != MissionStatus::NotAccepted)
+        add(6, "부가 임무 · 남겨 둔 불빛", MissionId::Mara,
+            w.missions.Status(MissionId::Mara) == MissionStatus::Completed);
+    return rows;
+}
+int ActivityPageCount()
+{
+    const auto entries = LocalActivities() ? ActivityJournal::CommunityEntries().size() : StoryChapterRows().size();
+    const auto perPage = LocalActivities() ? ActivityJournal::LocalEntriesPerPage : 4;
+    return (std::max)(1, int((entries + perPage - 1) / perPage));
+}
 std::vector<ActivityRow> ActivityRows()
 {
     auto &g = Game::Get();
@@ -3154,30 +3211,10 @@ std::vector<ActivityRow> ActivityRows()
     std::vector<ActivityRow> rows;
     if (!LocalActivities())
     {
-        const auto tracked = ActivityJournal::Current().mission;
-        for (int i = 0; i < int(MissionId::Count); ++i)
-        {
-            ActivityRow row;
-            row.choice = i;
-            row.mission = MissionId(i);
-            row.title = QuestParticipation::Name(row.mission);
-            const auto status = w.missions.Status(row.mission);
-            row.eligible = g.MissionEligible(row.mission);
-            row.trackable = status == MissionStatus::Active;
-            row.tracked = row.trackable && tracked == row.mission;
-            row.status = status == MissionStatus::Active      ? "진행 중"
-                         : status == MissionStatus::Paused    ? "보류"
-                         : status == MissionStatus::Completed ? "완료"
-                         : row.eligible                       ? "미수락"
-                                                              : "선행 조사 필요";
-            row.icon = status == MissionStatus::Active      ? "activity_active"
-                       : status == MissionStatus::Paused    ? "activity_paused"
-                       : status == MissionStatus::Completed ? "activity_complete"
-                       : row.eligible                       ? "activity_offer"
-                                                            : "activity_prerequisite";
-            rows.push_back(std::move(row));
-        }
-        return rows;
+        rows = StoryChapterRows();
+        const int page = std::clamp(w.journalActivityPage, 0, (int(rows.size()) - 1) / 4);
+        const int first = page * 4;
+        return {rows.begin() + first, rows.begin() + (std::min)(first + 4, int(rows.size()))};
     }
     const auto entries = ActivityJournal::CommunityEntries();
     const int pages = (std::max)(1, int((entries.size() + ActivityJournal::LocalEntriesPerPage - 1) /
@@ -3215,7 +3252,7 @@ size_t SelectedActivity(const std::vector<ActivityRow> &rows)
     for (size_t i = 0; i < rows.size(); ++i)
     {
         if (LocalActivities() ? !ui.activityRegion.empty() && rows[i].region == ui.activityRegion
-                              : rows[i].mission == ui.activityMission)
+                              : rows[i].choice == ui.activityChapterChoice)
         {
             return i;
         }
@@ -3261,7 +3298,7 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
     if (row.mission != MissionId::Count)
     {
         const auto status = w.missions.Status(row.mission);
-        if (status == MissionStatus::Completed)
+        if (row.status == "완료")
         {
             body += "임무를 완료했습니다. 현장 기록은 보존됩니다.\n";
         }
@@ -3274,20 +3311,20 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
             }
             if (status == MissionStatus::NotAccepted)
             {
-                body += "임무는 현장의 제안자에게 직접 방문해 수락합니다. [제안자 안내] 또는 월드에서 [N] 키로 3D 경로를 표시하세요.\n";
+                body += "임무는 현장의 제안자에게 직접 방문해 수락합니다. [제안자 안내] 또는 월드에서 [V] 키로 3D 경로를 표시하세요.\n";
             }
             else if (status != MissionStatus::Active)
             {
-                body += "보류 중인 임무는 재개하거나 [N] 경로 안내로 현장을 찾아갈 수 있습니다.\n";
+                body += "보류 중인 임무는 재개하거나 [V] 경로 안내로 현장을 찾아갈 수 있습니다.\n";
             }
         }
         const auto records = StoryJournal::Collect(w, game::GameLevels::Mine().GetState(),
                                                    game::GameLevels::Chapter().GetState());
         for (const auto &record : records)
         {
-            const bool belongs = row.mission == MissionId::Signal
-                                     ? record.id.find("home/") == 0 || record.id.find("observatory/") == 0
-                                 : row.mission == MissionId::Mine ? record.id.find("mine/") == 0
+            const bool belongs = row.mission == MissionId::Signal || row.mission == MissionId::Mine
+                                     ? record.id.find("home/") == 0 || record.id.find("observatory/") == 0 ||
+                                           (row.mission == MissionId::Mine && record.id.find("mine/") == 0)
                                  : row.mission == MissionId::Mara ? record.id.find("mara/") == 0
                                                                   : record.id.find("frontier/") == 0;
             if (!belongs)
@@ -3300,6 +3337,10 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
                 body += "남은 의문 / " + record.unresolved + "\n";
             }
         }
+    }
+    else if (!LocalActivities())
+    {
+        body += row.subtitle.empty() ? "이야기 기록을 완료했습니다." : row.subtitle;
     }
     else
     {
@@ -3341,7 +3382,7 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                             local ? row.title + "\n" + row.subtitle : row.title,
                             true,
                             row.choice});
-        if (!local)
+        if (!local && row.mission != MissionId::Count)
         {
             const auto status = w.missions.Status(row.mission);
             controls.push_back({UiAction::Mission,
@@ -3352,7 +3393,7 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                                 : status == MissionStatus::Completed ? "완료"
                                 : row.eligible                       ? "제안자 안내"
                                                                      : "수락 불가",
-                                unlocked && row.eligible && status != MissionStatus::Completed,
+                                unlocked && row.eligible && row.status != "완료",
                                 row.choice});
             controls.push_back({UiAction::TrackMission,
                                 {412, y + 46},
@@ -3361,19 +3402,16 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                                 unlocked && row.trackable,
                                 row.choice});
         }
-        else
+        else if (local)
         {
             controls.push_back(
                 {UiAction::ViewActivity, {412, y + 78}, {134, 32}, "지도 보기", unlocked, row.choice});
         }
     }
-    const auto entries = ActivityJournal::CommunityEntries();
-    const int pages = local ? (std::max)(1, int((entries.size() + ActivityJournal::LocalEntriesPerPage - 1) /
-                                                ActivityJournal::LocalEntriesPerPage))
-                            : 1;
-    const int page = local ? std::clamp(w.journalActivityPage, 0, pages - 1) : 0;
-    controls.push_back({UiAction::ActivityPage, {392, 629}, {78, 34}, "이전", local && page > 0, -1});
-    controls.push_back({UiAction::ActivityPage, {478, 629}, {78, 34}, "다음", local && page + 1 < pages, 1});
+    const int pages = ActivityPageCount();
+    const int page = std::clamp(w.journalActivityPage, 0, pages - 1);
+    controls.push_back({UiAction::ActivityPage, {392, 629}, {78, 34}, "이전", page > 0, -1});
+    controls.push_back({UiAction::ActivityPage, {478, 629}, {78, 34}, "다음", page + 1 < pages, 1});
     const auto detail = ActivityBody(rows);
     const int bodyPage = std::clamp(w.ui.activityDetailPage, 0, int(detail.pages.size()) - 1);
     controls.push_back({UiAction::ActivityDetailPage, {944, 629}, {100, 34}, "이전", bodyPage > 0, -1});
@@ -3403,6 +3441,7 @@ void ActivityJournalUi::Select(int choice)
             continue;
         }
         w.ui.activityMission = row.mission;
+        w.ui.activityChapterChoice = row.choice;
         w.ui.activityRegion = row.region;
         w.ui.activityDetailPage = 0;
         return;
@@ -3481,14 +3520,9 @@ void ActivityJournalUi::Draw()
     {
         UiText(624, detail.y + float(i) * 26, detail.pages[bodyPage][i], 20);
     }
-    const int count = local ? (std::max)(1, int((ActivityJournal::CommunityEntries().size() +
-                                                 ActivityJournal::LocalEntriesPerPage - 1) /
-                                                ActivityJournal::LocalEntriesPerPage))
-                            : 1;
-    UiText(96, 651,
-           "목록 " + std::to_string(local ? std::clamp(w.journalActivityPage, 0, count - 1) + 1 : 1) + " / " +
-               std::to_string(count),
-           16);
+    const int count = ActivityPageCount();
+    UiText(96, 651, "목록 " + std::to_string(std::clamp(w.journalActivityPage, 0, count - 1) + 1) +
+                        " / " + std::to_string(count), 16);
     UiText(776, 651, "기록 " + std::to_string(bodyPage + 1) + " / " + std::to_string(detail.pages.size()),
            16);
     Sprite("Components/activity_page_dot", 1168, 643, 8, 8);
@@ -4023,33 +4057,14 @@ std::vector<UiControl> Hud::Controls()
     }
     case UiScreen::Wardrobe: {
         const auto &w = Game::Get().GetState();
-        // Left panel: Base appearance controls (x = 46..378)
-        controls.push_back({UiAction::WardrobeModularMode,
-                            {46.f, 152.f},
-                            {332.f, 48.f},
-                            w.playerModularMedic ? "모드: 필드 메딕 모듈러" : "모드: 표준 개척자 슈트",
-                            true,
-                            0});
-        controls.push_back({UiAction::WardrobeGender,
-                            {46.f, 212.f},
-                            {332.f, 46.f},
-                            std::string("체형: ") + (w.playerGender == models::Gender::Male ? "남성" : "여성"),
-                            !w.playerModularMedic,
-                            0});
-        static constexpr const char *kRoleNames[9] = {
-            "개척자", "엔지니어", "경비대원", "의무관", "연구원", "광부", "중장갑 전투원", "파일럿", "시민"};
-        controls.push_back({UiAction::WardrobeOutfit,
-                            {46.f, 270.f},
-                            {332.f, 46.f},
-                            std::string("의상 프리셋: ") + kRoleNames[size_t(w.playerOutfit) % 9],
-                            !w.playerModularMedic,
-                            1});
+        controls.push_back({UiAction::WardrobeGender, {46.f, 152.f}, {332.f, 46.f},
+                            std::string("체형: ") + (w.playerGender == models::Gender::Male ? "남성" : "여성")});
         static constexpr const char *kHairNames[6] = {"버즈컷", "가르마", "웨이브", "단발", "포니테일", "번 헤어"};
         controls.push_back({UiAction::WardrobeHair,
                             {46.f, 328.f},
                             {332.f, 46.f},
                             std::string("헤어스타일: ") + kHairNames[size_t(w.playerHair) % 6],
-                            !w.playerModularMedic,
+                            true,
                             1});
         // 6 Coat color swatches (2 rows x 3 columns)
         for (int c = 0; c < 6; ++c)
@@ -4058,7 +4073,7 @@ std::vector<UiControl> Hud::Controls()
                                 {46.f + float(c % 3) * 112.f, 412.f + float(c / 3) * 52.f},
                                 {104.f, 42.f},
                                 "",
-                                !w.playerModularMedic,
+                                true,
                                 c});
         }
         // Turntable controls on bottom-left
@@ -4073,44 +4088,19 @@ std::vector<UiControl> Hud::Controls()
         controls.push_back({UiAction::OpenHomeStorage, {46.f, 608.f}, {332.f, 46.f}, "물자 보관함으로 전환", true, 0});
         controls.push_back({UiAction::Continue, {46.f, 666.f}, {332.f, 48.f}, "외형 적용 · 닫기 (Esc)", true, 0});
 
-        // Right panel: Per-part modular attachment toggles (Mixamo 11 parts) or Standard quick-role grid
-        if (w.playerModularMedic)
+        static constexpr const char *names[] = {
+            "개척자 수트", "엔지니어", "경비대원", "", "연구원", "광부", "중장갑 전투원", "파일럿", "시민"};
+        int index = 0;
+        for (int role = 0; role < int(models::CharacterType::Count); ++role)
         {
-            static constexpr const char *kPartNames[11] = {
-                "메딕 코트", "카고 팬츠", "전술 부츠", "번 헤어", "어깨 가드", "무릎 가드",
-                "왼팔 스캐너", "오른팔 가드", "의료 파우치", "구조 배낭", "탄창 랙"};
-            for (int bit = 0; bit < 11; ++bit)
-            {
-                const bool on = (w.playerModularPartsMask & (1u << unsigned(bit))) != 0;
-                const int col = bit % 2;
-                const int r = bit / 2;
-                controls.push_back({UiAction::WardrobeModularPart,
-                                    {902.f + float(col) * 168.f, 154.f + float(r) * 74.f},
-                                    {160.f, 62.f},
-                                    std::string(kPartNames[bit]) + (on ? "\n장착 중" : "\n해제됨"),
-                                    true,
-                                    bit});
-            }
-        }
-        else
-        {
-            for (int role = 0; role < 9; ++role)
-            {
-                const int col = role % 2;
-                const int r = role / 2;
-                controls.push_back({UiAction::WardrobeOutfit,
-                                    {902.f + float(col) * 168.f, 154.f + float(r) * 74.f},
-                                    {160.f, 62.f},
-                                    kRoleNames[role],
-                                    true,
-                                    100 + role});
-            }
-            controls.push_back({UiAction::WardrobeModularMode,
-                                {902.f, 540.f},
-                                {328.f, 66.f},
-                                "필드 메딕 모듈러 (13파츠)\n착용 및 파트별 커스터마이즈",
-                                true,
-                                1});
+            if (role == int(models::CharacterType::Medic)) continue;
+            const auto type = models::CharacterType(role);
+            const auto *restriction = Game::Get().OutfitRestriction(type);
+            const auto label = std::string(names[role]) + (restriction ? std::string("\n") + restriction :
+                type == Game::Get().EquippedOutfit() ? "\n착용 중" : "");
+            controls.push_back({UiAction::WardrobeOutfit, {902.f + float(index % 2) * 168.f,
+                                154.f + float(index / 2) * 74.f}, {160.f, 62.f}, label, !restriction, role});
+            ++index;
         }
         break;
     }
@@ -4314,14 +4304,13 @@ void Hud::Activate(const UiControl &control, int direction)
         w.journalLocalActivities = control.choice == 1;
         w.journalActivityPage = 0;
         w.ui.activityMission = MissionId::Count;
+        w.ui.activityChapterChoice = -1;
         w.ui.activityRegion.clear();
         w.ui.activityDetailPage = 0;
         w.ui.focus = 0;
         break;
     case UiAction::ActivityPage: {
-        const int pages = (std::max)(1, int((ActivityJournal::CommunityEntries().size() +
-                                             ActivityJournal::LocalEntriesPerPage - 1) /
-                                            ActivityJournal::LocalEntriesPerPage));
+        const int pages = ActivityPageCount();
         const int page = std::clamp(w.journalActivityPage, 0, pages - 1);
         w.journalActivityPage = std::clamp(page + control.choice, 0, pages - 1);
         w.ui.activityRegion.clear();
@@ -4500,34 +4489,18 @@ void Hud::Activate(const UiControl &control, int direction)
     case UiAction::WardrobeGender:
         Game::Get().ResidenceCycleGender();
         break;
-    case UiAction::WardrobeOutfit: {
-        if (control.choice >= 100)
+    case UiAction::WardrobeOutfit:
+        if (control.choice >= 0 && control.choice < int(models::CharacterType::Count) &&
+            !g.OutfitRestriction(models::CharacterType(control.choice)))
         {
-            w.playerOutfit = models::CharacterType((control.choice - 100) % int(models::CharacterType::Count));
-            w.playerModularMedic = false;
-        }
-        else
-        {
-            const int count = int(models::CharacterType::Count);
-            const int step = direction < 0 ? -1 : 1;
-            w.playerOutfit = models::CharacterType((int(w.playerOutfit) + step + count) % count);
+            w.playerOutfit = models::CharacterType(control.choice);
         }
         break;
-    }
     case UiAction::WardrobeHair:
         Game::Get().ResidenceCycleHair();
         break;
     case UiAction::WardrobeCoatColor:
         w.playerCoatColor = ((control.choice % 6) + 6) % 6;
-        break;
-    case UiAction::WardrobeModularMode:
-        w.playerModularMedic = control.choice > 0 ? true : !w.playerModularMedic;
-        break;
-    case UiAction::WardrobeModularPart:
-        if (control.choice >= 0 && control.choice < 11)
-        {
-            w.playerModularPartsMask ^= (1u << unsigned(control.choice));
-        }
         break;
     case UiAction::WardrobeRotate:
         w.ui.wardrobeAutoRotate = false;
@@ -5053,11 +5026,8 @@ void Hud::DrawMenu()
         UiText(48.f, 138.f, "항목 선택 시 중앙 3D 모델에 즉시 반영", 13, {.68f, .82f, .86f});
         UiText(48.f, 400.f, "코트 색상 팔레트", 14, {.78f, .90f, .92f});
 
-        UiText(904.f, 114.f, w.playerModularMedic ? "모듈러 파츠 탈부착 (11종)" : "빠른 의상 프리셋", 20,
-               {.48f, .94f, .88f});
-        UiText(904.f, 138.f,
-               w.playerModularMedic ? "클릭해 각 장비를 실시간 착용/해제" : "역할별 표준 복장 또는 Mixamo 모듈러 선택",
-               13, {.68f, .82f, .86f});
+        UiText(904.f, 114.f, "의상", 20, {.48f, .94f, .88f});
+        UiText(904.f, 138.f, "이야기와 이동수단 해금에 따라 추가됩니다", 13, {.68f, .82f, .86f});
 
         auto controls = Controls();
         for (size_t i = 0; i < controls.size(); ++i)
@@ -5066,11 +5036,10 @@ void Hud::DrawMenu()
             if (ctrl.action == UiAction::WardrobeCoatColor)
             {
                 const ColorRGBA swatch = Drawing::PlayerCoatColor(ctrl.choice);
-                const bool active = !w.playerModularMedic && w.playerCoatColor == ctrl.choice;
+                const bool active = w.playerCoatColor == ctrl.choice;
                 const ColorRGBA border = active ? ColorRGBA{1.f, .94f, .52f, 1.f} : ColorRGBA{.32f, .48f, .54f, .85f};
                 Drawing::DrawRectangle(ctrl.position.x, ctrl.position.y, ctrl.size.x, ctrl.size.y,
-                                       w.playerModularMedic ? ColorRGBA{swatch.r * .4f, swatch.g * .4f, swatch.b * .4f, .6f}
-                                                            : swatch);
+                                       swatch);
                 Drawing::DrawRectangle(ctrl.position.x, ctrl.position.y, ctrl.size.x, 3.f, border);
                 Drawing::DrawRectangle(ctrl.position.x, ctrl.position.y + ctrl.size.y - 3.f, ctrl.size.x, 3.f, border);
                 Drawing::DrawRectangle(ctrl.position.x, ctrl.position.y, 3.f, ctrl.size.y, border);

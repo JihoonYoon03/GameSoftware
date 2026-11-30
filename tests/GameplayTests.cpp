@@ -1538,6 +1538,22 @@ void TestOpenWorldParticipation()
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     assert(g.Surface()->Ready() && w.surfaceExploration && w.isInsideHome && !mineState.loadout.HasPistol());
+    using Outfit = models::CharacterType;
+    assert(!g.OutfitRestriction(Outfit::Explorer));
+    assert(g.OutfitRestriction(Outfit::Medic) && g.OutfitRestriction(Outfit::Engineer) &&
+           g.OutfitRestriction(Outfit::Pilot));
+    w.playerOutfit = Outfit::Engineer;
+    assert(g.EquippedOutfit() == Outfit::Explorer);
+    auto storyRows = [] {
+        std::vector<UiControl> rows;
+        for (const auto &control : ActivityJournalUi::Controls())
+            if (control.action == UiAction::SelectActivity)
+                rows.push_back(control);
+        return rows;
+    };
+    auto initialRows = storyRows();
+    assert(initialRows.size() == 1 && initialRows.front().choice == int(MissionId::Signal));
+
     for (int i = 0; i < int(MissionId::Count); ++i)
     {
         assert(w.missions.Status(MissionId(i)) == MissionStatus::NotAccepted);
@@ -1548,7 +1564,14 @@ void TestOpenWorldParticipation()
             const auto &line = w.dialogue.pages[w.dialogue.page];
             if (!line.choices.empty() && w.dialogue.selection < 0)
             {
-                assert(Dialogue::Select(choice));
+                const auto selection = (std::min)(choice, line.choices.size() - 1);
+                if (!Dialogue::Select(selection))
+                    throw std::runtime_error("Choice blocked: " + w.dialogue.sceneId + " / " + line.id +
+                        " wanted=" + std::to_string(CivicJustice::State().wanted) +
+                        " civic projectiles=" + std::to_string(CivicJustice::State().bullets.size()) +
+                        " mine=" + std::to_string(mineState.active) +
+                        " field=" + std::to_string(GameLevels::Chapter().IsActive()) +
+                        " arc=" + std::to_string(story::StoryArc::Get().IsActive()));
             }
             assert(Dialogue::Advance());
         }
@@ -1589,28 +1612,36 @@ void TestOpenWorldParticipation()
     g.OfferMission(MissionId::Signal);
     read();
     assert(w.missions.Status(MissionId::Signal) == MissionStatus::Completed);
+    auto mineRows = storyRows();
+    assert(mineRows.size() == 1 && mineRows.front().choice == int(MissionId::Mine) &&
+           mineRows.front().label == initialRows.front().label);
     auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const auto &traffic = *g.SurfaceTraffic();
+    const auto localRoad = std::find_if(traffic.Routes().begin(), traffic.Routes().end(), [](const auto &route) {
+        return !route.airborne && route.id.find("/e/traffic5.local.") != std::string::npos;
+    });
+    assert(localRoad != traffic.Routes().end() && localRoad->lengthMeters > 10);
+    const auto forward = traffic.Position(*localRoad, localRoad->lengthMeters * .5, 1);
+    const auto reverse = traffic.Position(*localRoad, localRoad->lengthMeters * .5, -1);
+    assert(world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, forward, reverse) > .5);
     auto epoch = g.Surface()->Stream().Snapshot()->statistics.epoch;
     assert(g.RelocateSurfaceSurvey(plan->Region("mq00_mine").access.position));
     assert(g.EnterSurfaceMine() && !mineState.loadout.HasPistol() && !mineState.quest.IsRiaJoined());
+    assert(!GameLevels::Mine().CanBypassPower());
     for (auto point : {kPowerBypass, kRuinSignal, kObserverGlyph, kCoordinateTerminal})
     {
         w.playerPosition = point;
         GameLevels::Mine().Interact();
-        assert(Dialogue::Active() && w.dialogue.pages.front().speaker != "리아");
-        read();
+        assert(!Dialogue::Active() && !mineState.powerBypassed && !mineState.coordinatesRecorded);
     }
-    w.playerPosition = kRuinSignal;
-    GameLevels::Mine().Interact();
-    assert(Dialogue::Active() && w.dialogue.pages.front().id.find("/archive/") != std::string::npos);
-    read();
-    assert(mineState.powerBypassed && mineState.coordinatesRecorded &&
-           mineState.quest.GetStage() == MineQuestStage::ShowRecord);
+    w.playerPosition = kPowerBypass;
+    GameLevels::Mine().InteractInteractive();
+    assert(!FieldMinigame::Active() && !mineState.powerBypassed);
     w.playerPosition = mineState.entry;
     GameLevels::Mine().Interact();
     assert(!g.IsSurfaceMine());
-    g.OfferMission(MissionId::Mine);
-    assert(Dialogue::Active() && w.dialogue.pages.front().id.find("/mine/coordinates/") != std::string::npos);
+    city(kLiaPosition);
+    assert(Dialogue::Active() && w.dialogue.pages.front().speaker == "리아");
     read(1);
     assert(w.missions.Status(MissionId::Mine) == MissionStatus::NotAccepted);
     g.OfferMission(MissionId::Mine);
@@ -1628,7 +1659,25 @@ void TestOpenWorldParticipation()
     assert(Dialogue::Active() && !mineState.active);
     read();
     assert(mineState.active && mineState.loadout.HasPistol() &&
-           mineState.quest.GetStage() == MineQuestStage::ReturnToHalo);
+           mineState.quest.GetStage() == MineQuestStage::BypassPower);
+    assert(GameLevels::Mine().CanBypassPower());
+    for (auto point : {kPowerBypass, kRuinSignal, kObserverGlyph})
+    {
+        w.playerPosition = point;
+        GameLevels::Mine().Interact();
+        read();
+    }
+    const auto boss = std::find_if(mineState.enemies.begin(), mineState.enemies.end(),
+                                  [](const auto &enemy) { return enemy.kind == MineEnemyKind::RuinBoss; });
+    assert(boss != mineState.enemies.end());
+    GameLevels::Mine().Combat().DamageEnemy(size_t(boss - mineState.enemies.begin()), kRuinBossHealth);
+    read();
+    w.playerPosition = kCoordinateTerminal;
+    GameLevels::Mine().Interact();
+    read();
+    assert(mineState.quest.GetStage() == MineQuestStage::ReturnToHalo);
+    w.playerPosition = mineState.entry;
+    mineState.enemies.clear(); // Exercise resuming outside combat.
     g.ManageMission(MissionId::Mine);
     assert(w.missions.Status(MissionId::Mine) == MissionStatus::Paused);
     assert(mineState.powerBypassed && mineState.coordinatesRecorded);
@@ -1642,6 +1691,9 @@ void TestOpenWorldParticipation()
     assert(w.missions.Status(MissionId::Mine) == MissionStatus::Completed &&
            w.missions.Status(MissionId::Frontier) == MissionStatus::NotAccepted &&
            g.IsGroundVehicleUnlocked());
+    assert(g.EquippedOutfit() == Outfit::Engineer && g.OutfitRestriction(Outfit::Pilot));
+    auto frontierRows = storyRows();
+    assert(frontierRows.size() == 2 && frontierRows.back().choice == int(MissionId::Frontier));
     auto &chapter = GameLevels::Chapter();
     auto &field = chapter.GetState();
     assert(g.RelocateSurfaceSurvey(chapter.Surface().Point({11.5f, 10.9f})));
@@ -1998,7 +2050,7 @@ void WriteLegacyCheckpoint(const std::filesystem::path &current, const std::file
         return result;
     };
     const auto schema = number(8);
-    assert(schema >= 8 && schema <= 17 &&
+    assert(schema >= 8 && schema <= 18 &&
            ((version >= 1 && version <= 8) || version == 11 || version == 12 || version == 13 || version == 14 ||
             version == 15));
     const size_t schema16End =
@@ -2414,6 +2466,9 @@ void TestWorldCheckpoints()
     assert(!SaveSystem::Load(malformed) && !SaveSystem::Loading() &&
            mineState.player.credits == creditsBefore);
     mineState.player.credits = 2701;
+    w.playerOutfit = models::CharacterType::Engineer;
+    w.outfitUnlocks |= 1u << unsigned(w.playerOutfit);
+    w.playerCoatColor = 4;
     assert(SaveSystem::Save(file) &&
            std::filesystem::exists(std::filesystem::path(file.wstring() + L".bak")));
     g.Reset();
@@ -2426,6 +2481,7 @@ void TestWorldCheckpoints()
     assert(SaveSystem::Load(file) && !SaveSystem::Load(file));
     WaitForCheckpointLoad();
     VerifyCheckpointFixture(2701);
+    assert(g.EquippedOutfit() == models::CharacterType::Engineer && w.playerCoatColor == 4);
     assert(mineState.explored == fog && world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters,
                                                                          bike, *g.SurfaceBike()) < 1.e-6);
     assert(
@@ -5641,13 +5697,13 @@ void TestExplorationAndMelee()
     game.KeyUp('v', 0, 0);
     assert(state.meleeSeconds == 0 && state.enemies[0].health == kEnemyMaxHealth);
     level.Combat().Melee();
-    assert(state.meleeSeconds > 0 && state.enemies[0].health == 10);
+    assert(state.meleeSeconds > 0 && state.enemies[0].health == kEnemyMaxHealth - 9);
     assert(state.enemies[1].health == kEnemyMaxHealth && state.enemies[2].health == kEnemyMaxHealth);
     level.Combat().Melee();
-    assert(state.enemies[0].health == 10 && state.pistol.GetRounds() == ammunition);
+    assert(state.enemies[0].health == kEnemyMaxHealth - 9 && state.pistol.GetRounds() == ammunition);
     level.Combat().Update(.7f);
     level.Combat().Melee();
-    assert(state.enemies[0].health == 0 && state.kills == 1 && state.player.experience >= kExperiencePerKill);
+    assert(state.enemies[0].health == kEnemyMaxHealth - 18 && state.kills == 0);
     state.meleeSeconds = 0;
     world.playerPosition = world.cameraPosition = {12.9f, 13.2f};
     world.cursorPosition = Drawing::WorldToScreen(13.2f, 12.9f, models::WorldScale::aimHeightPixels);
@@ -6863,12 +6919,10 @@ void TestPart2ContentAndUiOverhaul()
     }
     Hud::OpenMenu(UiScreen::Wardrobe);
     assert(w.ui.screen == UiScreen::Wardrobe);
-    w.playerModularMedic = true;
-    const auto fullModular = Drawing::BuildPlayerModularCharacter(w.playerModularPartsMask);
-    assert(fullModular.body != nullptr && fullModular.outfits.size() >= 4 && fullModular.attachments.size() == 8);
-    w.playerModularPartsMask &= ~(1u << 9u); // Toggle off Rescue Pack
-    const auto trimmedModular = Drawing::BuildPlayerModularCharacter(w.playerModularPartsMask);
-    assert(trimmedModular.attachments.size() == 7);
+    const auto outfits = Hud::Controls();
+    assert(std::none_of(outfits.begin(), outfits.end(), [](const UiControl &control) {
+        return control.action == UiAction::WardrobeOutfit && control.choice == int(models::CharacterType::Medic);
+    }));
     g.KeyDown('q', 0, 0);
     g.KeyUp('q', 0, 0);
     assert(w.ui.screen == UiScreen::None);
@@ -7136,24 +7190,33 @@ void TestMineQualityUpdates()
     ms.invulnerability = 0;
     w.playerPosition = {104.5f,91.5f};
     boss.patternCooldown = 0;
-    mine.Combat().UpdateEnemies(.02f);
+    // Verify random selection never repeats the last attack until we see a charge.
+    for (int trial = 0; trial < 64; ++trial)
+    {
+        const int previous = boss.patternCycle;
+        boss.phase = MineAttackPhase::Idle;
+        boss.patternCooldown = 0;
+        mine.Combat().UpdateEnemies(.02f);
+        assert(boss.patternCycle != previous);
+        if (boss.phase == MineAttackPhase::ChargeWindup) break;
+    }
     assert(boss.phase == MineAttackPhase::ChargeWindup);
     const auto target = boss.patternTarget, origin = boss.position;
     w.playerPosition.y += 3.f;
     mine.Combat().UpdateEnemies(.75f);
     assert(boss.phase == MineAttackPhase::ChargeWindup && boss.position.x == origin.x && boss.patternTarget.y == target.y);
-    mine.Combat().UpdateEnemies(.24f);
+    mine.Combat().UpdateEnemies(.26f);
     assert(boss.phase == MineAttackPhase::Charge);
     const int safeHp = ms.player.health;
     mine.Combat().UpdateEnemies(.4f);
     assert(ms.player.health == safeHp);
     boss.phase = MineAttackPhase::Absorb;
-    boss.patternSeconds = 3;
+    boss.patternSeconds = 4;
     const int health = boss.health;
     mine.Combat().DamageEnemy(ms.enemies.size()-1,kRuinBossHealth/6);
     assert(boss.health == health && boss.enraged);
     mine.Combat().UpdateEnemies(.5f);
-    assert(boss.phase == MineAttackPhase::Absorb && std::abs(boss.patternSeconds-2.5f)<.001f);
+    assert(boss.phase == MineAttackPhase::Absorb && std::abs(boss.patternSeconds-3.5f)<.001f);
     boss.phase = MineAttackPhase::EnergyWindup;
     boss.patternSeconds = .01f;
     w.playerPosition = {boss.position.x+2,boss.position.y};
@@ -7234,6 +7297,13 @@ try
     {
         TestWorldCheckpoints();
         std::cout << "Checkpoint compatibility and world restore checks passed.\n";
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--chapter-gates")
+    {
+        TestOpenWorldParticipation();
+        TestExplorationAndMelee();
+        std::cout << "Chapter gates, wardrobe, story journal and melee checks passed.\n";
         return 0;
     }
     if (argc > 1 && std::string(argv[1]) == "--field-quality")

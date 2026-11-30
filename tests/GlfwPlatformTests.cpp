@@ -70,6 +70,8 @@ void CheckAtlasContract()
     };
     write(original);
     assert(UiAtlasCatalog::Load(scratch.path).sprites.size() == catalog.sprites.size());
+    std::ofstream(scratch.path / "Components/retired_sprite.png");
+    assert(UiAtlasCatalog::Load(scratch.path).sprites.size() == catalog.sprites.size());
     reject(replace("\"version\": 1", "\"version\": 2"));
     reject(replace("\"version\": 1", "\"version\": 1, \"version\": 1"));
     reject(replace("\"x\": 4", "\"x\": 9999999"));

@@ -3222,6 +3222,11 @@ world::SurfacePoint PlanetTraffic::Position(const PlanetTrafficRoute &route, dou
     }
     return point;
 }
+static bool IsProceduralCityTraffic(const PlanetTrafficRoute &route)
+{
+    return route.id.find("/e/traffic5.") != std::string::npos;
+}
+
 bool PlanetTraffic::InsideCore(const world::SurfacePoint &point) const
 {
     if (!planet->cityCores)
@@ -4012,7 +4017,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
     if (!actor.airborne)
     {
         profiling::Scope contactTimer(profiling::Timer::PlanetTrafficContacts);
-        if ((route->portalCity < 0 && InsideCore(next)) ||
+        if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) ||
             (TG::Distance(radius, next, session.Pose().origin) < DetailedMeters &&
              !session.LandingClear(next, .8)))
         {
@@ -4214,8 +4219,10 @@ void PlanetTraffic::Populate(const GameState &world, const world::SurfaceSession
         actor.airborne = route.airborne;
         actor.collisionReady = !actor.airborne;
         actor.direction = Random() % 2 ? 1 : -1;
-        actor.distanceMeters = candidate.distance + (Random() % 2 ? 1 : -1) * (220. + Random() % 220);
-        if (actor.distanceMeters < 20 || actor.distanceMeters > route.lengthMeters - 20)
+        const bool urban = IsProceduralCityTraffic(route);
+        const double offset = urban ? 50. + Random() % 120 : 220. + Random() % 220;
+        actor.distanceMeters = candidate.distance + (Random() % 2 ? 1 : -1) * offset;
+        if (actor.distanceMeters < (urban ? 5 : 20) || actor.distanceMeters > route.lengthMeters - (urban ? 5 : 20))
         {
             continue;
         }
@@ -4227,9 +4234,9 @@ void PlanetTraffic::Populate(const GameState &world, const world::SurfaceSession
             actor.altitudeMeters;
         const double distance =
             TG::Distance(session.Planet().radiusMeters, actor.position, session.Pose().origin);
-        if (distance < 180 || distance > 700 ||
+        if (distance < (urban ? 50 : 180) || distance > 700 ||
             (!actor.airborne &&
-             (InsideCore(actor.position) || !session.LandingClearIsolated(actor.position, 1, populateCollision))))
+             ((!urban && InsideCore(actor.position)) || !session.LandingClearIsolated(actor.position, 1, populateCollision))))
         {
             continue;
         }
@@ -4237,7 +4244,7 @@ void PlanetTraffic::Populate(const GameState &world, const world::SurfaceSession
         actor.heading = TG::Unit(
             TransitAdd(ahead.normal, actor.position.normal, -TG::Dot(ahead.normal, actor.position.normal)));
         actor.speedMeters = actor.airborne ? 40 : 10;
-        if (!Outside(actor, world, session, 320))
+        if (!Outside(actor, world, session, urban ? 60 : 320))
         {
             continue;
         }

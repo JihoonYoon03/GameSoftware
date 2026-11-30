@@ -216,6 +216,7 @@ std::filesystem::path FindPack()
 struct Store
 {
     std::vector<ResourceMesh> meshes;
+    ResourceMaterialTextures materialTextures;
     std::vector<std::unique_ptr<ResourceMesh>> assemblies;
     std::map<std::string, unsigned int> names;
     Store()
@@ -410,6 +411,7 @@ struct Store
         meshes.reserve(count);
         size_t lod0Triangles = 0;
         size_t uniqueVerticesTotal = 0;
+        unsigned maxTextureSlot = 0;
         for (unsigned int index = 0; index < count; ++index)
         {
             meshes.emplace_back();
@@ -461,6 +463,7 @@ struct Store
             reader.Read(mesh.packedVertices.data(), uniqueVertexCount);
             for (const auto &vertex : mesh.packedVertices)
             {
+                maxTextureSlot = (std::max)(maxTextureSlot, unsigned(vertex.flags >> 1));
                 if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y) || !std::isfinite(vertex.z))
                 {
                     throw std::runtime_error("Nonfinite resource vertex");
@@ -509,8 +512,17 @@ struct Store
         }
         if (reader.remaining)
         {
-            throw std::runtime_error("Unexpected trailing resource pack data");
+            const auto section = reader.Count(0xffffffffu);
+            materialTextures.size = reader.Count(256);
+            materialTextures.layers = reader.Count(127);
+            const size_t expected = size_t(materialTextures.size) * materialTextures.size * 12 * materialTextures.layers;
+            if (section != 0x32584554 || materialTextures.size != 256 || reader.remaining != expected)
+                throw std::runtime_error("Invalid authored texture section");
+            materialTextures.pixels.resize(expected);
+            reader.Read(materialTextures.pixels.data(), expected);
         }
+        if (maxTextureSlot > materialTextures.layers)
+            throw std::runtime_error("Missing authored material texture layer");
         profiling::Count(profiling::Counter::DiskCacheHits);
         std::printf("{\"event\":\"resource_pack_loaded\",\"schema\":\"v4\",\"asset_count\":%zu,"
                     "\"triangles\":%zu,\"unique_vertices\":%zu,\"skin_palette_limit\":%u,"
@@ -610,6 +622,10 @@ const ResourceMesh &ResourceAssets::Get(unsigned int id)
     }
     return id <= store.meshes.size() ? store.meshes[id - 1] : *store.assemblies[id - store.meshes.size() - 1];
 }
+const ResourceMaterialTextures &ResourceAssets::MaterialTextures()
+{
+    return Assets().materialTextures;
+}
 size_t ResourceAssets::PackMeshCount()
 {
     return Assets().meshes.size();
@@ -633,7 +649,7 @@ PackedResourceVertex ResourceAssets::PackVertex(const ResourceVertex &vertex)
     p.palette = std::uint8_t(std::clamp(int(std::lround(vertex.palette)), 0, 3));
     p.visibility = std::uint8_t(std::clamp(int(std::lround(vertex.visibility)), 0, 4));
     p.surface = std::uint8_t(std::clamp(int(std::lround(vertex.surface)), 0, 15));
-    p.flags = vertex.hasUv ? 1u : 0u;
+    p.flags = vertex.hasUv ? std::uint8_t(1u | (vertex.textureSlot << 1)) : 0u;
     std::array<float, 4> raw{};
     std::array<int, 4> q{};
     int sum = 0;
@@ -695,6 +711,7 @@ ResourceVertex ResourceAssets::UnpackVertex(const PackedResourceVertex &p)
     v.u = HalfToFloat(p.u);
     v.v = HalfToFloat(p.v);
     v.hasUv = (p.flags & 1u) != 0;
+    v.textureSlot = p.flags >> 1;
     return v;
 }
 ResourceVertex ResourceAssets::TriangleVertex(const ResourceMesh &mesh, size_t lodVertexIndex, LodLevel lod)

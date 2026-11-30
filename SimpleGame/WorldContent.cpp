@@ -1330,8 +1330,8 @@ std::vector<ContentCellKey> ContentLayout::Near(const GeneratedPlanet &p, const 
     }
     return result;
 }
-ContentCell ContentLayout::Generate(const GeneratedPlanet &p, ContentCellKey key,
-                                    const std::atomic_bool *cancel)
+static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
+                                const std::atomic_bool *cancel, bool roadsOnly)
 {
     ContentCell result;
     result.key = key;
@@ -1621,6 +1621,11 @@ ContentCell ContentLayout::Generate(const GeneratedPlanet &p, ContentCellKey key
                     EmitRev5Street(result, p, r, a, d, lanesLeft, StreetKind::Surface, trimA, trimD);
                 }
             }
+        }
+
+        if (roadsOnly)
+        {
+            return result;
         }
 
         // ====================================================================
@@ -2528,6 +2533,10 @@ ContentCell ContentLayout::Generate(const GeneratedPlanet &p, ContentCellKey key
     }
     return result;
 }
+ContentCell ContentLayout::Generate(const GeneratedPlanet &p, ContentCellKey key, const std::atomic_bool *cancel)
+{
+    return GenerateCell(p, key, cancel, false);
+}
 SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const ChunkKey &key, double radius,
                                            const std::atomic_bool &cancel)
 {
@@ -2783,6 +2792,50 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                           "v." + std::to_string(x) + "." + std::to_string(yi));
         }
     }
+    // Add local streets from the very same generated cells used by rendering.
+    // A bounded central district keeps per-city traffic preparation inexpensive.
+    const auto localLimit = (std::min)(std::int64_t(3), ringCell - 1);
+    const double radius = p.terrain.Planet().radiusMeters;
+    auto nearestNode = [&](const SurfacePoint &point) {
+        const auto local = G::ToLocal(r.frame, point, radius);
+        auto gx = std::int64_t(std::llround(local.x / grid.width));
+        auto gy = std::int64_t(std::llround(local.y / grid.depth));
+        double best = std::numeric_limits<double>::max();
+        std::pair<std::int64_t, std::int64_t> nearest{gx, gy};
+        // The 45-degree frame and district offsets may shift the rounded candidate.
+        for (std::int64_t y = -localLimit - 1; y <= localLimit + 1; ++y)
+            for (std::int64_t x = -localLimit - 1; x <= localLimit + 1; ++x)
+            {
+                const double distance = Norm(Sub(grid.Node(x,y), local));
+                if (distance < best) { best = distance; nearest = {x,y}; }
+            }
+        return nearest;
+    };
+    for (std::int64_t y = -localLimit; y <= localLimit; ++y)
+        for (std::int64_t x = -localLimit; x <= localLimit; ++x)
+        {
+            const auto cell = GenerateCell(p, {regionIndex, x, y}, nullptr, true);
+            for (size_t i = 0; i < cell.streets.size(); ++i)
+            {
+                const auto &street = cell.streets[i];
+                if (street.points.size() < 2 || street.lanes != 2 || street.kind != StreetKind::Surface) continue;
+                const auto from = nearestNode(street.points.front());
+                const auto to = nearestNode(street.points.back());
+                if (from == to) continue;
+                const auto fromCenter = At(p,r,grid.Node(from.first,from.second));
+                const auto toCenter = At(p,r,grid.Node(to.first,to.second));
+                if (G::Distance(radius,fromCenter,street.points.front()) > 25. ||
+                    G::Distance(radius,toCenter,street.points.back()) > 25.) continue;
+                // Avoid doubling the existing arterial on its horizontal or vertical axis.
+                if ((from.first == to.first && std::binary_search(axisCoords.begin(),axisCoords.end(),from.first)) ||
+                    (from.second == to.second && std::binary_search(axisCoords.begin(),axisCoords.end(),from.second))) continue;
+                auto points = street.points;
+                if (G::Distance(radius,fromCenter,points.front()) > .1) points.insert(points.begin(),fromCenter);
+                if (G::Distance(radius,toCenter,points.back()) > .1) points.push_back(toCenter);
+                routes.push_back({"local." + std::to_string(x) + "." + std::to_string(y) + "." + std::to_string(i),
+                                  nodeId(from.first,from.second),nodeId(to.first,to.second),std::move(points),street.lanes});
+            }
+        }
     return routes;
 }
 const char *ContentLayout::UseName(ContentUse use)

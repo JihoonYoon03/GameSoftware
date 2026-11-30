@@ -17,6 +17,7 @@ struct ResourceVertex
     std::array<float, 4> weights;
     float u = 0, v = 0;
     bool hasUv = false;
+    std::uint8_t textureSlot = 0;
 };
 // Compact 36-byte GPU/disk vertex layout shared with tools/pack-resources.mjs (v4).
 struct PackedResourceVertex
@@ -115,6 +116,13 @@ struct ModularCharacter
     std::uint8_t bodyVisibilityMask = 0;
 };
 
+struct ResourceMaterialTextures
+{
+    unsigned size = 0;
+    unsigned layers = 0;
+    std::vector<unsigned char> pixels; // Each layer stores RGBA albedo, normal, then ORM.
+};
+
 class ResourceAssets
 {
   public:
@@ -122,6 +130,7 @@ class ResourceAssets
     static unsigned int TryFind(const std::string &name);
     static const ResourceMesh &Get(unsigned int id);
     static size_t PackMeshCount();
+    static const ResourceMaterialTextures &MaterialTextures();
     static void Bind(Model &model, const std::string &name);
     static bool BindOptional(Model &model, const std::string &name);
     // Immutable runtime assembly of imported transit surfaces; source pack remains unchanged.

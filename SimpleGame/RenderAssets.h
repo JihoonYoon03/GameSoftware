@@ -54,7 +54,7 @@ class RenderAssets
     unsigned int PbrDetailOrmArray() const;
     unsigned int AssetAlbedoArray() const;
     unsigned int AssetNormalArray() const;
-    int AssetAlbedoLayer(const std::string &assetName) const;
+    unsigned int AssetOrmArray() const;
     unsigned int DamageMaskTexture() const;
     unsigned int EffectMasksTexture() const;
     unsigned int WaterFlowTexture() const;

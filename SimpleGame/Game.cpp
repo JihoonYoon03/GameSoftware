@@ -3142,6 +3142,53 @@ bool Game::GroundVehicleBlocked(Vector2 position, float yaw, bool includePeople)
     return false;
 }
 
+unsigned Game::AvailableOutfits() const
+{
+    const auto &mine = game::GameLevels::Mine().GetState();
+    const auto &chapter = game::GameLevels::Chapter().GetState();
+    const auto &arc = story::StoryArc::Get();
+    using Type = models::CharacterType;
+    auto unlocked = state.outfitUnlocks | (1u << unsigned(Type::Explorer));
+    auto unlock = [&](Type outfit, bool milestone) {
+        if (milestone) unlocked |= 1u << unsigned(outfit);
+    };
+    unlock(Type::Engineer, state.missions.Status(MissionId::Mine) == MissionStatus::Completed ||
+                           mine.quest.GetStage() == game::MineQuestStage::Complete);
+    unlock(Type::Pilot, state.missions.Status(MissionId::Frontier) == MissionStatus::Completed ||
+                        chapter.waterwayUnlocked || arc.IsActTwoUnlocked());
+    unlock(Type::Miner, mine.coordinatesRecorded);
+    unlock(Type::Guard, chapter.ledgerFound);
+    unlock(Type::Researcher, arc.State().chapter2Reported);
+    unlock(Type::HeavyCombat, arc.State().chapter3Complete);
+    unlock(Type::Civilian, arc.State().chapter4Complete);
+    return unlocked;
+}
+
+const char *Game::OutfitRestriction(models::CharacterType outfit) const
+{
+    using Type = models::CharacterType;
+    if (outfit == Type::Medic || unsigned(outfit) >= unsigned(Type::Count))
+        return "옷장에서 제공하지 않는 의상";
+    if (AvailableOutfits() & (1u << unsigned(outfit)))
+        return nullptr;
+    switch (outfit)
+    {
+    case Type::Engineer: return "광산 보고 후 해금";
+    case Type::Pilot: return "비행체 해금 후";
+    case Type::Miner: return "광산 좌표 확보 후";
+    case Type::Guard: return "개척지 장부 확보 후";
+    case Type::Researcher: return "2장 보고 후";
+    case Type::HeavyCombat: return "3장 완료 후";
+    case Type::Civilian: return "4장 완료 후";
+    default: return "옷장에서 제공하지 않는 의상";
+    }
+}
+
+models::CharacterType Game::EquippedOutfit() const
+{
+    return OutfitRestriction(state.playerOutfit) ? models::CharacterType::Explorer : state.playerOutfit;
+}
+
 bool Game::IsGroundVehicleUnlocked() const
 {
     if (state.car.position.has_value() || !IsStoryWorld())

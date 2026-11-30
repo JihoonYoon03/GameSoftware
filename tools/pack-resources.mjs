@@ -156,23 +156,74 @@ function png(bytes) {
     }
     return { width, height, channels, pixels };
 }
-const externalPngCache = new Map();
-function textureColor(data, texture, uv) {
+const externalPngCache = new Map(), textureInputs = new Map(), materialLayers = new Map();
+const materialTextureSize = 256;
+function textureImage(data, texture) {
     const index = data.json.textures[texture].source;
     if (!data.images.has(index)) {
         const image = data.json.images[index];
+        let bytes;
         if (image.uri && !image.uri.startsWith('data:')) {
-            const fullPath = path.resolve(path.dirname(path.join(resources, 'Export', data.relative + '.glb')), decodeURIComponent(image.uri));
-            if (!externalPngCache.has(fullPath)) externalPngCache.set(fullPath, png(fs.readFileSync(fullPath)));
-            data.images.set(index, externalPngCache.get(fullPath));
+            const file = path.resolve(path.dirname(path.join(resources, 'Export', data.relative + '.glb')), decodeURIComponent(image.uri));
+            const relative = path.relative(resources, file).split(path.sep).join('/');
+            if (!relative.startsWith('Export/')) throw Error('Texture must be within the resource exports: ' + relative);
+            if (!externalPngCache.has(file)) {
+                bytes = fs.readFileSync(file);
+                textureInputs.set(relative, crypto.createHash('sha256').update(bytes).digest('hex'));
+                externalPngCache.set(file, { key: textureInputs.get(relative), image: png(bytes) });
+            }
+            data.images.set(index, externalPngCache.get(file));
         } else {
             const view = data.json.bufferViews[image.bufferView];
-            if (!view || image.mimeType !== 'image/png') throw Error('Embedded PNG required');
-            data.images.set(index, png(data.binary.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)));
+            if (image.uri?.startsWith('data:image/png;base64,')) bytes = Buffer.from(image.uri.split(',')[1], 'base64');
+            else {
+                if (!view || image.mimeType !== 'image/png') throw Error('Embedded PNG required: ' + data.relative);
+                bytes = data.binary.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
+            }
+            data.images.set(index, { key: crypto.createHash('sha256').update(bytes).digest('hex'), image: png(bytes) });
         }
     }
-    const image = data.images.get(index), x = Math.floor(((uv[0] % 1 + 1) % 1) * image.width), y = Math.floor(((uv[1] % 1 + 1) % 1) * image.height);
-    return Array.from({ length: 4 }, (_, c) => c === 3 && image.channels === 3 ? 1 : image.pixels[(y * image.width + x) * image.channels + c] / 255);
+    return data.images.get(index);
+}
+function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo) {
+    const albedo = albedoInfo && textureImage(data, albedoInfo.index);
+    const normal = normalInfo && textureImage(data, normalInfo.index);
+    const orm = ormInfo && textureImage(data, ormInfo.index);
+    const occlusion = occlusionInfo && textureImage(data, occlusionInfo.index);
+    const normalScale = normalInfo?.scale ?? 1;
+    const occlusionStrength = occlusion ? occlusionInfo.strength ?? 1 : 0;
+    const maps = [albedo, normal, orm, occlusion].map(map => map?.key ?? '');
+    const key = [...maps, normalScale, occlusionStrength].join('/');
+    if (!materialLayers.has(key)) {
+        if (materialLayers.size >= 127) throw Error('Authored material texture layer budget exceeded');
+        materialLayers.set(key, { index: materialLayers.size, albedo, normal, orm, occlusion, normalScale, occlusionStrength });
+    }
+    return materialLayers.get(key).index;
+}
+function texturePixels(source, fallback) {
+    const out = Buffer.alloc(materialTextureSize ** 2 * 4);
+    if (!source) return out.fill(Buffer.from(fallback));
+    const { width, height, channels, pixels } = source.image;
+    for (let y = 0; y < materialTextureSize; ++y) for (let x = 0; x < materialTextureSize; ++x) {
+        const src = (Math.floor((y + .5) * height / materialTextureSize) * width +
+                     Math.floor((x + .5) * width / materialTextureSize)) * channels;
+        const dst = (y * materialTextureSize + x) * 4;
+        out[dst] = pixels[src]; out[dst + 1] = pixels[src + 1]; out[dst + 2] = pixels[src + 2];
+        out[dst + 3] = channels === 4 ? pixels[src + 3] : 255;
+    }
+    return out;
+}
+function mapUv(data, primitive, info) {
+    const transform = info?.extensions?.KHR_texture_transform;
+    const coord = transform?.texCoord ?? info?.texCoord ?? 0;
+    const input = primitive.attributes['TEXCOORD_' + coord];
+    if (input === undefined) return null;
+    const uv = accessor(data, input);
+    if (!transform) return uv;
+    const [sx, sy] = transform.scale ?? [1, 1];
+    const [ox, oy] = transform.offset ?? [0, 0];
+    const c = Math.cos(transform.rotation ?? 0), s = Math.sin(transform.rotation ?? 0);
+    return uv.map(([x,y]) => [ox + c*x*sx - s*y*sy, oy + s*x*sx + c*y*sy]);
 }
 const characterScale = 1.8 / (2 * 1.26);
 function isHumanKind(kind) {
@@ -218,8 +269,15 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const positions = accessor(data, primitive.attributes.POSITION), normals = accessor(data, primitive.attributes.NORMAL);
                 const joints = primitive.attributes.JOINTS_0 === undefined ? null : accessor(data, primitive.attributes.JOINTS_0);
                 const weights = primitive.attributes.WEIGHTS_0 === undefined ? null : accessor(data, primitive.attributes.WEIGHTS_0);
-                const uv = primitive.attributes.TEXCOORD_0 === undefined ? null : accessor(data, primitive.attributes.TEXCOORD_0);
                 const material = data.json.materials?.[primitive.material] ?? {}, materialName = material.name ?? '', pbr = material.pbrMetallicRoughness ?? {};
+                const albedo = pbr.baseColorTexture;
+                const normal = material.normalTexture, orm = pbr.metallicRoughnessTexture;
+                const primary = albedo ?? normal ?? orm;
+                const uv = mapUv(data, primitive, primary);
+                const uvContract = info => JSON.stringify([info.texCoord ?? 0, info.extensions?.KHR_texture_transform ?? null]);
+                const compatible = info => info && uvContract(info) === uvContract(primary) ? info : null;
+                const layer = uv && primary ? textureLayer(data, albedo, compatible(normal), compatible(orm),
+                    compatible(material.occlusionTexture)) : -1;
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
                 const isGlass = /Glass/i.test(materialName);
@@ -256,15 +314,12 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     }
                     const n = [0, 1, 2].map(r => normals[index].reduce((sum, v, axis) => sum + normalMatrix[r * 4 + axis] * v, 0));
                     const length = Math.hypot(...n); if (length < 1e-10) throw Error('Zero normal');
-                    let color = base;
-                    const hasTex = Boolean(pbr.baseColorTexture && uv);
-                    if (hasTex && !options.gpuAlbedo && !isGlass) color = base.map((v, axis) => v * textureColor(data, pbr.baseColorTexture.index, uv[index])[axis]);
                     let js = joints && remap ? joints[index].map(j => remap[j]) : [31, 31, 31, 31];
                     let ws = weights && remap ? weights[index] : [1, 0, 0, 0];
                     const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
                     const uvCoord = uv ? uv[index] : [0, 0];
-                    const uvFlag = options.gpuAlbedo ? (hasTex ? 1 : 0) : (uv ? 1 : 0);
-                    vertices.push([...pos, ...n.map(v => v / length), ...color, palette, visibility, surface,
+                    const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
+                    vertices.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
                         ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag]);
                 }
             }
@@ -565,9 +620,14 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
             const cx = Math.floor((v.x - lo[0]) * scale);
             const cy = Math.floor((v.y - lo[1]) * scale);
             const cz = Math.floor((v.z - lo[2]) * scale);
+            // Shadow proxies do not sample UV. Visible LODs keep both sides of UV seams and material borders.
+            if (!shadowMode && v.uvSeam) {
+                remap[i] = i;
+                continue;
+            }
             const key = shadowMode
                 ? `${cx},${cy},${cz},${v.visibility},${boneCount > 0 ? v.domBone : 0}`
-                : `${cx},${cy},${cz},${v.palette},${v.visibility},${v.surface},${boneCount > 0 ? v.domBone : 0}`;
+                : `${cx},${cy},${cz},${v.palette},${v.visibility},${v.surface},${v.textureSlot},${boneCount > 0 ? v.domBone : 0}`;
             let rep = clusters.get(key);
             if (rep === undefined) {
                 rep = i;
@@ -612,6 +672,7 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
     const uniqueBufs = [];
     const uniqueMeta = [];
     const vertMap = new Map();
+    const uvByPoint = new Map();
     const lod0Indices = new Array(rawVertices.length);
     const scratch = Buffer.allocUnsafe(36);
     for (let i = 0; i < rawVertices.length; ++i) {
@@ -626,7 +687,7 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
         const palette = v[10] | 0;
         const visibility = v[11] | 0;
         const surface = v[12] | 0;
-        const flags = v[23] ? 1 : 0;
+        const flags = v[23];
         const j0 = v[13] | 0, j1 = v[14] | 0, j2 = v[15] | 0, j3 = v[16] | 0;
         const qw = quantizeWeights([v[17], v[18], v[19], v[20]]);
         scratch.writeFloatLE(v[0], 0);
@@ -650,7 +711,22 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
             if (qw[1] > maxW) { maxW = qw[1]; domBone = j1; }
             if (qw[2] > maxW) { maxW = qw[2]; domBone = j2; }
             if (qw[3] > maxW) { domBone = j3; }
-            uniqueMeta.push({ x: v[0], y: v[1], z: v[2], palette, visibility, surface, domBone });
+            const textureSlot = flags >> 1;
+            const meta = { x: v[0], y: v[1], z: v[2], palette, visibility, surface, domBone, textureSlot, uvSeam: false };
+            if (textureSlot) {
+                const point = scratch.subarray(0, 12).toString('latin1');
+                const uv = `${textureSlot},${hu},${hv}`;
+                const first = uvByPoint.get(point);
+                if (!first) {
+                    uvByPoint.set(point, { uv, vertices: [meta] });
+                } else {
+                    if (uv !== first.uv && !first.vertices[0].uvSeam)
+                        for (const vertex of first.vertices) vertex.uvSeam = true;
+                    meta.uvSeam = first.vertices[0].uvSeam;
+                    first.vertices.push(meta);
+                }
+            }
+            uniqueMeta.push(meta);
         }
         lod0Indices[i] = idx;
     }
@@ -940,11 +1016,28 @@ for (const asset of assets) {
     chunks.push(p.vertexBuffer);
     chunks.push(p.indexBuffer);
 }
+u32(0x32584554); // TEX2, optional texture section after the v4 meshes.
+u32(materialTextureSize);
+u32(materialLayers.size);
+for (const { albedo, normal, orm, occlusion, normalScale, occlusionStrength } of materialLayers.values()) {
+    const normalPixels = texturePixels(normal, [128, 128, 255, 255]);
+    const ormPixels = texturePixels(orm, [255, 255, 0, 0]);
+    const occlusionPixels = occlusion === orm ? ormPixels : texturePixels(occlusion, [255, 255, 255, 255]);
+    for (let i = 0; i < ormPixels.length; i += 4) {
+        ormPixels[i] = Math.round(255 + (occlusionPixels[i] - 255) * occlusionStrength);
+        if (normalScale !== 1) {
+            for (let axis = 0; axis < 2; ++axis)
+                normalPixels[i + axis] = Math.max(0, Math.min(255, Math.round(127.5 + (normalPixels[i + axis] - 127.5) * normalScale)));
+        }
+    }
+    chunks.push(texturePixels(albedo, [255, 255, 255, 255]), normalPixels, ormPixels);
+}
 const binary = Buffer.concat(chunks), digest = crypto.createHash('sha256').update(binary).digest('hex');
 if (binary.length > maxPackBytes) throw Error('Resource pack exceeds the runtime size limit');
 const report = { schema: 'game_resource_pack_v4', converter: 'tools/pack-resources.mjs', bytes: binary.length, sha256: digest,
     animationBanks: banks.length,
     buildInputs: buildInputHashes(root),
+    textureInputs: Object.fromEntries([...textureInputs].sort()),
     sources: Object.fromEntries([...inputs].sort()), assets: assets.map(a => ({ name: a.name, source: a.relative,
         triangles: a.packed.lodCounts[0] / 3,
         uniqueVertices: a.packed.uniqueVertexCount,

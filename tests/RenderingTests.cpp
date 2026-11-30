@@ -574,8 +574,9 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
 {
     auto &renderer = GameRenderer::Get().Backend();
     const auto &budget = renderer.GetPbrTextureBudget();
-    assert(budget.pilotLayers == 4);
+    assert(budget.pilotLayers == 5);
     assert(budget.detailLayers == 9);
+    assert(ResourceAssets::MaterialTextures().layers > 0);
     assert(budget.immutableStorage);
     assert(budget.residentBytes > 0 && budget.residentBytes <= budget.budgetBytes);
     assert(budget.anisotropy >= 1.f);
@@ -1053,8 +1054,6 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
         Game::Get().EnterTestStage(TestStage::Prologue);
         w.viewportWidth = 1280;
         w.viewportHeight = 720;
-        w.playerModularMedic = true;
-        w.playerModularPartsMask = 0x7FFu;
         w.ui.wardrobeYawOffset = -0.35f;
         w.ui.wardrobeAutoRotate = false;
         Hud::OpenMenu(UiScreen::Wardrobe);

@@ -26,6 +26,7 @@ export function buildInputHashes(root) {
 }
 export function writeBuildSourceList(root, manifest) {
     const files = [...Object.keys(manifest.sources).map(name => 'Resource/Export/' + name + '.glb'),
+        ...Object.keys(manifest.textureInputs ?? {}).map(name => 'Resource/' + name),
         ...Object.keys(manifest.buildInputs)];
     const filename = path.join(root, 'Resource', 'Runtime', 'build-sources.list');
     const content = files.join('\n') + '\n';
@@ -49,6 +50,11 @@ export function resourcePackStatus(root) {
                 return { current: false, reason: 'invalid resource source path' };
             if (fileHash(path.join(root, 'Resource', 'Export', source + '.glb')) !== hash)
                 return { current: false, reason: 'source changed: ' + source };
+        }
+        for (const [source, hash] of Object.entries(manifest.textureInputs ?? {})) {
+            if (!source.startsWith('Export/') || source.split(/[\\/]/).includes('..') ||
+                fileHash(path.join(root, 'Resource', source)) !== hash)
+                return { current: false, reason: 'texture changed: ' + source };
         }
         if (fileHash(binary) !== manifest.sha256) return { current: false, reason: 'resource pack hash mismatch' };
         return { current: true, reason: 'resource pack matches all source files' };

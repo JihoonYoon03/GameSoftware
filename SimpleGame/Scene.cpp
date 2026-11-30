@@ -276,25 +276,17 @@ void InteriorScene::Draw()
         rot.yaw = kPi * 0.5f + w.ui.wardrobeYawOffset + autoYaw;
         const float fullBodyScale = models::WorldScale::characterScale * 10.6f;
         const Vector2 anchor{centerX, 644.f};
-        if (w.playerModularMedic)
-        {
-            const auto modular = Drawing::BuildPlayerModularCharacter(w.playerModularPartsMask);
-            Drawing::DrawModularCharacterPortrait(modular, anchor, rot, 0.f, pose, fullBodyScale);
-        }
-        else
-        {
-            const ColorRGBA coat = Drawing::PlayerCoatColor(w.playerCoatColor);
-            models::Palette pal;
-            pal.body = {coat.r, coat.g, coat.b, 1.f};
-            pal.accent = {.38f, .92f, .88f, 1.f};
-            pal.emission = {.38f, .92f, .88f, 1.f};
-            int sharedSlot = -1;
-            Drawing::DrawModel3D(models::ModelLibrary::Character(w.playerOutfit, w.playerGender), anchor,
-                                 {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pal, &pose, 0.f,
-                                 0.f, &sharedSlot);
-            Drawing::DrawHair(anchor, {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pose,
-                              w.playerOutfit, w.playerGender, w.playerHair, &sharedSlot);
-        }
+        const ColorRGBA coat = Drawing::PlayerCoatColor(w.playerCoatColor);
+        models::Palette pal;
+        pal.body = {coat.r, coat.g, coat.b, 1.f};
+        pal.accent = {.38f, .92f, .88f, 1.f};
+        pal.emission = {.38f, .92f, .88f, 1.f};
+        int sharedSlot = -1;
+        Drawing::DrawModel3D(models::ModelLibrary::Character(Game::Get().EquippedOutfit(), w.playerGender), anchor,
+                             {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pal, &pose, 0.f,
+                             0.f, &sharedSlot);
+        Drawing::DrawHair(anchor, {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pose,
+                          Game::Get().EquippedOutfit(), w.playerGender, w.playerHair, &sharedSlot);
         backend.EndModels();
         backend.SetProjectionBasis(WorldCamera::IsoYScale(), WorldCamera::IsoZScale(), false);
         renderqueue::Flush();
@@ -657,36 +649,11 @@ void FacilityInteriorScene::Draw()
         const float swayX = std::sin(t * 0.85f) * 5.0f;
         const Vector2 npcAnchor{cxOff + 295.f + swayX, 920.f + breatheY};
         int sharedSlot = -1;
-        bool drewFieldMedic = false;
-        if (clerkType == models::CharacterType::Medic)
-        {
-            constexpr const char *kFieldMedicSkinned[] = {
-                "modular/body/Field_Medic_Head_Neck",    "modular/body/Field_Medic_Hands",
-                "modular/outfit/Field_Medic_Coat",       "modular/outfit/Field_Medic_Cargo_Pants",
-                "modular/outfit/Field_Medic_Boots",      "modular/part/Field_Medic_Bun_Hair",
-                "modular/part/Field_Medic_Shoulder_Guards", "modular/part/Field_Medic_Knee_Guards"};
-            if (models::ModelLibrary::ModularPart(kFieldMedicSkinned[0]))
-            {
-                const models::Palette neutralPal{};
-                for (const char *partName : kFieldMedicSkinned)
-                {
-                    if (const auto *part = models::ModelLibrary::ModularPart(partName))
-                    {
-                        Drawing::DrawModel3D(*part, npcAnchor, {portraitScale, portraitScale, portraitScale}, rot,
-                                             0.f, neutralPal, &talkPose, 0.f, 0.f, &sharedSlot);
-                    }
-                }
-                drewFieldMedic = true;
-            }
-        }
-        if (!drewFieldMedic)
-        {
-            Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender), npcAnchor,
-                                 {portraitScale, portraitScale, portraitScale}, rot, 0.f, npcPal, &talkPose, 0.f,
-                                 0.f, &sharedSlot);
-            Drawing::DrawHair(npcAnchor, {portraitScale, portraitScale, portraitScale}, rot, 0.f, talkPose,
-                              clerkType, clerkGender, clerkHair, &sharedSlot);
-        }
+        Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender), npcAnchor,
+                             {portraitScale, portraitScale, portraitScale}, rot, 0.f, npcPal, &talkPose, 0.f,
+                             0.f, &sharedSlot);
+        Drawing::DrawHair(npcAnchor, {portraitScale, portraitScale, portraitScale}, rot, 0.f, talkPose,
+                          clerkType, clerkGender, clerkHair, &sharedSlot);
         // Also render live spinning 3D item models inside the right-side shop visual cards where applicable.
         const auto services = Game::Get().FacilityServices();
         const auto &lib = models::ModelLibrary::Get();
@@ -828,42 +795,13 @@ void FacilityInteriorScene::Draw()
                                   models::Transform3D rot;
                                   rot.yaw = kPi * .5f;
                                   int sharedSlot = -1;
-                                  bool drewFieldMedic = false;
-                                  if (clerkType == models::CharacterType::Medic)
-                                  {
-                                      constexpr const char *kFieldMedicSkinned[] = {
-                                          "modular/body/Field_Medic_Head_Neck",
-                                          "modular/body/Field_Medic_Hands",
-                                          "modular/outfit/Field_Medic_Coat",
-                                          "modular/outfit/Field_Medic_Cargo_Pants",
-                                          "modular/outfit/Field_Medic_Boots",
-                                          "modular/part/Field_Medic_Bun_Hair",
-                                          "modular/part/Field_Medic_Shoulder_Guards",
-                                          "modular/part/Field_Medic_Knee_Guards"};
-                                      if (models::ModelLibrary::ModularPart(kFieldMedicSkinned[0]))
-                                      {
-                                          const models::Palette neutralPal{};
-                                          for (const char *partName : kFieldMedicSkinned)
-                                          {
-                                              if (const auto *part = models::ModelLibrary::ModularPart(partName))
-                                              {
-                                                  Drawing::DrawModel3D(*part, screen, {s, s, s}, rot, depth,
-                                                                       neutralPal, &idlePose, 0.f, 0.f, &sharedSlot);
-                                              }
-                                          }
-                                          drewFieldMedic = true;
-                                      }
-                                  }
-                                  if (!drewFieldMedic)
-                                  {
-                                      models::Palette pal;
-                                      pal.body = {clerkCoat.r, clerkCoat.g, clerkCoat.b, 1.f};
-                                      Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender),
-                                                           screen, {s, s, s}, rot, depth, pal, &idlePose, 0.f, 0.f,
-                                                           &sharedSlot);
-                                      Drawing::DrawHair(screen, {s, s, s}, rot, depth, idlePose, clerkType,
-                                                        clerkGender, clerkHair, &sharedSlot);
-                                  }
+                                  models::Palette pal;
+                                  pal.body = {clerkCoat.r, clerkCoat.g, clerkCoat.b, 1.f};
+                                  Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender),
+                                                       screen, {s, s, s}, rot, depth, pal, &idlePose, 0.f, 0.f,
+                                                       &sharedSlot);
+                                  Drawing::DrawHair(screen, {s, s, s}, rot, depth, idlePose, clerkType,
+                                                    clerkGender, clerkHair, &sharedSlot);
                                   Vector2 pt = Drawing::WorldToScreen(-.2f, -2.05f, 84);
                                   Drawing::DrawLabel(pt.x - 42, pt.y, std::string(clerkRole) + " · E 대화", accentCol);
                               });
@@ -1920,6 +1858,10 @@ void MineScene::PlaceClue(game::Scene &scene, const char *id, Vector2 position, 
                 !Game::Get().GetState().missions.Active(MissionId::Mine))
             {
                 relevant = std::string(id) == "mine-exit";
+            }
+            if (expected == MineQuestStage::BypassPower && !GameLevels::Mine().CanBypassPower())
+            {
+                relevant = false;
             }
             if (relevant && Game::Distance(position, Game::Get().GetState().playerPosition) < 4 &&
                 GameLevels::Mine().Lighting().At(position) > .1f)
@@ -2991,7 +2933,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
     const bool hasCq04bJunc = models::ModelLibrary::Cq04b("junc_cross_4x4") != nullptr;
     for (const auto &inter : chunk.intersections)
     {
-        if (hasCq04bJunc && inter.control != world::IntersectionControl::GradeSeparated)
+        if (hasCq04bJunc && inter.control != world::IntersectionControl::GradeSeparated &&
+            inter.control != world::IntersectionControl::Roundabout)
         {
             continue;
         }
@@ -3049,10 +2992,49 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         if (inter.control == world::IntersectionControl::Roundabout && inter.islandRadiusMeters > 1.)
         {
             const double islW = inter.islandRadiusMeters * .5;
-            // Generous flush sidewalk apron (+2.1 world units) absorbs flat road approach corners with zero gaps.
-            disc(islW - .3, rWorld + 2.1, -.004, 24, {.38f, .43f, .43f, 1});
-            disc(islW, rWorld + .45, .004, 24, {.16f, .2f, .23f, 1});
-            disc(0., islW, .035, 20, {.24f, .44f, .33f, 1});
+            const std::array<float, 4> asphalt{.16f, .2f, .23f, 1};
+            disc(rWorld * .65, rWorld + .65, -.053, 48, asphalt);
+            // Fill the gap between the road's square end and the circular edge under both modules.
+            for (const auto &road : chunk.roads)
+            {
+                if (road.points.size() < 2 || (road.kind != world::StreetKind::Surface &&
+                    road.kind != world::StreetKind::RingRoad && road.kind != world::StreetKind::Taper))
+                {
+                    continue;
+                }
+                for (bool start : {true, false})
+                {
+                    const auto a = SurfaceProjection(start ? road.points.front() : road.points.back(), chunk.frame, radius);
+                    const auto b = SurfaceProjection(road.points[start ? 1 : road.points.size() - 2], chunk.frame, radius);
+                    const double ax = a.x * .5, ay = a.y * .5;
+                    const double endRadius = std::hypot(ax - cx, ay - cy);
+                    const double length = std::hypot(b.x - a.x, b.y - a.y);
+                    if (std::abs(endRadius - rWorld) > 1.25 || length < .1)
+                        continue;
+                    const double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+                    if (dx * (ax - cx) + dy * (ay - cy) < rWorld * .75)
+                        continue;
+                    const double width = start && road.startWidthMeters > 0 ? road.startWidthMeters : road.widthMeters;
+                    const double halfWidth = width * .25;
+                    const double neck = (std::min)(halfWidth, rWorld * .58);
+                    const double overlap = endRadius - std::sqrt(rWorld * rWorld - neck * neck) + .52;
+                    auto vertex = [&](double advance, double side, bool ring) {
+                        const double x = ax + advance * dx - side * dy, y = ay + advance * dy + side * dx;
+                        const float z = ring ? padZ(x, y, -.054)
+                                             : float(a.z * .5 + advance * (b.z - a.z) / length - .004);
+                        return models::Point{float(x), float(y), z};
+                    };
+                    const auto q0 = vertex(-overlap, -neck, true), q1 = vertex(.28, -halfWidth, false);
+                    const auto q2 = vertex(.28, halfWidth, false), q3 = vertex(-overlap, neck, true);
+                    triangle({q0, q1, q2}, {n, n, n}, asphalt);
+                    triangle({q0, q2, q3}, {n, n, n}, asphalt);
+                }
+            }
+            if (!hasCq04bJunc)
+            {
+                disc(islW, rWorld, -.052, 48, {.16f, .2f, .23f, 1});
+                disc(0., islW, -.016, 32, {.24f, .44f, .33f, 1});
+            }
         }
         else if (inter.control == world::IntersectionControl::GradeSeparated && inter.underpassBelow)
         {
@@ -3436,6 +3418,10 @@ void DrawPlanetTraffic(const world::SurfaceSession &session)
         }
         auto ground = actor.position;
         ground.altitudeMeters -= actor.altitudeMeters;
+        if (!actor.airborne)
+        {
+            ground.altitudeMeters = session.Stream().Contact(ground).heightMeters;
+        }
         const auto local = session.Local(ground);
         const float height = float(local.z / 2);
         const Vector2 position{float(local.x / 2), float(local.y / 2)};
@@ -4970,11 +4956,11 @@ void PlanetScene::Draw()
                     const float totalLen = segLenW + padEnd * 2.f;
                     const int tiles = (std::max)(1, int(std::round(totalLen / spanX)));
                     const float stepW = totalLen / float(tiles);
-                    const float scaleX = stepW / spanX;
+                    const float scaleX = stepW / (spanX * std::cos(pitch));
                     for (int t = 0; t < tiles; ++t)
                     {
                         const float dStart = -padEnd + float(t) * stepW;
-                        const float frac = Game::Clamp(dStart / segLenW, 0.f, 1.f);
+                        const float frac = dStart / segLenW;
                         const float zStart = az + (bz - az) * frac + 0.002f;
                         const Vector2 pos{ax + dx * dStart, ay + dy * dStart};
                         models::Transform3D tr;
