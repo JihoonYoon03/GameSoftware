@@ -342,6 +342,7 @@
       <GameUiAsset Include="$(ProjectDir)..\Resource\UI\Export\**\*.png;$(ProjectDir)..\Resource\UI\Export\**\*.json" />
       <GameUiContract Include="$(ProjectDir)..\Resource\UI\ui_manifest.json" />
     </ItemGroup>
+    <RemoveDir Directories="$(OutDir)Resource\UI\Export" />
     <Copy SourceFiles="@(GameUiAsset)" DestinationFiles="@(GameUiAsset->'$(OutDir)Resource\UI\Export\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(GameUiContract)" DestinationFolder="$(OutDir)Resource\UI\" SkipUnchangedFiles="true" />
   </Target>

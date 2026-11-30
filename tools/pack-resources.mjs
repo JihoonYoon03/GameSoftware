@@ -751,15 +751,17 @@ for (const hair of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
 }
 for (const vehicle of ['Coupe', 'Shuttle', 'Hauler', 'Patrol', 'JetBike']) convert('vehicle/' + vehicle, 'Vehicles/' + vehicle, 'vehicle');
 const colonyV4Path = path.join(resources, 'Documentation/colony_v4_assets.json');
-const colonyV4 = fs.existsSync(colonyV4Path) ? JSON.parse(fs.readFileSync(colonyV4Path, 'utf8')) : null;
+const colonyV4 = JSON.parse(fs.readFileSync(colonyV4Path, 'utf8'));
 const colonyV4Source = (entry) => {
     const file = entry?.levels?.LOD0?.file;
     if (!file) return null;
     return file.replace(/^Export[\\/]/i, '').replace(/\.glb$/i, '');
 };
 const colonyV4ReplacementSource = (legacyFile) => {
-    const replId = colonyV4?.replacements?.[legacyFile];
-    return replId ? colonyV4Source(colonyV4.buildings?.[replId]) : null;
+    const replId = colonyV4.replacements?.[legacyFile];
+    const source = replId ? colonyV4Source(colonyV4.buildings?.[replId]) : null;
+    if (!source) throw Error('ColonyV4 replacement missing: ' + legacyFile);
+    return source;
 };
 for (const [name, file, height, footprint] of [
     ['Habitat', 'Habitat_7p2m', 7.2, [3.1725, 2.1613]],
@@ -767,7 +769,7 @@ for (const [name, file, height, footprint] of [
     ['Workshop', 'Workshop_5p4m', 5.4, [4.1725, 3.1613]],
     ['Dome', 'RibDome_6p5m', 6.5, [4.1131, 4.1131]],
     ['Observatory', 'Observatory_11p5m', 11.5, [4.1131, 4.1131]]]) {
-    const src = colonyV4ReplacementSource(file) ?? ('Buildings/' + file);
+    const src = colonyV4ReplacementSource(file);
     convert('building/' + name, src, 'prop', { normalize: true, height, footprint });
 }
 const architecture = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/architecture_styles.json')));
@@ -781,7 +783,7 @@ for (const [name, file, footprint] of [
     if (!style || !(style.floor_count > 0) || !(style.storey_height_m > 0))
         throw Error('Architecture dimensions missing: ' + file);
     // Match the existing normalized building contract while upgrading to delivered ColonyV4 industrial/concrete prefabs.
-    const src = colonyV4ReplacementSource(file) ?? ('Buildings/' + file);
+    const src = colonyV4ReplacementSource(file);
     convert('building/' + name, src, 'prop',
         { normalize: true, height: style.floor_count * style.storey_height_m, footprint });
 }
@@ -790,7 +792,8 @@ for (const [name, prefab] of Object.entries(measuredBuildings.prefabs)) {
     const dims = prefab.structure_dimensions_m;
     if (!dims || dims.length !== 3 || dims.some(v => !(v > 0)))
         throw Error('Measured building dimensions missing: ' + name);
-    const src = colonyV4Source(colonyV4?.buildings?.[name]) ?? ('MeasuredBuildings/' + name);
+    const src = colonyV4Source(colonyV4.buildings?.[name]);
+    if (!src) throw Error('ColonyV4 measured building missing: ' + name);
     convert('building/' + name, src, 'prop', { normalize: true });
 }
 for (const name of ['RelaySentinel', 'RiftGrazer', 'VeilWalker']) for (const variant of ['', '_Variant']) convert('creature/' + name + variant, 'Creatures/' + name + variant, 'creature');
@@ -885,6 +888,12 @@ if (colonyV4) {
         if (!src) continue;
         convert('colony_v4/' + id, src, 'prop');
     }
+}
+
+// Delivered traversal landmarks retain their authored origin, open passage and metre scale.
+const landmarks = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/warp_and_mine_landmarks.json'), 'utf8'));
+for (const [id, entry] of Object.entries(landmarks.assets)) {
+    convert('colony_v4/' + id, colonyV4Source(entry), 'prop');
 }
 
 const chunks = [];

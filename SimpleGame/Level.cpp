@@ -309,6 +309,7 @@ void MineMap::Generate(std::uint32_t seed)
     profiling::Scope timer(profiling::Timer::MapGeneration);
     state.mapRevision = ++level.generationRevision;
     state.seed = seed;
+    state.bossAwakened = state.bossDefeated = false;
     state.tiles.assign(kMapSize * kMapSize, Tile::Wall);
     std::mt19937 random(seed);
     auto integer = [&random](int low, int high) {
@@ -403,6 +404,7 @@ void MineMap::Generate(std::uint32_t seed)
         attach(p);
     }
     Room(54, kMineGateY - 3, 74, kMineGateY + 3);
+    Room(93, 82, 117, 111); // Final ruin chamber provides room for readable boss patterns.
     for (int y = 1; y < kMapSize - 1; ++y)
     {
         if (!IsGateCell(kMineGateX, y))
@@ -474,8 +476,8 @@ void MineMap::Generate(std::uint32_t seed)
         if (elitesAssigned < 3 && idx >= 18 && deepEnough)
         {
             spawned.kind = MineEnemyKind::RuinElite;
-            spawned.maxHealth = 135;
-            spawned.health = 135;
+            spawned.maxHealth = kRuinEliteHealth;
+            spawned.health = kRuinEliteHealth;
             ++elitesAssigned;
         }
         else if (idx % 5 == 2)
@@ -704,7 +706,8 @@ void MineCombat::AdvanceBullet(Bullet &bullet, float movement)
         for (size_t j = 0; j < state.enemies.size(); ++j)
         {
             if (state.enemies[j].health > 0 &&
-                tutorial::Game::Distance(next, state.enemies[j].position) < .4f)
+                tutorial::Game::Distance(next, state.enemies[j].position) <
+                    (state.enemies[j].kind == MineEnemyKind::RuinBoss ? .8f : state.enemies[j].kind == MineEnemyKind::RuinElite ? .55f : .4f))
             {
                 DamageEnemy(j, bullet.damage, bullet.playerOwned);
                 bullet.remaining = 0;
@@ -837,6 +840,16 @@ bool MineCombat::DamageEnemy(size_t index, int damage, bool playerCredit)
         return false;
     }
     auto &enemy = state.enemies[index];
+    if (enemy.kind == MineEnemyKind::RuinBoss && enemy.phase == MineAttackPhase::Absorb)
+    {
+        enemy.absorbedEnergy = (std::min)(100000, enemy.absorbedEnergy + damage);
+        if (!enemy.enraged && enemy.absorbedEnergy >= kRuinBossHealth / 6)
+        {
+            enemy.enraged = true;
+            tutorial::Game::Get().ShowNotice("수호자 광폭화 / 흡수 에너지 임계치 도달! 공격 템포가 빨라집니다. 흡수 중에는 사격을 멈추세요.");
+        }
+        return false;
+    }
     enemy.health = (std::max)(0, enemy.health - damage);
     if (playerCredit && enemy.health > 0)
     {
@@ -858,6 +871,14 @@ bool MineCombat::DamageEnemy(size_t index, int damage, bool playerCredit)
     enemy.searchWaypoint = 0;
     ++state.totalEnemyDeaths;
     enemy.respawnSeconds = 15;
+    if (enemy.kind == MineEnemyKind::RuinBoss)
+    {
+        state.bossDefeated = true;
+        const bool ria = tutorial::Game::Get().HasCompanion(tutorial::CompanionId::Ria, tutorial::CompanionPlace::Mine) && state.riaCombat.health > 0;
+        tutorial::Dialogue::Say("MQ00/mine/guardian_defeated", ria
+            ? "리아 / 멈췄어… 구조 신호는 아직 남아 있어. 저건 발신자가 아니라, 여기로 접근하는 걸 막던 개체 같아. 단말 좌표부터 챙겨서 나가자."
+            : "현장 기록 / 수호 개체가 활동을 멈췄다. 구조 신호는 여전히 남아 있다. 단말의 중계 좌표를 확보하면 신호가 거쳐 간 경로를 추적할 수 있다.");
+    }
     if (!playerCredit)
     {
         profiling::Count(profiling::Counter::NpcEnemyKills);
@@ -867,9 +888,14 @@ bool MineCombat::DamageEnemy(size_t index, int damage, bool playerCredit)
     ++state.huntStreak;
     state.huntStreakTimer = 12.f;
     const float streakMult = 1.f + 0.15f * float((std::min)(6, (std::max)(0, state.huntStreak - 1)));
-    state.drops.push_back({enemy.position,
-                           state.totalEnemyDeaths % 3 == 0 ? ItemKind::RecoveryKit : ItemKind::Salvage,
-                           state.nextDropActorId++});
+    // A seeded 30% roll replaces guaranteed drops (at least 70% fewer ordinary pickups).
+    unsigned loot = state.seed ^ (state.totalEnemyDeaths * 0x9e3779b9u);
+    loot ^= loot >> 16; loot *= 0x7feb352du; loot ^= loot >> 15;
+    if (loot % 100u < 30u)
+    {
+        state.drops.push_back({enemy.position, (loot / 100u) % 2u ? ItemKind::RecoveryKit : ItemKind::Salvage,
+                               state.nextDropActorId++});
+    }
     int bonusCredits = 4;
     int bonusExp = 0;
     if (enemy.kind == MineEnemyKind::RuinElite)
@@ -877,26 +903,26 @@ bool MineCombat::DamageEnemy(size_t index, int damage, bool playerCredit)
         ++state.elitesDefeated;
         bonusCredits = 45;
         bonusExp = 45;
-        state.player.salvage = (std::min)(9999, state.player.salvage + 3);
-        state.drops.push_back({{enemy.position.x + .25f, enemy.position.y}, ItemKind::RecoveryKit,
-                               state.nextDropActorId++});
-        state.drops.push_back({{enemy.position.x - .25f, enemy.position.y}, ItemKind::Salvage,
-                               state.nextDropActorId++});
+
         tutorial::Game::Get().ShowNotice(
-            "정예 개체 처치 / 유적 수호체 격파! (고철 +3 · 현상금 +" +
+            "정예 개체 처치 / 유적 수호체 격파! (현상금 +" +
             std::to_string(int(std::round(float(bonusCredits) * streakMult))) + " Cr)");
     }
     else if (enemy.kind == MineEnemyKind::ArmoredBrute)
     {
         bonusCredits = 18;
         bonusExp = 12;
-        state.drops.push_back({{enemy.position.x + .2f, enemy.position.y}, ItemKind::Salvage,
-                               state.nextDropActorId++});
+
     }
     else if (enemy.kind == MineEnemyKind::Spitter)
     {
         bonusCredits = 10;
         bonusExp = 6;
+    }
+    if (enemy.kind == MineEnemyKind::RuinBoss)
+    {
+        bonusCredits = 180;
+        bonusExp = 180;
     }
     const int earnedCredits = int(std::round(float(bonusCredits) * streakMult));
     state.player.credits = (std::min)(PlayerStats::kMaximumCredits, state.player.credits + earnedCredits);
@@ -990,7 +1016,8 @@ void MineCombat::UpdateNpcs(float deltaSeconds)
             const auto &enemy = state.enemies[i];
             float distance = tutorial::Game::Distance(position, enemy.position);
             const float score = ai::Cooperation::TargetScore(distance, claims[i], protectedTargets[i]);
-            if (enemy.health > 0 && distance < (armed ? 7.f : 3.f) && score < bestScore &&
+            if (enemy.health > 0 && !(enemy.kind == MineEnemyKind::RuinBoss && enemy.phase == MineAttackPhase::Absorb) &&
+                distance < (armed ? 7.f : 3.f) && score < bestScore &&
                 level.Map().HasLineOfSight(position, enemy.position))
             {
                 nearest = distance;
@@ -1095,6 +1122,184 @@ void MineCombat::UpdateNpcs(float deltaSeconds)
     }
 }
 
+// ============================================================================
+// MineCombat — telegraphed elite / ancient guardian patterns
+// ============================================================================
+void MineCombat::PatternDamage(tutorial::Vector2 from, tutorial::Vector2 to, float radius,
+                               int damage, const Enemy *safe)
+{
+    auto inside = [&](tutorial::Vector2 p) {
+        const float dx = to.x - from.x, dy = to.y - from.y;
+        const float len2 = dx * dx + dy * dy;
+        const float t = len2 > .0001f ? std::clamp(((p.x-from.x)*dx+(p.y-from.y)*dy)/len2, 0.f, 1.f) : 0.f;
+        const tutorial::Vector2 nearest{from.x+dx*t, from.y+dy*t};
+        if (tutorial::Game::Distance(p, nearest) > radius || !level.Map().HasLineOfSight(nearest, p)) return false;
+        if (safe)
+            for (auto zone : safe->safeZones)
+                if (tutorial::Game::Distance(p, zone) < 1.25f) return false;
+        return true;
+    };
+    auto &game = tutorial::Game::Get();
+    auto &w = game.GetState();
+    if (state.player.health > 0 && state.invulnerability <= 0 &&
+        !w.playerMotion.mobility.Invulnerable() && inside(w.playerPosition))
+    {
+        state.player.health = (std::max)(0, state.player.health - (std::max)(1, damage-state.player.defense));
+        state.invulnerability = .55f;
+        w.InterruptDodge();
+        if (state.player.health == 0) tutorial::HospitalRecovery::Begin();
+    }
+    auto hurtNpc = [&](tutorial::Vector2 p, NpcCombatState &npc) {
+        if (npc.health > 0 && npc.hitGrace <= 0 && inside(p))
+        {
+            npc.health = (std::max)(0, npc.health-damage);
+            npc.hitGrace = .55f;
+            if (!npc.health) { npc.downedSeconds = 12; npc.engaged = false; }
+        }
+    };
+    if (game.HasCompanion(tutorial::CompanionId::Ria, tutorial::CompanionPlace::Mine)) hurtNpc(state.riaPosition, state.riaCombat);
+    if (game.HasCompanion(tutorial::CompanionId::Kain, tutorial::CompanionPlace::Mine)) hurtNpc(state.kain.position, state.kain.combat);
+    for (auto &npc : state.survivors) hurtNpc(npc.position, npc.combat);
+}
+
+bool MineCombat::UpdatePattern(Enemy &enemy, float dt)
+{
+    const bool boss = enemy.kind == MineEnemyKind::RuinBoss;
+    if (!boss && enemy.kind != MineEnemyKind::RuinElite) return false;
+    const auto player = tutorial::Game::Get().GetState().playerPosition;
+    const float distance = tutorial::Game::Distance(enemy.position, player);
+    const float tempo = enemy.enraged ? 1.4f : 1.f;
+    auto charge = [&]() {
+        enemy.phase = MineAttackPhase::ChargeWindup;
+        enemy.patternSeconds = 1.f; // Every charge has a full one-second, non-tracking floor warning.
+        enemy.patternOrigin = enemy.position;
+        const float angle = std::atan2(player.y-enemy.position.y, player.x-enemy.position.x);
+        enemy.facing.yaw = angle;
+        const float length = std::clamp(distance+1.5f, 3.f, 10.f);
+        enemy.patternTarget = enemy.position;
+        for (float d = .12f; d <= length; d += .12f)
+        {
+            tutorial::Vector2 test{enemy.position.x+std::cos(angle)*d, enemy.position.y+std::sin(angle)*d};
+            if (level.Map().IsBlocked(test) || level.Map().IsBlocked({test.x+.4f, test.y}) ||
+                level.Map().IsBlocked({test.x-.4f, test.y}) || level.Map().IsBlocked({test.x, test.y+.4f}) ||
+                level.Map().IsBlocked({test.x, test.y-.4f})) break;
+            enemy.patternTarget = test;
+        }
+    };
+    if (enemy.phase == MineAttackPhase::Idle)
+    {
+        enemy.patternCooldown = (std::max)(0.f, enemy.patternCooldown-dt);
+        if (distance > (boss ? 22.f : 9.f) || !level.Map().HasLineOfSight(enemy.position, player)) return boss;
+        if (enemy.patternCooldown > 0) return boss;
+        if (!boss || enemy.patternCycle % 4 == 0)
+        {
+            enemy.comboRemaining = boss ? 3 : 1;
+            charge();
+        }
+        else if (enemy.patternCycle % 4 == 1)
+        {
+            enemy.phase = MineAttackPhase::EnergyWindup;
+            enemy.patternSeconds = 1.6f / tempo;
+            for (size_t z = 0; z < enemy.safeZones.size(); ++z)
+            {
+                const float angle = enemy.facing.yaw + float(z) * tutorial::kPi * 2.f / 3.f;
+                auto candidate = tutorial::Vector2{enemy.position.x+std::cos(angle)*4.2f, enemy.position.y+std::sin(angle)*4.2f};
+                bool found = false;
+                for (float radius : {4.2f, 3.0f, 1.8f})
+                {
+                    for (int a = 0; a < 16 && !found; ++a)
+                    {
+                        const float yaw = angle + float(a) * tutorial::kPi / 8.f;
+                        candidate = {enemy.position.x+std::cos(yaw)*radius, enemy.position.y+std::sin(yaw)*radius};
+                        if (!level.Map().IsBlocked(candidate) && !level.Map().IsBlocked({candidate.x+1.3f,candidate.y}) &&
+                            !level.Map().IsBlocked({candidate.x-1.3f,candidate.y}) && !level.Map().IsBlocked({candidate.x,candidate.y+1.3f}) &&
+                            !level.Map().IsBlocked({candidate.x,candidate.y-1.3f}) && level.Map().HasLineOfSight(enemy.position, candidate)) found = true;
+                    }
+                    if (found) break;
+                }
+                enemy.safeZones[z] = found ? candidate : player; // A cramped old save still gets a reachable refuge.
+            }
+            tutorial::Game::Get().ShowNotice("에너지 발산 전조 / 바닥의 푸른 원 안으로 대피하세요!");
+        }
+        else if (enemy.patternCycle % 4 == 2)
+        {
+            enemy.phase = MineAttackPhase::Volley;
+            enemy.patternSeconds = 2.8f / tempo;
+            enemy.fireCooldown = .4f / tempo;
+            tutorial::Game::Get().ShowNotice("추적 연사 / 멈추지 말고 옆으로 계속 이동하세요!");
+        }
+        else
+        {
+            enemy.phase = MineAttackPhase::Absorb;
+            enemy.patternSeconds = 3.f;
+            enemy.absorbedEnergy = 0;
+            tutorial::Game::Get().ShowNotice("피해 흡수 / 3초 동안 피해를 에너지로 전환합니다. 지금은 사격을 멈추세요!");
+        }
+        enemy.patternCycle = (enemy.patternCycle+1)%4;
+    }
+    enemy.facing.walking = false;
+    enemy.patternSeconds -= dt;
+    if (enemy.phase == MineAttackPhase::ChargeWindup && enemy.patternSeconds <= 0)
+    {
+        enemy.phase = MineAttackPhase::Charge;
+        enemy.patternSeconds = tutorial::Game::Distance(enemy.position, enemy.patternTarget) / (20.f * tempo) + .03f;
+    }
+    else if (enemy.phase == MineAttackPhase::Charge)
+    {
+        const auto from = enemy.position;
+        const float left = tutorial::Game::Distance(from, enemy.patternTarget);
+        const float travel = (std::min)(left, dt * 20.f * tempo);
+        if (left > .001f)
+        {
+            const tutorial::Vector2 dir{(enemy.patternTarget.x-from.x)/left, (enemy.patternTarget.y-from.y)/left};
+            for (float d = 0; d < travel; d += .1f)
+            {
+                const float step = (std::min)(travel, d+.1f);
+                const tutorial::Vector2 next{from.x+dir.x*step, from.y+dir.y*step};
+                if (level.Map().IsBlocked(next)) break;
+                enemy.position = next;
+            }
+        }
+        enemy.facing.walking = true;
+        PatternDamage(from, enemy.position, boss ? .95f : .7f, boss ? 44 : 24);
+        if (enemy.patternSeconds <= 0 || tutorial::Game::Distance(enemy.position, enemy.patternTarget) < .12f)
+        {
+            if (--enemy.comboRemaining > 0) charge();
+            else { enemy.phase = MineAttackPhase::Recovery; enemy.patternSeconds = .9f / tempo; }
+        }
+    }
+    else if (enemy.phase == MineAttackPhase::EnergyWindup && enemy.patternSeconds <= 0)
+    {
+        PatternDamage(enemy.position, enemy.position, 8.f, 52, &enemy);
+        enemy.phase = MineAttackPhase::EnergyBurst;
+        enemy.patternSeconds = .35f;
+    }
+    else if (enemy.phase == MineAttackPhase::Volley)
+    {
+        enemy.fireCooldown -= dt;
+        if (enemy.fireCooldown <= 0 && state.bullets.size() < 128)
+        {
+            const float angle = std::atan2(player.y-enemy.position.y, player.x-enemy.position.x);
+            enemy.facing.yaw = angle;
+            state.bullets.push_back({enemy.position, {std::cos(angle), std::sin(angle)}, 10.f, 22.f, 14, false, false, 0.f, true});
+            enemy.fireCooldown += .15f / tempo;
+        }
+        if (enemy.patternSeconds <= 0) { enemy.phase = MineAttackPhase::Recovery; enemy.patternSeconds = 1.f / tempo; }
+    }
+    else if (enemy.patternSeconds <= 0 &&
+             (enemy.phase == MineAttackPhase::EnergyBurst || enemy.phase == MineAttackPhase::Absorb))
+    {
+        enemy.phase = MineAttackPhase::Recovery;
+        enemy.patternSeconds = 1.f / tempo;
+    }
+    else if (enemy.phase == MineAttackPhase::Recovery && enemy.patternSeconds <= 0)
+    {
+        enemy.phase = MineAttackPhase::Idle;
+        enemy.patternCooldown = (boss ? .8f : 4.f) / tempo;
+    }
+    return enemy.phase != MineAttackPhase::Idle || boss;
+}
+
 void MineCombat::UpdateEnemies(float deltaSeconds)
 {
     auto &world = tutorial::Game::Get().GetState();
@@ -1124,6 +1329,7 @@ void MineCombat::UpdateEnemies(float deltaSeconds)
             enemy.decision = ai::Decision::Routine;
             enemy.searchRoute.clear();
             enemy.searchWaypoint = 0;
+            if (enemy.kind == MineEnemyKind::RuinBoss) continue;
             enemy.respawnSeconds -= deltaSeconds;
             if (enemy.respawnSeconds > 0)
             {
@@ -1167,6 +1373,7 @@ void MineCombat::UpdateEnemies(float deltaSeconds)
             }
             continue;
         }
+        if (UpdatePattern(enemy, deltaSeconds)) continue;
         enemy.attackCooldown -= deltaSeconds;
         enemy.fireCooldown = (std::max)(0.f, enemy.fireCooldown - deltaSeconds);
         // Only visible combatants can replace a remembered target position.
@@ -1826,6 +2033,11 @@ float MineLighting::At(tutorial::Vector2 position)
             light = (std::max)(light, cone * (std::min)(1.f, (1 - distance / 12) * 1.65f));
         }
     }
+    for (const auto &enemy : state.enemies)
+    {
+        if (enemy.health > 0 && enemy.phase != MineAttackPhase::Idle && enemy.phase != MineAttackPhase::Recovery)
+            light = (std::max)(light, RadialLight(enemy.position, position, 12.f) * .7f);
+    }
     for (const auto &lamp : state.lights)
     {
         if (!lamp.needsPower || level.PowerAvailable())
@@ -1924,10 +2136,6 @@ void MineLevel::AddExperience(int amount)
     if (old != stats.level)
     {
         stats.health = stats.maxHealth;
-        if (stats.level >= 2 && state.loadout.HasPistol() && state.loadout.GrantPrimary())
-        {
-            tutorial::Game::Get().ShowNotice("주 무장 해금 / 펄스 카빈 (Q 홀드 위쪽 슬롯으로 선택)");
-        }
         tutorial::Game::Get().ShowNotice(
             "성장 / 최대 체력·총기 피해·방어력이 상승했습니다. 조사를 계속하거나 사냥할 수 있습니다.");
     }
@@ -2113,6 +2321,12 @@ void MineLevel::Interact()
     {
         return;
     }
+    if (IsNear(kCoordinateTerminal) && !state.bossDefeated &&
+        (state.glyphRecorded || state.quest.GetStage() >= MineQuestStage::CollectCoordinates))
+    {
+        tutorial::Game::Get().ShowNotice("유적 단말 / 수호체의 공명장이 좌표 추출을 막고 있습니다. 문양을 조사하고 수호체를 제압하세요.");
+        return;
+    }
     if (world.surfaceExploration)
     {
         auto discovery = tutorial::MineDiscovery::Count;
@@ -2164,7 +2378,10 @@ void MineLevel::Interact()
                 world.missions.Active(tutorial::MissionId::Mine)
                     ? std::string("MQ00/mine/") + key + "/" + std::to_string(int(state.quest.GetStage()))
                     : std::string("surface/mine/record/") + key;
-            tutorial::Dialogue::Start(event, std::move(lines));
+            if (discovery == tutorial::MineDiscovery::Glyph)
+                RuinDialogue(event, std::move(lines));
+            else
+                tutorial::Dialogue::Start(event, std::move(lines));
             return;
         }
     }
@@ -2174,8 +2391,10 @@ void MineLevel::Interact()
                              : IsNear(kObserverGlyph)      ? "glyph"
                              : IsNear(kCoordinateTerminal) ? "coordinates"
                                                            : "ria";
-        tutorial::Dialogue::Say(
-            std::string("MQ00/mine/") + action + "/" + std::to_string(int(state.quest.GetStage())), message);
+        const auto event = std::string("MQ00/mine/") + action + "/" + std::to_string(int(state.quest.GetStage()));
+        if (std::string(action) == "glyph" && state.quest.GetStage() >= MineQuestStage::CollectCoordinates)
+            RuinDialogue(event, {{"record", "조사 기록", "", message, {}}});
+        else tutorial::Dialogue::Say(event, message);
     };
     if (IsNear(kPowerBypass))
     {
@@ -2265,9 +2484,7 @@ void MineLevel::Interact()
                                    }
                                    else
                                    {
-                                       state.player.salvage = (std::min)(9999, state.player.salvage + 1);
-                                       state.player.credits =
-                                           (std::min)(PlayerStats::kMaximumCredits, state.player.credits + 5);
+                                       state.player.salvage = (std::min)(9999, state.player.salvage + kSalvageDropAmount);
                                    }
                                    ++collected;
                                    return true;
@@ -2292,6 +2509,68 @@ void MineLevel::Interact()
     {
         tutorial::Game::Get().ShowNotice(
             "E 조사·채굴·구조 / F 구조 신호·광맥 스캔. 불빛과 광산의 주 갱도를 따라 이동하세요.");
+    }
+}
+
+void MineLevel::RuinDialogue(const std::string &event, std::vector<tutorial::DialogueLine> lines)
+{
+    const bool awaken = !state.bossAwakened && !state.bossDefeated;
+    if (awaken)
+    {
+        const bool ria = tutorial::Game::Get().HasCompanion(tutorial::CompanionId::Ria, tutorial::CompanionPlace::Mine) && state.riaCombat.health > 0;
+        lines.push_back({"guardian_echo", ria ? "리아" : "현장 기록", "현장 통신", ria
+            ? "잠깐. 문양 안쪽에서 진동이… 신호 주기와 같아. 뭔가 우리 쪽으로 움직이고 있어."
+            : "문양 안쪽의 진동이 구조 신호와 같은 주기로 뛰기 시작한다. 거대한 형체가 움직이고 있다.", {}});
+        lines.push_back({"guardian_warning", ria ? "리아" : "현장 기록", "현장 통신", ria
+            ? "뒤로 물러나! 바닥이 먼저 빛나. 돌진 경로를 보고 옆으로 피해. 저 코어가 멈출 때까지 단말엔 접근하지 마!"
+            : "바닥에 공명선이 뻗는다. 돌진 경로를 옆으로 피해야 한다. 공명핵이 멈출 때까지 좌표 단말은 접근을 허용하지 않을 것 같다.", {}});
+    }
+    tutorial::Dialogue::Start(event + (awaken ? "/guardian_v1" : "/record"), std::move(lines),
+        [this, awaken](const std::string &) { if (awaken) AwakenRuinBoss(); }, true);
+}
+
+void MineLevel::AwakenRuinBoss()
+{
+    if (state.bossAwakened || state.bossDefeated) return;
+    state.bossAwakened = true;
+    // Upgrade the final chamber in old saves as well; never regenerate the rest of the mine.
+    for (int y = 82; y <= 111; ++y)
+        for (int x = 93; x <= 117; ++x) state.tiles[size_t(y*kMapSize+x)] = Tile::Floor;
+    state.mapRevision = ++generationRevision;
+    state.navigationCooldown = 0;
+    Enemy guardian;
+    guardian.kind = MineEnemyKind::RuinBoss;
+    guardian.position = {108.5f, 91.5f};
+    guardian.health = guardian.maxHealth = kRuinBossHealth;
+    guardian.sector = 3;
+    guardian.patternCooldown = 1.5f;
+    state.enemies.push_back(guardian);
+    state.lights.push_back({{105.f, 96.f}, 14.f});
+    tutorial::Game::Get().ShowNotice("고대 공명 수호자 / 돌진 경로 · 푸른 대피 구역을 확인하세요. 흡수 중에는 공격을 멈추세요.");
+}
+
+void MineLevel::ResourceFailure(size_t index)
+{
+    if (index >= state.resourceNodes.size() || state.resourceNodes[index].harvested) return;
+    auto &node = state.resourceNodes[index];
+    ++node.failures;
+    const int damage = (node.kind == MineNodeKind::SupplyCrate ? 14 : 12) + node.failures * 6;
+    state.player.health = (std::max)(0, state.player.health-damage);
+    state.huntStreak = 0;
+    state.huntStreakTimer = 0;
+    AlertNearbyEnemies(node.position, 28.f);
+    if (node.failures >= 3)
+    {
+        node.harvested = true;
+        tutorial::FieldMinigame::Cancel();
+    }
+    tutorial::Game::Get().ShowNotice(node.failures >= 3
+        ? "실패 누적 / 광맥이 붕괴하거나 보급함 회로가 타 버렸습니다. 자원을 회수할 수 없습니다."
+        : "채굴·해제 실패 / 파편·역류 피해 " + std::to_string(damage) + " · 주변 경보 확대 · 3회 실패하면 자원 소실");
+    if (state.player.health == 0)
+    {
+        tutorial::FieldMinigame::Cancel();
+        tutorial::HospitalRecovery::Begin();
     }
 }
 
@@ -2443,7 +2722,7 @@ void MineLevel::InteractInteractive()
             });
         return;
     }
-    if (IsNear(kCoordinateTerminal) && !state.coordinatesRecorded &&
+    if (IsNear(kCoordinateTerminal) && state.bossDefeated && !state.coordinatesRecorded &&
         ((world.surfaceExploration && state.signalRecorded && state.glyphRecorded) ||
          state.quest.GetStage() == MineQuestStage::CollectCoordinates))
     {
@@ -2479,7 +2758,7 @@ void MineLevel::InteractInteractive()
                 [this, i](const tutorial::FieldMinigameOutcome &out) {
                     HarvestResourceNode(i, out.perfect);
                 },
-                [this, pos]() { AlertNearbyEnemies(pos, 14.f); }, strikes);
+                [this, i]() { ResourceFailure(i); }, strikes);
             return;
         }
     }
@@ -2567,10 +2846,8 @@ void MineLevel::Update(float deltaSeconds)
                                        }
                                        else
                                        {
-                                           state.player.salvage = (std::min)(9999, state.player.salvage + 1);
-                                           state.player.credits = (std::min)(PlayerStats::kMaximumCredits,
-                                                                             state.player.credits + 6);
-                                           ++autoSalvage;
+                                           state.player.salvage = (std::min)(9999, state.player.salvage + kSalvageDropAmount);
+                                           autoSalvage += kSalvageDropAmount;
                                        }
                                        return true;
                                    }),
@@ -2588,7 +2865,7 @@ void MineLevel::Update(float deltaSeconds)
                 {
                     msg += " · ";
                 }
-                msg += "고철 +" + std::to_string(autoSalvage) + " · +" + std::to_string(autoSalvage * 6) + " Cr";
+                msg += "고철 +" + std::to_string(autoSalvage);
             }
             tutorial::Game::Get().ShowNotice(msg);
         }
@@ -3091,11 +3368,6 @@ bool ChapterOneLevel::Unlock()
         return false;
     }
     state.unlocked = true;
-    auto &mine = GameLevels::Mine().GetState();
-    if (mine.loadout.HasPistol())
-    {
-        mine.loadout.GrantPrimary();
-    }
     return true;
 }
 void ChapterOneLevel::Reset()
@@ -3563,6 +3835,20 @@ void ChapterOneLevel::Interact()
     {
         return;
     }
+    const bool carbineReward = point.action == ChapterAction::Ledger && !state.negotiated &&
+        !state.scrappers.empty() && std::all_of(state.scrappers.begin(), state.scrappers.end(),
+            [](const FrontierPerson &p) { return p.combat.health <= 0; }) &&
+        GameLevels::Mine().GetState().loadout.GrantPrimary();
+    auto evidence = [&](const std::string &event, const std::string &text) {
+        std::vector<tutorial::DialogueLine> lines{{"record","조사 기록","현장 기록",text,{}}};
+        if (carbineReward)
+            lines.push_back({"carbine_reward", CompanionAvailable(tutorial::CompanionId::Kain) ? "카인" : "현장 보급 단말", "소탕 보상",
+                CompanionAvailable(tutorial::CompanionId::Kain)
+                    ? "더는 저들이 쓰게 둘 수 없소. 회수한 펄스 카빈이니 가져가시오. Q를 누른 채 위쪽 주 무장 칸에서 고를 수 있소."
+                    : "무법자 소탕 기록 확인. 압수 물자에서 펄스 카빈 1정을 인계합니다. Q를 누른 채 위쪽 주 무장 칸에서 선택할 수 있습니다.", {}});
+        tutorial::Dialogue::Start(event,std::move(lines));
+    };
+    if (carbineReward) tutorial::Game::Get().ShowNotice("무법자 소탕 보상 / 주 무장 펄스 카빈 획득 · Q 홀드 위쪽 선택");
     if (point.action == ChapterAction::CompareRecords)
     {
         InteractHub();
@@ -3625,13 +3911,13 @@ void ChapterOneLevel::Interact()
                 return;
             }
             state.observedRecords |= record;
-            tutorial::Dialogue::Say("surface/frontier/evidence/" + std::to_string(record), text);
+            evidence("surface/frontier/evidence/" + std::to_string(record), text);
         }
         return;
     }
     auto &game = tutorial::Game::Get();
     auto tell = [&](const std::string &message) {
-        tutorial::Dialogue::Say("chapter1/action/" + std::to_string(int(point.action)) + "/" +
+        evidence("chapter1/action/" + std::to_string(int(point.action)) + "/" +
                                     std::to_string(state.generatorRestored) + "/" +
                                     std::to_string(state.convoyRescued) + "/" +
                                     std::to_string(state.negotiated),
@@ -5137,6 +5423,7 @@ void GameLevels::PrepareTestEntry(tutorial::TestStage stage)
     if (stage >= tutorial::TestStage::ChapterOne)
     {
         mine.powerBypassed = mine.signalRecorded = mine.glyphRecorded = mine.coordinatesRecorded = true;
+        mine.bossAwakened = mine.bossDefeated = true;
         w.missions.Complete(tutorial::MissionId::Mine);
         w.missions.Accept(tutorial::MissionId::Frontier, true);
         while (mine.quest.GetStage() != MineQuestStage::Complete)

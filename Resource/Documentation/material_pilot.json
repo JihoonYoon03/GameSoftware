@@ -3362,5 +3362,6 @@
       "animations": []
     }
   },
-  "all_unique_maps_rgba8_full_mip_bytes": 86682248
+  "all_unique_maps_rgba8_full_mip_bytes": 86682248,
+  "legacy_geometry_status": "Authoring review record only. Legacy Buildings/MeasuredBuildings exports are retired; current game geometry is documented in colony_v4_assets.json. Source blend and shared textures are retained."
 }

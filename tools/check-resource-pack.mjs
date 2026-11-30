@@ -272,13 +272,22 @@ for (const id of ['Coupe', 'Courier']) {
     assert.ok(asset.lods.lod1 < asset.lods.lod0 && asset.lods.lod2 < asset.lods.lod1);
     assert.ok(asset.lods.shadow < asset.lods.lod0);
 }
-for (const [name, file] of [['SpireHelix', 'Spire_Helix_12F'], ['TwinBridge', 'Tower_TwinBridge_16F'],
+const colonyV4 = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/colony_v4_assets.json')));
+function colonyBuildingSource(id) {
+    const file = colonyV4.buildings[id]?.levels?.LOD0?.file;
+    assert.ok(file, 'Missing ColonyV4 building: ' + id);
+    return file.replace(/^Export[\\/]/i, '').replace(/\.glb$/i, '');
+}
+for (const [name, file] of [['Habitat', 'Habitat_7p2m'], ['Terraced', 'TerracedPods_10p8m'],
+    ['Workshop', 'Workshop_5p4m'], ['Dome', 'RibDome_6p5m'], ['Observatory', 'Observatory_11p5m'],
+    ['SpireHelix', 'Spire_Helix_12F'], ['TwinBridge', 'Tower_TwinBridge_16F'],
     ['ArcologyTerrace', 'Arcology_Terrace_10F'], ['TransitAtrium', 'Civic_TransitAtrium_4F'],
     ['CourtyardHabitat', 'Habitat_Courtyard_3F']]) {
     const report = manifest.assets.find(asset => asset.name === 'building/' + name);
     assert.ok(report, 'New architecture assembly missing: ' + name);
-    assert.equal(report.source, 'Buildings/' + file);
-    assert.equal(report.triangles, sourceTriangles('Buildings/' + file), 'Architecture conversion lost authored detail: ' + name);
+    const source = colonyBuildingSource(colonyV4.replacements[file]);
+    assert.equal(report.source, source);
+    assert.equal(report.triangles, sourceTriangles(source), 'Architecture conversion lost authored detail: ' + name);
     assert.deepEqual(report.bounds[0], [0, 0, 0]);
     assert.equal(report.bounds[1][0], 1);
     assert.equal(report.bounds[1][1], 1);
@@ -288,8 +297,9 @@ const measuredBuildings = JSON.parse(fs.readFileSync(path.join(root, 'Resource/D
 for (const name of Object.keys(measuredBuildings.prefabs)) {
     const report = manifest.assets.find(asset => asset.name === 'building/' + name);
     assert.ok(report, 'Measured building missing: ' + name);
-    assert.equal(report.source, 'MeasuredBuildings/' + name);
-    assert.equal(report.triangles, sourceTriangles('MeasuredBuildings/' + name), 'Measured building lost authored detail: ' + name);
+    const source = colonyBuildingSource(name);
+    assert.equal(report.source, source);
+    assert.equal(report.triangles, sourceTriangles(source), 'Measured building lost authored detail: ' + name);
     assert.deepEqual(report.bounds[0], [0, 0, 0]);
     assert.equal(report.bounds[1][0], 1);
     assert.equal(report.bounds[1][1], 1);

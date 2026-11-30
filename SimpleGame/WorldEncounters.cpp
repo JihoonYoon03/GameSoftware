@@ -1,4 +1,4 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #include "WorldEncounters.h"
 #include "Civic.h"
 #include "Level.h"
@@ -105,6 +105,9 @@ const char *WorldEncounters::ArchetypeName(Archetype a)
         return "밀수 거래 현장 급습 · 분기";
     case Archetype::RelayDefenseHold:
         return "임시 중계 비컨 웨이브 방어전";
+    case Archetype::AncientFauna: return "고대 잔해 · 공명 포식자 서식지";
+    case Archetype::DroneSalvage: return "폐쇄 관측소 · 방어 드론 무력화와 인양";
+    case Archetype::NestContainment: return "야생 공명 둥지 · 확산 억제";
     default:
         return "현장 인카운터";
     }
@@ -134,6 +137,9 @@ const char *WorldEncounters::ArchetypeKey(Archetype a)
         return "smuggler_standoff";
     case Archetype::RelayDefenseHold:
         return "relay_defense_hold";
+    case Archetype::AncientFauna: return "ancient_fauna";
+    case Archetype::DroneSalvage: return "drone_salvage";
+    case Archetype::NestContainment: return "nest_containment";
     default:
         return "unknown";
     }
@@ -280,6 +286,12 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         e.isBoss = boss;
         e.meleeOnly = melee;
         e.active = false;
+        if (enc.archetype == Archetype::AncientFauna || enc.archetype == Archetype::NestContainment ||
+            enc.archetype == Archetype::WildernessAnomaly || (enc.archetype == Archetype::MineCollapseRescue && melee))
+            e.kind = EncounterEnemyKind::Alien;
+        else if (enc.archetype == Archetype::RogueDroneSwarm || enc.archetype == Archetype::DroneSalvage ||
+                 std::string(label).find("드론") != std::string::npos)
+            e.kind = EncounterEnemyKind::Drone;
         enc.enemies.push_back(std::move(e));
     };
     auto addNode = [&](int idx, int reqStage, Vector2 off, const char *label, ColorRGBA glow, bool hidden = false) {
@@ -455,6 +467,38 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         addEnemy(eid++, "밀수 조직장 (전투)", {14.f, 1.f}, 135, 2, true, false);
         break;
 
+    case Archetype::AncientFauna:
+        enc.subtitle = "공명에 반응하는 토착 생명체 서식지 · 교전은 선택 · 격퇴 후 잔류 표본 회수";
+        enc.stageObjectivesTotal = 0;
+        addNode(0, 0, {0,0}, "생태 기록 단말 / 공명 포식자 잔류 표본 회수", {.4f,.94f,.7f,1});
+        addEnemy(eid++, "잔해 포식자", {6,-4}, 100, 2, false, true);
+        addEnemy(eid++, "잔해 포식자", {-5,4}, 100, 2, false, true);
+        addEnemy(eid++, "공명 껍질 개체", {2,7}, 200, 2, true, true);
+        break;
+    case Archetype::DroneSalvage:
+        enc.subtitle = "방어 드론 제압 → 축전지 3곳 분리 → 지휘 드론 격추 후 인양";
+        enc.stageObjectivesTotal = 3;
+        addNode(0,0,{0,0}, "인양 요청 단말 / 방어 설비 상태 확인·정산", {.5f,.85f,1,1});
+        addNode(1,2,{-8,-5}, "서측 축전지 분리", {.4f,.85f,1,1});
+        addNode(2,2,{9,-3}, "동측 축전지 분리", {.4f,.85f,1,1});
+        addNode(3,2,{0,9}, "후방 축전지 분리", {.4f,.85f,1,1});
+        addEnemy(eid++, "관측소 방어 드론", {6,-5}, 75,1,false,false);
+        addEnemy(eid++, "관측소 방어 드론", {-6,6}, 75,1,false,false);
+        addEnemy(eid++, "관측소 지휘 드론", {10,8}, 240,2,true,false);
+        break;
+    case Archetype::NestContainment:
+        enc.subtitle = "변이 개체 제압 → 무기로 공명 둥지 3개 파괴 → 부화 개체 격퇴·확산 억제 보고";
+        enc.stageObjectivesTotal = 3;
+        addNode(0,0,{0,0}, "생태 경계 단말 / 둥지 확산 억제·보고", {.4f,1,.7f,1});
+        addNode(1,2,{-7,-5}, "공명 둥지 A · 무기로 파괴", {.5f,.95f,.3f,1});
+        addNode(2,2,{8,-4}, "공명 둥지 B · 무기로 파괴", {.5f,.95f,.3f,1});
+        addNode(3,2,{0,8}, "공명 둥지 C · 무기로 파괴", {.5f,.95f,.3f,1});
+        addEnemy(eid++, "둥지 파수 개체", {4,-4}, 85,1,false,true);
+        addEnemy(eid++, "둥지 파수 개체", {-4,4}, 85,1,false,true);
+        addEnemy(eid++, "부화 포식자", {-8,-6}, 100,2,false,true);
+        addEnemy(eid++, "부화 포식자", {9,-5}, 100,2,false,true);
+        addEnemy(eid++, "공명 모체", {1,9}, 220,2,true,true);
+        break;
     case Archetype::RelayDefenseHold:
     default:
         enc.subtitle = "냉각 밸브 2곳 조작 · 1파 저지 → 임시 비컨 26초 2웨이브 실시간 방어";
@@ -716,9 +760,10 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         }
         Archetype type = ArchetypeForRegion(reg.definition.kind, h);
         // Ensure all 10 archetypes are strongly represented across the planet!
-        if (usedTypes.size() < size_t(Archetype::Count) && usedTypes.count(type))
+        if (usedTypes.size() < size_t(Archetype::AncientFauna) && usedTypes.count(type) &&
+            reg.definition.kind != world::RegionKind::AncientRuins)
         {
-            for (int a = 0; a < int(Archetype::Count); ++a)
+            for (int a = 0; a < int(Archetype::AncientFauna); ++a)
             {
                 if (!usedTypes.count(Archetype(a)))
                 {
@@ -738,12 +783,34 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         state.live.push_back(std::move(enc));
     }
 
+    bool droneSite = false, nestSite = false;
+    for (const auto &reg : planet.regions)
+    {
+        if (reg.center.space != world::SpaceKind::Surface) continue;
+        const bool ruins = reg.definition.kind == world::RegionKind::AncientRuins;
+        const bool drone = !droneSite && reg.definition.kind == world::RegionKind::Outpost;
+        const bool nest = !nestSite && reg.definition.kind == world::RegionKind::Wilderness;
+        if (!ruins && !drone && !nest) continue;
+        const auto seed = HashString(reg.definition.id+":field_v2:"+key);
+        auto point = findClearAnchor(reg.access.position, 90., 260., seed);
+        if (!point) continue;
+        EncounterInstance enc;
+        enc.id = "field_v2_"+reg.definition.id;
+        enc.regionId = reg.definition.id;
+        enc.archetype = ruins ? Archetype::AncientFauna : drone ? Archetype::DroneSalvage : Archetype::NestContainment;
+        enc.surfaceSpace = true;
+        enc.surfaceAnchor = *point;
+        BuildArchetypeLayout(enc, seed);
+        state.live.push_back(std::move(enc));
+        droneSite |= drone;
+        nestSite |= nest;
+    }
     // 2) Roaming roadside & wilderness dynamic encounter pockets safely outside Halo urban perimeter
     const auto *halo = planet.regions.empty() ? nullptr : &planet.regions.front();
     if (halo)
     {
         const double haloOuter = (std::max)(halo->boundingRadiusMeters + 65.0, 360.0);
-        const Archetype roamTypes[] = {Archetype::ConvoyAmbush,     Archetype::RogueDroneSwarm,
+    const Archetype roamTypes[] = {Archetype::ConvoyAmbush,     Archetype::RogueDroneSwarm,
                                        Archetype::SmugglerStandoff, Archetype::RelayDefenseHold,
                                        Archetype::CrashedFreighter, Archetype::MissingPatrol};
         for (size_t i = 0; i < 6; ++i)
@@ -791,6 +858,9 @@ void WorldEncounters::SyncSaveRecords()
             continue;
         }
         state.saved.push_back({enc.id, enc.archetype, enc.phase, enc.choice, enc.stageObjectivesDone, enc.rewardClaimed});
+        for (const auto &node : enc.nodes)
+            if (node.requiredStage == 2 && node.completed && node.index >= 0 && node.index < 64)
+                state.saved.back().completedNodeMask |= std::uint64_t(1) << node.index;
     }
 }
 
@@ -816,19 +886,26 @@ void WorldEncounters::ApplySavedRecords()
                     e.health = 0;
                 }
             }
+            else if (enc->phase == Phase::Stage1)
+            {
+                SpawnWaveEnemies(*enc,1);
+            }
             else if (enc->phase == Phase::Stage2)
             {
                 int marked = 0;
                 for (auto &n : enc->nodes)
                 {
-                    if (n.requiredStage == 2 && marked < enc->stageObjectivesDone)
+                    if (n.requiredStage == 2)
                     {
-                        n.completed = true;
-                        ++marked;
+                        n.completed = rec.completedNodeMask ?
+                            (rec.completedNodeMask & (std::uint64_t(1) << n.index)) != 0 : marked < enc->stageObjectivesDone;
+                        if (n.completed) ++marked;
                     }
                 }
             }
-            else if (enc->phase == Phase::Stage3)
+            if (enc->archetype == Archetype::NestContainment && enc->phase == Phase::Stage2 && rec.stageObjectivesDone > 0)
+                SpawnWaveEnemies(*enc,2);
+            if (enc->phase == Phase::Stage3)
             {
                 for (auto &n : enc->nodes)
                 {
@@ -909,6 +986,13 @@ void WorldEncounters::Update(float dt)
             continue;
         }
 
+        // Native wildlife is a geographic hazard, independent of accepting a quest.
+        if (enc.archetype == Archetype::AncientFauna && enc.phase == Phase::Dormant && distToCenter < 65.f)
+        {
+            enc.phase = Phase::Stage3;
+            SpawnWaveEnemies(enc, 2);
+            SyncSaveRecords();
+        }
         // RelayDefenseHold 26-second live wave defense timer!
         if (enc.archetype == Archetype::RelayDefenseHold && enc.phase == Phase::Stage3)
         {
@@ -1136,6 +1220,27 @@ void WorldEncounters::AdvanceStageIfReady(EncounterInstance &enc)
     }
 }
 
+bool WorldEncounters::DamageNode(EncounterInstance &enc, Vector2 point, int damage)
+{
+    if (enc.archetype != Archetype::NestContainment || enc.phase != Phase::Stage2 || damage <= 0) return false;
+    for (auto &node : enc.nodes)
+    {
+        if (node.requiredStage != 2 || node.completed || Game::Distance(point, node.offset) > (enc.surfaceSpace ? 2.2f : 1.1f)) continue;
+        node.integrity = (std::max)(0, node.integrity-damage);
+        if (node.integrity == 0)
+        {
+            node.completed = true;
+            ++enc.stageObjectivesDone;
+            SpawnWaveEnemies(enc, 2);
+            if (enc.stageObjectivesDone >= enc.stageObjectivesTotal) enc.phase = Phase::Stage3;
+            Game::Get().ShowNotice("공명 둥지 파괴 ("+std::to_string(enc.stageObjectivesDone)+"/3) · 부화 개체 접근!");
+            SyncSaveRecords();
+        }
+        return true;
+    }
+    return false;
+}
+
 bool WorldEncounters::HitAtWorldPoint(const world::SurfacePoint &point, int damage, bool playerOwned)
 {
     if (!playerOwned)
@@ -1156,6 +1261,7 @@ bool WorldEncounters::HitAtWorldPoint(const world::SurfacePoint &point, int dama
         const auto frame = world::SurfaceGeometry::Frame(enc.surfaceAnchor);
         const auto rel = world::SurfaceAtlas::Project(frame, point, session->Planet().radiusMeters);
         const Vector2 hitOff{float(rel.x), float(rel.y)};
+        if (DamageNode(enc, hitOff, damage)) return true;
         for (auto &e : enc.enemies)
         {
             if (e.active && e.health > 0 && Game::Distance(hitOff, e.offset) <= e.radius * 2.f + .8f)
@@ -1181,6 +1287,7 @@ bool WorldEncounters::HitAtLegacyPoint(Vector2 pos, int damage, bool playerOwned
             continue;
         }
         const Vector2 hitOff{pos.x - enc.legacyAnchor.x, pos.y - enc.legacyAnchor.y};
+        if (DamageNode(enc, hitOff, damage)) return true;
         for (auto &e : enc.enemies)
         {
             if (e.active && e.health > 0 && Game::Distance(hitOff, e.offset) <= e.radius + .45f)
@@ -1207,6 +1314,11 @@ bool WorldEncounters::TryMelee(Vector2 playerPos, float yaw, bool surfaceMode)
         {
             continue;
         }
+        if (enc.archetype == Archetype::NestContainment && enc.phase == Phase::Stage2)
+            for (auto &node : enc.nodes)
+                if (!node.completed && node.requiredStage == 2 && Game::Distance(*pOffOpt,node.offset) < (surfaceMode ? 3.8f : 1.9f) &&
+                    std::fabs(WrapAngle(std::atan2(node.offset.y-pOffOpt->y,node.offset.x-pOffOpt->x)-yaw)) < 1.35f)
+                    hit |= DamageNode(enc,node.offset,36);
         const float reach = surfaceMode ? 3.8f : 1.9f;
         for (auto &e : enc.enemies)
         {
@@ -1354,11 +1466,12 @@ void WorldEncounters::OpenBriefingDialogue(EncounterInstance &enc)
                 return;
             }
             state.activeEncounterId = live->id;
-            if (live->archetype == Archetype::ConvoyAmbush)
+            if (live->archetype == Archetype::ConvoyAmbush || live->archetype == Archetype::DroneSalvage ||
+                live->archetype == Archetype::NestContainment)
             {
                 live->phase = Phase::Stage1;
                 SpawnWaveEnemies(*live, 1);
-                Game::Get().ShowNotice(live->title + " [1/4단계] 1차 약탈자 매복대를 격퇴하세요!");
+                Game::Get().ShowNotice(live->title + " [1/4단계] 현장 경계 개체부터 제압하세요!");
             }
             else if (live->archetype == Archetype::OutlawBountyRaid || live->archetype == Archetype::RogueDroneSwarm ||
                      live->archetype == Archetype::RelayDefenseHold)
@@ -1505,6 +1618,14 @@ bool WorldEncounters::Interact()
             {
                 if (enc.phase == Phase::Dormant)
                 {
+                    if (enc.archetype == Archetype::AncientFauna)
+                    {
+                        enc.phase = Phase::Stage3;
+                        SpawnWaveEnemies(enc, 2);
+                        SyncSaveRecords();
+                        Game::Get().ShowNotice("토착 생명체 경계 구역 / 접근하면 공명 포식자가 반응합니다. 우회해서 탐사할 수도 있습니다.");
+                        return true;
+                    }
                     OpenBriefingDialogue(enc);
                     return true;
                 }
@@ -1517,6 +1638,11 @@ bool WorldEncounters::Interact()
             }
             if (n.requiredStage == 2 && enc.phase == Phase::Stage2)
             {
+                if (enc.archetype == Archetype::NestContainment)
+                {
+                    Game::Get().ShowNotice("공명 둥지 / 총기나 근접 공격으로 핵을 파괴하세요. 첫 둥지가 깨지면 부화 개체가 몰려듭니다.");
+                    return true;
+                }
                 n.completed = true;
                 ++enc.stageObjectivesDone;
                 if (enc.stageObjectivesDone >= enc.stageObjectivesTotal)

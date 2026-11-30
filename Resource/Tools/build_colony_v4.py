@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import sys
@@ -53,6 +54,12 @@ def make_materials():
     return mats
 
 
+def texture_file(family, channel):
+    basename = family+"_"+channel+".png"
+    current = TEX/basename
+    return current if current.is_file() else TEX.parent/basename
+
+
 def images_for_blender(mats):
     for key,mat in mats.items():
         color,rough,metal,family,strength=PALETTE[key]
@@ -61,9 +68,12 @@ def images_for_blender(mats):
         tree=mat.node_tree
         principled=tree.nodes["Principled BSDF"]
         for prefix in ("BaseColor","Normal","ORM","Emissive"):
+            path=texture_file(family,prefix)
+            if prefix=="Emissive" and not strength and not path.is_file():
+                continue
             image=bpy.data.images.get(family+"_"+prefix+".png")
             if image is None:
-                image=bpy.data.images.load(str(TEX/(family+"_"+prefix+".png")))
+                image=bpy.data.images.load(str(path))
                 image.colorspace_settings.name="Non-Color" if prefix in {"ORM","Normal"} else "sRGB"
             sampler=tree.nodes.new("ShaderNodeTexImage")
             sampler.image=image
@@ -100,12 +110,15 @@ def glb_materials(path):
         pbr=material.setdefault("pbrMetallicRoughness",{})
         maps={}
         for kind in ("BaseColor","Normal","ORM","Emissive"):
+            source=texture_file(family,kind)
+            if kind=="Emissive" and not emission and not source.is_file():
+                continue
             key=family+"_"+kind
             if key not in image_slots:
                 images=doc.setdefault("images",[])
                 textures=doc.setdefault("textures",[])
                 index=len(images)
-                images.append({"name":key,"uri":"../../Textures/ColonyV4/"+key+".png"})
+                images.append({"name":key,"uri":Path(os.path.relpath(source,path.parent)).as_posix()})
                 image_slots[key]=len(textures)
                 textures.append({"sampler":0,"source":index})
             maps[kind]={"index":image_slots[key]}

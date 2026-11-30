@@ -435,6 +435,41 @@ void AuthoredCoreContracts()
     Check(anotherSeed.cityCores && anotherSeed.cityCores->cities.front().lots.size() == 1,
           "Changing the planet seed retains its authored core contract");
 }
+void RoadDeckContacts()
+{
+    auto plan = FlatPlanet(4800000);
+    const auto &planet = plan->terrain.Planet();
+    std::atomic_bool cancel{false};
+    const auto key = CubeSphere::Address(planet, G::FromDegrees(0,0), 16);
+    auto source = SurfaceChunk::Build(*plan,key,16,cancel);
+    SurfaceChunk chunk = *source;
+    chunk.contactRoads = {{{-10,0,1},{10,0,1},3,2,3,false}};
+    auto center = G::FromLocal(chunk.frame,{0,0,0},planet.radiusMeters);
+    auto curb = G::FromLocal(chunk.frame,{0,4,0},planet.radiusMeters);
+    const auto deck = G::FromLocal(chunk.frame,{0,0,1},planet.radiusMeters).altitudeMeters;
+    Check(std::abs(chunk.Contact(center).heightMeters-deck-.004)<.003, "Street contact must follow the visible deck, not the terrain below");
+    Check(std::abs(chunk.Contact(curb).heightMeters-deck-.149)<.003, "Sidewalk contact must include the authored curb height");
+    chunk.contactRoads.front().layered = true;
+    chunk.contactRoads.front().a.z = chunk.contactRoads.front().b.z = 8;
+    Check(chunk.Contact(center).heightMeters < deck+1., "Walking below a viaduct must not snap onto its deck");
+    center.altitudeMeters = deck+6.9;
+    Check(chunk.Contact(center).heightMeters > deck+6., "A vehicle on the upper deck must remain on it");
+    chunk.contactRoads.clear();
+    chunk.traversalPads = {{0,0,0}};
+    center = G::FromLocal(chunk.frame,{0,0,0},planet.radiusMeters);
+    Check(std::abs(chunk.Contact(center).heightMeters-chunk.frame.origin.altitudeMeters-.129)<.003,
+          "Warp arrival contact must match the visible central pad");
+    GeneratedPlanet landmarks = *plan;
+    landmarks.relays.resize(1);
+    landmarks.relays.front().location.position = center;
+    ContentCollision collision;
+    Check(!collision.Blocked(landmarks,center,.32),"Warp arrival centre must stay unobstructed");
+    auto post = G::FromLocal(G::Frame(center),{-1.3,2.5,1.4},planet.radiusMeters);
+    Check(collision.Blocked(landmarks,post,.1,true,.2),"Delivered warp pylon must block a hull at its height");
+    post = G::FromLocal(G::Frame(center),{-1.3,2.5,5.5},planet.radiusMeters);
+    Check(!collision.Blocked(landmarks,post,3.,true,.4),"Wide aircraft above a pylon must use vertical, not horizontal, clearance");
+}
+
 void MeshSeamsAndContacts()
 {
     auto plan = FlatPlanet(4800000);
@@ -775,6 +810,7 @@ int main()
 {
     try
     {
+        RoadDeckContacts();
         MeshSeamsAndContacts();
         QueueCancellationAndWorldSwitch();
         FaultAndShutdown();

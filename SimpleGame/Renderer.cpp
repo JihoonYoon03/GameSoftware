@@ -2417,6 +2417,11 @@ bool Renderer::DrawMineDarkness()
     };
     pushLight(world.playerPosition.x, world.playerPosition.y, 2.8f, .8f);
     pushLight(world.playerPosition.x, world.playerPosition.y, 12.f, 1.f);
+    // Pattern glow must illuminate warnings in the GPU darkness mask as well as the CPU fallback.
+    // Reserve slots before muzzle/tracer lights; the fixed light budget remains 24.
+    for (const auto &enemy : state.enemies)
+        if (enemy.health > 0 && enemy.phase != game::MineAttackPhase::Idle && enemy.phase != game::MineAttackPhase::Recovery)
+            pushLight(enemy.position.x,enemy.position.y,12.f,.7f);
     for (const auto &lamp : state.lights)
     {
         if (!lamp.needsPower || powered)

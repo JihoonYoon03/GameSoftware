@@ -50,6 +50,8 @@ add_custom_target(GameRuntime
         "${PROJECT_SOURCE_DIR}/Resource/Runtime/game-assets.bin"
         "${PROJECT_SOURCE_DIR}/Resource/Runtime/manifest.json"
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/Runtime/"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "$<TARGET_FILE_DIR:SimpleGame>/Resource/UI/Export"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${PROJECT_SOURCE_DIR}/Resource/UI/Export" "$<TARGET_FILE_DIR:SimpleGame>/Resource/UI/Export"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -85,6 +87,14 @@ if(BUILD_TESTING)
                 TIMEOUT 600)
         endif()
     endforeach()
+    add_test(NAME FieldQuality COMMAND GameplayTests --field-quality)
+    set_tests_properties(FieldQuality PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "LOCALAPPDATA=${PROJECT_BINARY_DIR}/TestUserData/FieldQuality"
+        TIMEOUT 180)
+    add_test(NAME MineQuality COMMAND GameplayTests --mine-quality)
+    set_tests_properties(MineQuality PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        ENVIRONMENT "LOCALAPPDATA=${PROJECT_BINARY_DIR}/TestUserData/MineQuality"
+        TIMEOUT 180)
     add_test(NAME StoryFollowups COMMAND GameplayTests --story-followups)
     set_tests_properties(StoryFollowups PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         ENVIRONMENT "LOCALAPPDATA=${PROJECT_BINARY_DIR}/TestUserData/StoryFollowups"

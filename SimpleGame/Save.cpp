@@ -31,7 +31,7 @@ namespace tutorial
 namespace
 {
 constexpr std::uint64_t kMaximumFile = 16 * 1024 * 1024;
-constexpr unsigned kSchema = 16;
+constexpr unsigned kSchema = 17;
 void Require(bool value, const char *message)
 {
     if (!value)
@@ -152,6 +152,14 @@ template <class T> constexpr unsigned EnumCount()
     {
         return 5;
     }
+    else if constexpr (std::is_same_v<T, game::MineNodeKind>)
+    {
+        return 3;
+    }
+    else if constexpr (std::is_same_v<T, game::MineEnemyKind>)
+    {
+        return unsigned(game::MineEnemyKind::RuinBoss) + 1;
+    }
     else if constexpr (std::is_same_v<T, game::ItemKind>)
     {
         return 2;
@@ -268,6 +276,8 @@ class SaveArchive
         writer.FacilityRecord(c.game.facilityInterior);
         writer.StoryArcRecord(c.storyArc);
         writer.EncounterRecord(c.encounters);
+        writer.MineCombatRecord(c.mine);
+        writer.EncounterNodeRecords(c.encounters);
         Checkpoint clean;
         SaveArchive reader(true, writer.Bytes());
         reader.Value(clean);
@@ -283,6 +293,8 @@ class SaveArchive
         reader.FacilityRecord(clean.game.facilityInterior);
         reader.StoryArcRecord(clean.storyArc);
         reader.EncounterRecord(clean.encounters);
+        reader.MineCombatRecord(clean.mine);
+        reader.EncounterNodeRecords(clean.encounters);
         Require(reader.Finished(), "메모리 월드 기록에 지원하지 않는 데이터가 있습니다.");
         clean.game.playerMotion.mobility.RestoreStamina(c.game.playerMotion.mobility.Stamina(),
                                                         c.game.playerMotion.mobility.RegenDelay());
@@ -728,6 +740,10 @@ class SaveArchive
                 "저장된 무기 상태가 올바르지 않습니다.");
     }
     void Value(combat::Pistol &v)
+    {
+        Value(static_cast<combat::Firearm &>(v));
+    }
+    void Value(combat::PulseCarbine &v)
     {
         Value(static_cast<combat::Firearm &>(v));
     }
@@ -1364,6 +1380,54 @@ class SaveArchive
             EncounterRecord(v.worlds.at(key).encounters);
         }
     }
+    void Value(game::MineResourceNode &node)
+    {
+        Fields(node.position, node.kind, node.harvested, node.richYield, node.seed, node.failures);
+        Require(int(node.kind) >= 0 && int(node.kind) <= int(game::MineNodeKind::SupplyCrate) &&
+                    node.failures >= 0 && node.failures <= 3 && node.richYield > 0 && node.richYield <= 20 &&
+                    node.position.x >= 0 && node.position.y >= 0 && node.position.x < game::kMapSize && node.position.y < game::kMapSize,
+                "저장된 광산 채굴 지점이 올바르지 않습니다.");
+    }
+    void EncounterNodeRecords(encounters::WorldEncountersState &state)
+    {
+        std::uint64_t count = state.saved.size();
+        Value(count);
+        Require(count == state.saved.size(), "현장 목표 확장의 의뢰 수가 다릅니다.");
+        for (auto &record : state.saved) Value(record.completedNodeMask);
+    }
+    void MineCombatRecord(game::MineState &m)
+    {
+        Fields(m.bossAwakened, m.bossDefeated, m.resourceNodes, m.veinsHarvested, m.elitesDefeated,
+               m.loadout.primaryOwned, m.carbine);
+        std::uint64_t enemies = m.enemies.size();
+        Value(enemies);
+        Require(enemies == m.enemies.size(), "광산 전투 확장의 개체 수가 다릅니다.");
+        for (auto &e : m.enemies)
+        {
+            Fields(e.kind, e.maxHealth, e.sector, e.enraged, e.absorbedEnergy, e.patternCycle);
+            Require(int(e.kind) >= 0 && int(e.kind) <= int(game::MineEnemyKind::RuinBoss) &&
+                        e.maxHealth > 0 && e.maxHealth <= game::kRuinBossHealth && e.health >= 0 &&
+                        e.health <= e.maxHealth && e.absorbedEnergy >= 0 && e.absorbedEnergy <= 100000 &&
+                        e.patternCycle >= 0, "저장된 광산 적 상태가 올바르지 않습니다.");
+            if (reading) { e.phase = game::MineAttackPhase::Idle; e.patternCooldown = 1.5f; }
+        }
+    }
+    void MineCombatRecords(Campaign &v)
+    {
+        std::uint64_t count = v.worlds.size();
+        Value(count);
+        Require(count == v.worlds.size(), "광산 전투 확장의 월드 수가 다릅니다.");
+        std::set<std::string> keys;
+        auto entry = v.worlds.begin();
+        for (std::uint64_t i = 0; i < count; ++i)
+        {
+            std::string key = reading ? std::string() : (entry++)->first;
+            Value(key);
+            Require(v.worlds.count(key) && keys.insert(key).second, "광산 전투 확장의 월드 ID가 올바르지 않습니다.");
+            MineCombatRecord(v.worlds.at(key).mine);
+            EncounterNodeRecords(v.worlds.at(key).encounters);
+        }
+    }
     void Value(Checkpoint &v)
     {
         Fields(v.planet, v.layout, v.digest, v.pose, v.origin, v.bike, v.bikeHeading, v.mineReturn, v.game,
@@ -1557,7 +1621,7 @@ void Validate(const Checkpoint &c)
     {
         const size_t cells = game::kMapSize * game::kMapSize;
         Require(m.tiles.size() == cells && m.explored.size() == cells &&
-                    m.navigationDistances.size() == cells && m.enemies.size() == game::kEnemyPopulation &&
+                    m.navigationDistances.size() == cells && (m.enemies.size() == game::kEnemyPopulation || m.enemies.size() == game::kEnemyPopulation + 1) &&
                     m.survivors.size() <= 1024 && m.rescueGroups.size() <= 128 &&
                     m.riaRouteIndex <= m.riaRoute.size(),
                 "광산 현장 크기/인원 계약이 다릅니다.");
@@ -1742,6 +1806,18 @@ Campaign Decode(const std::filesystem::path &path)
             "저장 형식 버전이 다릅니다. 원본 파일은 변경하지 않았습니다.");
     Require(world::ContentLayout::SupportsRevision(envelope.layout),
             "저장된 도시 배치 버전이 현재 게임과 다릅니다.");
+    std::vector<unsigned char> mineCombatExtension;
+    if (envelope.schema >= 17)
+    {
+        Require(envelope.payload.size() >= 8, "광산 전투 확장의 길이 정보가 없습니다.");
+        SaveArchive footer(true, std::vector<unsigned char>(envelope.payload.end()-8, envelope.payload.end()));
+        std::uint64_t size = 0;
+        footer.Value(size);
+        Require(size > 0 && size <= envelope.payload.size()-8, "광산 전투 확장의 길이가 올바르지 않습니다.");
+        const size_t start = envelope.payload.size()-8-size_t(size);
+        mineCombatExtension.assign(envelope.payload.begin()+start, envelope.payload.end()-8);
+        envelope.payload.resize(start);
+    }
     std::vector<unsigned char> encounterExtension;
     if (envelope.schema >= 16)
     {
@@ -1983,6 +2059,47 @@ Campaign Decode(const std::filesystem::path &path)
         SaveArchive encArch(true, std::move(encounterExtension));
         encArch.EncounterRecords(result);
         Require(encArch.Finished(), "인카운터 확장에 지원하지 않는 데이터가 있습니다.");
+    }
+    if (envelope.schema >= 17)
+    {
+        SaveArchive mineCombat(true, std::move(mineCombatExtension));
+        mineCombat.MineCombatRecords(result);
+        Require(mineCombat.Finished(), "광산 전투 확장에 지원하지 않는 데이터가 있습니다.");
+    }
+    else
+    {
+        for (auto &[key, checkpoint] : result.worlds)
+        {
+            // Old Halo traffic routes crossed the newly protected home frontage. Retire
+            // only those ambient NPC cars on migration; owned vehicles and other routes survive.
+            auto &actors = checkpoint.transit.actors;
+            actors.erase(std::remove_if(actors.begin(),actors.end(),[](const auto &actor) {
+                return actor.city < 0 && !actor.airborne && actor.routeId.find("/r/halo_07/e/traffic5.") != std::string::npos;
+            }),actors.end());
+            auto &m = checkpoint.mine;
+            m.bossAwakened = m.bossDefeated = m.coordinatesRecorded || m.quest.AreCoordinatesFound();
+            if (!m.generated) continue;
+            // Older formats never wrote kinds or harvest nodes. Restore seeded, valid field content.
+            game::MineLevel seedMine;
+            seedMine.Map().Generate(m.seed);
+            m.resourceNodes = std::move(seedMine.GetState().resourceNodes);
+            m.resourceNodes.erase(std::remove_if(m.resourceNodes.begin(), m.resourceNodes.end(), [&](const auto &node) {
+                return m.tiles[size_t(int(node.position.y)*game::kMapSize+int(node.position.x))] == game::Tile::Wall;
+            }), m.resourceNodes.end());
+            int elites = 0;
+            for (size_t i = 0; i < m.enemies.size(); ++i)
+            {
+                auto &e = m.enemies[i];
+                e.sector = e.position.x < game::kMineGateX ? 1 : (e.position.x < 96 ? 2 : 3);
+                e.kind = i >= 18 && elites < 3 && e.sector == elites+1 ? game::MineEnemyKind::RuinElite :
+                         i%5 == 2 ? game::MineEnemyKind::Spitter : i%7 == 4 ? game::MineEnemyKind::ArmoredBrute : game::MineEnemyKind::Crawler;
+                if (e.kind == game::MineEnemyKind::RuinElite) ++elites;
+                e.maxHealth = e.kind == game::MineEnemyKind::RuinElite ? game::kRuinEliteHealth :
+                              e.kind == game::MineEnemyKind::ArmoredBrute ? 82 :
+                              e.kind == game::MineEnemyKind::Spitter ? 36 : game::kEnemyMaxHealth;
+                e.health = (std::min)(e.health, e.maxHealth);
+            }
+        }
     }
     ValidateCampaign(result);
     return result;
@@ -2251,6 +2368,7 @@ void CarryTraveler(const Checkpoint &source, Checkpoint &target)
     target.mine.player = source.mine.player;
     target.mine.loadout = source.mine.loadout;
     target.mine.pistol = source.mine.pistol;
+    target.mine.carbine = source.mine.carbine;
     target.game.playerGender = source.game.playerGender;
     target.game.playerHair = source.game.playerHair;
     target.game.uiPreferences = source.game.uiPreferences;
@@ -2456,6 +2574,12 @@ bool SaveSystem::Save(const std::filesystem::path &path)
         encFooter.Value(encSize);
         payload.insert(payload.end(), encArch.Bytes().begin(), encArch.Bytes().end());
         payload.insert(payload.end(), encFooter.Bytes().begin(), encFooter.Bytes().end());
+        SaveArchive mineCombat(false), mineFooter(false);
+        mineCombat.MineCombatRecords(candidate);
+        std::uint64_t mineSize = mineCombat.Bytes().size();
+        mineFooter.Value(mineSize);
+        payload.insert(payload.end(), mineCombat.Bytes().begin(), mineCombat.Bytes().end());
+        payload.insert(payload.end(), mineFooter.Bytes().begin(), mineFooter.Bytes().end());
         Require(payload.size() <= kMaximumFile, "저장 데이터가 허용 크기를 초과했습니다.");
         SaveArchive header(false);
         unsigned char magic[8] = {'S', 'G', 'W', 'O', 'R', 'L', 'D', 0};

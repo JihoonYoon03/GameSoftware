@@ -1998,11 +1998,13 @@ void WriteLegacyCheckpoint(const std::filesystem::path &current, const std::file
         return result;
     };
     const auto schema = number(8);
-    assert(schema >= 8 && schema <= 16 &&
+    assert(schema >= 8 && schema <= 17 &&
            ((version >= 1 && version <= 8) || version == 11 || version == 12 || version == 13 || version == 14 ||
             version == 15));
+    const size_t schema16End =
+        schema >= 17 ? bytes.size() - 8 - size_t(number(bytes.size() - 8)) : bytes.size();
     const size_t schema15End =
-        schema >= 16 ? bytes.size() - 8 - size_t(number(bytes.size() - 8)) : bytes.size();
+        schema >= 16 ? schema16End - 8 - size_t(number(schema16End - 8)) : schema16End;
     const size_t schema14End =
         schema >= 15 ? schema15End - 8 - size_t(number(schema15End - 8)) : schema15End;
     const size_t schema13End =
@@ -7015,13 +7017,241 @@ void TestPart2ContentAndUiOverhaul()
     g.Reset();
 }
 
+void TestFieldQualityUpdates()
+{
+    using namespace tutorial;
+    using namespace encounters;
+    auto &g = Game::Get();
+    PrepareCheckpointFixture();
+    assert(g.LeaveSurfaceMine());
+    CivicJustice::State().wanted = 0;
+    CivicJustice::State().heat = 0;
+    CivicJustice::State().bullets.clear();
+    auto &we = WorldEncounters::Get();
+    we.PopulateForCurrentWorld();
+    auto site = [&](Archetype kind) -> EncounterInstance & {
+        auto &live = we.State().live;
+        const auto found = std::find_if(live.begin(),live.end(),[&](const auto &e) { return e.archetype == kind; });
+        assert(found != live.end());
+        return *found;
+    };
+    auto &nest = site(Archetype::NestContainment);
+    assert(g.RelocateSurfaceSurvey(nest.surfaceAnchor));
+    we.Update(.01f);
+    assert(we.Interact());
+    ReadDialogue();
+    assert(nest.phase == Phase::Stage1);
+    for (auto &enemy : nest.enemies)
+        if (enemy.wave == 1) assert(we.HitAtWorldPoint(we.ToSurfaceWorld(nest,enemy.offset),10000,true));
+    assert(nest.phase == Phase::Stage2);
+    assert(we.HitAtWorldPoint(we.ToSurfaceWorld(nest,nest.nodes[2].offset),80,true));
+    assert(nest.nodes[2].completed && !nest.nodes[1].completed && nest.stageObjectivesDone == 1);
+    assert(std::any_of(nest.enemies.begin(),nest.enemies.end(),[](const auto &e) { return e.wave == 2 && e.active; }));
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    assert(g.RelocateSurfaceSurvey(plan->Region("halo_07").access.position));
+    const auto file = std::filesystem::path("x64/RevisionChecks") / "field-quality-schema17.sav";
+    assert(SaveSystem::Save(file) && SaveSystem::CheckFile(file));
+    we.Reset();
+    assert(SaveSystem::Load(file));
+    WaitForCheckpointLoad();
+    we.PopulateForCurrentWorld();
+    auto &restored = site(Archetype::NestContainment);
+    assert(restored.nodes[2].completed && !restored.nodes[1].completed && restored.stageObjectivesDone == 1);
+    assert(g.RelocateSurfaceSurvey(restored.surfaceAnchor));
+    we.Update(.01f);
+    for (int node : {1,3}) assert(we.HitAtWorldPoint(we.ToSurfaceWorld(restored,restored.nodes[size_t(node)].offset),80,true));
+    assert(restored.phase == Phase::Stage3);
+    for (auto &enemy : restored.enemies)
+        if (enemy.active && enemy.health > 0) assert(we.HitAtWorldPoint(we.ToSurfaceWorld(restored,enemy.offset),10000,true));
+    assert(restored.phase == Phase::Stage4);
+    auto &drone = site(Archetype::DroneSalvage);
+    assert(g.RelocateSurfaceSurvey(drone.surfaceAnchor));
+    we.Update(.01f);
+    assert(we.Interact());
+    ReadDialogue();
+    assert(drone.phase == Phase::Stage1 && std::any_of(drone.enemies.begin(),drone.enemies.end(),[](const auto &e) {
+        return e.active && e.kind == EncounterEnemyKind::Drone;
+    }));
+    auto &fauna = site(Archetype::AncientFauna);
+    assert(g.RelocateSurfaceSurvey(fauna.surfaceAnchor));
+    we.Update(.01f);
+    assert(fauna.phase == Phase::Stage3 && std::any_of(fauna.enemies.begin(),fauna.enemies.end(),[](const auto &e) {
+        return e.active && e.kind == EncounterEnemyKind::Alien;
+    }));
+    g.Reset();
+}
+
+void TestMineQualityUpdates()
+{
+    using namespace tutorial;
+    auto &g = Game::Get();
+    g.Reset();
+    ReadyMine();
+    auto &mine = GameLevels::Mine();
+    auto &ms = mine.GetState();
+    auto &w = g.GetState();
+    mine.AddExperience(100);
+    assert(!ms.loadout.HasPrimary()); // Level growth and ordinary mining never grant the frontier reward.
+    ms.drops.clear();
+    for (int i = 0; i < 100; ++i)
+    {
+        ms.enemies[0].health = 1;
+        ms.enemies[0].kind = MineEnemyKind::Crawler;
+        assert(mine.Combat().DamageEnemy(0,2));
+    }
+    assert(ms.drops.size() >= 15 && ms.drops.size() <= 45);
+    assert(!ms.loadout.HasPrimary());
+    bool finished = false;
+    FieldMinigame::Begin(FieldMinigameKind::ExtractionTiming,"timing","timing",123,
+        [&](const auto &out) { finished = out.succeeded; },{},3);
+    FieldMinigame::HandleKey('\t');
+    assert(FieldMinigame::Active() && !finished);
+    const float initialWidth = FieldMinigame::State().zoneHalfWidth;
+    for (int strike = 0; strike < 3; ++strike)
+    {
+        for (int tick = 0; tick < 1000; ++tick)
+        {
+            const auto &f = FieldMinigame::State();
+            if (std::abs(f.needlePos-f.zoneCenter) < f.zoneHalfWidth*.15f) break;
+            FieldMinigame::Update(.005f);
+        }
+        FieldMinigame::HandleKey(' ');
+        if (strike < 2) assert(FieldMinigame::State().zoneHalfWidth < initialWidth);
+    }
+    assert(finished && !FieldMinigame::Active());
+    ms.player.maxHealth = ms.player.health = 500;
+    mine.ResourceFailure(0);
+    mine.ResourceFailure(0);
+    const auto hp = ms.player.health;
+    mine.ResourceFailure(0);
+    assert(ms.resourceNodes[0].harvested && ms.resourceNodes[0].failures == 3 && ms.player.health < hp);
+    assert(!mine.HarvestResourceNode(0,true));
+    for (auto &e : ms.enemies) { e.health = 0; e.respawnSeconds = 1000; }
+    mine.RuinDialogue("test/guardian-awakening",{{"original","리아","","기존 문양 조사 기록",{}}});
+    assert(!ms.bossAwakened && Dialogue::Active());
+    ReadDialogue();
+    assert(ms.bossAwakened && ms.enemies.size() == kEnemyPopulation+1);
+    auto &boss = ms.enemies.back();
+    assert(boss.kind == MineEnemyKind::RuinBoss && boss.health == kRuinEliteHealth*5);
+    ms.invulnerability = 0;
+    w.playerPosition = {104.5f,91.5f};
+    boss.patternCooldown = 0;
+    mine.Combat().UpdateEnemies(.02f);
+    assert(boss.phase == MineAttackPhase::ChargeWindup);
+    const auto target = boss.patternTarget, origin = boss.position;
+    w.playerPosition.y += 3.f;
+    mine.Combat().UpdateEnemies(.75f);
+    assert(boss.phase == MineAttackPhase::ChargeWindup && boss.position.x == origin.x && boss.patternTarget.y == target.y);
+    mine.Combat().UpdateEnemies(.24f);
+    assert(boss.phase == MineAttackPhase::Charge);
+    const int safeHp = ms.player.health;
+    mine.Combat().UpdateEnemies(.4f);
+    assert(ms.player.health == safeHp);
+    boss.phase = MineAttackPhase::Absorb;
+    boss.patternSeconds = 3;
+    const int health = boss.health;
+    mine.Combat().DamageEnemy(ms.enemies.size()-1,kRuinBossHealth/6);
+    assert(boss.health == health && boss.enraged);
+    mine.Combat().UpdateEnemies(.5f);
+    assert(boss.phase == MineAttackPhase::Absorb && std::abs(boss.patternSeconds-2.5f)<.001f);
+    boss.phase = MineAttackPhase::EnergyWindup;
+    boss.patternSeconds = .01f;
+    w.playerPosition = {boss.position.x+2,boss.position.y};
+    boss.safeZones = {w.playerPosition,w.playerPosition,w.playerPosition};
+    ms.invulnerability = 0;
+    mine.Combat().UpdateEnemies(.02f);
+    assert(ms.player.health == safeHp);
+    boss.phase = MineAttackPhase::EnergyWindup;
+    boss.patternSeconds = .01f;
+    for (auto &zone : boss.safeZones) zone = {boss.position.x-4,boss.position.y};
+    mine.Combat().UpdateEnemies(.02f);
+    assert(ms.player.health < safeHp);
+    boss.phase = MineAttackPhase::Recovery;
+    assert(mine.Combat().DamageEnemy(ms.enemies.size()-1,kRuinBossHealth+1));
+    assert(ms.bossDefeated);
+    ReadDialogue();
+    mine.Combat().UpdateEnemies(20.f);
+    assert(boss.health == 0); // A story boss never enters the ordinary fifteen-second respawn loop.
+    g.Reset();
+    auto &chapter = GameLevels::Chapter();
+    chapter.Enter(true);
+    ReadDialogue();
+    assert(!GameLevels::Mine().GetState().loadout.HasPrimary());
+    for (auto &person : chapter.GetState().scrappers) person.combat.health = 0;
+    const auto interactions = chapter.Interactions();
+    const auto ledger = std::find_if(interactions.begin(),interactions.end(),[](const auto &point) {
+        return point.action == ChapterAction::Ledger;
+    });
+    assert(ledger != interactions.end());
+    w.playerPosition = ledger->position;
+    chapter.Interact();
+    assert(GameLevels::Mine().GetState().loadout.HasPrimary());
+    ReadDialogue();
+    g.Reset();
+    PrepareCheckpointFixture();
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const auto homePoint = g.SurfaceCities()->Point(*g.Surface(),0,kHomeDoor);
+    assert(homePoint);
+    const auto home = *homePoint;
+    const auto homeFrame = world::SurfaceGeometry::Frame(home);
+    for (const auto &key : world::ContentLayout::Near(*plan,home,40))
+    {
+        const auto cell = world::ContentLayout::Generate(*plan,key);
+        for (const auto &road : cell.streets)
+            for (size_t i = 1; i < road.points.size(); ++i)
+            {
+                const auto a = world::SurfaceGeometry::ToLocal(homeFrame,road.points[i-1],g.Surface()->Planet().radiusMeters);
+                const auto b = world::SurfaceGeometry::ToLocal(homeFrame,road.points[i],g.Surface()->Planet().radiusMeters);
+                const double dx = b.x-a.x, dy = b.y-a.y, length2 = dx*dx+dy*dy;
+                const double t = length2 > .001 ? std::clamp((-a.x*dx-a.y*dy)/length2,0.,1.) : 0.;
+                assert(std::hypot(a.x+dx*t,a.y+dy*t) > road.widthMeters*.5);
+            }
+        for (const auto &intersection : cell.intersections)
+            assert(world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters,home,intersection.center) > intersection.radiusMeters);
+    }
+    mine.AwakenRuinBoss();
+    ms.enemies.back().health = 777;
+    ms.enemies.back().enraged = true;
+    ms.resourceNodes[0].failures = 2;
+    ms.loadout.GrantPrimary();
+    ms.loadout.Select(combat::WeaponSlot::Secondary);
+    const auto file = std::filesystem::path("x64/RevisionChecks") / "mine-quality-schema17.sav";
+    assert(SaveSystem::Save(file) && SaveSystem::CheckFile(file));
+    ms.resourceNodes[0].failures = 0;
+    ms.loadout = {};
+    ms.loadout.GrantPistol();
+    assert(SaveSystem::Load(file));
+    WaitForCheckpointLoad();
+    assert(ms.bossAwakened && ms.enemies.back().health == 777 && ms.enemies.back().enraged &&
+           ms.resourceNodes[0].failures == 2 && ms.loadout.HasPrimary());
+    g.Reset();
+}
+
 int main(int argc, char **argv)
 try
 {
+    if (argc > 1 && std::string(argv[1]) == "--checkpoint-compat")
+    {
+        TestWorldCheckpoints();
+        std::cout << "Checkpoint compatibility and world restore checks passed.\n";
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--field-quality")
+    {
+        TestFieldQualityUpdates();
+        std::cout << "Field quality: nest destruction/waves/save, drone combat and native fauna passed.\n";
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--mine-quality")
+    {
+        TestMineQualityUpdates();
+        std::cout << "Mine quality: loot, timing, failure, boss warning/pattern/absorption checks passed.\n";
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--encounters")
     {
         TestWorldEncounters();
-        std::cout << "WorldEncounters (10 archetypes, 4-stage combat/escort/branch/hold, scanner, Schema 16) passed.\n";
+        std::cout << "WorldEncounters (13 archetypes, combat/escort/branch/hold/nests/fauna, scanner, save) passed.\n";
         return 0;
     }
     if (argc > 1 && std::string(argv[1]) == "--story-arc")
@@ -7173,6 +7403,8 @@ try
     TestFullChapterOneStoryArc();
     TestWorldEncounters();
     TestPart2ContentAndUiOverhaul();
+    TestMineQualityUpdates();
+    TestFieldQualityUpdates();
     TestConnectedOverworld();
     TestCityQuestAccess();
     TestImportedWorldAndFlights();

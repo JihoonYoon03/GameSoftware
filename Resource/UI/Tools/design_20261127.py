@@ -49,8 +49,6 @@ def apply(g, component):
     focus+='<ellipse cx="64" cy="32" rx="56" ry="23" fill="none" stroke="#b4eee1" stroke-width="1.5" stroke-dasharray="37 9"/>'
     focus+='<path d="M64 2v9m0 42v9M1 32h10m106 0h10" fill="none" stroke="#b4eee1" stroke-width="2"/>'
     part("world_focus_ring",128,64,focus,role="project_to_ground; transparent center")
-    part("holo_wrist_emitter",64,64,
-         '<circle cx="32" cy="32" r="25" fill="none" stroke="#a6e6cf" stroke-width="2" stroke-dasharray="31 8"/><circle cx="32" cy="32" r="17" fill="none" stroke="#4d858c"/><path d="M32 3v9m0 40v9M3 32h9m40 0h9" stroke="#a6e6cf" stroke-width="2"/>')
 
     ticks = '<circle cx="256" cy="256" r="217" fill="none" stroke="#4f777e"/><circle cx="256" cy="256" r="238" fill="none" stroke="#7dbcb8" stroke-width="1.5"/>'
     for i in range(72):
@@ -164,7 +162,6 @@ def apply(g, component):
             b+=f'<image x="196" y="183" width="416" height="416" href="{map_previews["erma"]}"/>'
             b+='<g clip-path="url(#planetClip)"><path d="M200 348h410m-420 99h430M398 182c-158 88-158 322 0 417M406 182c158 88 158 322 0 417" fill="none" stroke="#86b5ae" stroke-opacity=".39"/></g>'
             b+=icon("map_cluster_subquest",452,325,28,gold)+icon("destination",322,435,25,ink)
-            b+=sprite("holo_wrist_emitter",117,583,48,48,"ui-icon")
         b+=text("선택한 행성" if space else "지도 표식",839,214,21,weight=700)
         if space:
             b+=text("에르마",839,267,26,cyan,700)

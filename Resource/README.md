@@ -1,5 +1,7 @@
 # 에르마 · 헤일로 Blender 리소스
 
+> 2026-11-29 정리: 게임 건물은 `Documentation/colony_v4_assets.json`의 ColonyV4 출력을 사용한다. 구형 `Export/Buildings`·`Export/MeasuredBuildings` 파일과 폐기된 중간 프로젝트는 제거했다. 아래 기존 라이브러리 수치·미리보기는 제작 기록이며, 현행 게임 출력 목록은 Runtime manifest와 통합 개발 문서 73절을 따른다. 편집 가능한 원본과 애니메이션·후속 자산은 보존한다.
+
 세계관에 맞춘 조립식 로우 폴리 그래픽 팩입니다. 모든 작업 파일은 이 Resource 폴더 안에 있습니다.
 
 **제작 원칙은 디테일 우선입니다.** 필요한 형상과 기능 디테일을 먼저 만든 뒤 불필요한 면을 정리합니다. 기존 v3 납품은 파트당 최대 200삼각형을 적용합니다. 신규/CQ-11 v4 자산은 크기에 따라 파트당 LOD0 최대 400~5,000삼각형이며, 조립체의 상한과 LOD·그림자 프록시는 자산 종류별 표를 따릅니다. 게임 적용은 R1·R2 통합 검증을 전제로 합니다. 한도를 맞추려고 파트를 나누거나 모델 파일을 늘리지 않습니다. [최신 예산·v4 상한 기준](Documentation/POLYGON_BUDGET_ko.md) · [렌더 최적화/리소스 계약](RENDER_RESOURCE_REQUEST.md) · [제작 파이프라인](Documentation/MODELING_PIPELINE_ko.md) · [이전/상세 원본/최적화 비교](Preview/23_detail_pipeline_comparison.png)

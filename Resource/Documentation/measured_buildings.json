@@ -7132,5 +7132,6 @@
         }
       ]
     }
-  }
+  },
+  "legacy_export_status": "retired: ColonyV4 replaces all runtime buildings; original dimensions/collision and Source/Measured_Buildings.blend remain authoring references. Run Tools/build_measured_buildings.py only when reviewing legacy geometry."
 }

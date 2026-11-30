@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Drawing.h"
 #include "Game.h"
 #include "ModelLibrary.h"
@@ -31,8 +31,13 @@ enum class Archetype : int
     MissingPatrol,        // 8. 실종 순찰대 흔적 3곳 추적 · 포위 돌파 · 귀환 호위
     SmugglerStandoff,     // 9. 밀수 현장 단서 2곳 조사 · 3방향 협상/전투/정보 분기
     RelayDefenseHold,     // 10. 임시 중계 비컨 30초 2웨이브 방어 · 냉각 밸브 조작
+    AncientFauna,         // Unprompted native wildlife near ancient ruins; defeat and recover a sample.
+    DroneSalvage,         // Automated defence salvage: suppress sentries, isolate cells, defeat command drone.
+    NestContainment,      // Destroy three physical resonance nests while defending against hatchlings.
     Count
 };
+
+enum class EncounterEnemyKind { Human, Alien, Drone };
 
 enum class Phase : int
 {
@@ -71,6 +76,7 @@ struct EncounterEnemy
     bool isBoss = false;
     bool meleeOnly = false;
     bool active = false;
+    EncounterEnemyKind kind = EncounterEnemyKind::Human;
 };
 
 struct EncounterNpc
@@ -100,6 +106,7 @@ struct EncounterNode
     bool hiddenUntilScanned = false;
     bool revealed = true;
     bool completed = false;
+    int integrity = 80; // Shootable resonance nests; completion is persisted in objective order.
 };
 
 struct EncounterBullet
@@ -160,6 +167,7 @@ struct EncounterSaveEntry
     ResolutionChoice choice = ResolutionChoice::None;
     int stageObjectivesDone = 0;
     bool rewardClaimed = false;
+    std::uint64_t completedNodeMask = 0;
 };
 
 struct WorldEncountersState
@@ -251,6 +259,7 @@ class WorldEncounters
     void GrantReward(EncounterInstance &enc, ResolutionChoice choice);
     void DamagePlayer(int amount);
     void DamageEnemy(EncounterInstance &enc, EncounterEnemy &enemy, int damage, bool playerOwned);
+    bool DamageNode(EncounterInstance &enc, Vector2 point, int damage);
     EncounterInstance *FindLive(const std::string &id);
     int AliveEnemies(const EncounterInstance &enc, int waveFilter = 0) const;
 };

@@ -171,6 +171,42 @@ SurfacePoint At(const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d loc
     point.altitudeMeters = p.terrain.Height(point);
     return point;
 }
+// Exact metre-space collision candidates from warp_and_mine_landmarks.json.
+// The central warp arrival disk and the mine passage remain intentionally open.
+bool TraversalLandmarkBlocked(const GeneratedPlanet &planet, const SurfacePoint &point,
+                              double clearance, bool heightAware, double verticalClearance)
+{
+    const double radius = planet.terrain.Planet().radiusMeters;
+    auto near = [&](const SurfacePoint &anchor) {
+        const double x = point.normal.x-anchor.normal.x, y = point.normal.y-anchor.normal.y, z = point.normal.z-anchor.normal.z;
+        const double reach = (8.+clearance)/radius;
+        return x*x+y*y+z*z <= reach*reach;
+    };
+    auto boxes = [&](const SurfacePoint &anchor, const std::vector<std::array<double,6>> &bounds) {
+        if (!near(anchor)) return false;
+        const auto local = G::ToLocal(G::Frame(anchor),point,radius);
+        for (const auto &box : bounds)
+        {
+            const double vertical = verticalClearance >= 0 ? verticalClearance : clearance;
+            if (heightAware && (local.z-vertical > box[5] || local.z+vertical < box[2])) continue;
+            if (local.x+clearance > box[0] && local.x-clearance < box[3] &&
+                local.y+clearance > box[1] && local.y-clearance < box[4]) return true;
+        }
+        return false;
+    };
+    static const std::vector<std::array<double,6>> warp = {
+        {-1.675,2.26,.037,-.945,2.75,3.1}, {.737,2.27,.037,1.46,2.76,3.1},
+        {2.4,-.229,.037,2.88,.229,1.4}};
+    for (const auto &relay : planet.relays) if (boxes(relay.location.position,warp)) return true;
+    static const std::vector<std::array<double,6>> mine = {
+        {-3.85,-3.1,-.13,.36,-2.13,3.28}, {-3.85,2.13,-.13,.36,3.1,3.28},
+        {-4.3,-4.79,-.43,1.48,-2.49,2.5}, {-4.3,2.49,-.43,1.48,4.79,2.5}};
+    if (planet.terrain.Planet().storyPlanet)
+        for (const auto &region : planet.regions)
+            if (region.definition.id == "mq00_mine") return boxes(region.access.position,mine);
+    return false;
+}
+
 bool Reserved(const GeneratedPlanet &p, const SurfacePoint &point, double radius)
 {
     const double planetRadius = p.terrain.Planet().radiusMeters;
@@ -519,6 +555,19 @@ bool ObbOverlap(const PlacedObb &a, const PlacedObb &b, double margin = 1.2)
     const double cb = std::cos(b.yaw), sb = std::sin(b.yaw);
     return !(separated(ca, sa) || separated(-sa, ca) || separated(cb, sb) || separated(-sb, cb));
 }
+bool StoryFrontageBlocked(const CityCore &core, Vector3d point, double clearance)
+{
+    for (const auto &lot : core.lots)
+    {
+        if (core.regionId != "halo_07" || lot.id != "building_0") continue;
+        const double dx = point.x-lot.positionMeters.x, dy = point.y-lot.positionMeters.y;
+        const double c = std::cos(lot.yaw), sn = std::sin(lot.yaw);
+        if (std::abs(dx*c+dy*sn) < lot.sizeMeters.x*.5+clearance+5. &&
+            std::abs(-dx*sn+dy*c) < lot.sizeMeters.y*.5+clearance+5.) return true;
+    }
+    return false;
+}
+
 void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d a,
                     Vector3d b, unsigned lanes, StreetKind kind, double startTrim, double endTrim,
                     double startWidthOverride = 0., double startElevOffset = 0., double endElevOffset = 0.)
@@ -659,8 +708,10 @@ void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const Generated
                 const double c = std::cos(lot.yaw), s = std::sin(lot.yaw);
                 const double lx = dx * c + dy * s;
                 const double ly = -dx * s + dy * c;
-                if (std::fabs(lx) < lot.sizeMeters.x * .5 + clear &&
-                    std::fabs(ly) < lot.sizeMeters.y * .5 + clear)
+                // Reserve the home mission terminal, doorway and parked bike frontage.
+                const double frontage = r.definition.id == "halo_07" && lot.id == "building_0" ? 5.0 : 0.0;
+                if (std::fabs(lx) < lot.sizeMeters.x * .5 + clear + frontage &&
+                    std::fabs(ly) < lot.sizeMeters.y * .5 + clear + frontage)
                 {
                     blockedByLandmark = true;
                     break;
@@ -1457,7 +1508,8 @@ ContentCell ContentLayout::Generate(const GeneratedPlanet &p, ContentCellKey key
 
         const auto *activeCore = p.cityCores ? p.cityCores->Find(r.definition.id) : nullptr;
         const bool authoredCore = activeCore && !activeCore->roads.empty();
-        if (inRingA && Inside(r, a, 4.) && !(authoredCore && Norm(a) < activeCore->radiusMeters + 8.))
+        const bool homeFrontage = activeCore && StoryFrontageBlocked(*activeCore,a,trimA);
+        if (inRingA && Inside(r, a, 4.) && !homeFrontage && !(authoredCore && Norm(a) < activeCore->radiusMeters + 8.))
         {
             auto ptA = At(p, r, a);
             if (ptA.altitudeMeters >= PlanetTerrain::SeaLevelMeters)
@@ -2640,7 +2692,16 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             const std::int64_t nx = cx + dx, ny = cy + dy;
             const auto la = grid.Node(cx, cy), lb = grid.Node(nx, ny);
             const auto mid = Mul(Add(la, lb), .5);
-            const bool blockedCore = core && (Norm(la) < coreClear || Norm(lb) < coreClear);
+            bool frontageBlocked = false;
+            if (core && r.definition.id == "halo_07")
+            {
+                const auto delta = Sub(lb,la);
+                const int probes = (std::max)(1,int(std::ceil(Norm(delta)/2.)));
+                for (int i = 0; i <= probes && !frontageBlocked; ++i)
+                    frontageBlocked = StoryFrontageBlocked(*core, Add(la,Mul(delta,double(i)/probes)),
+                        (std::max)(.5,ProfileForLanes(lanes).carriagewayMeters*.5-1.5));
+            }
+            const bool blockedCore = frontageBlocked || (core && (Norm(la) < coreClear || Norm(lb) < coreClear));
             const bool insideFootprint = Inside(r, mid, 4.);
             auto pa = At(p, r, la), pb = At(p, r, lb);
             if (blockedCore || !insideFootprint || pa.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1. ||
@@ -2866,6 +2927,7 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
     {
         throw std::invalid_argument("Invalid structure clearance");
     }
+    if (TraversalLandmarkBlocked(p,point,clearance,heightAware,verticalClearance)) return true;
     if (!owner || !owner->SameWorld(p.terrain.Planet()) || ownerPlan != &p ||
         regionMeta.size() != p.regions.size())
     {

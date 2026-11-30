@@ -11283,5 +11283,6 @@
     "geometry_roles": "separate drive surface, marking, paving and curb",
     "collision_connectivity": "original RoadPlan port and gameplay contracts"
   },
-  "runtime_integration": "pending; no versioned runtime texture payload emitted"
+  "runtime_integration": "pending; no versioned runtime texture payload emitted",
+  "legacy_geometry_status": "Authoring review record only. Legacy Buildings/MeasuredBuildings exports are retired; current game geometry is documented in colony_v4_assets.json. Source blend and shared textures are retained."
 }

@@ -1,4 +1,4 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #include "FieldMinigame.h"
 #include "Drawing.h"
 #include "Game.h"
@@ -111,6 +111,8 @@ void TriggerExtractionStrike()
         }
         unsigned s = unsigned(gState.strikesDone * 7919 + int(gState.elapsedSeconds * 1000.f) + 37);
         gState.zoneCenter = 0.24f + NextUnit(s) * 0.52f;
+        gState.zoneHalfWidth = (std::max)(0.035f, gState.zoneHalfWidth * .70f);
+        gState.perfectHalfWidth = gState.zoneHalfWidth * .35f;
         gState.needleVelocity = (gState.needleVelocity > 0.f ? -1.f : 1.f) *
                                 (1.12f + 0.18f * float(gState.strikesDone));
     }
@@ -119,9 +121,14 @@ void TriggerExtractionStrike()
         ++gState.misses;
         gState.flashSeconds = 0.34f;
         gState.lastFlashGood = false;
-        if (gOnMiss)
+        auto onMiss = gOnMiss;
+        if (onMiss)
         {
-            gOnMiss();
+            onMiss();
+        }
+        if (gState.active && gState.misses >= 3)
+        {
+            Finish(false, false, false);
         }
     }
 }
@@ -303,6 +310,11 @@ bool FieldMinigame::HandleKey(unsigned char key)
     }
     if (key == '\t')
     {
+        if (gState.kind == FieldMinigameKind::ExtractionTiming)
+        {
+            Game::Get().ShowNotice("정밀 작업 / 채굴·잠금 해제는 타이밍을 맞춰 완료해야 합니다.");
+            return true;
+        }
         Finish(true, false, true);
         return true;
     }
@@ -706,7 +718,9 @@ void FieldMinigame::Draw()
 
     Drawing::DrawRectangle(px + 2.f, py + panelH - 40.f, panelW - 4.f, 38.f, {.04f, .07f, .10f, .94f});
     DrawTextUtf8(px + 20.f, py + panelH - 16.f,
-                           "[Space / Enter] 확정   ·   [Tab] 현장 우회(보너스 없음)   ·   [Esc] 취소", 13,
+                           gState.kind == FieldMinigameKind::ExtractionTiming
+                               ? "[Space / Enter] 확정 · 단계별 구간 축소 · 3회 실패 시 자원 소실 · [Esc] 취소"
+                               : "[Space / Enter] 확정 · [Tab] 현장 우회(보너스 없음) · [Esc] 취소", 13,
                            {.66f, .80f, .84f, 1.f}, true);
 }
 } // namespace tutorial

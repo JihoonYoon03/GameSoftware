@@ -100,7 +100,8 @@ std::size_t SurfaceChunk::Bytes() const
                         vertices.capacity() * sizeof(TerrainVertex) +
                         regions.capacity() * sizeof(std::size_t) + roads.capacity() * sizeof(RoadRibbon) +
                         intersections.capacity() * sizeof(SurfaceIntersection) +
-                        structures.capacity() * sizeof(SurfaceStructure);
+                        structures.capacity() * sizeof(SurfaceStructure) +
+                        contactRoads.capacity() * sizeof(RoadContactSegment) + traversalPads.capacity() * sizeof(Vector3d);
     for (const auto &road : roads)
     {
         bytes += road.points.capacity() * sizeof(SurfacePoint);
@@ -145,6 +146,47 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
     result.normal = G::Unit(result.normal);
     double up = std::clamp(G::Dot(result.normal, point.normal), 1.e-9, 1.);
     result.slope = std::sqrt((std::max)(0., 1 - up * up)) / up;
+    // Actor contact follows the same road plane as the rendered module, not the
+    // lower/interpolated terrain beneath it. This also supports the authored 14.5cm curb.
+    if (!contactRoads.empty())
+    {
+        const auto local = G::ToLocal(frame, point, planetRadiusMeters);
+        double best = std::numeric_limits<double>::max();
+        for (const auto &road : contactRoads)
+        {
+            const double dx = road.b.x-road.a.x, dy = road.b.y-road.a.y;
+            const double length2 = dx*dx+dy*dy;
+            if (length2 < .01) continue;
+            const double t = std::clamp(((local.x-road.a.x)*dx+(local.y-road.a.y)*dy)/length2, 0., 1.);
+            const double ox = local.x-road.a.x-dx*t, oy = local.y-road.a.y-dy*t;
+            const double lateral = std::hypot(ox,oy);
+            const double width = road.startHalfWidth+(road.halfWidth-road.startHalfWidth)*t;
+            if (lateral > width+road.sidewalk || lateral >= best) continue;
+            const auto floorPoint = G::FromLocal(frame, {road.a.x+dx*t, road.a.y+dy*t,
+                                                 road.a.z+(road.b.z-road.a.z)*t}, planetRadiusMeters);
+            if (road.layered && point.altitudeMeters+1.0 < floorPoint.altitudeMeters) continue;
+            bool intersection = false;
+            for (const auto &junction : intersections)
+                if (G::Distance(planetRadiusMeters, point, junction.center) < junction.radiusMeters)
+                    { intersection = true; break; }
+            result.heightMeters = floorPoint.altitudeMeters + .004 +
+                                  (!intersection && road.sidewalk > 1.2 && lateral > width ? .145 : 0.);
+            result.slope = std::abs(road.b.z-road.a.z)/std::sqrt(length2);
+            best = lateral;
+        }
+    }
+    if (!traversalPads.empty())
+    {
+        const auto local = G::ToLocal(frame,point,planetRadiusMeters);
+        for (auto pad : traversalPads)
+        {
+            const double d = std::hypot(local.x-pad.x,local.y-pad.y);
+            if (d > 3.2) continue;
+            const double lift = d <= 1.8 ? .129 : .129-(d-1.8)/1.4*(.129-.037);
+            const auto floor = G::FromLocal(frame,{pad.x,pad.y,pad.z},planetRadiusMeters);
+            result.heightMeters = (std::max)(result.heightMeters,floor.altitudeMeters+lift);
+        }
+    }
     result.land = result.heightMeters >= PlanetTerrain::SeaLevelMeters;
     return result;
 }
@@ -157,6 +199,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
     Require(cells >= 4 && cells <= 32 && (cells & (cells - 1)) == 0, "Invalid surface mesh resolution");
     auto result = std::make_shared<SurfaceChunk>();
     result->key = key;
+    result->planetRadiusMeters = p.radiusMeters;
     result->cells = cells;
     auto center = CubeSphere::Center(key);
     center.altitudeMeters = (std::max)(PlanetTerrain::SeaLevelMeters, plan.terrain.Height(center));
@@ -462,6 +505,23 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         ribbon.hasMedian = street.hasMedian;
         ribbon.hasLeftPocket = street.hasLeftPocket;
         result->roads.push_back(std::move(ribbon));
+    }
+    for (const auto &relay : plan.relays)
+        if (G::Distance(p.radiusMeters,result->frame.origin,relay.location.position) <= result->radiusMeters+4.)
+            result->traversalPads.push_back(G::ToLocal(result->frame,relay.location.position,p.radiusMeters));
+    for (const auto &road : result->roads)
+    {
+        if (road.kind == StreetKind::PedestrianPlaza) continue;
+        for (size_t i = 1; i < road.points.size(); ++i)
+        {
+            const auto a = G::ToLocal(result->frame, road.points[i-1], p.radiusMeters);
+            const auto b = G::ToLocal(result->frame, road.points[i], p.radiusMeters);
+            const bool layered = road.kind == StreetKind::Elevated || road.kind == StreetKind::ElevatedRamp ||
+                                 road.kind == StreetKind::Underpass || road.kind == StreetKind::UnderpassRamp ||
+                                 road.kind == StreetKind::Bridge;
+            result->contactRoads.push_back({a,b,road.widthMeters*.5,road.sidewalkMeters,
+                road.startWidthMeters > 0 ? road.startWidthMeters*.5 : road.widthMeters*.5, layered});
+        }
     }
     return result;
 }

@@ -57,8 +57,16 @@ struct SurfaceChunk
     std::vector<std::size_t> regions;
     std::vector<RoadRibbon> roads;
     std::vector<SurfaceIntersection> intersections;
+    struct RoadContactSegment
+    {
+        Vector3d a, b;
+        double halfWidth = 0, sidewalk = 0, startHalfWidth = 0;
+        bool layered = false;
+    };
+    std::vector<Vector3d> traversalPads;
+    std::vector<RoadContactSegment> contactRoads; // Prepared once on the streaming worker.
     std::vector<SurfaceStructure> structures;
-    double radiusMeters = 0;
+    double radiusMeters = 0, planetRadiusMeters = 0;
     std::size_t Bytes() const;
     GroundContact Contact(const SurfacePoint &point) const;
     static std::shared_ptr<const SurfaceChunk> Build(const GeneratedPlanet &planet, const ChunkKey &key,

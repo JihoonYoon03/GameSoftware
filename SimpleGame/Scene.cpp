@@ -31,6 +31,38 @@ namespace game
 using namespace tutorial;
 namespace
 {
+// Existing creatures/airframes stand in for authored fauna and automated sentries.
+void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 position, ColorRGBA color)
+{
+    if (enemy.kind == encounters::EncounterEnemyKind::Human)
+    {
+        Drawing::DrawPerson(position, color, false,
+            enemy.isBoss ? models::CharacterType::HeavyCombat : models::CharacterType::Guard,
+            true, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly);
+        return;
+    }
+    models::Transform3D transform;
+    transform.yaw = enemy.yaw;
+    models::Palette palette;
+    palette.body = {color.r,color.g,color.b,1};
+    palette.emission = {.34f,.92f,.78f,1};
+    const float scale = enemy.isBoss ? 1.35f : 1.f;
+    if (enemy.kind == encounters::EncounterEnemyKind::Drone)
+    {
+        transform.position.z = .7f;
+        Drawing::DrawModel3D(models::ModelLibrary::Aircraft(models::AircraftType::Survey),
+            Drawing::WorldToScreen(position.x,position.y), {.23f*scale,.23f*scale,.23f*scale}, transform,
+            (position.x+position.y)*36.f, palette);
+    }
+    else
+    {
+        auto pose = models::ModelRig::Pose(Game::Get().GetState().animationTimeSeconds*10.f,true);
+        Drawing::DrawModel3D(models::ModelLibrary::Get().creatures[enemy.isBoss ? 5 : 2],
+            Drawing::WorldToScreen(position.x,position.y), {scale,scale,scale}, transform,
+            (position.x+position.y)*36.f, palette, &pose);
+    }
+}
+
 class WorldView
 {
   public:
@@ -1610,7 +1642,7 @@ void CityScene::Draw()
                                           const Vector2 wp = we.ToLegacyWorld(enc, n.offset);
                                           Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 24.f,
                                                             {n.glow.r, n.glow.g, n.glow.b, .35f});
-                                          Drawing::DrawInteractionMarker(wp, n.label + " [E]", n.glow);
+                                          Drawing::DrawInteractionMarker(wp, n.label + (enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2 ? " [공격]" : " [E]"), n.glow);
                                       }
                                       for (const auto &npc : enc.npcs)
                                       {
@@ -1634,11 +1666,7 @@ void CityScene::Draw()
                                           const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .78f)
                                                                 : e.isBoss       ? ColorRGBA(.86f, .24f, .22f)
                                                                                  : ColorRGBA(.56f, .28f, .26f);
-                                          Drawing::DrawPerson(wp, col, false,
-                                                              e.isBoss ? models::CharacterType::HeavyCombat
-                                                                       : models::CharacterType::Guard,
-                                                              true, e.yaw, models::Gender::Male,
-                                                              models::HairStyle::Buzz, !e.meleeOnly);
+                                          DrawFieldCombatant(e, wp, col);
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
                                           const float ratio =
                                               Game::Clamp(float(e.health) / float((std::max)(1, e.maxHealth)), 0.f, 1.f);
@@ -2093,10 +2121,42 @@ void MineScene::Draw()
                 }
             });
     }
+    // Ground-space warnings share the exact locked endpoints/radii used for damage.
+    for (const auto &enemy : GameLevels::Mine().GetState().enemies)
+    {
+        if (enemy.health <= 0) continue;
+        if (enemy.phase == MineAttackPhase::ChargeWindup || enemy.phase == MineAttackPhase::Charge)
+        {
+            const float width = enemy.kind == MineEnemyKind::RuinBoss ? 1.9f : 1.4f;
+            const float pulse = .25f + .18f * std::sin(Game::Get().GetState().animationTimeSeconds * 15.f);
+            Drawing::DrawHologramStrip(enemy.patternOrigin, enemy.patternTarget, width, {1.f, .24f, .12f, .38f+pulse}, .025f);
+            Drawing::DrawHologramStrip(enemy.patternOrigin, enemy.patternTarget, .07f, {1.f, .8f, .32f, .9f}, .027f);
+        }
+        if (enemy.phase == MineAttackPhase::EnergyWindup || enemy.phase == MineAttackPhase::EnergyBurst)
+        {
+            for (float y = -7.8f; y <= 7.8f; y += 1.2f)
+                for (float x = -7.8f; x <= 7.8f; x += 1.2f)
+                {
+                    Vector2 p{enemy.position.x+x, enemy.position.y+y};
+                    if (std::hypot(x,y) > 8.f || GameLevels::Mine().Map().IsBlocked(p)) continue;
+                    bool safe = false;
+                    for (auto zone : enemy.safeZones) if (Game::Distance(p, zone) < 1.35f) safe = true;
+                    if (!safe) Drawing::DrawHologramStrip({p.x-.35f,p.y}, {p.x+.35f,p.y}, .7f, {1.f,.24f,.12f,.45f}, .025f);
+                }
+            for (auto zone : enemy.safeZones)
+                for (int i = 0; i < 32; ++i)
+                {
+                    const float a = float(i)*kPi/16.f, b = float(i+1)*kPi/16.f;
+                    Drawing::DrawHologramStrip({zone.x+std::cos(a)*1.25f,zone.y+std::sin(a)*1.25f},
+                                              {zone.x+std::cos(b)*1.25f,zone.y+std::sin(b)*1.25f},
+                                              .09f, {.2f,1.f,.86f,.95f}, .03f);
+                }
+        }
+    }
     for (size_t i = 0; i < GameLevels::Mine().GetState().enemies.size(); ++i)
     {
         auto enemy = GameLevels::Mine().GetState().enemies[i];
-        if (enemy.health <= 0 || GameLevels::Mine().Lighting().At(enemy.position) < .025f)
+        if (enemy.health <= 0 || (enemy.kind != MineEnemyKind::RuinBoss && GameLevels::Mine().Lighting().At(enemy.position) < .025f))
         {
             continue;
         }
@@ -2105,14 +2165,15 @@ void MineScene::Draw()
             WorldBounds(enemy.position.x, enemy.position.y, 0, 0, 75), 1, enemy.position.x + enemy.position.y,
             [this, enemy, i]() {
                 auto screen = Drawing::WorldToScreen(enemy.position.x, enemy.position.y);
-                const float scale = enemy.kind == MineEnemyKind::RuinElite      ? 1.38f
+                const float scale = enemy.kind == MineEnemyKind::RuinBoss ? 2.05f : enemy.kind == MineEnemyKind::RuinElite      ? 1.38f
                                     : enemy.kind == MineEnemyKind::ArmoredBrute ? 1.20f
                                     : enemy.kind == MineEnemyKind::Spitter      ? 0.92f
                                                                                 : 1.0f;
                 Drawing::DrawSoftShadow(screen, 22.f * scale, 8.f * scale, .6f);
-                if (enemy.kind == MineEnemyKind::RuinElite)
+                if (enemy.kind == MineEnemyKind::RuinElite || enemy.kind == MineEnemyKind::RuinBoss)
                 {
-                    Drawing::DrawGlow({screen.x, screen.y - 20.f}, 34.f, {1.f, .36f, .24f});
+                    Drawing::DrawGlow({screen.x, screen.y - 20.f}, enemy.kind == MineEnemyKind::RuinBoss ? 48.f : 34.f,
+                        enemy.phase == MineAttackPhase::Absorb ? ColorRGBA(.25f,.8f,1.f) : ColorRGBA(1.f,.36f,.24f));
                 }
                 else if (enemy.kind == MineEnemyKind::Spitter)
                 {
@@ -2122,7 +2183,7 @@ void MineScene::Draw()
                 rotation.yaw = enemy.facing.yaw;
                 auto pose = models::ModelRig::Pose(Game::Get().GetState().animationTimeSeconds * 10,
                                                    enemy.facing.walking);
-                const size_t variant = enemy.kind == MineEnemyKind::RuinElite      ? 5
+                const size_t variant = enemy.kind == MineEnemyKind::RuinBoss ? 5 : enemy.kind == MineEnemyKind::RuinElite      ? 5
                                        : enemy.kind == MineEnemyKind::ArmoredBrute ? 3
                                        : enemy.kind == MineEnemyKind::Spitter      ? 2
                                        : enemy.position.x < kMineGateX             ? i % 2
@@ -2138,19 +2199,31 @@ void MineScene::Draw()
                 Drawing::DrawModel3D(models::ModelLibrary::Get().creatures[variant], screen,
                                      {scale, scale, scale}, rotation,
                                      (enemy.position.x + enemy.position.y) * 36, pal, &pose);
-                const float showDist = enemy.kind == MineEnemyKind::RuinElite ? 9.5f : 5.5f;
+                const float showDist = enemy.kind == MineEnemyKind::RuinBoss ? 28.f : enemy.kind == MineEnemyKind::RuinElite ? 9.5f : 5.5f;
                 if (Game::Distance(enemy.position, Game::Get().GetState().playerPosition) < showDist)
                 {
                     const int maxHp = enemy.maxHealth > 0 ? enemy.maxHealth : kEnemyMaxHealth;
                     const float ratio = Game::Clamp(float(enemy.health) / float(maxHp), 0.f, 1.f);
-                    const float barW = enemy.kind == MineEnemyKind::RuinElite ? 54.f : 36.f;
-                    const float barY = screen.y - (enemy.kind == MineEnemyKind::RuinElite ? 54.f : 39.f);
+                    const float barW = enemy.kind == MineEnemyKind::RuinBoss ? 110.f : enemy.kind == MineEnemyKind::RuinElite ? 54.f : 36.f;
+                    const float barY = screen.y - (enemy.kind == MineEnemyKind::RuinBoss ? 85.f : enemy.kind == MineEnemyKind::RuinElite ? 54.f : 39.f);
                     Drawing::DrawRectangle(screen.x - barW * .5f, barY, barW, 4.f, {.15f, .05f, .04f});
                     Drawing::DrawRectangle(screen.x - barW * .5f, barY, barW * ratio, 4.f,
                                            enemy.kind == MineEnemyKind::RuinElite
                                                ? ColorRGBA(1.f, .72f, .22f)
                                                : ColorRGBA(.9f, .32f, .2f));
-                    if (enemy.kind == MineEnemyKind::RuinElite)
+                    if (enemy.kind == MineEnemyKind::RuinBoss)
+                    {
+                        const char *phase = enemy.phase == MineAttackPhase::Absorb ? "흡수 중 · 사격 중지" :
+                                            enemy.phase == MineAttackPhase::EnergyWindup ? "에너지 발산 · 푸른 원으로 대피" :
+                                            enemy.phase == MineAttackPhase::ChargeWindup ? "돌진 준비 · 옆으로 회피" :
+                                            enemy.phase == MineAttackPhase::Volley ? "연속 사격 · 계속 이동" : "고대 공명 수호자";
+                        Drawing::DrawLabel(screen.x - 65.f, barY - 17.f, phase, {1.f,.8f,.34f});
+                        if (enemy.enraged) Drawing::DrawLabel(screen.x - 28.f, barY - 34.f, "광폭화", {1.f,.28f,.15f});
+                        if (enemy.phase == MineAttackPhase::Absorb)
+                            Drawing::DrawRectangle(screen.x-barW*.5f, barY+7.f,
+                                barW*Game::Clamp(float(enemy.absorbedEnergy)/float(kRuinBossHealth/6),0.f,1.f), 3.f, {.4f,.9f,1.f});
+                    }
+                    else if (enemy.kind == MineEnemyKind::RuinElite)
                     {
                         Drawing::DrawLabel(screen.x - 32.f, barY - 14.f, "유적 수호체", {1.f, .80f, .34f});
                     }
@@ -2863,7 +2936,9 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             {
                 taperedStrip(wStart + road.sidewalkMeters * 2, wEnd + road.sidewalkMeters * 2, 0, 0, 0, roadApron);
             }
-            taperedStrip(wStart, wEnd, 0, 0, .015, roadAsphalt);
+            taperedStrip(wStart, wEnd, 0, 0, .001, roadAsphalt);
+            if (skirts && !isElevated && !isBridge && !isUnderpass)
+                continue; // Detailed pavement already owns its authored markings and curbs.
             if (isElevated || isBridge || isUnderpass)
             {
                 // Side guardrails / retaining walls + underpass cyan guide strip.
@@ -4837,7 +4912,7 @@ void PlanetScene::Draw()
                 {
                     roadMod = mRoadRing;
                 }
-                else if (road.sidewalkMeters <= 0.)
+                else if (road.sidewalkMeters <= 0. || (road.sidewalkMeters <= 1.2 && road.widthMeters < 9.5))
                 {
                     roadMod = mRoadHighway;
                 }
@@ -4889,7 +4964,7 @@ void PlanetScene::Draw()
                     const float dy = (by - ay) / segLenW;
                     const float nx = -dy, ny = dx;
                     const float targetW = float((road.widthMeters + road.sidewalkMeters * 2.) * .5);
-                    const float scaleY = Game::Clamp(targetW / spanY, 0.72f, 1.35f);
+                    const float scaleY = targetW / spanY;
                     // Overlap endpoints slightly (0.30 world units) and pitch along slope so bends & junctions never gap.
                     const float padEnd = (i == 1 || i + 1 == road.points.size()) ? 0.40f : 0.12f;
                     const float totalLen = segLenW + padEnd * 2.f;
@@ -4900,7 +4975,7 @@ void PlanetScene::Draw()
                     {
                         const float dStart = -padEnd + float(t) * stepW;
                         const float frac = Game::Clamp(dStart / segLenW, 0.f, 1.f);
-                        const float zStart = az + (bz - az) * frac + 0.032f;
+                        const float zStart = az + (bz - az) * frac + 0.002f;
                         const Vector2 pos{ax + dx * dStart, ay + dy * dStart};
                         models::Transform3D tr;
                         tr.yaw = yaw;
@@ -4966,8 +5041,8 @@ void PlanetScene::Draw()
                     {
                         const auto &rbRes = models::ResourceAssets::Get(rb->resourceId);
                         const float rbSpan = (std::max)(1.f, rbRes.maximum.x - rbRes.minimum.x);
-                        const float s = Game::Clamp((rW * 2.18f) / rbSpan, 0.55f, 1.38f);
-                        Drawing::DrawProp(*rb, {px, py}, {s, s, 1.f}, {}, float(inter.mainAxisYaw), pz + 0.036f);
+                        const float s = (rW * 2.f) / rbSpan;
+                        Drawing::DrawProp(*rb, {px, py}, {s, s, 1.f}, {}, float(inter.mainAxisYaw), pz + 0.002f);
                     }
                     if (mPlanter && inter.islandRadiusMeters > 1.5)
                     {
@@ -5033,10 +5108,10 @@ void PlanetScene::Draw()
                         const float jSpanX = (std::max)(1.f, jRes.maximum.x - jRes.minimum.x);
                         const float jSpanY = (std::max)(1.f, jRes.maximum.y - jRes.minimum.y);
                         // Keep CQ04B junctions tightly matched to incoming CQ04B road decks (just +0.004 above road deck).
-                        const float sx = Game::Clamp((rW * 2.0f + 0.55f) / jSpanX, 0.85f, 1.25f);
-                        const float sy = Game::Clamp((rW * 2.0f + 0.55f) / jSpanY, 0.85f, 1.25f);
+                        const float sx = (rW * 2.f) / jSpanX;
+                        const float sy = (rW * 2.f) / jSpanY;
                         Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, float(inter.mainAxisYaw),
-                                          pz + 0.036f);
+                                          pz + 0.002f);
                     }
                     if (inter.control == world::IntersectionControl::Signalized)
                     {
@@ -5207,7 +5282,14 @@ void PlanetScene::Draw()
                     continue;
                 }
                 const Vector2 wp = toWorld(n.offset);
-                Drawing::DrawBox(wp.x - .4f, wp.y - .4f, .8f, .8f, 1.3f,
+                if (enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2)
+                {
+                    models::Palette palette;
+                    palette.body = {.18f,.38f,.22f,1};
+                    palette.emission = {.4f,1.f,.65f,1};
+                    Drawing::DrawProp(models::ModelLibrary::Get().crystal, wp, {1.1f,1.1f,1.2f}, palette);
+                }
+                else Drawing::DrawBox(wp.x - .4f, wp.y - .4f, .8f, .8f, 1.3f,
                                  {n.glow.r * .45f, n.glow.g * .45f, n.glow.b * .45f});
                 Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 26.f, {n.glow.r, n.glow.g, n.glow.b, .38f});
                 Drawing::DrawInteractionMarker(wp, n.label + " [E]", n.glow);
@@ -5233,9 +5315,7 @@ void PlanetScene::Draw()
                 const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .78f)
                                       : e.isBoss       ? ColorRGBA(.88f, .24f, .22f)
                                                        : ColorRGBA(.58f, .28f, .26f);
-                Drawing::DrawPerson(wp, col, false,
-                                    e.isBoss ? models::CharacterType::HeavyCombat : models::CharacterType::Guard, true,
-                                    e.yaw, models::Gender::Male, models::HairStyle::Buzz, !e.meleeOnly);
+                DrawFieldCombatant(e, wp, col);
                 const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
                 const float ratio = Game::Clamp(float(e.health) / float((std::max)(1, e.maxHealth)), 0.f, 1.f);
                 Drawing::DrawRectangle(sp.x - 22.f, sp.y, 44.f, 5.f, {.05f, .08f, .10f, .85f});
@@ -5267,9 +5347,17 @@ void PlanetScene::Draw()
         bool registered = w.relayNetwork.Registered(relay.id);
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -float(local.z / 2) * WorldCamera::IsoZScale(), float(local.z / 2) * (1296.f / 44));
-        // Shared console and a billboard ring are a test representation, not a new stretched building.
-        Drawing::DrawProp(models::ModelLibrary::Get().console, {position.x + 1.5f, position.y},
-                          {.6f, .6f, .6f});
+        // Keep the delivered central traversal passage open at its authored origin.
+        if (const auto *station = models::ModelLibrary::ColonyV4("Warp_Station_v4"))
+        {
+            models::Palette palette;
+            palette.emission = registered ? std::array<float, 4>{.25f, 1.f, .85f, 1.f}
+                                          : std::array<float, 4>{.5f, .7f, .85f, .55f};
+            const auto frame = world::SurfaceGeometry::Frame(relay.location.position);
+            const float yaw = float(std::atan2(world::SurfaceGeometry::Dot(frame.right,session->Origin().forward),
+                                               world::SurfaceGeometry::Dot(frame.right,session->Origin().right)));
+            Drawing::DrawProp(*station, position, {1, 1, 1}, palette, yaw);
+        }
         auto center = Drawing::WorldToScreen(position.x, position.y, 10);
         auto color = registered ? ColorRGBA(.25f, 1, .85f, .75f) : ColorRGBA(.5f, .7f, .85f, .7f);
         Drawing::DrawGlow(center, 24, color);
@@ -5291,6 +5379,13 @@ void PlanetScene::Draw()
             auto local = session->Local(mineEntrance);
             renderqueue::PushMatrix();
             renderqueue::Translate(0, -float(local.z / 2) * WorldCamera::IsoZScale(), float(local.z / 2) * (1296.f / 44));
+            if (const auto *entrance = models::ModelLibrary::ColonyV4("Ordine_Mine_Entrance_v4"))
+            {
+                const auto frame = world::SurfaceGeometry::Frame(mineEntrance);
+                const float yaw = float(std::atan2(world::SurfaceGeometry::Dot(frame.right,session->Origin().forward),
+                                                   world::SurfaceGeometry::Dot(frame.right,session->Origin().right)));
+                Drawing::DrawProp(*entrance, {float(local.x / 2), float(local.y / 2)}, {1, 1, 1}, {}, yaw);
+            }
             Drawing::DrawInteractionMarker({float(local.x / 2), float(local.y / 2)},
                                            "오르딘 광산 / 하차 후 E 입장", {.4f, .9f, 1});
             renderqueue::PopMatrix();

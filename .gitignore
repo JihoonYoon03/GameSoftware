@@ -371,6 +371,12 @@ Cache/
 # Local comparison/recovery archives are not game inputs and can exceed GitHub's file limit.
 /Resource/Source/Archives/
 
+# Retired building exports: ColonyV4 is the runtime source. Editable Blender originals stay tracked.
+/Resource/Export/Buildings/
+/Resource/Export/MeasuredBuildings/
+# Published acceleration clips live in the source projects and animation banks.
+/Resource/Validation/Acceleration_Draft.blend
+
 # Local world checkpoints (the normal location is outside the repository in LocalAppData).
 [Ss]aves/
 

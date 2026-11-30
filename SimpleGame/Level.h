@@ -95,8 +95,14 @@ enum class MineEnemyKind
     Crawler,
     Spitter,
     ArmoredBrute,
-    RuinElite
+    RuinElite,
+    RuinBoss
 };
+
+enum class MineAttackPhase { Idle, ChargeWindup, Charge, EnergyWindup, EnergyBurst, Volley, Absorb, Recovery };
+constexpr int kRuinEliteHealth = 240;
+constexpr int kRuinBossHealth = kRuinEliteHealth * 5;
+constexpr int kSalvageDropAmount = 2;
 enum class MineNodeKind
 {
     IronVein,
@@ -110,6 +116,7 @@ struct MineResourceNode
     bool harvested = false;
     int richYield = 2;
     unsigned seed = 0;
+    int failures = 0;
 };
 struct MineResourcePing
 {
@@ -136,6 +143,13 @@ struct Enemy
     int maxHealth = kEnemyMaxHealth;
     float fireCooldown = 0;
     int sector = 0;
+    // Transient pattern state. Save/load restarts a warned attack from a safe recovery.
+    MineAttackPhase phase = MineAttackPhase::Idle;
+    float patternSeconds = 0, patternCooldown = 3.f;
+    tutorial::Vector2 patternOrigin = {}, patternTarget = {};
+    std::array<tutorial::Vector2, 3> safeZones{};
+    int patternCycle = 0, comboRemaining = 0, absorbedEnergy = 0;
+    bool enraged = false;
 };
 struct Drop
 {
@@ -262,6 +276,7 @@ struct MineState
     float huntStreakTimer = 0;
     int elitesDefeated = 0;
     int veinsHarvested = 0;
+    bool bossAwakened = false, bossDefeated = false;
 };
 
 // ============================================================================
@@ -333,6 +348,9 @@ class MineCombat
     void UpdateBullets(float deltaSeconds);
     void AdvanceBullet(Bullet &bullet, float movement);
     void ShareThreats();
+    bool UpdatePattern(Enemy &enemy, float deltaSeconds);
+    void PatternDamage(tutorial::Vector2 from, tutorial::Vector2 to, float radius, int damage,
+                       const Enemy *safeZones = nullptr);
     bool FriendlyFireBlocked(tutorial::Vector2 from, tutorial::Vector2 target,
                              const NpcCombatState &shooter) const;
 };
@@ -401,6 +419,9 @@ class MineLevel final : public Level
     void InteractInteractive();
     bool HarvestResourceNode(size_t index, bool perfect);
     void AlertNearbyEnemies(tutorial::Vector2 origin, float radius);
+    void ResourceFailure(size_t index);
+    void AwakenRuinBoss();
+    void RuinDialogue(const std::string &event, std::vector<tutorial::DialogueLine> lines);
     std::string NearbyResourceLabel() const;
     bool PowerAvailable() const;
     void SyncInvestigation();

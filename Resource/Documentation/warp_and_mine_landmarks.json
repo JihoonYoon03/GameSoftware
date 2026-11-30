@@ -1,0 +1,679 @@
+{
+  "schema": "erma.landmarks.v4",
+  "requests": [
+    "7.7",
+    "7.8"
+  ],
+  "units": "m",
+  "authoring_axes": [
+    "+X front",
+    "+Y left",
+    "+Z up"
+  ],
+  "gltf_transform": "(x,z,-y)",
+  "world_units_per_meter": 0.5,
+  "assets": {
+    "Warp_Station_v4": {
+      "levels": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Landmarks/Warp_Station_v4_LOD0.glb",
+          "triangles": 2076,
+          "max_triangles": 4500,
+          "bounds_m": [
+            [
+              -3.34,
+              -3.34,
+              -0.35
+            ],
+            [
+              3.34,
+              3.34,
+              4.81549
+            ]
+          ],
+          "parts": {
+            "Terrain skirt": {
+              "tris": 380,
+              "limit": 3000
+            },
+            "Pedestrian pad": {
+              "tris": 284,
+              "limit": 1500
+            },
+            "Induction coils": {
+              "tris": 192,
+              "limit": 1500
+            },
+            "Deck inlays": {
+              "tris": 184,
+              "limit": 1500
+            },
+            "West pylon": {
+              "tris": 156,
+              "limit": 1500
+            },
+            "West field rail": {
+              "tris": 260,
+              "limit": 1500
+            },
+            "East pylon": {
+              "tris": 156,
+              "limit": 1500
+            },
+            "East field rail": {
+              "tris": 260,
+              "limit": 1500
+            },
+            "Control kiosk": {
+              "tris": 204,
+              "limit": 800
+            }
+          },
+          "sha256": "470b525b1d7c8c385be7e7a4fb0152fec40ce718ae087ac63d37adc0716ed43c",
+          "checks": {
+            "diameter_m": 6.68,
+            "radial_clearance_rays": 96,
+            "floor_samples_m": [
+              0.129,
+              0.129,
+              0.1244,
+              0.0715,
+              0.0393
+            ]
+          }
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Landmarks/Warp_Station_v4_LOD1.glb",
+          "triangles": 1212,
+          "max_triangles": 1600,
+          "bounds_m": [
+            [
+              -3.34,
+              -3.34,
+              -0.35
+            ],
+            [
+              3.34,
+              3.34,
+              4.81549
+            ]
+          ],
+          "parts": {
+            "Terrain skirt": {
+              "tris": 252,
+              "limit": 1500
+            },
+            "Pedestrian pad": {
+              "tris": 188,
+              "limit": 750
+            },
+            "Induction coils": {
+              "tris": 128,
+              "limit": 750
+            },
+            "West pylon": {
+              "tris": 156,
+              "limit": 750
+            },
+            "West field rail": {
+              "tris": 112,
+              "limit": 750
+            },
+            "East pylon": {
+              "tris": 156,
+              "limit": 750
+            },
+            "East field rail": {
+              "tris": 112,
+              "limit": 750
+            },
+            "Control kiosk": {
+              "tris": 108,
+              "limit": 400
+            }
+          },
+          "sha256": "cc704664249a6c1b01f97e66371e1d8b94ba5516c63d3b82926193f5a620bd04",
+          "checks": {
+            "diameter_m": 6.68,
+            "radial_clearance_rays": 96,
+            "floor_samples_m": [
+              0.129,
+              0.129,
+              0.1244,
+              0.0715,
+              0.0393
+            ]
+          }
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Landmarks/Warp_Station_v4_LOD2.glb",
+          "triangles": 508,
+          "max_triangles": 550,
+          "bounds_m": [
+            [
+              -3.34,
+              -3.34,
+              -0.35
+            ],
+            [
+              3.34,
+              3.34,
+              4.81549
+            ]
+          ],
+          "parts": {
+            "Terrain skirt": {
+              "tris": 124,
+              "limit": 600
+            },
+            "Pedestrian pad": {
+              "tris": 92,
+              "limit": 300
+            },
+            "Induction coils": {
+              "tris": 64,
+              "limit": 300
+            },
+            "West pylon": {
+              "tris": 68,
+              "limit": 300
+            },
+            "West field rail": {
+              "tris": 12,
+              "limit": 300
+            },
+            "East pylon": {
+              "tris": 68,
+              "limit": 300
+            },
+            "East field rail": {
+              "tris": 12,
+              "limit": 300
+            },
+            "Control kiosk": {
+              "tris": 68,
+              "limit": 150
+            }
+          },
+          "sha256": "7408f69e9c32398b1cee704603117e98f23a88f16077289fbb6e0a2d9b1eab8d",
+          "checks": {
+            "diameter_m": 6.68,
+            "radial_clearance_rays": 96,
+            "floor_samples_m": [
+              0.129,
+              0.129,
+              0.1244,
+              0.0715,
+              0.0393
+            ]
+          }
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Landmarks/Warp_Station_v4_ShadowProxy.glb",
+          "triangles": 340,
+          "max_triangles": 450,
+          "bounds_m": [
+            [
+              -3.34,
+              -3.34,
+              -0.35
+            ],
+            [
+              3.34,
+              3.34,
+              4.81549
+            ]
+          ],
+          "parts": {
+            "Terrain skirt": {
+              "tris": 92,
+              "limit": 600
+            },
+            "Pedestrian pad": {
+              "tris": 68,
+              "limit": 300
+            },
+            "West pylon": {
+              "tris": 68,
+              "limit": 300
+            },
+            "East pylon": {
+              "tris": 68,
+              "limit": 300
+            },
+            "Control kiosk": {
+              "tris": 44,
+              "limit": 150
+            }
+          },
+          "sha256": "413f28de618209f784356f12276175f91d29420ee9368ecd2b5e6b676cbe9ced",
+          "checks": {
+            "diameter_m": 6.68,
+            "radial_clearance_rays": 96,
+            "floor_samples_m": [
+              0.129,
+              0.129,
+              0.1244,
+              0.0715,
+              0.0393
+            ]
+          }
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "deck_diameter_m": 3.6,
+      "walk_keep_clear_radius_m": 2.2,
+      "pad_surface_z_m": 0.129,
+      "arrival_anchor_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "console_center_xyz_m": [
+        2.64,
+        0,
+        1.2
+      ],
+      "console_interaction_xyz_m": [
+        2.34,
+        0,
+        0.037
+      ],
+      "front_approach_xyz_m": [
+        3.34,
+        0,
+        0.037
+      ],
+      "collision_boxes_xyz_m": {
+        "west_pylon": [
+          [
+            -1.675,
+            2.26,
+            0.037
+          ],
+          [
+            -0.945,
+            2.75,
+            3.1
+          ]
+        ],
+        "east_pylon": [
+          [
+            0.737,
+            2.27,
+            0.037
+          ],
+          [
+            1.46,
+            2.76,
+            3.1
+          ]
+        ],
+        "console": [
+          [
+            2.4,
+            -0.229,
+            0.037
+          ],
+          [
+            2.88,
+            0.229,
+            1.4
+          ]
+        ]
+      },
+      "emissive": {
+        "slots": {
+          "pad": "Colony_warp_coil",
+          "field_cores": "Colony_warp_field",
+          "console": "Colony_warp_screen"
+        },
+        "state_values": {
+          "unregistered": {
+            "srgb": "#738894",
+            "linear_rgb": [
+              0.1714411007328226,
+              0.24620132670783548,
+              0.2961382707983211
+            ],
+            "gain": [
+              0.2,
+              0.12,
+              0.28
+            ]
+          },
+          "registered": {
+            "srgb": "#40FFD9",
+            "linear_rgb": [
+              0.05126945837404324,
+              1.0,
+              0.6938717612919899
+            ],
+            "gain": [
+              0.88,
+              0.81,
+              0.71
+            ]
+          },
+          "transmitting": {
+            "srgb": "#A8FFF2",
+            "linear_rgb": [
+              0.39157247774972326,
+              1.0,
+              0.8879231178819663
+            ],
+            "gain_min": [
+              0.75,
+              0.7,
+              0.52
+            ],
+            "gain_peak": [
+              3.1,
+              2.65,
+              1.6
+            ],
+            "pulse_hz": 2.4
+          }
+        },
+        "gain_slot_order": [
+          "pad",
+          "field_cores",
+          "console"
+        ],
+        "baked_preview_state": "registered"
+      }
+    },
+    "Ordine_Mine_Entrance_v4": {
+      "levels": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_LOD0.glb",
+          "triangles": 1574,
+          "max_triangles": 4500,
+          "bounds_m": [
+            [
+              -4.36,
+              -4.75885,
+              -0.43
+            ],
+            [
+              3.61,
+              4.7184,
+              5.2
+            ]
+          ],
+          "parts": {
+            "Entry apron": {
+              "tris": 28,
+              "limit": 3000
+            },
+            "South rock buttress": {
+              "tris": 318,
+              "limit": 3000
+            },
+            "North rock buttress": {
+              "tris": 318,
+              "limit": 3000
+            },
+            "Roof stone": {
+              "tris": 108,
+              "limit": 3000
+            },
+            "Portal collar": {
+              "tris": 120,
+              "limit": 1500
+            },
+            "Tunnel liner": {
+              "tris": 194,
+              "limit": 1500
+            },
+            "Warning and utility": {
+              "tris": 488,
+              "limit": 3000
+            }
+          },
+          "sha256": "8718cc0b9feabd84a959c9baed6933e8e696f641d2f824850651646305e2d68f",
+          "checks": {
+            "passage_ray_count": 20,
+            "continuous_floor_samples": 18
+          }
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_LOD1.glb",
+          "triangles": 1010,
+          "max_triangles": 1700,
+          "bounds_m": [
+            [
+              -4.36,
+              -4.79,
+              -0.43
+            ],
+            [
+              3.61,
+              4.79,
+              5.2
+            ]
+          ],
+          "parts": {
+            "Entry apron": {
+              "tris": 28,
+              "limit": 1500
+            },
+            "South rock buttress": {
+              "tris": 228,
+              "limit": 1500
+            },
+            "North rock buttress": {
+              "tris": 228,
+              "limit": 1500
+            },
+            "Roof stone": {
+              "tris": 76,
+              "limit": 1500
+            },
+            "Portal collar": {
+              "tris": 120,
+              "limit": 750
+            },
+            "Tunnel liner": {
+              "tris": 74,
+              "limit": 750
+            },
+            "Warning and utility": {
+              "tris": 256,
+              "limit": 750
+            }
+          },
+          "sha256": "371f5d7ef4cf52fadcfbb372756f5c61d9039ccefa5aee6c76c3d2f989b2fd90",
+          "checks": {
+            "passage_ray_count": 20,
+            "continuous_floor_samples": 18
+          }
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_LOD2.glb",
+          "triangles": 298,
+          "max_triangles": 600,
+          "bounds_m": [
+            [
+              -4.36,
+              -4.74393,
+              -0.43
+            ],
+            [
+              3.61,
+              4.71644,
+              5.2
+            ]
+          ],
+          "parts": {
+            "Entry apron": {
+              "tris": 28,
+              "limit": 600
+            },
+            "South rock buttress": {
+              "tris": 76,
+              "limit": 300
+            },
+            "North rock buttress": {
+              "tris": 76,
+              "limit": 300
+            },
+            "Roof stone": {
+              "tris": 44,
+              "limit": 300
+            },
+            "Portal collar": {
+              "tris": 60,
+              "limit": 300
+            },
+            "Tunnel liner": {
+              "tris": 14,
+              "limit": 300
+            }
+          },
+          "sha256": "5dc837f2975363684627711acdc90994b58f7572139b57fc1a0b5f79aa7626a4",
+          "checks": {
+            "passage_ray_count": 20,
+            "continuous_floor_samples": 18
+          }
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_ShadowProxy.glb",
+          "triangles": 250,
+          "max_triangles": 450,
+          "bounds_m": [
+            [
+              -4.36,
+              -4.5836,
+              -0.43
+            ],
+            [
+              3.61,
+              4.75818,
+              5.2
+            ]
+          ],
+          "parts": {
+            "Entry apron": {
+              "tris": 28,
+              "limit": 600
+            },
+            "South rock buttress": {
+              "tris": 52,
+              "limit": 300
+            },
+            "North rock buttress": {
+              "tris": 52,
+              "limit": 300
+            },
+            "Roof stone": {
+              "tris": 44,
+              "limit": 300
+            },
+            "Portal collar": {
+              "tris": 60,
+              "limit": 300
+            },
+            "Tunnel liner": {
+              "tris": 14,
+              "limit": 300
+            }
+          },
+          "sha256": "195c07dfecd3a9aa060efb355ff89a5e1039d3b8771af7ad78ca9b4335d88ca0",
+          "checks": {
+            "passage_ray_count": 20,
+            "continuous_floor_samples": 18
+          }
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "approach_xyz_m": [
+        3.55,
+        0,
+        0
+      ],
+      "transition_anchor_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "tunnel_connection_xyz_m": [
+        -4.33,
+        0,
+        0.016
+      ],
+      "passage_clear_width_m": 4.0,
+      "passage_clear_height_m": 3.0,
+      "keep_clear_m": [
+        [
+          -4.32,
+          -2.0
+        ],
+        [
+          3.55,
+          2.0
+        ]
+      ],
+      "related_support_asset": "Mine_AccessSupport",
+      "warning_emissive_slot": "Colony_mine_beacon",
+      "collision_boxes_xyz_m": {
+        "west_support": [
+          [
+            -3.85,
+            -3.1,
+            -0.13
+          ],
+          [
+            0.36,
+            -2.13,
+            3.28
+          ]
+        ],
+        "east_support": [
+          [
+            -3.85,
+            2.13,
+            -0.13
+          ],
+          [
+            0.36,
+            3.1,
+            3.28
+          ]
+        ],
+        "south_rock": [
+          [
+            -4.3,
+            -4.79,
+            -0.43
+          ],
+          [
+            1.48,
+            -2.49,
+            2.5
+          ]
+        ],
+        "north_rock": [
+          [
+            -4.3,
+            2.49,
+            -0.43
+          ],
+          [
+            1.48,
+            4.79,
+            2.5
+          ]
+        ]
+      }
+    }
+  }
+}
