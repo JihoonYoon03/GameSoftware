@@ -124,6 +124,8 @@ struct SurfaceIntersection
     unsigned maxLanes = 2;
     unsigned arms = 2;
     double mainAxisYaw = 0.;
+    int missingArm = -1;
+    std::array<double, 4> approachWidths{}; // Full carriageway widths in crossing-frame arm order.
     double cycleSeconds = 56.;
     double greenWaveOffsetSeconds = 0.;
     bool hasAllWalk = false;
@@ -228,6 +230,8 @@ class ContentLayout
                                        double radiusMeters, const std::atomic_bool &cancel);
     // CQ-04B (Rev 5+): Paved Ring Road and major arterial routes matching ContentLayout::Generate.
     static std::vector<UrbanTrafficRoute> TrafficRoutes(const GeneratedPlanet &planet, std::size_t regionIndex);
+    static std::vector<SurfaceStreet> NearbyStreets(const GeneratedPlanet &planet, const SurfacePoint &point,
+                                                     double radius, std::vector<SurfaceIntersection> &junctions);
     static const char *UseName(ContentUse use);
 };
 // ============================================================================

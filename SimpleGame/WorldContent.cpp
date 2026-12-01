@@ -197,7 +197,7 @@ bool TraversalLandmarkBlocked(const GeneratedPlanet &planet, const SurfacePoint 
     static const std::vector<std::array<double,6>> warp = {
         {-1.675,2.26,.037,-.945,2.75,3.1}, {.737,2.27,.037,1.46,2.76,3.1},
         {2.4,-.229,.037,2.88,.229,1.4}};
-    for (const auto &relay : planet.relays) if (boxes(relay.location.position,warp)) return true;
+    for (const auto &relay : planet.relays) if (boxes(relay.Position(),warp)) return true;
     static const std::vector<std::array<double,6>> mine = {
         {-3.85,-3.1,-.13,.36,-2.13,3.28}, {-3.85,2.13,-.13,.36,3.1,3.28},
         {-4.3,-4.79,-.43,1.48,-2.49,2.5}, {-4.3,2.49,-.43,1.48,4.79,2.5}};
@@ -559,7 +559,8 @@ bool StoryFrontageBlocked(const CityCore &core, Vector3d point, double clearance
 {
     for (const auto &lot : core.lots)
     {
-        if (core.regionId != "halo_07" || lot.id != "building_0") continue;
+        if (core.regionId != "halo_07" ||
+            (lot.id != "building_0" && lot.id != "power" && lot.id != "observatory_lift")) continue;
         const double dx = point.x-lot.positionMeters.x, dy = point.y-lot.positionMeters.y;
         const double c = std::cos(lot.yaw), sn = std::sin(lot.yaw);
         if (std::abs(dx*c+dy*sn) < lot.sizeMeters.x*.5+clearance+5. &&
@@ -697,6 +698,7 @@ void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const Generated
         if (landmarkCore)
         {
             const double clear = (std::max)(0.5, street.widthMeters * .5 - 1.5);
+            blockedByLandmark = StoryFrontageBlocked(*landmarkCore, localPt, street.widthMeters * .5 + street.sidewalkMeters);
             for (const auto &lot : landmarkCore->lots)
             {
                 if (!lot.solid || lot.sizeMeters.x <= 3.0 || lot.sizeMeters.y <= 3.0)
@@ -1527,6 +1529,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 inter.islandRadiusMeters = islandA;
                 inter.maxLanes = maxLA;
                 inter.arms = (omitBottom || omitLeft) ? 3u : 4u;
+                inter.missingArm = omitBottom ? 0 : omitLeft ? 1 : -1;
                 const auto dirH = Sub(b, a);
                 inter.mainAxisYaw = std::atan2(dirH.y, dirH.x);
                 inter.cycleSeconds = (maxLA >= 6) ? 62. : 54.;
@@ -1728,7 +1731,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             }
             const double relayCap = std::cos((extent + 8.) / p.terrain.Planet().radiusMeters);
             const bool relayReserved = std::any_of(p.relays.begin(), p.relays.end(), [&](const auto &relay) {
-                return G::Dot(point.normal, relay.location.position.normal) > relayCap;
+                return G::Dot(point.normal, relay.Position().normal) > relayCap;
             });
             if (relayReserved || Reserved(p, point, extent + 2.) || !IntercityClear(p, r, local, extent) ||
                 (p.cityCores && p.cityCores->Reserved(p, r, local, extent + 3.)))
@@ -2480,7 +2483,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
         auto point = At(p, r, local);
         const double relayCap = std::cos((extent + 8) / p.terrain.Planet().radiusMeters);
         const bool relayReserved = std::any_of(p.relays.begin(), p.relays.end(), [&](const auto &relay) {
-            return G::Dot(point.normal, relay.location.position.normal) > relayCap;
+            return G::Dot(point.normal, relay.Position().normal) > relayCap;
         });
         if (relayReserved || Reserved(p, point, extent + 2) || !IntercityClear(p, r, local, extent) ||
             (p.cityCores && p.cityCores->Reserved(p, r, local, extent + 3)))
@@ -2553,6 +2556,8 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
     {
         return result;
     }
+    struct RoadEnd { SurfacePoint end, inner; double width; };
+    std::vector<RoadEnd> roadEnds;
     for (auto cellKey : Near(p, CubeSphere::Center(key), radius + 40))
     {
         if (cancel.load())
@@ -2576,6 +2581,13 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
         }
         for (const auto &street : cell.streets)
         {
+            if (street.points.size() >= 2 && street.kind != StreetKind::PedestrianPlaza &&
+                street.kind != StreetKind::Underpass && street.kind != StreetKind::Elevated)
+            {
+                roadEnds.push_back({street.points.front(), street.points[1],
+                                    street.startWidthMeters > 0 ? street.startWidthMeters : street.widthMeters});
+                roadEnds.push_back({street.points.back(), street.points[street.points.size() - 2], street.widthMeters});
+            }
             auto makePart = [&] {
                 SurfaceStreet s;
                 s.widthMeters = street.widthMeters;
@@ -2619,6 +2631,39 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
     {
         return {};
     }
+    for (auto &junction : result.intersections)
+    {
+        if (junction.id.find("/e/inter.") == std::string::npos ||
+            junction.control == IntersectionControl::GradeSeparated)
+            continue;
+        const double limit = std::cos((junction.radiusMeters + 6.) / planet.radiusMeters);
+        for (const auto &road : roadEnds)
+        {
+            if (G::Dot(road.end.normal, junction.center.normal) < limit || road.width <= 0)
+                continue;
+            const auto end = G::ToLocal(junction.frame, road.end, planet.radiusMeters);
+            const auto inner = G::ToLocal(junction.frame, road.inner, planet.radiusMeters);
+            const double distance = std::hypot(end.x, end.y);
+            if (distance < junction.radiusMeters - 6. || distance < 1. ||
+                (inner.x - end.x) * end.x + (inner.y - end.y) * end.y <= 0)
+                continue;
+            const double fromAxis = std::remainder(std::atan2(end.y, end.x) - junction.mainAxisYaw, 2 * G::Pi);
+            const int arm = (int(std::round(fromAxis / (G::Pi * .5))) + 4) % 4;
+            junction.approachWidths[size_t(arm)] = (std::max)(junction.approachWidths[size_t(arm)], road.width);
+        }
+        junction.arms = 0;
+        for (size_t arm = 0; arm < junction.approachWidths.size(); ++arm)
+        {
+            if (junction.approachWidths[arm] > 0)
+                ++junction.arms;
+            else
+                junction.missingArm = int(arm);
+        }
+        if (junction.arms == 4)
+            junction.missingArm = -1;
+        if (junction.arms < 3 && junction.control != IntersectionControl::Roundabout)
+            junction.control = IntersectionControl::Unsignalized;
+    }
     std::sort(result.structures.begin(), result.structures.end(),
               [](const auto &a, const auto &b) { return a.id < b.id; });
     return result;
@@ -2652,6 +2697,13 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
     const bool authoredCore = core && !core->roads.empty();
     const double coreClear = authoredCore ? (core->radiusMeters + 10.) : 0.;
 
+    std::map<std::pair<std::int64_t, std::int64_t>, ContentCell> roadCells;
+    auto cellAt = [&](std::int64_t x, std::int64_t y) -> const ContentCell & {
+        auto [it, inserted] = roadCells.try_emplace({x, y});
+        if (inserted)
+            it->second = GenerateCell(p, {regionIndex, x, y}, nullptr, true);
+        return it->second;
+    };
     std::map<std::pair<std::int64_t, std::int64_t>, unsigned> nodeMap;
     auto nodeId = [&](std::int64_t gx, std::int64_t gy) {
         auto [it, inserted] = nodeMap.emplace(std::make_pair(gx, gy), unsigned(nodeMap.size()));
@@ -2701,16 +2753,25 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             const std::int64_t nx = cx + dx, ny = cy + dy;
             const auto la = grid.Node(cx, cy), lb = grid.Node(nx, ny);
             const auto mid = Mul(Add(la, lb), .5);
-            bool frontageBlocked = false;
-            if (core && r.definition.id == "halo_07")
-            {
-                const auto delta = Sub(lb,la);
-                const int probes = (std::max)(1,int(std::ceil(Norm(delta)/2.)));
-                for (int i = 0; i <= probes && !frontageBlocked; ++i)
-                    frontageBlocked = StoryFrontageBlocked(*core, Add(la,Mul(delta,double(i)/probes)),
-                        (std::max)(.5,ProfileForLanes(lanes).carriagewayMeters*.5-1.5));
-            }
-            const bool blockedCore = frontageBlocked || (core && (Norm(la) < coreClear || Norm(lb) < coreClear));
+            const auto &cell = cellAt((std::min)(cx, nx), (std::min)(cy, ny));
+            const auto delta = Sub(lb, la);
+            const double lengthSq = G::Dot(delta, delta);
+            const double length = std::sqrt(lengthSq);
+            const auto radius = p.terrain.Planet().radiusMeters;
+            // Only build a traffic link if both trimmed ends belong to the same continuous road ribbon.
+            const auto road = std::find_if(cell.streets.begin(), cell.streets.end(), [&](const auto &street) {
+                if (street.points.size() < 2 || street.kind == StreetKind::PedestrianPlaza)
+                    return false;
+                const auto a = G::ToLocal(r.frame, street.points.front(), radius);
+                const auto b = G::ToLocal(r.frame, street.points.back(), radius);
+                const double ta = G::Dot(Sub(a, la), delta) / lengthSq;
+                const double tb = G::Dot(Sub(b, la), delta) / lengthSq;
+                return SegmentDistance(a, la, lb) < 1. && SegmentDistance(b, la, lb) < 1. &&
+                       (std::min)(ta, tb) * length < 22. &&
+                       (1. - (std::max)(ta, tb)) * length < 22.;
+            });
+            const bool blockedCore = road == cell.streets.end() ||
+                (authoredCore && (Norm(la) < coreClear || Norm(lb) < coreClear));
             const bool insideFootprint = Inside(r, mid, 4.);
             auto pa = At(p, r, la), pb = At(p, r, lb);
             if (blockedCore || !insideFootprint || pa.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1. ||
@@ -2814,7 +2875,7 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
     for (std::int64_t y = -localLimit; y <= localLimit; ++y)
         for (std::int64_t x = -localLimit; x <= localLimit; ++x)
         {
-            const auto cell = GenerateCell(p, {regionIndex, x, y}, nullptr, true);
+            const auto &cell = cellAt(x, y);
             for (size_t i = 0; i < cell.streets.size(); ++i)
             {
                 const auto &street = cell.streets[i];
@@ -2837,6 +2898,22 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             }
         }
     return routes;
+}
+std::vector<SurfaceStreet> ContentLayout::NearbyStreets(const GeneratedPlanet &p, const SurfacePoint &point,
+                                                          double radius, std::vector<SurfaceIntersection> &junctions)
+{
+    std::vector<SurfaceStreet> roads;
+    for (const auto &key : Near(p, point, radius))
+    {
+        if (p.regions[key.region].definition.kind != RegionKind::Settlement)
+            continue;
+        auto cell = GenerateCell(p, key, nullptr, true);
+        for (auto &street : cell.streets)
+            roads.push_back(std::move(street));
+        for (auto &junction : cell.intersections)
+            junctions.push_back(std::move(junction));
+    }
+    return roads;
 }
 const char *ContentLayout::UseName(ContentUse use)
 {

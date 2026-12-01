@@ -68,6 +68,7 @@ struct SurfaceChunk
     std::vector<SurfaceStructure> structures;
     double radiusMeters = 0, planetRadiusMeters = 0;
     std::size_t Bytes() const;
+    GroundContact TerrainContact(const SurfacePoint &point) const;
     GroundContact Contact(const SurfacePoint &point) const;
     static std::shared_ptr<const SurfaceChunk> Build(const GeneratedPlanet &planet, const ChunkKey &key,
                                                      unsigned cells, const std::atomic_bool &cancel);

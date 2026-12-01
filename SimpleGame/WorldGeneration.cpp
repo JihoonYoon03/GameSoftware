@@ -722,6 +722,80 @@ void AddRelays(GeneratedPlanet &result, const GenerationSettings &settings, cons
         result.terrain.SetTerraces(std::move(savedTerraces));
     }
 }
+// Keep the canonical graph nodes and saved relay IDs. Foot access uses a separate clear station pad.
+void ResolveRelayStations(GeneratedPlanet &result, const std::atomic_bool *cancel)
+{
+    const auto &planet = result.terrain.Planet();
+    constexpr double clearance = 4.8;
+    ContentCollision collision;
+    for (auto &relay : result.relays)
+    {
+        if (cancel && cancel->load(std::memory_order_relaxed))
+            return;
+        const auto &region = result.Region(relay.regionId);
+        const auto frame = G::Frame(relay.location.position);
+        struct Edge { Vector3d a, b; double width; };
+        std::vector<Edge> edges;
+        auto append = [&](SurfacePoint a, SurfacePoint b, double width) {
+            const auto da = G::ToLocal(frame, a, planet.radiusMeters);
+            const auto db = G::ToLocal(frame, b, planet.radiusMeters);
+            if ((std::min)(std::hypot(da.x, da.y), std::hypot(db.x, db.y)) <=
+                85. + std::hypot(db.x - da.x, db.y - da.y))
+                edges.push_back({da, db, width});
+        };
+        std::vector<SurfaceIntersection> junctions;
+        for (const auto &street : ContentLayout::NearbyStreets(result, relay.location.position, 75., junctions))
+            for (size_t i = 1; i < street.points.size(); ++i)
+                append(street.points[i-1], street.points[i],
+                       (std::max)(street.startWidthMeters, street.widthMeters) * .5 + street.sidewalkMeters);
+        for (const auto &junction : junctions)
+            append(junction.center, junction.center, junction.radiusMeters);
+        if (result.cityCores)
+            if (const auto *core = result.cityCores->Find(relay.regionId))
+                for (const auto &road : core->roads)
+                    append(G::FromLocal(region.frame, road.start, planet.radiusMeters),
+                           G::FromLocal(region.frame, road.end, planet.radiusMeters), road.lanes * 1.5 + 1.5);
+        for (const auto &connection : result.connections)
+        {
+            if (connection.mode != RouteMode::Road)
+                continue;
+            for (size_t i = 1; i < connection.points.size(); ++i)
+            {
+                const auto &a = connection.points[i-1];
+                const auto &b = connection.points[i];
+                if (Distance(planet, relay.location.position, a) <= 85. + Distance(planet, a, b))
+                    append(a, b, 4.5);
+            }
+        }
+        auto onRoad = [&](double x, double y) {
+            return std::any_of(edges.begin(), edges.end(), [&](const auto &edge) {
+                const double dx = edge.b.x - edge.a.x, dy = edge.b.y - edge.a.y;
+                const double lensq = dx * dx + dy * dy;
+                const double t = lensq > .0001 ? std::clamp(((x-edge.a.x)*dx+(y-edge.a.y)*dy)/lensq,0.,1.) : 0.;
+                return std::hypot(x-edge.a.x-t*dx,y-edge.a.y-t*dy) < edge.width + clearance;
+            });
+        };
+        if (!onRoad(0, 0))
+            continue;
+        for (unsigned ring = 1; ring <= 22 && !relay.station; ++ring)
+        {
+            for (unsigned step = 0; step < 16; ++step)
+            {
+                const double angle = step * G::Pi / 8;
+                const double x = ring * 3.5 * std::cos(angle), y = ring * 3.5 * std::sin(angle);
+                if (onRoad(x, y))
+                    continue;
+                auto point = G::Advance(frame, x, y, planet.radiusMeters).origin;
+                const auto ground = result.terrain.Sample(point);
+                if (!ground.land || ground.slope > .18 || collision.Blocked(result, point, clearance))
+                    continue;
+                point.altitudeMeters = ground.elevationMeters;
+                relay.station = point;
+                break;
+            }
+        }
+    }
+}
 } // namespace
 
 // ============================================================================
@@ -832,7 +906,7 @@ const RelayCandidate *RelayNetwork::Nearest(const GeneratedPlanet &planet, const
     const RelayCandidate *found = nullptr;
     for (const auto &relay : planet.relays)
     {
-        double distance = Distance(planet.terrain.Planet(), position, relay.location.position);
+        double distance = Distance(planet.terrain.Planet(), position, relay.Position());
         if (distance <= range)
         {
             range = distance;
@@ -898,7 +972,7 @@ void RelayNetwork::Observe(const GeneratedPlanet &planet, const WorldLocation &l
     Bind(p);
     for (const auto &relay : planet.relays)
     {
-        if (Distance(p, location.position, relay.location.position) <= DiscoverMeters)
+        if (Distance(p, location.position, relay.Position()) <= DiscoverMeters)
         {
             discovered.insert(relay.id);
         }
@@ -940,7 +1014,7 @@ bool RelayNetwork::Register(const GeneratedPlanet &planet, std::string_view id, 
         location.planetId != planet.terrain.Planet().id ||
         location.planetSeed != planet.terrain.Planet().seed ||
         location.generatorVersion != planet.terrain.Planet().generatorVersion ||
-        Distance(planet.terrain.Planet(), location.position, relay->location.position) > UseMeters)
+        Distance(planet.terrain.Planet(), location.position, relay->Position()) > UseMeters)
     {
         return false;
     }
@@ -1386,6 +1460,7 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
     AddRelays(result, settings, cancel);
     cancelled();
     BuildConnections(result, settings, cancel);
+    ResolveRelayStations(result, cancel);
     cancelled();
     result.Validate();
     return result;

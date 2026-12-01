@@ -20,8 +20,48 @@ const auto clockOrigin = std::chrono::steady_clock::now();
 std::array<unsigned char, GLFW_KEY_LAST + 1> heldKeys{};
 double scrollRemainder = 0;
 bool isFullscreen = false;
-int savedWindowX = 80, savedWindowY = 60, savedWindowW = 1280, savedWindowH = 800;
-bool hasSavedWindowPos = false;
+GLFWmonitor *fullscreenMonitor = nullptr;
+int fullscreenDesktopWidth = 0, fullscreenDesktopHeight = 0;
+
+GLFWmonitor *ActiveMonitor()
+{
+    if (window)
+    {
+        if (auto *monitor = glfwGetWindowMonitor(window))
+            return monitor;
+    }
+#ifdef _WIN32
+    HMONITOR active = nullptr;
+    if (window)
+    {
+        int x = 0, y = 0, width = 0, height = 0;
+        glfwGetWindowPos(window, &x, &y);
+        glfwGetWindowSize(window, &width, &height);
+        const RECT bounds{x, y, x + width, y + height};
+        active = MonitorFromRect(&bounds, MONITOR_DEFAULTTONEAREST);
+    }
+    else
+    {
+        POINT cursor{};
+        if (GetCursorPos(&cursor))
+            active = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    }
+    MONITORINFO nearest{sizeof(MONITORINFO)};
+    if (active && GetMonitorInfoW(active, &nearest))
+    {
+        int count = 0;
+        auto **monitors = glfwGetMonitors(&count);
+        for (int i = 0; i < count; ++i)
+        {
+            int x = 0, y = 0;
+            glfwGetMonitorPos(monitors[i], &x, &y);
+            if (x == nearest.rcMonitor.left && y == nearest.rcMonitor.top)
+                return monitors[i];
+        }
+    }
+#endif
+    return glfwGetPrimaryMonitor();
+}
 
 std::pair<int, int> Cursor()
 {
@@ -192,11 +232,26 @@ bool Initialize(const char *title, int width, int height, bool visible)
     glfwWindowHint(GLFW_STENCIL_BITS, 0);
     glfwWindowHint(GLFW_SAMPLES, 0); // The renderer already owns the MSAA FBO.
     glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
+    auto *monitor = ActiveMonitor();
+    const bool automatic = width <= 0 || height <= 0;
+    if (automatic)
+    {
+        const auto *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+        const auto size = mode ? AutomaticWindowSize(mode->width, mode->height) : std::make_pair(960, 540);
+        width = size.first;
+        height = size.second;
+    }
     window = glfwCreateWindow(width, height, title, nullptr, nullptr);
     if (!window)
     {
         glfwTerminate();
         return false;
+    }
+    if (automatic && monitor)
+    {
+        int x, y, w, h;
+        glfwGetMonitorWorkarea(monitor, &x, &y, &w, &h);
+        glfwSetWindowPos(window, x + (w - width) / 2, y + (h - height) / 2);
     }
     glfwMakeContextCurrent(window);
     // Preserve the existing CPU 60 Hz scheduler without a second vsync wait.
@@ -290,6 +345,8 @@ void Shutdown()
         glfwDestroyWindow(window);
         window = nullptr;
     }
+    fullscreenMonitor = nullptr;
+    isFullscreen = false;
     glfwTerminate();
 }
 void RequestClose()
@@ -318,61 +375,85 @@ void SetCursorHidden(bool hidden)
         }
     }
 }
+std::pair<int, int> MonitorSize()
+{
+    if (!window)
+        return {3840, 2160};
+    auto *monitor = ActiveMonitor();
+    if (monitor && monitor == fullscreenMonitor)
+        return {fullscreenDesktopWidth, fullscreenDesktopHeight};
+    const auto *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    return mode ? std::make_pair(mode->width, mode->height) : std::make_pair(3840, 2160);
+}
+std::pair<int, int> AutomaticWindowSize(int monitorWidth, int monitorHeight)
+{
+    return {(std::max)(1, monitorWidth / 2), (std::max)(1, monitorHeight / 2)};
+}
+int NextResolutionIndex(int current, int direction, int monitorWidth, int monitorHeight)
+{
+    const int count = int(kResolutionOptions.size()) + 1;
+    current = std::clamp(current, -1, count - 2);
+    for (int tries = 0; tries < count; ++tries)
+    {
+        current = (current + 1 + (direction < 0 ? -1 : 1) + count) % count - 1;
+        if (current < 0)
+            return current;
+        const auto &option = kResolutionOptions[size_t(current)];
+        if (option.width <= monitorWidth && option.height <= monitorHeight)
+            return current;
+    }
+    return -1;
+}
 bool ApplyDisplayMode(int width, int height, bool fullscreen)
 {
-    width = (std::max)(640, (std::min)(width, 3840));
-    height = (std::max)(400, (std::min)(height, 2400));
+    const auto [monitorWidth, monitorHeight] = MonitorSize();
+    if (width <= 0 || height <= 0)
+    {
+        const auto size = fullscreen ? std::make_pair(monitorWidth, monitorHeight)
+                                     : AutomaticWindowSize(monitorWidth, monitorHeight);
+        width = size.first;
+        height = size.second;
+    }
+    width = std::clamp(width, 1, monitorWidth);
+    height = std::clamp(height, 1, monitorHeight);
     isFullscreen = fullscreen;
     if (!window || !glfwGetWindowAttrib(window, GLFW_VISIBLE))
     {
         tutorial::Game::Get().Resize(width, height);
         return true;
     }
-    GLFWmonitor *monitor = glfwGetPrimaryMonitor();
-    const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
-    if (fullscreen && monitor && mode)
+    auto *monitor = ActiveMonitor();
+    const auto *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    if (fullscreen && mode)
     {
-        if (!glfwGetWindowMonitor(window))
-        {
-            glfwGetWindowPos(window, &savedWindowX, &savedWindowY);
-            glfwGetWindowSize(window, &savedWindowW, &savedWindowH);
-            hasSavedWindowPos = true;
-        }
-        const int fsW = (std::min)(width, mode->width);
-        const int fsH = (std::min)(height, mode->height);
-        glfwSetWindowMonitor(window, monitor, 0, 0, fsW, fsH, mode->refreshRate);
+        fullscreenMonitor = monitor;
+        fullscreenDesktopWidth = monitorWidth;
+        fullscreenDesktopHeight = monitorHeight;
+        glfwSetWindowMonitor(window, monitor, 0, 0, width, height, mode->refreshRate);
     }
     else
     {
-        int x = savedWindowX, y = savedWindowY;
-        if (mode)
+        int x = 0, y = 0, workWidth = monitorWidth, workHeight = monitorHeight;
+        if (monitor)
+            glfwGetMonitorWorkarea(monitor, &x, &y, &workWidth, &workHeight);
+        if (fullscreenMonitor)
         {
-            const int winW = (std::min)(width, mode->width);
-            const int winH = (std::min)(height, mode->height);
-            if (!hasSavedWindowPos || x < 0 || y < 20 || x + winW > mode->width + 40)
-            {
-                x = (std::max)(0, (mode->width - winW) / 2);
-                y = (std::max)(32, (mode->height - winH) / 2);
-            }
-            glfwSetWindowMonitor(window, nullptr, x, y, winW, winH, 0);
+            workWidth = monitorWidth;
+            workHeight = monitorHeight;
         }
-        else
+        int left = x + (workWidth - width) / 2, top = y + (workHeight - height) / 2;
+        if (!fullscreenMonitor)
         {
-            glfwSetWindowMonitor(window, nullptr, x, y, width, height, 0);
+            glfwGetWindowPos(window, &left, &top);
+            left = std::clamp(left, x, x + (std::max)(0, workWidth - width));
+            top = std::clamp(top, y, y + (std::max)(0, workHeight - height));
         }
-        savedWindowW = width;
-        savedWindowH = height;
+        glfwSetWindowMonitor(window, nullptr, left, top, width, height, 0);
+        fullscreenMonitor = nullptr;
     }
     int fbW = 0, fbH = 0;
     glfwGetFramebufferSize(window, &fbW, &fbH);
-    if (fbW > 0 && fbH > 0)
-    {
-        tutorial::GameCallbacks::Resize(fbW, fbH);
-    }
-    else
-    {
-        tutorial::GameCallbacks::Resize(width, height);
-    }
+    tutorial::GameCallbacks::Resize(fbW > 0 ? fbW : width, fbH > 0 ? fbH : height);
     return true;
 }
 bool IsFullscreen()

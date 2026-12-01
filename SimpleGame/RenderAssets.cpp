@@ -1213,6 +1213,8 @@ RenderAssets::RenderAssets() : m_data(new Data())
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+            if (m_data->pbrBudget.anisotropy > 1.f)
+                glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, m_data->pbrBudget.anisotropy);
             if (glTexStorage3D != nullptr)
             {
                 GLint levels = 1;

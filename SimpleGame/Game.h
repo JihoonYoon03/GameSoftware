@@ -520,7 +520,7 @@ struct UiPreferences
 };
 struct DisplayPreferences
 {
-    int resolutionIndex = 0; // 0:1280x800, 1:1600x900, 2:1920x1080, 3:2560x1440, 4:3840x2160
+    int resolutionIndex = -1; // Automatic window size until the player selects a preset.
     bool fullscreen = false;
 };
 struct FacilityServiceItem

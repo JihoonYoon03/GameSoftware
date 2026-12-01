@@ -4854,15 +4854,24 @@ void FrontierCombat::Update(float deltaSeconds)
         {
             const tutorial::Vector2 orbit{threat.anchor.x + std::cos(threat.patrolPhase) * 1.4f,
                                           threat.anchor.y + std::sin(threat.patrolPhase) * 1.1f};
-            if (!level.IsBlocked(orbit))
-            {
-                threat.position = orbit;
-            }
-            if (distPlayer < 5.2f && threat.fireCooldown <= 0.f && state.bullets.size() < 128 &&
+            const auto before = threat.position;
+            const float step = (std::min)(1.f, deltaSeconds * 4.5f);
+            const tutorial::Vector2 next{before.x + (orbit.x - before.x) * step,
+                                          before.y + (orbit.y - before.y) * step};
+            if (!level.IsBlocked(next))
+                threat.position = next;
+            const auto delta = tutorial::Vector2{world.playerPosition.x - threat.position.x,
+                                                  world.playerPosition.y - threat.position.y};
+            const float droneDistance = std::hypot(delta.x, delta.y);
+            if (droneDistance < 5.2f)
+                threat.yaw = std::atan2(delta.y, delta.x);
+            else if (tutorial::Game::Distance(before, threat.position) > .001f)
+                threat.yaw = std::atan2(threat.position.y - before.y, threat.position.x - before.x);
+            if (droneDistance < 5.2f && threat.fireCooldown <= 0.f && state.bullets.size() < 128 &&
                 level.HasLineOfSight(threat.position, world.playerPosition))
             {
-                const tutorial::Vector2 dir{(world.playerPosition.x - threat.position.x) / (std::max)(0.1f, distPlayer),
-                                            (world.playerPosition.y - threat.position.y) / (std::max)(0.1f, distPlayer)};
+                const float distance = (std::max)(.1f, droneDistance);
+                const tutorial::Vector2 dir{delta.x / distance, delta.y / distance};
                 state.bullets.push_back({{threat.position, dir, 7.6f, 8.f, 7, false}, ChapterTeam::Scrapper});
                 threat.fireCooldown = 1.65f;
             }

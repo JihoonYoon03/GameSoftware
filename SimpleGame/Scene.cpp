@@ -1593,6 +1593,7 @@ void CityScene::Draw()
                                                               npc.gender, npc.hair);
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                                           Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
+                renderqueue::PopMatrix();
                                       }
                                       for (const auto &e : enc.enemies)
                                       {
@@ -2933,7 +2934,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
     const bool hasCq04bJunc = models::ModelLibrary::Cq04b("junc_cross_4x4") != nullptr;
     for (const auto &inter : chunk.intersections)
     {
-        if (hasCq04bJunc && inter.control != world::IntersectionControl::GradeSeparated &&
+        if (hasCq04bJunc && inter.arms >= 3 && inter.control != world::IntersectionControl::GradeSeparated &&
             inter.control != world::IntersectionControl::Roundabout)
         {
             continue;
@@ -3034,6 +3035,32 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             {
                 disc(islW, rWorld, -.052, 48, {.16f, .2f, .23f, 1});
                 disc(0., islW, -.016, 32, {.24f, .44f, .33f, 1});
+            }
+        }
+        else if (inter.arms < 3 && inter.id.find("/e/inter.") != std::string::npos &&
+                 inter.control != world::IntersectionControl::GradeSeparated)
+        {
+            const std::array<float,4> asphalt{.16f, .2f, .23f, 1};
+            const double widest = *std::max_element(inter.approachWidths.begin(), inter.approachWidths.end()) * .25;
+            if (widest > 0.)
+                disc(0., widest, -.051, 32, asphalt);
+            for (size_t arm = 0; arm < inter.approachWidths.size(); ++arm)
+            {
+                const double halfWidth = inter.approachWidths[arm] * .25;
+                if (halfWidth <= 0.)
+                    continue;
+                const double angle = inter.mainAxisYaw + arm * kPi * .5;
+                const auto axis = world::SurfaceGeometry::TransformDirection(
+                    {std::cos(angle), std::sin(angle), 0}, inter.frame, chunk.frame);
+                auto edge = [&](double along, double across) {
+                    const double x = cx + axis.x * along - axis.y * across;
+                    const double y = cy + axis.y * along + axis.x * across;
+                    return models::Point{float(x), float(y), float(cz - .05)};
+                };
+                const auto a = edge(0, -halfWidth), b = edge(rWorld + .4, -halfWidth);
+                const auto c = edge(rWorld + .4, halfWidth), d = edge(0, halfWidth);
+                triangle({a,b,c}, {n,n,n}, asphalt);
+                triangle({a,c,d}, {n,n,n}, asphalt);
             }
         }
         else if (inter.control == world::IntersectionControl::GradeSeparated && inter.underpassBelow)
@@ -3615,6 +3642,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         {
             return std::nullopt;
         }
+        point->altitudeMeters = (std::max)(point->altitudeMeters, session.Stream().Contact(*point).heightMeters);
         return session.Local(*point);
     };
     auto person = [&](int city, Vector2 legacy, ColorRGBA coat, models::CharacterType type, bool walking,
@@ -4213,7 +4241,11 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
     {
         return;
     }
-    auto height = [&](Vector2 authored) { return float(session.Local(surface.Point(authored)).z / 2); };
+    auto height = [&](Vector2 authored) {
+        auto point = surface.Point(authored);
+        point.altitudeMeters = (std::max)(point.altitudeMeters, session.Stream().Contact(point).heightMeters);
+        return float(session.Local(point).z / 2);
+    };
     auto person = [&](const FrontierPerson &npc, models::CharacterType role, models::Gender gender,
                       models::HairStyle hair, ColorRGBA color, const char *label, bool armed) {
         auto point = surface.Project(npc.position);
@@ -4326,8 +4358,9 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
             Drawing::DrawSoftShadow(groundScr, 16.f, 7.f, .45f);
             models::Transform3D droneTransform;
             droneTransform.position.z = hover / WorldCamera::IsoZScale();
-            droneTransform.yaw = threat.patrolPhase;
-            Drawing::DrawModel3D(models::ModelLibrary::Get().creatures[0], groundScr, {.85f, .85f, .85f},
+            droneTransform.yaw = surface.Yaw(threat.yaw);
+            Drawing::DrawModel3D(models::ModelLibrary::Aircraft(models::AircraftType::Survey), groundScr,
+                                 {.23f, .23f, .23f},
                                  droneTransform, (p->x + p->y) * 36.f,
                                  {{.22f, .26f, .30f, 1}, {.46f, .52f, .58f, 1}, {1.f, .58f, .18f, 1}});
             const auto lbl = Drawing::WorldToScreen(p->x, p->y, 78.f);
@@ -4805,8 +4838,16 @@ void PlanetScene::Draw()
         const double planetRadius = session->Planet().radiusMeters;
         const int urgentAxis = (CivicJustice::State().wanted >= 2) ? 0 : -1;
         const bool flashPhase = std::fmod(w.animationTimeSeconds * 2.5f, 1.f) < .5f;
-        const auto *mGantry = models::ModelLibrary::Cq04b("signal_gantry_4aspect");
-        const auto *mPedPole = models::ModelLibrary::Cq04b("signal_pedestrian_pole");
+        const std::array<const models::Model *, 5> signalModels{
+            models::ModelLibrary::Cq04b("signal_gantry_4aspect_red"),
+            models::ModelLibrary::Cq04b("signal_gantry_4aspect_amber"),
+            models::ModelLibrary::Cq04b("signal_gantry_4aspect_green"),
+            models::ModelLibrary::Cq04b("signal_gantry_4aspect_left"),
+            models::ModelLibrary::Cq04b("signal_gantry_4aspect_green_left")};
+        const std::array<const models::Model *, 3> pedestrianModels{
+            models::ModelLibrary::Cq04b("signal_pedestrian_pole_stop"),
+            models::ModelLibrary::Cq04b("signal_pedestrian_pole_walk"),
+            models::ModelLibrary::Cq04b("signal_pedestrian_pole_flash")};
         const auto *mYield = models::ModelLibrary::Cq04b("sign_roundabout_yield");
         const auto *mLight = models::ModelLibrary::Cq04b("prop_streetlight_modern");
         const auto *mPlanter = models::ModelLibrary::Cq04b("prop_plaza_planter");
@@ -4990,12 +5031,13 @@ void PlanetScene::Draw()
                             const Vector2 sp{mx + nx * (curbOffset + .35f), my + ny * (curbOffset + .35f)};
                             if (mShelter && clearOfIntersections(sp, 4.2f))
                             {
-                                Drawing::DrawProp(*mShelter, sp, {1.f, 1.f, 1.f}, {}, yaw, mz + 0.04f);
+                                Drawing::DrawProp(*mShelter, sp, {1.f, 1.f, 1.f}, {}, yaw + kPi, mz + .075f);
                             }
-                            const Vector2 bp{mx - nx * (curbOffset + .25f), my - ny * (curbOffset + .25f)};
+                            const float benchOffset = float(road.widthMeters * .25 + road.sidewalkMeters * .40);
+                            const Vector2 bp{mx - nx * benchOffset, my - ny * benchOffset};
                             if (mBench && clearOfIntersections(bp, 3.6f))
                             {
-                                Drawing::DrawProp(*mBench, bp, {1.f, 1.f, 1.f}, {}, yaw + kPi, mz + 0.04f);
+                                Drawing::DrawProp(*mBench, bp, {1.f, 1.f, 1.f}, {}, yaw, mz + .075f);
                             }
                         }
                         if (mBollard && road.widthMeters >= 9.5 && segLenW >= 2.4f && ((rIdx + i) % 5 == 0))
@@ -5070,102 +5112,102 @@ void PlanetScene::Draw()
                 }
                 else
                 {
-                    // Render delivered CQ04B 3D 4-way or T-junction mesh replacing legacy flat octagon slabs!
                     const models::Model *juncMod = nullptr;
+                    int lanesX = 2, lanesY = 2;
+                    if (inter.arms < 3)
+                        continue;
                     if (inter.arms == 3)
                     {
-                        juncMod = (inter.maxLanes >= 4 && mTee4x2) ? mTee4x2 : mTee2x2;
+                        lanesX = inter.maxLanes >= 4 && mTee4x2 ? 4 : 2;
+                        juncMod = lanesX == 4 ? mTee4x2 : mTee2x2;
                     }
                     else if (inter.maxLanes >= 6)
                     {
-                        juncMod = (inter.radiusMeters >= 13.0 && mCross6x6) ? mCross6x6 : mCross6x4;
+                        lanesX = 6;
+                        lanesY = inter.radiusMeters >= 13.0 && mCross6x6 ? 6 : 4;
+                        juncMod = lanesY == 6 ? mCross6x6 : mCross6x4;
                     }
                     else if (inter.maxLanes >= 4)
                     {
-                        juncMod = (inter.radiusMeters >= 9.5 && mCross4x4) ? mCross4x4 : mCross4x2;
+                        lanesX = 4;
+                        lanesY = inter.radiusMeters >= 9.5 && mCross4x4 ? 4 : 2;
+                        juncMod = lanesY == 4 ? mCross4x4 : mCross4x2;
                     }
                     else
-                    {
                         juncMod = mCross2x2;
-                    }
-                    if (juncMod && juncMod->resourceId)
+                    if (!juncMod || !juncMod->resourceId)
+                        continue;
+                    using G = world::SurfaceGeometry;
+                    const int teeRotation = inter.arms == 3 && inter.missingArm >= 0 ? inter.missingArm - 3 : 0;
+                    const double localYaw = inter.mainAxisYaw + teeRotation * kPi * .5;
+                    const auto axis = G::TransformDirection({std::cos(localYaw), std::sin(localYaw), 0},
+                                                            inter.frame, session->Origin());
+                    const float yaw = float(std::atan2(axis.y, axis.x));
+                    const auto &jRes = models::ResourceAssets::Get(juncMod->resourceId);
+                    const float sx = (rW * 2.f) / (std::max)(1.f, jRes.maximum.x - jRes.minimum.x);
+                    const float sy = (rW * 2.f) / (std::max)(1.f, jRes.maximum.y - jRes.minimum.y);
+                    Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, yaw, pz + .002f);
+                    if (inter.control != world::IntersectionControl::Signalized)
+                        continue;
+                    const auto sig = IntersectionSignalController::Evaluate(
+                        inter, double(w.animationTimeSeconds), true, true, true, urgentAxis);
+                    const auto half = [](int lanes) { return lanes == 6 ? 9.7f : lanes == 4 ? 6.4f : 3.f; };
+                    auto place = [&](Vector2 d, Vector2 n, float along, float across) {
+                        return Vector2{px + d.x * along + n.x * across, py + d.y * along + n.y * across};
+                    };
+                    for (int arm = 0; arm < 4; ++arm)
                     {
-                        const auto &jRes = models::ResourceAssets::Get(juncMod->resourceId);
-                        const float jSpanX = (std::max)(1.f, jRes.maximum.x - jRes.minimum.x);
-                        const float jSpanY = (std::max)(1.f, jRes.maximum.y - jRes.minimum.y);
-                        // Keep CQ04B junctions tightly matched to incoming CQ04B road decks (just +0.004 above road deck).
-                        const float sx = (rW * 2.f) / jSpanX;
-                        const float sy = (rW * 2.f) / jSpanY;
-                        Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, float(inter.mainAxisYaw),
-                                          pz + 0.002f);
-                    }
-                    if (inter.control == world::IntersectionControl::Signalized)
-                    {
-                        const auto sig = IntersectionSignalController::Evaluate(
-                            inter, double(w.animationTimeSeconds), true, true, true, urgentAxis);
-                        // 2D hologram strips use renderqueue elevation; 3D signal props use explicit local terrain Z (never double-elevated!).
+                        if (inter.arms == 3 && arm == 3)
+                            continue;
+                        const bool alongX = arm % 2 == 0;
+                        const bool isMain = (arm + teeRotation) % 2 == 0;
+                        const float ang = yaw + arm * kPi * .5f;
+                        const Vector2 d{std::cos(ang), std::sin(ang)}, n{-d.y, d.x};
+                        const float alongScale = (alongX ? sx : sy) * .5f;
+                        const float acrossScale = (alongX ? sy : sx) * .5f;
+                        const float approachHalf = half(alongX ? lanesX : lanesY);
+                        const float radialEnd = std::clamp(half(alongX ? lanesY : lanesX) + 4.4f, 6.9f, 14.f);
+                        const float outer = radialEnd * alongScale;
+                        const float crosswalk = (radialEnd - 2.42f) * alongScale;
+                        const float crosswalkEdge = (std::floor(approachHalf / .87f) * .87f + .195f) * acrossScale;
+                        const float laneHalf = approachHalf * acrossScale;
+                        const float stop = (radialEnd - .70f) * alongScale;
+                        const bool walk = isMain ? sig.mainWalkGreen : sig.sideWalkGreen;
+                        const bool flash = isMain ? sig.mainWalkFlashing : sig.sideWalkFlashing;
+                        const bool flashOff = flash && !flashPhase;
+                        const ColorRGBA walkCol = !walk ? ColorRGBA(.95f, .21f, .28f)
+                                                  : flashOff ? ColorRGBA(1, .74f, .18f)
+                                                             : ColorRGBA(.15f, 1.f, .78f);
+                        const auto through = isMain ? sig.mainThrough : sig.sideThrough;
+                        const bool left = (isMain ? sig.mainLeft : sig.sideLeft) == TrafficLight::Green;
+                        const auto stopCol = left ? ColorRGBA(.2f, 1.f, .76f) : lightCol(through);
                         renderqueue::PushMatrix();
                         renderqueue::Translate(0, -pz * WorldCamera::IsoZScale(), pz * (1296.f / 44.f));
-                        for (int arm = 0; arm < 4; ++arm)
+                        for (float offset : {-1.f, 1.f})
                         {
-                            const bool isMain = (arm % 2 == 0);
-                            const float ang = float(inter.mainAxisYaw) + arm * (kPi * .5f);
-                            const Vector2 d{std::cos(ang), std::sin(ang)};
-                            const Vector2 n{-d.y, d.x};
-                            const Vector2 edgeCenter{px + d.x * (rW * .90f), py + d.y * (rW * .90f)};
-                            const bool walk = isMain ? sig.mainWalkGreen : sig.sideWalkGreen;
-                            const bool flash = isMain ? sig.mainWalkFlashing : sig.sideWalkFlashing;
-                            const ColorRGBA walkCol = !walk            ? ColorRGBA(.95f, .21f, .28f)
-                                                      : (!flash || flashPhase) ? ColorRGBA(.15f, 1.f, .78f)
-                                                                               : ColorRGBA(1.f, .74f, .18f);
-                            Drawing::DrawHologramStrip(
-                                {edgeCenter.x - n.x * (rW * .42f), edgeCenter.y - n.y * (rW * .42f)},
-                                {edgeCenter.x + n.x * (rW * .42f), edgeCenter.y + n.y * (rW * .42f)}, .12f, walkCol,
-                                .09f);
-                            const TrafficLight throughL = isMain ? sig.mainThrough : sig.sideThrough;
-                            const TrafficLight leftL = isMain ? sig.mainLeft : sig.sideLeft;
-                            const bool leftActive = leftL == TrafficLight::Green;
-                            const ColorRGBA stopCol = leftActive ? ColorRGBA(.2f, 1.f, .76f) : lightCol(throughL);
-                            const Vector2 stopPos{px + d.x * (rW * 1.05f) - n.x * (rW * .24f),
-                                                  py + d.y * (rW * 1.05f) - n.y * (rW * .24f)};
-                            Drawing::DrawHologramStrip({stopPos.x - n.x * .55f, stopPos.y - n.y * .55f},
-                                                       {stopPos.x + n.x * .55f, stopPos.y + n.y * .55f}, .16f, stopCol,
-                                                       .12f);
+                            const float edge = crosswalk + offset * 1.01f * alongScale;
+                            Drawing::DrawHologramStrip(place(d,n,edge,-crosswalkEdge), place(d,n,edge,crosswalkEdge),
+                                                       .055f, walkCol, .022f);
                         }
+                        Drawing::DrawHologramStrip(place(d,n,stop,-laneHalf * .96f), place(d,n,stop,-laneHalf * .02f),
+                                                   .075f, stopCol, .024f);
                         renderqueue::PopMatrix();
-                        // Draw 3D CQ-04B signal gantries & pedestrian poles outside PushMatrix using exact local ground Z!
-                        for (int arm = 0; arm < 4; ++arm)
+                        const auto *gantry = signalModels[left ? (through == TrafficLight::Green ? 4 : 3)
+                                                              : unsigned(through)];
+                        const auto *ped = pedestrianModels[!walk ? 0 : flashOff ? 2 : 1];
+                        const float curbHeight = pz + .075f;
+                        models::Palette lamps;
+                        lamps.emission = {1, 1, 1, 1};
+                        if (gantry)
                         {
-                            const bool isMain = (arm % 2 == 0);
-                            const float ang = float(inter.mainAxisYaw) + arm * (kPi * .5f);
-                            const Vector2 d{std::cos(ang), std::sin(ang)};
-                            const Vector2 n{-d.y, d.x};
-                            const bool walk = isMain ? sig.mainWalkGreen : sig.sideWalkGreen;
-                            const bool flash = isMain ? sig.mainWalkFlashing : sig.sideWalkFlashing;
-                            const ColorRGBA walkCol = !walk            ? ColorRGBA(.95f, .21f, .28f)
-                                                      : (!flash || flashPhase) ? ColorRGBA(.15f, 1.f, .78f)
-                                                                               : ColorRGBA(1.f, .74f, .18f);
-                            const TrafficLight throughL = isMain ? sig.mainThrough : sig.sideThrough;
-                            const TrafficLight leftL = isMain ? sig.mainLeft : sig.sideLeft;
-                            const bool leftActive = leftL == TrafficLight::Green;
-                            const ColorRGBA stopCol = leftActive ? ColorRGBA(.2f, 1.f, .76f) : lightCol(throughL);
-                            const Vector2 cornerPos{px + d.x * (rW * 1.02f) + n.x * (rW * .66f),
-                                                    py + d.y * (rW * 1.02f) + n.y * (rW * .66f)};
-                            if (mGantry && (arm == 0 || arm == 2))
-                            {
-                                models::Palette gp;
-                                gp.emission = {stopCol.r, stopCol.g, stopCol.b, 1.f};
-                                Drawing::DrawProp(*mGantry, cornerPos, {1.f, 1.f, 1.f}, gp, ang + kPi, pz + 0.04f);
-                            }
-                            if (mPedPole)
-                            {
-                                models::Palette pp;
-                                pp.emission = {walkCol.r, walkCol.g, walkCol.b, 1.f};
-                                const Vector2 pedPos{px + d.x * (rW * .94f) - n.x * (rW * .58f),
-                                                     py + d.y * (rW * .94f) - n.y * (rW * .58f)};
-                                Drawing::DrawProp(*mPedPole, pedPos, {1.f, 1.f, 1.f}, pp, ang, pz + 0.04f);
-                            }
+                            const Vector2 pole = place(d, n, outer + .22f, -laneHalf - .42f);
+                            Drawing::DrawProp(*gantry, pole, {1.f, (laneHalf + .6f) / 2.8f, 1.f}, lamps,
+                                              ang + kPi, curbHeight);
                         }
+                        if (ped)
+                            for (float side : {-1.f, 1.f})
+                                Drawing::DrawProp(*ped, place(d,n,crosswalk,(laneHalf + .33f) * side),
+                                                  {1,1,1}, lamps, ang + side * kPi * .5f, curbHeight);
                     }
                 }
             }
@@ -5239,7 +5281,6 @@ void PlanetScene::Draw()
     DrawPlanetCommunity(*session);
     {
         const auto &we = encounters::WorldEncounters::Get();
-        const double groundH = session->Pose().origin.altitudeMeters;
         for (const auto &enc : we.State().live)
         {
             if (!enc.surfaceSpace || !enc.activeInRange || enc.phase == encounters::Phase::Completed)
@@ -5250,6 +5291,13 @@ void PlanetScene::Draw()
                 const auto sp = we.ToSurfaceWorld(enc, offMeters);
                 const auto loc = session->Local(sp);
                 return Vector2{float(loc.x * .5), float(loc.y * .5)};
+            };
+            auto onGround = [&](Vector2 offset) {
+                auto point = we.ToSurfaceWorld(enc, offset);
+                point.altitudeMeters = session->Stream().Contact(point).heightMeters;
+                const float height = float(session->Local(point).z * .5);
+                renderqueue::PushMatrix();
+                renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
             };
             const Vector2 basePos = toWorld({0.f, 0.f});
             Drawing::AddPointLight(basePos, 1.2f, 7.f, {1.f, .78f, .36f}, .95f);
@@ -5268,6 +5316,7 @@ void PlanetScene::Draw()
                     continue;
                 }
                 const Vector2 wp = toWorld(n.offset);
+                onGround(n.offset);
                 if (enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2)
                 {
                     models::Palette palette;
@@ -5275,10 +5324,13 @@ void PlanetScene::Draw()
                     palette.emission = {.4f,1.f,.65f,1};
                     Drawing::DrawProp(models::ModelLibrary::Get().crystal, wp, {1.1f,1.1f,1.2f}, palette);
                 }
-                else Drawing::DrawBox(wp.x - .4f, wp.y - .4f, .8f, .8f, 1.3f,
-                                 {n.glow.r * .45f, n.glow.g * .45f, n.glow.b * .45f});
+                else if (enc.archetype == encounters::Archetype::RuinsResonance)
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), wp);
+                else
+                    Drawing::DrawProp(models::ModelLibrary::Get().console, wp, {.75f, .75f, .75f});
                 Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 26.f, {n.glow.r, n.glow.g, n.glow.b, .38f});
                 Drawing::DrawInteractionMarker(wp, n.label + " [E]", n.glow);
+                renderqueue::PopMatrix();
             }
             for (const auto &npc : enc.npcs)
             {
@@ -5287,6 +5339,7 @@ void PlanetScene::Draw()
                     continue;
                 }
                 const Vector2 wp = toWorld(npc.offset);
+                onGround(npc.offset);
                 Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair);
                 const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                 Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
@@ -5298,6 +5351,7 @@ void PlanetScene::Draw()
                     continue;
                 }
                 const Vector2 wp = toWorld(e.offset);
+                onGround(e.offset);
                 const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .78f)
                                       : e.isBoss       ? ColorRGBA(.88f, .24f, .22f)
                                                        : ColorRGBA(.58f, .28f, .26f);
@@ -5316,7 +5370,6 @@ void PlanetScene::Draw()
                                   {tr.color.r, tr.color.g, tr.color.b, tr.life * 6.f}, 2.f);
             }
         }
-        (void)groundH;
     }
     DrawPlanetParty(*session);
     DrawPlanetTraffic(*session);
@@ -5324,11 +5377,11 @@ void PlanetScene::Draw()
     for (const auto &relay : snapshot->planet->relays)
     {
         if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
-                                             relay.location.position) > 100)
+                                             relay.Position()) > 100)
         {
             continue;
         }
-        auto local = session->Local(relay.location.position);
+        auto local = session->Local(relay.Position());
         Vector2 position{float(local.x / 2), float(local.y / 2)};
         bool registered = w.relayNetwork.Registered(relay.id);
         renderqueue::PushMatrix();
@@ -5339,7 +5392,7 @@ void PlanetScene::Draw()
             models::Palette palette;
             palette.emission = registered ? std::array<float, 4>{.25f, 1.f, .85f, 1.f}
                                           : std::array<float, 4>{.5f, .7f, .85f, .55f};
-            const auto frame = world::SurfaceGeometry::Frame(relay.location.position);
+            const auto frame = world::SurfaceGeometry::Frame(relay.Position());
             const float yaw = float(std::atan2(world::SurfaceGeometry::Dot(frame.right,session->Origin().forward),
                                                world::SurfaceGeometry::Dot(frame.right,session->Origin().right)));
             Drawing::DrawProp(*station, position, {1, 1, 1}, palette, yaw);
@@ -5349,7 +5402,7 @@ void PlanetScene::Draw()
         Drawing::DrawGlow(center, 24, color);
         Drawing::DrawEllipse(center.x, center.y, 20, 10, color);
         if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
-                                             relay.location.position) < 6)
+                                             relay.Position()) < 6)
         {
             Drawing::DrawLabel(center.x - 54, center.y - 34,
                                registered ? "워프 스테이션 · E" : "워프 스테이션 등록 · E", color);

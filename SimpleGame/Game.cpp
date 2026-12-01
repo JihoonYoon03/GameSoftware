@@ -3743,7 +3743,7 @@ void Game::UpdateSurface(float dt)
     {
         if (auto relay = world::RelayNetwork::Find(*surface->Stream().Snapshot()->planet, state.relayTarget))
         {
-            relayDestination = relay->location.position;
+            relayDestination = relay->Position();
         }
     }
     auto velocity = state.car.mounted     ? state.car.velocity
@@ -4849,14 +4849,14 @@ bool Game::IsPositionBlocked(Vector2 position)
         {
             return true;
         }
-        const auto point = surface->PointAt(position.x * 2, position.y * 2);
+        auto point = surface->PointAt(position.x * 2, position.y * 2);
+        point.altitudeMeters = surface->Pose().origin.altitudeMeters;
+        point.altitudeMeters = surface->Stream().Contact(point).heightMeters;
         if (state.car.position && !state.car.mounted &&
             world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, *state.car.position,
                                              surface->Pose().origin) < 25)
         {
-            auto carPoint = point;
-            carPoint.altitudeMeters = surface->Stream().Contact(point).heightMeters;
-            if (state.car.Contains(*surface, carPoint, .16f))
+            if (state.car.Contains(*surface, point, .16f))
             {
                 return true;
             }
@@ -5194,7 +5194,7 @@ InteractionTarget Game::FindNearbyInteraction()
         if (auto relay = RelayTravel::Nearby())
         {
             if (world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, surface->Pose().origin,
-                                                 relay->location.position) *
+                                                 relay->Position()) *
                     .5 <
                 distance)
             {
@@ -6462,7 +6462,7 @@ void RelayTravel::Update(float dt)
     s.relayElapsed += dt;
     const auto *target = world::RelayNetwork::Find(*g.Surface()->Stream().Snapshot()->planet, s.relayTarget);
     const auto snapshot = g.Surface()->Stream().Snapshot();
-    if (g.Surface()->Stream().FailedAt(target->location.position, 96))
+    if (g.Surface()->Stream().FailedAt(target->Position(), 96))
     {
         Cancel("도착 지형을 준비하지 못했습니다. 출발지에서 다시 시도해 주세요.");
         return;
@@ -6472,11 +6472,11 @@ void RelayTravel::Update(float dt)
         Cancel("도착 준비 시간이 초과됐습니다. 출발 위치를 유지합니다.");
         return;
     }
-    if (s.relayElapsed < .35f || !g.Surface()->Stream().Detailed(target->location.position, 96))
+    if (s.relayElapsed < .35f || !g.Surface()->Stream().Detailed(target->Position(), 96))
     {
         return;
     }
-    const auto destination = target->location.position;
+    const auto destination = target->Position();
     const auto name = snapshot->planet->Region(target->regionId).definition.name;
     // Bring all joined surface companions along on Warp Station travel, even if they lagged > 12 m behind.
     std::array<bool, 2> warpCompanions = {};
@@ -7543,9 +7543,13 @@ bool Game::ExecuteFacilityService(int serviceIndex)
 }
 void Game::ApplyDisplayPreferences(bool persist)
 {
+    const auto [monitorWidth, monitorHeight] = platform::MonitorSize();
+    auto &index = state.displayPreferences.resolutionIndex;
     const int count = int(platform::kResolutionOptions.size());
-    state.displayPreferences.resolutionIndex = std::clamp(state.displayPreferences.resolutionIndex, 0, count - 1);
-    const auto &opt = platform::kResolutionOptions[size_t(state.displayPreferences.resolutionIndex)];
+    if (index >= 0 && (index >= count || platform::kResolutionOptions[size_t(index)].width > monitorWidth ||
+                       platform::kResolutionOptions[size_t(index)].height > monitorHeight))
+        index = -1;
+    const auto opt = index < 0 ? platform::ResolutionOption{0, 0, ""} : platform::kResolutionOptions[size_t(index)];
     platform::ApplyDisplayMode(opt.width, opt.height, state.displayPreferences.fullscreen);
     if (persist)
     {
@@ -7587,7 +7591,7 @@ void Game::LoadDisplayPreferences()
         }
     };
     const int count = int(platform::kResolutionOptions.size());
-    state.displayPreferences.resolutionIndex = std::clamp(findInt("\"resolutionIndex\"", 0), 0, count - 1);
+    state.displayPreferences.resolutionIndex = std::clamp(findInt("\"resolutionIndex\"", -1), -1, count - 1);
     const auto fsPos = content.find("\"fullscreen\"");
     if (fsPos != std::string::npos)
     {

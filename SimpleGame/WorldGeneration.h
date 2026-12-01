@@ -119,6 +119,8 @@ struct RelayCandidate
 {
     std::string id, regionId;
     WorldLocation location;
+    std::optional<SurfacePoint> station;
+    const SurfacePoint &Position() const { return station ? *station : location.position; }
 };
 struct TravelNode
 {

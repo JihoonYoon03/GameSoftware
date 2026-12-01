@@ -2019,7 +2019,7 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
                             (!w.mapRegisteredRelaysOnly || w.relayNetwork.Registered(relay.id)))
                         {
                             bool front = false;
-                            const auto rp = globe.Project(relay.location.position, &front);
+                            const auto rp = globe.Project(relay.Position(), &front);
                             if (front)
                             {
                                 const float dist = Game::Distance(rp, pt);
@@ -2139,8 +2139,8 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
                     auto relay = entries.at(size_t(control.choice));
                     w.selectedRelay = relay->id;
                     w.relayStatus.clear();
-                    w.planetDestination = relay->location.position;
-                    w.planetGlobeCenter = relay->location.position;
+                    w.planetDestination = relay->Position();
+                    w.planetGlobeCenter = relay->Position();
                     w.planetGlobeInitialized = true;
                 }
                 return true;
@@ -2256,7 +2256,7 @@ bool MapHud::HandleClick(Vector2 point, bool clear)
                         auto relay = entries.at(size_t(control.choice));
                         world.selectedRelay = relay->id;
                         world.relayStatus.clear();
-                        world.planetDestination = relay->location.position;
+                        world.planetDestination = relay->Position();
                     }
                     return true;
                 }
@@ -2281,7 +2281,7 @@ bool MapHud::HandleClick(Vector2 point, bool clear)
                 if (world.relayNetwork.Discovered(relay.id) &&
                     (!world.mapRegisteredRelaysOnly || world.relayNetwork.Registered(relay.id)))
                 {
-                    float distance = Game::Distance(PlanetToMap(relay.location.position), point);
+                    float distance = Game::Distance(PlanetToMap(relay.Position()), point);
                     if (distance < nearest)
                     {
                         hit = &relay;
@@ -4467,9 +4467,9 @@ void Hud::Activate(const UiControl &control, int direction)
         break;
     }
     case UiAction::DisplayResolution: {
-        const int count = int(platform::kResolutionOptions.size());
-        const int step = direction < 0 ? -1 : 1;
-        w.displayPreferences.resolutionIndex = (w.displayPreferences.resolutionIndex + step + count) % count;
+        const auto [width, height] = platform::MonitorSize();
+        w.displayPreferences.resolutionIndex =
+            platform::NextResolutionIndex(w.displayPreferences.resolutionIndex, direction, width, height);
         Game::Get().ApplyDisplayPreferences(true);
         break;
     }
@@ -5505,8 +5505,15 @@ void Hud::DrawMenu()
                                                              : std::to_string(samples) + "× MSAA",
                17, kUiInk, false, true);
         const int resIdx =
-            std::clamp(w.displayPreferences.resolutionIndex, 0, int(platform::kResolutionOptions.size()) - 1);
-        UiText(1148, 478, platform::kResolutionOptions[size_t(resIdx)].label, 16, {.65f, .94f, .86f}, false, true);
+            std::clamp(w.displayPreferences.resolutionIndex, -1, int(platform::kResolutionOptions.size()) - 1);
+        const auto [monitorWidth, monitorHeight] = platform::MonitorSize();
+        const bool available = resIdx >= 0 && platform::kResolutionOptions[size_t(resIdx)].width <= monitorWidth &&
+                               platform::kResolutionOptions[size_t(resIdx)].height <= monitorHeight;
+        const auto dimensions = w.displayPreferences.fullscreen ? std::make_pair(monitorWidth, monitorHeight)
+                                                                 : platform::AutomaticWindowSize(monitorWidth, monitorHeight);
+        const std::string resolution = available ? platform::kResolutionOptions[size_t(resIdx)].label :
+            "자동 " + std::to_string(dimensions.first) + "×" + std::to_string(dimensions.second);
+        UiText(1148, 478, resolution, 16, {.65f, .94f, .86f}, false, true);
         UiText(1148, 560, w.displayPreferences.fullscreen ? "켜짐 (Alt+Enter)" : "꺼짐 (창 모드)", 16,
                w.displayPreferences.fullscreen ? ColorRGBA{.65f, .94f, .86f} : kUiInk, false, true);
         UiText(336, 641, "선택 후 A/D 또는 ←/→ 조절 · Enter 전환 · Alt+Enter 전체화면", 15);
@@ -6364,12 +6371,12 @@ void PlanetHud::DrawMap(bool full)
         {
             continue;
         }
-        if (world::SurfaceGeometry::Distance(planetRadius, relay.location.position, focus) > range)
+        if (world::SurfaceGeometry::Distance(planetRadius, relay.Position(), focus) > range)
         {
             continue;
         }
         bool front = false;
-        const auto projected = toScreen(relay.location.position, &front);
+        const auto projected = toScreen(relay.Position(), &front);
         if (full && front && insideDisc(projected, 10.f))
         {
             const bool registered = w.relayNetwork.Registered(relay.id);
@@ -6382,7 +6389,7 @@ void PlanetHud::DrawMap(bool full)
         }
         else if (front)
         {
-            drawSurfacePin(relay.location.position,
+            drawSurfacePin(relay.Position(),
                            w.relayNetwork.Registered(relay.id) ? ColorRGBA(.35f, 1, .9f)
                                                                : ColorRGBA(.65f, .69f, .75f),
                            nullptr, false, w.selectedRelay == relay.id ? 7.f : 4.f);

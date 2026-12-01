@@ -97,6 +97,12 @@ int main()
     assert(platform::GameKey(GLFW_KEY_RIGHT_SHIFT, GLFW_MOD_SHIFT) == platform::SprintKey);
     assert(platform::FramebufferCursor(640, 400, 1280, 800, 2560, 1600) == std::make_pair(1280, 800));
     assert(platform::FramebufferCursor(-1, 30, 1280, 800, 1920, 1200) == std::make_pair(-2, 45));
+    assert(platform::AutomaticWindowSize(1920, 1080) == std::make_pair(960, 540));
+    assert(platform::AutomaticWindowSize(3440, 1440) == std::make_pair(1720, 720));
+    assert(platform::NextResolutionIndex(2, 1, 1920, 1080) == -1);
+    assert(platform::NextResolutionIndex(-1, -1, 2560, 1440) == 3);
+    assert(platform::NextResolutionIndex(-1, 1, 1366, 768) == 0);
+    assert(platform::NextResolutionIndex(-1, 1, 1024, 768) == -1);
     const int textWidth = RenderAssets::MeasureUtf8(u8"한글 GLFW 123", 15);
     assert(textWidth > 20);
     assert(RenderAssets::MeasureUtf8(u8"한글 GLFW 123", 19) > textWidth);

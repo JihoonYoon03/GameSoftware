@@ -1899,6 +1899,77 @@ void CaptureRoadDelivery(const std::filesystem::path &output)
         Save(output / names[i]);
     }
 }
+void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
+{
+    using G = world::SurfaceGeometry;
+    auto &g = Game::Get();
+    assert(g.EnterTestStage(TestStage::SurfaceSurvey));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!g.Surface()->Ready() && std::chrono::steady_clock::now() < deadline)
+    {
+        g.Update(0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    assert(g.Surface()->Ready());
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const double radius = g.Surface()->Planet().radiusMeters;
+    std::vector<std::pair<double, world::SurfacePoint>> candidates;
+    for (const auto &region : plan->regions)
+    {
+        if (region.definition.kind != world::RegionKind::Settlement)
+            continue;
+        for (const auto &key : world::ContentLayout::Near(*plan, region.center.position, 480.))
+        {
+            if (plan->regions[key.region].definition.id != region.definition.id)
+                continue;
+            for (const auto &inter : world::ContentLayout::Generate(*plan, key).intersections)
+                if (inter.control == world::IntersectionControl::Signalized)
+                    candidates.push_back({G::Distance(radius, inter.center, g.Surface()->Pose().origin), inter.center});
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    std::optional<world::SurfacePoint> junction;
+    std::atomic_bool cancel{false};
+    const auto level = world::StreamSettings{}.Level(plan->terrain.Planet());
+    for (const auto &[distance, point] : candidates)
+    {
+        const auto cell = world::CubeSphere::Address(plan->terrain.Planet(), point, level);
+        auto patch = world::ContentLayout::Publish(*plan, cell, 180., cancel);
+        for (const auto &inter : patch.intersections)
+        {
+            if (inter.control == world::IntersectionControl::Signalized && inter.arms >= 3 &&
+                G::Distance(radius, point, inter.center) < 2.)
+            {
+                junction = inter.center;
+                break;
+            }
+        }
+        if (junction)
+            break;
+    }
+    assert(junction);
+    auto p = G::Advance(G::Frame(*junction), 1, 1, radius).origin;
+    assert(g.RelocateSurfaceSurvey(p));
+    const auto streamDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+    while (!g.Surface()->Stream().Detailed(p, 45.) && std::chrono::steady_clock::now() < streamDeadline)
+    {
+        g.Update(0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    assert(g.Surface()->Stream().Detailed(p, 45.));
+    auto &w = g.GetState();
+    w.cameraPosition = {};
+    for (float time : {1.f, 15.f, 30.f})
+    {
+        w.animationTimeSeconds = time;
+        Begin();
+        game::SceneManager::Get(game::SceneKind::Planet).Draw();
+        GameRenderer::Get().Backend().EndScene(time);
+        assert(glGetError() == GL_NO_ERROR);
+        Save(output / ("surface-signals-" + std::to_string(int(time)) + ".bmp"));
+    }
+    g.Reset();
+}
 void CaptureAircraftThrusters(const std::filesystem::path &output)
 {
     Game::Get().Reset();
@@ -3148,6 +3219,16 @@ int main(int argc, char **argv)
         CaptureDeliveredUi(output);
         GameRenderer::Get().Shutdown();
         std::cout << "Dialogue visual checks passed.\n";
+        return 0;
+    }
+    if (argc > 2 && std::string(argv[1]) == "--surface-signals")
+    {
+        OffscreenContext context;
+        GameRenderer::Get().Initialize();
+        const std::filesystem::path output = argv[2];
+        std::filesystem::create_directories(output);
+        CaptureSurfaceRoadSignals(output);
+        GameRenderer::Get().Shutdown();
         return 0;
     }
     if (argc > 1 && std::string(argv[1]) == "--roads-only")

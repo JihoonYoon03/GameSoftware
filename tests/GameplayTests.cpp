@@ -1793,7 +1793,7 @@ void TestRelayTravelAndAtlas()
     const auto salvage = mineState.player.salvage;
     auto visit = [&](const world::RelayCandidate &relay) {
         w.mapVisible = false;
-        assert(g.RelocateSurfaceSurvey(relay.location.position));
+        assert(g.RelocateSurfaceSurvey(relay.Position()));
         RelayTravel::Interact();
         assert(w.relayNetwork.Registered(relay.id) && w.mapVisible);
     };
@@ -1839,7 +1839,7 @@ void TestRelayTravelAndAtlas()
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     assert(!w.relayPreparing && !w.mapVisible &&
-           G::Distance(g.Surface()->Planet().radiusMeters, target->location.position,
+           G::Distance(g.Surface()->Planet().radiusMeters, target->Position(),
                        g.Surface()->Pose().origin) <= 8.01);
     assert(G::Distance(g.Surface()->Planet().radiusMeters, bike, *g.SurfaceBike()) < 1.e-6);
     assert(g.Surface()->Stream().Snapshot()->statistics.epoch == epoch &&
@@ -1880,7 +1880,7 @@ void PrepareCheckpointFixture()
     auto plan = g.Surface()->Stream().Snapshot()->planet;
     auto relay = world::RelayNetwork::Find(*plan, "relay_halo_07_0");
     assert(relay);
-    assert(g.RelocateSurfaceSurvey(relay->location.position));
+    assert(g.RelocateSurfaceSurvey(relay->Position()));
     RelayTravel::Interact();
     w.mapVisible = false;
     assert(w.relayNetwork.Registered(relay->id));
@@ -2528,7 +2528,7 @@ void TestWorldCheckpoints()
     assert(from && to);
     auto registerAt = [&](const world::RelayCandidate &relay) {
         w.mapVisible = false;
-        assert(g.RelocateSurfaceSurvey(relay.location.position));
+        assert(g.RelocateSurfaceSurvey(relay.Position()));
         RelayTravel::Interact();
     };
     registerAt(*to);
@@ -3296,7 +3296,7 @@ void TestPlanetProfileVisits()
     assert(plan->anchors.empty() && !plan->cityCores &&
            plan->Region("landing_zone").definition.planetId == "seira");
     const auto &relay = plan->relays.front();
-    assert(g.RelocateSurfaceSurvey(relay.location.position));
+    assert(g.RelocateSurfaceSurvey(relay.Position()));
     RelayTravel::Interact();
     w.mapVisible = false;
     assert(w.relayNetwork.Registered(relay.id));

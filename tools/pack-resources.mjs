@@ -185,18 +185,18 @@ function textureImage(data, texture) {
     }
     return data.images.get(index);
 }
-function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo) {
+function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo, detailScale) {
     const albedo = albedoInfo && textureImage(data, albedoInfo.index);
     const normal = normalInfo && textureImage(data, normalInfo.index);
     const orm = ormInfo && textureImage(data, ormInfo.index);
     const occlusion = occlusionInfo && textureImage(data, occlusionInfo.index);
-    const normalScale = normalInfo?.scale ?? 1;
+    const normalScale = (normalInfo?.scale ?? 1) * detailScale;
     const occlusionStrength = occlusion ? occlusionInfo.strength ?? 1 : 0;
     const maps = [albedo, normal, orm, occlusion].map(map => map?.key ?? '');
-    const key = [...maps, normalScale, occlusionStrength].join('/');
+    const key = [...maps, normalScale, occlusionStrength, detailScale].join('/');
     if (!materialLayers.has(key)) {
         if (materialLayers.size >= 127) throw Error('Authored material texture layer budget exceeded');
-        materialLayers.set(key, { index: materialLayers.size, albedo, normal, orm, occlusion, normalScale, occlusionStrength });
+        materialLayers.set(key, { index: materialLayers.size, albedo, normal, orm, occlusion, normalScale, occlusionStrength, detailScale });
     }
     return materialLayers.get(key).index;
 }
@@ -246,7 +246,10 @@ const aimBlendSpace = JSON.parse(fs.readFileSync(path.join(resources, 'Documenta
 function convert(name, relative, kind = 'prop', options = {}) {
     const template = load(relative), skin = template.json.skins?.[0], jointNames = skin?.joints.map(i => template.json.nodes[i].name) ?? ['root'];
     if (jointNames.length >= 72) throw Error('Skin palette exceeds 71 joints: ' + relative);
-    const vertices = [], c = basis(kind); let invC = inverse(c);
+    const vertices = [], c = basis(kind);
+    if (options.reflectY)
+        for (let col = 0; col < 4; ++col) c[col * 4 + 1] *= -1;
+    let invC = inverse(c);
     const attachments = { 'engine.L': [], 'engine.R': [], nose: [] };
     const engineSurfaces = { 'engine.L': [], 'engine.R': [] };
     if (kind === 'human' && JSON.stringify(jointNames) !== JSON.stringify(load('Characters/Player_Explorer').json.skins[0].joints.map(i => load('Characters/Player_Explorer').json.nodes[i].name)))
@@ -276,8 +279,11 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const uv = mapUv(data, primitive, primary);
                 const uvContract = info => JSON.stringify([info.texCoord ?? 0, info.extensions?.KHR_texture_transform ?? null]);
                 const compatible = info => info && uvContract(info) === uvContract(primary) ? info : null;
+                const mineralGround = /^(Rock_Mine|Road[ _]Basalt|Concrete Paving|Cast Curb)$/.test(materialName);
+                const planarTile = name === 'ground/mine' && materialName === 'Rock_Mine';
                 const layer = uv && primary ? textureLayer(data, albedo, compatible(normal), compatible(orm),
-                    compatible(material.occlusionTexture)) : -1;
+                    compatible(material.occlusionTexture), /Concrete Paving|Cast Curb/.test(materialName) ? .22 :
+                        mineralGround ? .45 : 1) : -1;
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
                 const isGlass = /Glass/i.test(materialName);
@@ -291,10 +297,20 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     base.splice(0, 4, ...(nodeName.includes(active) ? colors[options.signalState] : [.025, .045, .055, 1]));
                     palette = nodeName.includes(active) ? 3 : 0;
                 }
+                if (options.signalAspects && /Emissive/.test(materialName)) {
+                    const aspect = nodeName.split('__').at(-1);
+                    if (options.signalAspects.includes(aspect)) {
+                        palette = 3;
+                    } else {
+                        palette = 0;
+                        base.splice(0, 4, .024, .035, .042, 1);
+                    }
+                }
                 const surfaceMap = { default: 0, fabric: 1, metal: 2, glass: 3, emissive: 4, rubber: 5, stone: 6, skin: 7 };
                 const inferredMatteCloth = (pbr.metallicFactor ?? 1) <= 0.15 && (pbr.roughnessFactor ?? 0.5) >= 0.70;
                 const surface = palette === 3 ? 4 : /Skin/i.test(materialName) ? 7 : isGlass ? 3
-                    : /Cloth|Fabric|Hair/i.test(materialName) ? 1 : /Rubber/i.test(materialName) ? 5
+                    : /Cloth|Fabric|Hair/i.test(materialName) ? 1 : /Rubber|Road Basalt/i.test(materialName) ? 5
+                    : /Concrete Paving|Cast Curb/i.test(materialName) ? 0
                     : /Rock|Soil|Grass|Sand|Mine/i.test(materialName) ? 6
                     : options.defaultSurface !== undefined ? (surfaceMap[options.defaultSurface] ?? 2)
                     : (kind === 'mixamo_part' && inferredMatteCloth) ? 1 : 2;
@@ -305,7 +321,12 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const transform = nodeSkin ? identity() : world[i];
                 const normalMatrix = inverse(multiply(c, transform));
                 const slot = /Engine_.*_L$/.test(nodeName) ? 'engine.L' : /Engine_.*_R$/.test(nodeName) ? 'engine.R' : /Nose_/.test(nodeName) ? 'nose' : null;
-                for (const [index] of accessor(data, primitive.indices)) {
+                const indices = accessor(data, primitive.indices);
+                if (options.reflectY) {
+                    for (let k = 0; k < indices.length; k += 3)
+                        [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
+                }
+                for (const [index] of indices) {
                     const source = point(transform, positions[index]);
                     const pos = point(c, source.map((v, axis) => v + offset[axis]));
                     if (kind === 'vehicle' || kind === 'aircraft') {
@@ -317,7 +338,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     let js = joints && remap ? joints[index].map(j => remap[j]) : [31, 31, 31, 31];
                     let ws = weights && remap ? weights[index] : [1, 0, 0, 0];
                     const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
-                    const uvCoord = uv ? uv[index] : [0, 0];
+                    const uvCoord = planarTile && n[2] > length * .8 ? [pos[0], -pos[1]] : uv ? uv[index] : [0, 0];
                     const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
                     vertices.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
                         ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag]);
@@ -948,6 +969,16 @@ if (fs.existsSync(cq04bCatalogPath)) {
         if (!lod0File) continue;
         const stem = lod0File.replace(/\.glb$/i, '');
         convert('cq04b/' + id, 'CQ04B/' + stem, 'prop');
+        if (id === 'signal_gantry_4aspect') {
+            for (const [state, signalAspects] of Object.entries({
+                red: ['red'], amber: ['amber'], green: ['through_green'],
+                left: ['red', 'left_arrow'], green_left: ['through_green', 'left_arrow']
+            })) convert('cq04b/' + id + '_' + state, 'CQ04B/' + stem, 'prop', {signalAspects, reflectY: true});
+        } else if (id === 'signal_pedestrian_pole') {
+            for (const [state, signalAspects] of Object.entries({
+                stop: ['ped_stop'], walk: ['ped_walk'], flash: ['ped_flash']
+            })) convert('cq04b/' + id + '_' + state, 'CQ04B/' + stem, 'prop', {signalAspects});
+        }
     }
 }
 
@@ -1019,7 +1050,7 @@ for (const asset of assets) {
 u32(0x32584554); // TEX2, optional texture section after the v4 meshes.
 u32(materialTextureSize);
 u32(materialLayers.size);
-for (const { albedo, normal, orm, occlusion, normalScale, occlusionStrength } of materialLayers.values()) {
+for (const { albedo, normal, orm, occlusion, normalScale, occlusionStrength, detailScale } of materialLayers.values()) {
     const normalPixels = texturePixels(normal, [128, 128, 255, 255]);
     const ormPixels = texturePixels(orm, [255, 255, 0, 0]);
     const occlusionPixels = occlusion === orm ? ormPixels : texturePixels(occlusion, [255, 255, 255, 255]);
@@ -1030,7 +1061,17 @@ for (const { albedo, normal, orm, occlusion, normalScale, occlusionStrength } of
                 normalPixels[i + axis] = Math.max(0, Math.min(255, Math.round(127.5 + (normalPixels[i + axis] - 127.5) * normalScale)));
         }
     }
-    chunks.push(texturePixels(albedo, [255, 255, 255, 255]), normalPixels, ormPixels);
+    const albedoPixels = texturePixels(albedo, [255, 255, 255, 255]);
+    if (detailScale < 1) {
+        const average = [0, 0, 0];
+        const pixels = albedoPixels.length / 4;
+        for (let i = 0; i < albedoPixels.length; i += 4)
+            for (let channel = 0; channel < 3; ++channel) average[channel] += albedoPixels[i + channel] / pixels;
+        for (let i = 0; i < albedoPixels.length; i += 4)
+            for (let channel = 0; channel < 3; ++channel)
+                albedoPixels[i + channel] = Math.round(average[channel] + (albedoPixels[i + channel] - average[channel]) * detailScale);
+    }
+    chunks.push(albedoPixels, normalPixels, ormPixels);
 }
 const binary = Buffer.concat(chunks), digest = crypto.createHash('sha256').update(binary).digest('hex');
 if (binary.length > maxPackBytes) throw Error('Resource pack exceeds the runtime size limit');
