@@ -564,6 +564,11 @@ manifest=dict(version='1.5.0',title='ERMA / FIELD INTERFACE',date='2026-11-27',
                  'Unlimited spare magazines; no spare ammunition count','No bike fuel or energy resource',
                  'Archive format 8 tracking restore with formats 1-7 fallback','No unrevealed facts or unjoined companions',
                  'No interaction during medical transfer','Dialogue input must be consumed before world input'])
+mine_contract=ROOT/'Source/mine_combat_ui.json'
+if mine_contract.is_file():
+    mine_ui=json.loads(mine_contract.read_text(encoding='utf8'))
+    manifest['components'].update(mine_ui['assets'])
+    manifest['mine_combat_ui']=dict(contract='Source/mine_combat_ui.json',runtime_validation='art delivery only')
 dump('ui_manifest.json',manifest)
 dump('Source/part3_ui_sprites.json',dict(requests=['UI-26','UI-27','UI-28','UI-29','UI-30'],
      pixels='straight RGBA8',assets={**{f'Icons/{n}':manifest['icons'][n] for n in PART3_ICONS},

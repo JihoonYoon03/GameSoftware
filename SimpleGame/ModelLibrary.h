@@ -172,7 +172,13 @@ enum class Surface : std::uint32_t
     Emissive,
     Rubber,
     Stone,
-    Skin
+    Skin,
+    TerrainGrass,
+    TerrainDunes,
+    TerrainRegolith,
+    TerrainRoad,
+    TerrainConcrete,
+    CanopyGlass
 };
 // Local +X is forward, +Y is left, +Z is up. Every joint is parent-relative.
 enum class Joint : std::uint32_t
@@ -223,6 +229,12 @@ struct CharacterPose
     // CQ-06B/C vehicle boarding/seated animation override (0..11): -1 inactive.
     int boardingClip = -1;
     float boardingPhase = 0, boardingWeight = 0;
+    const char *authoredClip = nullptr;
+    float authoredTime = 0;
+    bool authoredLoop = false;
+    const char *previousAuthoredClip = nullptr;
+    float previousAuthoredTime = 0, authoredBlend = 1;
+    bool previousAuthoredLoop = false;
     Point Apply(Point point, Joint joint) const;
 };
 // ============================================================================

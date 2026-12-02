@@ -77,6 +77,8 @@ struct EncounterEnemy
     bool meleeOnly = false;
     bool active = false;
     EncounterEnemyKind kind = EncounterEnemyKind::Human;
+    bool moving = false;
+    float attackedAt = -10.f, damagedAt = -10.f;
 };
 
 struct EncounterNpc
@@ -107,6 +109,7 @@ struct EncounterNode
     bool revealed = true;
     bool completed = false;
     int integrity = 80; // Shootable resonance nests; completion is persisted in objective order.
+    float damagedAt = -10.f;
 };
 
 struct EncounterBullet

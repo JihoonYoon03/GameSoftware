@@ -19,6 +19,10 @@ void CheckAtlasContract()
     assert(catalog.sprites.count("Components/activity_page_dot") &&
            catalog.sprites.count("Icons/activity_track") &&
            catalog.sprites.count("HUDIcons/activity_submit"));
+    for (const char *sprite : {"mine_boss_frame", "mine_boss_health_track", "mine_boss_absorb_track",
+                              "mine_phase_charge", "mine_phase_burst", "mine_phase_absorb", "mine_phase_volley",
+                              "mine_phase_enraged", "mine_timing_empty_track", "mine_strike_empty", "mine_strike_failed"})
+        assert(catalog.sprites.count(std::string("Components/") + sprite));
     struct Scratch
     {
         fs::path path;

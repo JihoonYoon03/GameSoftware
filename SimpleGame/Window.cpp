@@ -65,6 +65,10 @@ GLFWmonitor *ActiveMonitor()
 
 std::pair<int, int> Cursor()
 {
+    if (!window)
+    {
+        return {0, 0};
+    }
     double x = 0, y = 0;
     int width = 0, height = 0, pixelsWide = 0, pixelsHigh = 0;
     glfwGetCursorPos(window, &x, &y);
@@ -75,7 +79,7 @@ std::pair<int, int> Cursor()
 
 void Key(GLFWwindow *, int key, int, int action, int modifiers)
 {
-    if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT)
+    if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT || key == GLFW_KEY_PRINT_SCREEN)
     {
         return;
     }
@@ -101,6 +105,11 @@ void Key(GLFWwindow *, int key, int, int action, int modifiers)
         }
         return;
     }
+    // Ignore OS / window-manager chord keys (e.g. Win+Shift+S, Alt+Tab, Ctrl/Alt shortcuts).
+    if ((modifiers & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL | GLFW_MOD_ALT)) != 0)
+    {
+        return;
+    }
     const auto character = GameKey(key, modifiers);
     if (character)
     {
@@ -118,6 +127,8 @@ void Focus(GLFWwindow *, int focused)
     if (!focused)
     {
         scrollRemainder = 0;
+        // Cancel open weapon wheel / pointer drags before releasing held keys so 'q' never commits on focus loss.
+        tutorial::GameCallbacks::MouseEntry(GLFW_FALSE);
         for (auto &key : heldKeys)
         {
             if (key)
@@ -126,9 +137,13 @@ void Focus(GLFWwindow *, int focused)
                 key = 0;
             }
         }
-        tutorial::GameCallbacks::MouseEntry(GLFW_FALSE);
         auto &state = tutorial::Game::Get().GetState();
         std::fill(std::begin(state.pressedKeys), std::end(state.pressedKeys), false);
+        state.interactionHeld = false;
+        state.dialogueEnterHeld = false;
+        state.weaponWheel.qHeld = false;
+        state.mapDragging = false;
+        state.ui.wardrobeDragging = false;
         state.StopMotion();
         SetCursorHidden(false);
     }
@@ -231,6 +246,7 @@ bool Initialize(const char *title, int width, int height, bool visible)
     glfwWindowHint(GLFW_DEPTH_BITS, 24);
     glfwWindowHint(GLFW_STENCIL_BITS, 0);
     glfwWindowHint(GLFW_SAMPLES, 0); // The renderer already owns the MSAA FBO.
+    glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE); // Avoid tearing down fullscreen mode during OS PrintScreen / Snipping Tool.
     glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
     auto *monitor = ActiveMonitor();
     const bool automatic = width <= 0 || height <= 0;
@@ -331,7 +347,9 @@ void Run()
             break;
         }
         tutorial::GameCallbacks::Tick(0);
-        if (!glfwGetWindowAttrib(window, GLFW_ICONIFIED))
+        int fbW = 0, fbH = 0;
+        glfwGetFramebufferSize(window, &fbW, &fbH);
+        if (!glfwGetWindowAttrib(window, GLFW_ICONIFIED) && fbW > 0 && fbH > 0)
         {
             tutorial::GameCallbacks::Draw();
         }

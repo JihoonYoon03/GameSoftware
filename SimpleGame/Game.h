@@ -667,6 +667,9 @@ struct GameState
     }
     world::RelayNetwork relayNetwork;
     std::string selectedRelay, relaySource, relayTarget, relayStatus;
+    std::string relayFxStation;
+    float relayFxStarted = -10.f;
+    bool relayFxArrival = false;
     float relayElapsed = 0;
     bool relayPreparing = false, mapRegisteredRelaysOnly = false, planetMapSurface = false;
     int relayPage = 0;
@@ -767,6 +770,10 @@ struct GameState
     int playerCoatColor = 0;
     unsigned outfitUnlocks = 0;
     Vector2 cameraPosition = {0, 0};
+    float cameraFocusSeconds = 0;
+    std::optional<world::SurfacePoint> cameraFocusSurface;
+    Vector2 cameraFocusLocal = {0, 0};
+    bool hasCameraFocusLocal = false;
     std::string noticeText;
     std::vector<Building> buildings;
     std::vector<Resident> residents;
@@ -938,6 +945,8 @@ class Game
     static float Clamp(float value, float minimum, float maximum);
     static float Distance(Vector2 first, Vector2 second);
     void ShowNotice(const std::string &message);
+    void FocusCamera(const world::SurfacePoint &surfacePoint, float seconds);
+    void FocusCameraLocal(Vector2 localPos, float seconds);
     bool IsPositionBlocked(Vector2 position);
     InteractionTarget FindNearbyInteraction();
     bool IsQuestInteraction(InteractionTarget target) const;

@@ -1,0 +1,2528 @@
+{
+  "schema": "erma.encounters.v4",
+  "requests": [
+    "7.9",
+    "7.10"
+  ],
+  "units": "m",
+  "forward": "+X",
+  "up": "+Z",
+  "baked_rate_hz": 60,
+  "interrupt_blend_s": 0.14,
+  "root_motion": "fixed",
+  "actors_own_transform": true,
+  "gameplay_events_from_engine": true,
+  "resume": "idle/recovery before starting a fresh tell",
+  "timing_lock_s": {
+    "Guardian_Charge_Tell": 1,
+    "Guardian_Energy_Tell": 2,
+    "Guardian_Absorb_Loop": 4
+  },
+  "charge_combo": {
+    "boss": 3,
+    "elite": 1,
+    "warning_required_every_charge": true,
+    "intermediate": "blend from Charge_Loop into next Charge_Tell within its fixed warning clock",
+    "final": "Charge_Loop > Charge_End"
+  },
+  "assets": {
+    "RuinElite_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/RuinElite_v4_LOD0.glb",
+          "triangles": 2280,
+          "budget": 5000,
+          "bounds_m": [
+            [
+              -0.88788,
+              -1.29659,
+              0.0
+            ],
+            [
+              1.20603,
+              1.29659,
+              2.6
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 272,
+              "limit": 800
+            },
+            "leg_upper.00 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.00 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.00 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.01 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.01 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.01 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.02 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.02 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.02 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.03 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.03 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.03 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.04 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.04 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.04 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.05 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.05 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.05 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "head | brow and sensory lens": {
+              "tris": 220,
+              "limit": 800
+            },
+            "jaw | lower mandible": {
+              "tris": 84,
+              "limit": 400
+            },
+            "body | chest resonance core": {
+              "tris": 156,
+              "limit": 800
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            }
+          },
+          "sha256": "e94bbdda1a6426849807668efe9cbceef74c3178f11e672a0926f241ca8e2d41"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/RuinElite_v4_LOD1.glb",
+          "triangles": 1324,
+          "budget": 2000,
+          "bounds_m": [
+            [
+              -0.87234,
+              -1.29659,
+              0.0
+            ],
+            [
+              1.17411,
+              1.29659,
+              2.6011
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 152,
+              "limit": 400
+            },
+            "leg_upper.00 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.00 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.00 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.01 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.01 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.01 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.02 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.02 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.02 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.03 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.03 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.03 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.04 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.04 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.04 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.05 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.05 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.05 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "head | brow and sensory lens": {
+              "tris": 156,
+              "limit": 400
+            },
+            "jaw | lower mandible": {
+              "tris": 60,
+              "limit": 200
+            },
+            "body | chest resonance core": {
+              "tris": 92,
+              "limit": 400
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            }
+          },
+          "sha256": "60f3e91f929091c7911f497ae15b98b277b21054f6b0308312ccd9ee2669d2f2"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/RuinElite_v4_LOD2.glb",
+          "triangles": 516,
+          "budget": 700,
+          "bounds_m": [
+            [
+              -0.89727,
+              -1.29002,
+              0.0
+            ],
+            [
+              1.18306,
+              1.29002,
+              2.60173
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 32,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.04 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.04 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.04 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.05 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.05 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.05 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 96,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 32,
+              "limit": 150
+            },
+            "body | chest resonance core": {
+              "tris": 56,
+              "limit": 150
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "0fed7b226c782427ebb604665805308ea9d71d8633ab0fe08f923ae60eb3a66e"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/RuinElite_v4_ShadowProxy.glb",
+          "triangles": 330,
+          "budget": 450,
+          "bounds_m": [
+            [
+              -0.91313,
+              -1.29002,
+              0.0
+            ],
+            [
+              1.14781,
+              1.29002,
+              2.60173
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 26,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.04 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.04 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.04 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.05 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.05 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.05 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 26,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 26,
+              "limit": 150
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "83dd04c50ba751a3f827d21b61d0cb5c94b0defb9b0cb5dace25a267302f8050"
+        }
+      },
+      "rig_source": "VeilWalker",
+      "model_scale": 1.4651005702439979,
+      "asset_yaw_degrees": 90,
+      "clips": {
+        "Guardian_Awaken": {
+          "seconds": 1.9,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "core_visible": 0.61,
+            "recover": 1
+          }
+        },
+        "Guardian_Charge_Tell": {
+          "seconds": 1.0,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "attack_commit": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Charge_Loop": {
+          "seconds": 0.6,
+          "loop": true,
+          "events": {
+            "attack_commit": 0
+          }
+        },
+        "Guardian_Charge_End": {
+          "seconds": 0.8,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Energy_Tell": {
+          "seconds": 2.0,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "release": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Energy_Release": {
+          "seconds": 0.36666666666666664,
+          "loop": false,
+          "events": {
+            "release": 0,
+            "recover": 1
+          }
+        },
+        "Guardian_Energy_Recover": {
+          "seconds": 1.0,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Volley_Aim": {
+          "seconds": 0.4,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "attack_commit": 1
+          }
+        },
+        "Guardian_Volley_Fire": {
+          "seconds": 0.3,
+          "loop": true,
+          "events": {
+            "recoil_reference_1": 0,
+            "recoil_reference_2": 0.5
+          }
+        },
+        "Guardian_Volley_Recover": {
+          "seconds": 0.8333333333333334,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Absorb_Loop": {
+          "seconds": 4.0,
+          "loop": true,
+          "events": {
+            "tell_start": 0,
+            "recover": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Enrage": {
+          "seconds": 0.9,
+          "loop": false,
+          "events": {
+            "release": 0.56,
+            "recover": 1
+          }
+        },
+        "Guardian_Death": {
+          "seconds": 1.7666666666666666,
+          "loop": false,
+          "events": {
+            "death_settle": 0.84
+          }
+        }
+      },
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 1.1,
+        "center_m": [
+          0,
+          0,
+          1.274
+        ],
+        "height_m": 2.6
+      },
+      "sockets": {
+        "muzzle": {
+          "bone": "muzzle",
+          "model_bind_xyz_m": [
+            1.2599865198135376,
+            -9.512633170061235e-08,
+            1.9778857231140137
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            -0.8600000143051147,
+            1.350000023841858
+          ],
+          "bone_local_xyz": [
+            -8.470329472543003e-22,
+            4.172335366092739e-08,
+            -1.1920928955078125e-07
+          ]
+        },
+        "resonance_core": {
+          "bone": "body",
+          "model_bind_xyz_m": [
+            0.8717348575592041,
+            -6.581414879747172e-08,
+            1.1251972913742065
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            -0.5950000286102295,
+            0.768000066280365
+          ],
+          "bone_local_xyz": [
+            0.0,
+            -0.31199997663497925,
+            0.5950000286102295
+          ]
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "emissive_slots": {
+        "shell_seams": "Colony_resonant_seam",
+        "core": "Colony_resonance_core"
+      }
+    },
+    "RuinGuardianBoss_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/RuinGuardianBoss_v4_LOD0.glb",
+          "triangles": 2552,
+          "budget": 8000,
+          "bounds_m": [
+            [
+              -1.31684,
+              -1.92301,
+              0.0
+            ],
+            [
+              1.7887,
+              1.92301,
+              4.0
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 544,
+              "limit": 800
+            },
+            "leg_upper.00 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.00 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.00 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.01 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.01 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.01 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.02 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.02 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.02 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.03 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.03 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.03 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.04 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.04 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.04 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.05 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.05 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.05 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "head | brow and sensory lens": {
+              "tris": 220,
+              "limit": 800
+            },
+            "jaw | lower mandible": {
+              "tris": 84,
+              "limit": 400
+            },
+            "body | chest resonance core": {
+              "tris": 156,
+              "limit": 800
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 36,
+              "limit": 800
+            }
+          },
+          "sha256": "2b9ec69c90c062b1883b244160c662d534fb576e2fc1d6b3b12e8a4416c0c492"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/RuinGuardianBoss_v4_LOD1.glb",
+          "triangles": 1476,
+          "budget": 3200,
+          "bounds_m": [
+            [
+              -1.2938,
+              -1.92301,
+              0.0
+            ],
+            [
+              1.74135,
+              1.92301,
+              4.00146
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 304,
+              "limit": 400
+            },
+            "leg_upper.00 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.00 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.00 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.01 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.01 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.01 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.02 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.02 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.02 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.03 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.03 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.03 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.04 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.04 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.04 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.05 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.05 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.05 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "head | brow and sensory lens": {
+              "tris": 156,
+              "limit": 400
+            },
+            "jaw | lower mandible": {
+              "tris": 60,
+              "limit": 200
+            },
+            "body | chest resonance core": {
+              "tris": 92,
+              "limit": 400
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 16,
+              "limit": 400
+            }
+          },
+          "sha256": "1509820d21cf6a313572cb0eb0424f7105e32ad1869b21435252769d48d096cd"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/RuinGuardianBoss_v4_LOD2.glb",
+          "triangles": 516,
+          "budget": 1200,
+          "bounds_m": [
+            [
+              -1.33077,
+              -1.91327,
+              0.0
+            ],
+            [
+              1.75463,
+              1.91327,
+              4.0023
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 32,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.04 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.04 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.04 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.05 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.05 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.05 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 96,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 32,
+              "limit": 150
+            },
+            "body | chest resonance core": {
+              "tris": 56,
+              "limit": 150
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "64e8a58845d5c49d9a9c2a03ecc1470ad4e3ddddfb13c658dceffd4e91722664"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/RuinGuardianBoss_v4_ShadowProxy.glb",
+          "triangles": 358,
+          "budget": 700,
+          "bounds_m": [
+            [
+              -1.3543,
+              -1.91327,
+              0.0
+            ],
+            [
+              1.70235,
+              1.91327,
+              4.0023
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 26,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.04 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.04 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.04 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.05 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.05 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.05 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 26,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 26,
+              "limit": 150
+            },
+            "body | chest resonance core": {
+              "tris": 28,
+              "limit": 150
+            },
+            "veil.0 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.1 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            },
+            "veil.2 | dorsal mineral plate": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "3cbfb533c957426c5b18a7dd2194acbb657b426e7e2c72da97f4c7c047d06a92"
+        }
+      },
+      "rig_source": "VeilWalker",
+      "model_scale": 2.1729340247725797,
+      "asset_yaw_degrees": 90,
+      "clips": {
+        "Guardian_Awaken": {
+          "seconds": 1.9,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "core_visible": 0.61,
+            "recover": 1
+          }
+        },
+        "Guardian_Charge_Tell": {
+          "seconds": 1.0,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "attack_commit": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Charge_Loop": {
+          "seconds": 0.6,
+          "loop": true,
+          "events": {
+            "attack_commit": 0
+          }
+        },
+        "Guardian_Charge_End": {
+          "seconds": 0.8,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Energy_Tell": {
+          "seconds": 2.0,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "release": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Energy_Release": {
+          "seconds": 0.36666666666666664,
+          "loop": false,
+          "events": {
+            "release": 0,
+            "recover": 1
+          }
+        },
+        "Guardian_Energy_Recover": {
+          "seconds": 1.0,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Volley_Aim": {
+          "seconds": 0.4,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "attack_commit": 1
+          }
+        },
+        "Guardian_Volley_Fire": {
+          "seconds": 0.3,
+          "loop": true,
+          "events": {
+            "recoil_reference_1": 0,
+            "recoil_reference_2": 0.5
+          }
+        },
+        "Guardian_Volley_Recover": {
+          "seconds": 0.8333333333333334,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Guardian_Absorb_Loop": {
+          "seconds": 4.0,
+          "loop": true,
+          "events": {
+            "tell_start": 0,
+            "recover": 1
+          },
+          "max_planted_foot_error_native_m": 0.0
+        },
+        "Guardian_Enrage": {
+          "seconds": 0.9,
+          "loop": false,
+          "events": {
+            "release": 0.56,
+            "recover": 1
+          }
+        },
+        "Guardian_Death": {
+          "seconds": 1.7666666666666666,
+          "loop": false,
+          "events": {
+            "death_settle": 0.84
+          }
+        }
+      },
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 1.6,
+        "center_m": [
+          0,
+          0,
+          1.96
+        ],
+        "height_m": 4.0
+      },
+      "sockets": {
+        "muzzle": {
+          "bone": "muzzle",
+          "model_bind_xyz_m": [
+            1.8687232732772827,
+            -1.4108468349149916e-07,
+            2.9334609508514404
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            -0.8600000143051147,
+            1.350000023841858
+          ],
+          "bone_local_xyz": [
+            -8.470329472543003e-22,
+            4.172335366092739e-08,
+            -1.1920928955078125e-07
+          ]
+        },
+        "resonance_core": {
+          "bone": "body",
+          "model_bind_xyz_m": [
+            1.292895793914795,
+            -9.761091490645413e-08,
+            1.6688134670257568
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            -0.5950000286102295,
+            0.768000066280365
+          ],
+          "bone_local_xyz": [
+            0.0,
+            -0.31199997663497925,
+            0.5950000286102295
+          ]
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "emissive_slots": {
+        "shell_seams": "Colony_resonant_seam",
+        "core": "Colony_resonance_core"
+      }
+    },
+    "ResonanceFauna_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/ResonanceFauna_v4_LOD0.glb",
+          "triangles": 1656,
+          "budget": 3500,
+          "bounds_m": [
+            [
+              -1.2306,
+              -0.95151,
+              0.0
+            ],
+            [
+              0.88505,
+              0.95151,
+              1.45
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 352,
+              "limit": 800
+            },
+            "leg_upper.00 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.00 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.00 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.01 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.01 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.01 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.02 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.02 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.02 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "leg_upper.03 | femur": {
+              "tris": 144,
+              "limit": 800
+            },
+            "leg_lower.03 | shin": {
+              "tris": 44,
+              "limit": 800
+            },
+            "foot.03 | split claw": {
+              "tris": 52,
+              "limit": 400
+            },
+            "head | brow and sensory lens": {
+              "tris": 220,
+              "limit": 800
+            },
+            "jaw | lower mandible": {
+              "tris": 84,
+              "limit": 400
+            },
+            "tail.01 | segmented tail": {
+              "tris": 20,
+              "limit": 400
+            },
+            "tail.02 | segmented tail": {
+              "tris": 20,
+              "limit": 400
+            }
+          },
+          "sha256": "e525966cd185ce87087b184a34efbfa66a95018d975fb2f2aff190f7e758969a"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/ResonanceFauna_v4_LOD1.glb",
+          "triangles": 976,
+          "budget": 1400,
+          "bounds_m": [
+            [
+              -1.23108,
+              -0.95151,
+              0.0
+            ],
+            [
+              0.86162,
+              0.95151,
+              1.45091
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 184,
+              "limit": 400
+            },
+            "leg_upper.00 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.00 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.00 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.01 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.01 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.01 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.02 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.02 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.02 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "leg_upper.03 | femur": {
+              "tris": 80,
+              "limit": 400
+            },
+            "leg_lower.03 | shin": {
+              "tris": 20,
+              "limit": 400
+            },
+            "foot.03 | split claw": {
+              "tris": 36,
+              "limit": 200
+            },
+            "head | brow and sensory lens": {
+              "tris": 156,
+              "limit": 400
+            },
+            "jaw | lower mandible": {
+              "tris": 60,
+              "limit": 200
+            },
+            "tail.01 | segmented tail": {
+              "tris": 16,
+              "limit": 200
+            },
+            "tail.02 | segmented tail": {
+              "tris": 16,
+              "limit": 200
+            }
+          },
+          "sha256": "e74b5aa8f82947df82f60408c97952d3e3fc5970ab38ba83d79584277e04e219"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/ResonanceFauna_v4_LOD2.glb",
+          "triangles": 360,
+          "budget": 500,
+          "bounds_m": [
+            [
+              -1.23135,
+              -0.94669,
+              0.0
+            ],
+            [
+              0.8682,
+              0.94669,
+              1.21495
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 32,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 16,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 16,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 96,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 32,
+              "limit": 150
+            },
+            "tail.01 | segmented tail": {
+              "tris": 12,
+              "limit": 150
+            },
+            "tail.02 | segmented tail": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "17aebeb4355f4c3bd0fbb36f26e944397111d825ce9dcf205498d334a67a65b4"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/ResonanceFauna_v4_ShadowProxy.glb",
+          "triangles": 246,
+          "budget": 300,
+          "bounds_m": [
+            [
+              -1.23135,
+              -0.94669,
+              0.0
+            ],
+            [
+              0.84233,
+              0.94669,
+              1.21495
+            ]
+          ],
+          "parts": {
+            "body | chassis": {
+              "tris": 26,
+              "limit": 150
+            },
+            "leg_upper.00 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.00 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.00 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.01 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.01 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.01 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.02 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.02 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.02 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_upper.03 | femur": {
+              "tris": 12,
+              "limit": 150
+            },
+            "leg_lower.03 | shin": {
+              "tris": 12,
+              "limit": 150
+            },
+            "foot.03 | split claw": {
+              "tris": 12,
+              "limit": 150
+            },
+            "head | brow and sensory lens": {
+              "tris": 26,
+              "limit": 150
+            },
+            "jaw | lower mandible": {
+              "tris": 26,
+              "limit": 150
+            },
+            "tail.01 | segmented tail": {
+              "tris": 12,
+              "limit": 150
+            },
+            "tail.02 | segmented tail": {
+              "tris": 12,
+              "limit": 150
+            }
+          },
+          "sha256": "934c4bab3b31cd3a3433511f7efad3d0df9b49c7650ee8cd3366b3ca5677a9ac"
+        }
+      },
+      "rig_source": "RiftGrazer",
+      "model_scale": 1.0751737596921358,
+      "asset_yaw_degrees": 90,
+      "clips": {
+        "Fauna_Alert_Loop": {
+          "seconds": 2.066666666666667,
+          "loop": true,
+          "events": {
+            "tell_start": 0
+          }
+        },
+        "Fauna_Walk": {
+          "seconds": 1.1666666666666667,
+          "loop": true,
+          "events": {
+            "foot_contact": 0
+          }
+        },
+        "Fauna_Pursuit": {
+          "seconds": 0.7333333333333333,
+          "loop": true,
+          "events": {
+            "foot_contact": 0
+          }
+        },
+        "Fauna_Melee": {
+          "seconds": 0.9,
+          "loop": false,
+          "events": {
+            "tell_start": 0,
+            "attack_commit": 0.46,
+            "recover": 0.93
+          }
+        },
+        "Fauna_Hit": {
+          "seconds": 0.36666666666666664,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Fauna_Death": {
+          "seconds": 1.1333333333333333,
+          "loop": false,
+          "events": {
+            "death_settle": 0.86
+          }
+        }
+      },
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 1.0,
+        "center_m": [
+          0,
+          0,
+          0.7105
+        ],
+        "height_m": 1.45
+      },
+      "sockets": {
+        "muzzle": {
+          "bone": "muzzle",
+          "model_bind_xyz_m": [
+            0.860139012336731,
+            -6.49386890927417e-08,
+            1.0859254598617554
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            -0.800000011920929,
+            1.0099999904632568
+          ],
+          "bone_local_xyz": [
+            3.552714525833448e-16,
+            1.0356306034964291e-07,
+            0.0
+          ]
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    "SurveyDefenseDrone_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/SurveyDefenseDrone_v4_LOD0.glb",
+          "triangles": 1048,
+          "budget": 3500,
+          "bounds_m": [
+            [
+              -0.75257,
+              -0.95162,
+              0.0
+            ],
+            [
+              0.68278,
+              0.93781,
+              0.8
+            ]
+          ],
+          "parts": {
+            "hull | arched sensor hull": {
+              "tris": 176,
+              "limit": 1500
+            },
+            "sensor | gimbal and barrel": {
+              "tris": 232,
+              "limit": 1500
+            },
+            "wing.L | lift-field housing": {
+              "tris": 144,
+              "limit": 1500
+            },
+            "engine.L | covered exhaust": {
+              "tris": 148,
+              "limit": 800
+            },
+            "wing.R | lift-field housing": {
+              "tris": 144,
+              "limit": 1500
+            },
+            "engine.R | covered exhaust": {
+              "tris": 148,
+              "limit": 800
+            },
+            "hull | landing pads": {
+              "tris": 56,
+              "limit": 1500
+            }
+          },
+          "sha256": "157d16497c22d13b2dffc5340a4ee641c21352349fe0dea7ddab44411ab5bcdc"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/SurveyDefenseDrone_v4_LOD1.glb",
+          "triangles": 600,
+          "budget": 1400,
+          "bounds_m": [
+            [
+              -0.75257,
+              -0.93232,
+              0.0
+            ],
+            [
+              0.68278,
+              0.92457,
+              0.8
+            ]
+          ],
+          "parts": {
+            "hull | arched sensor hull": {
+              "tris": 120,
+              "limit": 750
+            },
+            "sensor | gimbal and barrel": {
+              "tris": 144,
+              "limit": 750
+            },
+            "wing.L | lift-field housing": {
+              "tris": 88,
+              "limit": 750
+            },
+            "engine.L | covered exhaust": {
+              "tris": 52,
+              "limit": 400
+            },
+            "wing.R | lift-field housing": {
+              "tris": 88,
+              "limit": 750
+            },
+            "engine.R | covered exhaust": {
+              "tris": 52,
+              "limit": 400
+            },
+            "hull | landing pads": {
+              "tris": 56,
+              "limit": 750
+            }
+          },
+          "sha256": "0f21d45f76241546946b642c729bae1de01a29957af694125d34fcb335f8dc82"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/SurveyDefenseDrone_v4_LOD2.glb",
+          "triangles": 300,
+          "budget": 500,
+          "bounds_m": [
+            [
+              -0.75257,
+              -0.94852,
+              0.0
+            ],
+            [
+              0.68278,
+              0.94988,
+              0.8
+            ]
+          ],
+          "parts": {
+            "hull | arched sensor hull": {
+              "tris": 64,
+              "limit": 300
+            },
+            "sensor | gimbal and barrel": {
+              "tris": 92,
+              "limit": 300
+            },
+            "wing.L | lift-field housing": {
+              "tris": 44,
+              "limit": 300
+            },
+            "engine.L | covered exhaust": {
+              "tris": 16,
+              "limit": 150
+            },
+            "wing.R | lift-field housing": {
+              "tris": 44,
+              "limit": 300
+            },
+            "engine.R | covered exhaust": {
+              "tris": 16,
+              "limit": 150
+            },
+            "hull | landing pads": {
+              "tris": 24,
+              "limit": 300
+            }
+          },
+          "sha256": "8c6cebe3841bda63ead496734c548a8831cf9476c821e026498ca0d6b1d4ee20"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/SurveyDefenseDrone_v4_ShadowProxy.glb",
+          "triangles": 218,
+          "budget": 350,
+          "bounds_m": [
+            [
+              -0.75257,
+              -0.91653,
+              0.0
+            ],
+            [
+              0.68278,
+              0.95354,
+              0.8
+            ]
+          ],
+          "parts": {
+            "hull | arched sensor hull": {
+              "tris": 52,
+              "limit": 300
+            },
+            "sensor | gimbal and barrel": {
+              "tris": 66,
+              "limit": 300
+            },
+            "wing.L | lift-field housing": {
+              "tris": 26,
+              "limit": 300
+            },
+            "engine.L | covered exhaust": {
+              "tris": 12,
+              "limit": 150
+            },
+            "wing.R | lift-field housing": {
+              "tris": 26,
+              "limit": 300
+            },
+            "engine.R | covered exhaust": {
+              "tris": 12,
+              "limit": 150
+            },
+            "hull | landing pads": {
+              "tris": 24,
+              "limit": 300
+            }
+          },
+          "sha256": "cbab5f4fadc14b78492b0b81b72987f8b7e980aacea4e1aca960025702ecc491"
+        }
+      },
+      "rig_source": "AIRCRAFT_Warden_Survey",
+      "model_scale": 0.29304029304029305,
+      "asset_yaw_degrees": 0,
+      "clips": {
+        "Drone_Hover_Idle": {
+          "seconds": 2.0,
+          "loop": true,
+          "events": {}
+        },
+        "Drone_Aim": {
+          "seconds": 0.5333333333333333,
+          "loop": false,
+          "events": {
+            "attack_commit": 1
+          }
+        },
+        "Drone_Fire": {
+          "seconds": 0.26666666666666666,
+          "loop": false,
+          "events": {
+            "recoil_reference": 0
+          }
+        },
+        "Drone_Hit": {
+          "seconds": 0.4,
+          "loop": false,
+          "events": {
+            "recover": 1
+          }
+        },
+        "Drone_Crash": {
+          "seconds": 1.1,
+          "loop": false,
+          "events": {
+            "fall_visual": 0,
+            "death_settle": 0.88
+          }
+        }
+      },
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 0.91,
+        "center_m": [
+          0,
+          0,
+          0.4
+        ],
+        "height_m": 0.8
+      },
+      "sockets": {
+        "muzzle": {
+          "bone": "sensor",
+          "model_bind_xyz_m": [
+            0.6739926934242249,
+            0.0,
+            0.35164839029312134
+          ],
+          "rig_bind_xyz": [
+            2.299999952316284,
+            0.0,
+            1.2000000476837158
+          ],
+          "bone_local_xyz": [
+            0.0,
+            -0.35199999809265137,
+            0.6600000262260437
+          ]
+        },
+        "lift_core": {
+          "bone": "hull",
+          "model_bind_xyz_m": [
+            0.0,
+            0.0,
+            0.3985348343849182
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            0.0,
+            1.3600000143051147
+          ],
+          "bone_local_xyz": [
+            0.0,
+            0.0,
+            0.29499995708465576
+          ]
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "emissive_slots": {
+        "sensor": "Colony_drone_sensor"
+      }
+    },
+    "ResonanceNest_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/ResonanceNest_v4_LOD0.glb",
+          "triangles": 400,
+          "budget": 2000,
+          "bounds_m": [
+            [
+              -0.94805,
+              -0.94805,
+              0.0
+            ],
+            [
+              0.94805,
+              0.94805,
+              2.4
+            ]
+          ],
+          "parts": {
+            "root | mineral footing": {
+              "tris": 68,
+              "limit": 1500
+            },
+            "core | membrane and core": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "shell.0 | hinged carapace": {
+              "tris": 72,
+              "limit": 1500
+            },
+            "shell.1 | hinged carapace": {
+              "tris": 72,
+              "limit": 1500
+            },
+            "shell.2 | hinged carapace": {
+              "tris": 72,
+              "limit": 1500
+            }
+          },
+          "sha256": "22fbf71f56d57af871b652d1259d9aa60bec6584caa431827a623539ebfd8245"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/ResonanceNest_v4_LOD1.glb",
+          "triangles": 260,
+          "budget": 800,
+          "bounds_m": [
+            [
+              -0.94805,
+              -0.94805,
+              0.0
+            ],
+            [
+              0.94805,
+              0.94805,
+              2.40048
+            ]
+          ],
+          "parts": {
+            "root | mineral footing": {
+              "tris": 44,
+              "limit": 750
+            },
+            "core | membrane and core": {
+              "tris": 60,
+              "limit": 400
+            },
+            "shell.0 | hinged carapace": {
+              "tris": 52,
+              "limit": 750
+            },
+            "shell.1 | hinged carapace": {
+              "tris": 52,
+              "limit": 750
+            },
+            "shell.2 | hinged carapace": {
+              "tris": 52,
+              "limit": 750
+            }
+          },
+          "sha256": "c007e34e29c262486a0e477c9459cf500aae977cce709474f890afacced57fff"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/ResonanceNest_v4_LOD2.glb",
+          "triangles": 136,
+          "budget": 250,
+          "bounds_m": [
+            [
+              -0.94805,
+              -0.82104,
+              0.0
+            ],
+            [
+              0.94805,
+              0.82104,
+              2.40076
+            ]
+          ],
+          "parts": {
+            "root | mineral footing": {
+              "tris": 32,
+              "limit": 300
+            },
+            "core | membrane and core": {
+              "tris": 32,
+              "limit": 300
+            },
+            "shell.0 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            },
+            "shell.1 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            },
+            "shell.2 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            }
+          },
+          "sha256": "a720d88ce274aa979fc9590b4384e6a52197c0ed0e1276e86ab3f93924487c29"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/ResonanceNest_v4_ShadowProxy.glb",
+          "triangles": 124,
+          "budget": 150,
+          "bounds_m": [
+            [
+              -0.76699,
+              -0.90165,
+              0.0
+            ],
+            [
+              0.94805,
+              0.90165,
+              2.40076
+            ]
+          ],
+          "parts": {
+            "root | mineral footing": {
+              "tris": 26,
+              "limit": 300
+            },
+            "core | membrane and core": {
+              "tris": 26,
+              "limit": 300
+            },
+            "shell.0 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            },
+            "shell.1 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            },
+            "shell.2 | hinged carapace": {
+              "tris": 24,
+              "limit": 300
+            }
+          },
+          "sha256": "ae7879055c3a6e785ef0aa811e2d8bccd1a1fcc2f55e1fd8991c22ac95cf33f1"
+        }
+      },
+      "rig_source": "nest",
+      "model_scale": 0.9979501945374077,
+      "asset_yaw_degrees": 0,
+      "clips": {
+        "Nest_Breathe": {
+          "seconds": 2.8,
+          "loop": true,
+          "events": {}
+        },
+        "Nest_Crack": {
+          "seconds": 0.8,
+          "loop": false,
+          "events": {
+            "shell_crack": 0.31
+          }
+        },
+        "Nest_Collapse": {
+          "seconds": 1.2666666666666666,
+          "loop": false,
+          "events": {
+            "death_settle": 0.84,
+            "core_visibility_off": 0.65
+          }
+        }
+      },
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 1.0,
+        "center_m": [
+          0,
+          0,
+          1.2
+        ],
+        "height_m": 2.4
+      },
+      "sockets": {
+        "resonance_core": {
+          "bone": "core",
+          "model_bind_xyz_m": [
+            0.0,
+            0.0,
+            1.147642731666565
+          ],
+          "rig_bind_xyz": [
+            0.0,
+            0.0,
+            1.149999976158142
+          ],
+          "bone_local_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "emissive_slots": {
+        "shell_seams": "Colony_resonant_seam",
+        "core": "Colony_resonance_core"
+      },
+      "visual_states": {
+        "ready": "Nest_Breathe",
+        "cracked": "Nest_Crack",
+        "destroyed": "Nest_Collapse, hide core at marker"
+      }
+    },
+    "CollapsedOreVein_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/CollapsedOreVein_v4_LOD0.glb",
+          "triangles": 240,
+          "budget": 2000,
+          "bounds_m": [
+            [
+              -0.65246,
+              -0.67308,
+              -0.0448
+            ],
+            [
+              0.68,
+              0.67308,
+              0.52982
+            ]
+          ],
+          "parts": {
+            "static | collapsed deposit": {
+              "tris": 240,
+              "limit": 800
+            }
+          },
+          "sha256": "b28f3e9c22e4780f3b33b206758b87109e923404acdae33ee31c6a7399e5c9a9"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/CollapsedOreVein_v4_LOD1.glb",
+          "triangles": 140,
+          "budget": 800,
+          "bounds_m": [
+            [
+              -0.68,
+              -0.68,
+              0.0
+            ],
+            [
+              0.68,
+              0.68,
+              0.53079
+            ]
+          ],
+          "parts": {
+            "static | collapsed deposit": {
+              "tris": 140,
+              "limit": 400
+            }
+          },
+          "sha256": "101a5dd552a18f663ab7546d396a6fea70e91a12d1730e7fd50af25efce9e2eb"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/CollapsedOreVein_v4_LOD2.glb",
+          "triangles": 80,
+          "budget": 250,
+          "bounds_m": [
+            [
+              -0.68,
+              -0.5889,
+              0.0
+            ],
+            [
+              0.68,
+              0.5889,
+              0.53134
+            ]
+          ],
+          "parts": {
+            "static | collapsed deposit": {
+              "tris": 80,
+              "limit": 150
+            }
+          },
+          "sha256": "3816b36aa8df1365951fedc5702e692a274d5674015667a0bfa4ebedd42d5581"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/CollapsedOreVein_v4_ShadowProxy.glb",
+          "triangles": 72,
+          "budget": 150,
+          "bounds_m": [
+            [
+              -0.55013,
+              -0.64672,
+              0.0
+            ],
+            [
+              0.68,
+              0.64672,
+              0.53134
+            ]
+          ],
+          "parts": {
+            "static | collapsed deposit": {
+              "tris": 72,
+              "limit": 150
+            }
+          },
+          "sha256": "f7b58b4837e02b3ddec1c9ff7a47a73b248d3196ffdb0beb782352713cb1977a"
+        }
+      },
+      "rig_source": null,
+      "model_scale": 1.0,
+      "asset_yaw_degrees": 0,
+      "clips": {},
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 0.68,
+        "center_m": [
+          0,
+          0,
+          0.52
+        ],
+        "height_m": 0.52982
+      },
+      "sockets": {},
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    "ScorchedSupplyCache_v4": {
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/Encounters/ScorchedSupplyCache_v4_LOD0.glb",
+          "triangles": 192,
+          "budget": 1200,
+          "bounds_m": [
+            [
+              -0.395,
+              -0.3,
+              0.0
+            ],
+            [
+              0.395,
+              0.3,
+              0.66
+            ]
+          ],
+          "parts": {
+            "static | destroyed container": {
+              "tris": 192,
+              "limit": 800
+            }
+          },
+          "sha256": "41b56f23b8d8840577debbdaa23a0b5d6a9748ee9a6af8e7860af2d8f0ee8fc2"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/Encounters/ScorchedSupplyCache_v4_LOD1.glb",
+          "triangles": 192,
+          "budget": 450,
+          "bounds_m": [
+            [
+              -0.395,
+              -0.3,
+              0.0
+            ],
+            [
+              0.395,
+              0.3,
+              0.66
+            ]
+          ],
+          "parts": {
+            "static | destroyed container": {
+              "tris": 192,
+              "limit": 400
+            }
+          },
+          "sha256": "1c15290dbb98ef5a3aced905b45784081e2e2d21405f973b6af83b15e4a1aab4"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/Encounters/ScorchedSupplyCache_v4_LOD2.glb",
+          "triangles": 72,
+          "budget": 150,
+          "bounds_m": [
+            [
+              -0.395,
+              -0.3,
+              0.0
+            ],
+            [
+              0.395,
+              0.3,
+              0.66
+            ]
+          ],
+          "parts": {
+            "static | destroyed container": {
+              "tris": 72,
+              "limit": 150
+            }
+          },
+          "sha256": "4bc5fffd6b88e61fb112267939e92dbc145f27cb5d5570c1a83093981780bee5"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/Encounters/ScorchedSupplyCache_v4_ShadowProxy.glb",
+          "triangles": 72,
+          "budget": 100,
+          "bounds_m": [
+            [
+              -0.395,
+              -0.3,
+              0.0
+            ],
+            [
+              0.395,
+              0.3,
+              0.66
+            ]
+          ],
+          "parts": {
+            "static | destroyed container": {
+              "tris": 72,
+              "limit": 150
+            }
+          },
+          "sha256": "0c9924a645ef1a208f0fccaa3aeaaf314f0c151cd4b901f3ea10b09e6da97298"
+        }
+      },
+      "rig_source": null,
+      "model_scale": 1.0,
+      "asset_yaw_degrees": 0,
+      "clips": {},
+      "root_motion": false,
+      "collision": {
+        "hit_radius_m": 0.47,
+        "center_m": [
+          0,
+          0,
+          0.52
+        ],
+        "height_m": 0.66
+      },
+      "sockets": {},
+      "pivot_xyz_m": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

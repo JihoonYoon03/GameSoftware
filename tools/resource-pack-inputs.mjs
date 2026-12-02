@@ -16,7 +16,8 @@ const buildFiles = [
     'Resource/Documentation/mixamo_characters.json',
     'Resource/Documentation/cq04b_city_kit_v4.json',
     'Resource/Documentation/colony_v4_assets.json',
-    'Resource/Documentation/warp_and_mine_landmarks.json'
+    'Resource/Documentation/warp_and_mine_landmarks.json',
+    'Resource/Documentation/encounter_v4.json'
 ];
 export function fileHash(filename) {
     return crypto.createHash('sha256').update(fs.readFileSync(filename)).digest('hex');

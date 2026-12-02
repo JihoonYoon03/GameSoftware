@@ -346,16 +346,14 @@ std::vector<DialogueLine> StoryDialogue::FrontierComparison(bool riaAvailable, b
             {"route",
              kainAvailable ? "카인" : "수신망",
              kainAvailable ? "무전" : "단말 기록",
-             kainAvailable ? "예전 탐사대가 건너던 다리는 지도에서만 남아 있습니다. 하지만 다리 아래로 "
-                             "지나던 옛 수로는 남아 있을 겁니다. 진입 좌표를 넘겨 두었습니다."
-                           : "교량 구간 연결이 끊어졌습니다. 구 지도에서 관문 외곽으로 이어지는 옛 수로 진입로 좌표를 "
-                             "불러왔습니다.",
+             kainAvailable ? "예전 탐사대가 건너던 다리는 끊겨 도보나 차량으로는 돌아가야 합니다. 대신 헤일로 공용 비행체(Courier) 사용 권한이 열렸으니, 비행체를 타고 N-0 외곽 옛 수로로 바로 이동하십시오."
+                           : "교량 구간 연결이 끊어졌습니다. 공용 비행체(Courier)를 탑승해 관문 외곽의 옛 수로 진입로 좌표로 이동할 수 있습니다.",
              {}},
             {"next",
              kainAvailable ? "카인" : "나",
              kainAvailable ? "무전" : "현장",
-             kainAvailable ? "먼저 그 수로가 아직 남아 있는지부터 눈으로 확인합시다. 준비되시면 말씀해 주십시오."
-                           : "옛 수로에 정말 길이 남아 있는지, 직접 가서 확인해 볼 차례다.",
+             kainAvailable ? "공용 비행체는 근처 착륙 구역에 배치됩니다(E 탑승 · Space 이륙 · Shift+W 가속 · C/E 착륙). 비행체로 N-0 외곽으로 향하거나 제게 말씀하시면 바로 출발하겠습니다."
+                           : "해금된 공용 비행체(E 탑승 · Space 이륙 · C/E 착륙)로 N-0 외곽 옛 수로까지 날아가 직접 확인해 볼 차례다.",
              {}}};
 }
 std::vector<DialogueLine> StoryDialogue::MineStatus(const game::MineState &mine, StoryContact contact)

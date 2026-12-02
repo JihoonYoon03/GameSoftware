@@ -136,7 +136,7 @@ void TriggerExtractionStrike()
 
 void FieldMinigame::Begin(FieldMinigameKind kind, const std::string &title, const std::string &subtitle,
                           unsigned seed, std::function<void(const FieldMinigameOutcome &)> onComplete,
-                          std::function<void()> onMiss, int strikesNeeded)
+                          std::function<void()> onMiss, int strikesNeeded, int priorFailures)
 {
     gState = {};
     gState.active = true;
@@ -144,8 +144,12 @@ void FieldMinigame::Begin(FieldMinigameKind kind, const std::string &title, cons
     gState.title = title;
     gState.subtitle = subtitle;
     gState.strikesNeeded = (std::max)(1, (std::min)(4, strikesNeeded));
+    gState.priorFailures = std::clamp(priorFailures, 0, 2);
     gOnComplete = std::move(onComplete);
     gOnMiss = std::move(onMiss);
+    auto &world = Game::Get().GetState();
+    world.StopMotion();
+    std::fill(std::begin(world.pressedKeys), std::end(world.pressedKeys), false);
 
     unsigned s = seed == 0 ? 0x9E3779B9u : seed;
     if (kind == FieldMinigameKind::CircuitBalance)
@@ -163,7 +167,18 @@ void FieldMinigame::Begin(FieldMinigameKind kind, const std::string &title, cons
     {
         gState.targetFreq = 1.6f + std::floor(NextUnit(s) * 10.f) * 0.22f;
         gState.targetPhase = WrapPhase(0.5f + NextUnit(s) * 5.2f);
-        gState.playerFreq = Game::Clamp(gState.targetFreq + (NextUnit(s) > 0.5f ? 0.9f : -0.8f), 1.2f, 4.2f);
+        const bool preferHigher = NextUnit(s) > 0.5f;
+        float startFreq = gState.targetFreq + (preferHigher ? 0.85f : -0.85f);
+        if (startFreq > 3.75f)
+        {
+            startFreq = gState.targetFreq - 0.85f;
+        }
+        else if (startFreq < 1.65f)
+        {
+            startFreq = gState.targetFreq + 0.85f;
+        }
+        // Keep initial frequency strictly inside [1.65, 3.75] so both A and D respond on the very first press.
+        gState.playerFreq = Game::Clamp(startFreq, 1.65f, 3.75f);
         gState.playerPhase = WrapPhase(gState.targetPhase + 2.1f);
         gState.syncHoldSeconds = 0.f;
     }
@@ -675,8 +690,8 @@ void FieldMinigame::Draw()
         const float barY = bodyY + 72.f;
         const float barH = 38.f;
         Drawing::SetColor({1.f, 1.f, 1.f, 1.f});
-        if (!GameRenderer::Get().Backend().DrawUiSprite("Components/minigame_timing_track", bodyX, barY, bodyW,
-                                                        barH, 1.f, true))
+        if (!GameRenderer::Get().Backend().DrawUiSprite("Components/mine_timing_empty_track", bodyX, barY, bodyW,
+                                                        barH, 1.f, false))
         {
             DrawBox(bodyX, barY, bodyW, barH, {.03f, .06f, .09f, .96f}, {.34f, .66f, .72f, .88f});
         }
@@ -699,11 +714,25 @@ void FieldMinigame::Draw()
 
         for (int i = 0; i < gState.strikesNeeded; ++i)
         {
-            const float pipX = cx - float(gState.strikesNeeded) * 20.f + float(i) * 40.f;
+            const float pipX = bodyX + 102.f + float(i) * 32.f;
             const bool done = i < gState.strikesDone;
             DrawBox(pipX, barY + 64.f, 26.f, 14.f,
                     done ? ColorRGBA{.44f, .98f, .66f, .95f} : ColorRGBA{.10f, .16f, .22f, .90f},
                     done ? ColorRGBA{.62f, 1.f, .78f, 1.f} : ColorRGBA{.36f, .54f, .62f, .75f});
+        }
+        const int failures = (std::min)(3, gState.priorFailures + gState.misses);
+        DrawTextUtf8(bodyX, barY + 77.f, "작업 단계", 14, {.80f,.92f,.96f}, true);
+        DrawTextUtf8(bodyX + 304.f, barY + 77.f, "실패 " + std::to_string(failures) + " / 3", 14,
+                     {1.f,.76f,.62f}, true);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float pipX = bodyX + 414.f + float(i) * 30.f;
+            Drawing::SetColor({1,1,1});
+            if (!GameRenderer::Get().Backend().DrawUiSprite(i < failures ? "Components/mine_strike_failed"
+                                                                          : "Components/mine_strike_empty",
+                                                           pipX, barY + 59.f, 24.f, 24.f))
+                DrawBox(pipX, barY + 59.f, 24.f, 24.f, {.07f,.11f,.16f,.94f},
+                        i < failures ? ColorRGBA(1.f,.33f,.21f) : ColorRGBA(.45f,.63f,.71f));
         }
         DrawTextUtf8(bodyX, bodyY + 184.f,
                                "[Space / 클릭 / E] 금색 핵심 구간에 맞춰 정밀 추출 (완벽 적중 시 보상 2배)",
@@ -711,8 +740,7 @@ void FieldMinigame::Draw()
         DrawTextUtf8(bodyX, bodyY + 208.f,
                                "진행 " + std::to_string(gState.strikesDone) + "/" +
                                    std::to_string(gState.strikesNeeded) + "  ·  정밀 적중 " +
-                                   std::to_string(gState.perfectHits) + "  ·  오차 " +
-                                   std::to_string(gState.misses),
+                                   std::to_string(gState.perfectHits) + "  ·  실패 시 피해와 주변 경보",
                                14, {.70f, .86f, .90f, 1.f}, true);
     }
 

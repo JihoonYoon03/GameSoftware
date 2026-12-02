@@ -489,7 +489,8 @@ void Drawing::DrawModel3D(const models::Model &model, Vector2 screen, models::Po
 void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models::CharacterType type,
                          bool walking, float facingYaw, models::Gender gender, models::HairStyle hair,
                          bool npcArmed, float npcFlash, bool downed, float locomotionSpeed,
-                         float reloadProgress, const MovementFacing *motion, const ai::SupportState *support)
+                         float reloadProgress, const MovementFacing *motion, const ai::SupportState *support,
+                         float npcMeleeSeconds)
 {
     auto &world = Game::Get().GetState();
     Vector2 screen = WorldToScreen(position.x, position.y);
@@ -516,7 +517,7 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
         type = Game::Get().EquippedOutfit();
         coat = PlayerCoatColor(world.playerCoatColor);
     }
-    float melee = !isPlayer                             ? 0
+    float melee = !isPlayer                             ? npcMeleeSeconds
                   : game::GameLevels::Mine().IsActive() ? game::GameLevels::Mine().GetState().meleeSeconds
                   : game::GameLevels::Chapter().IsActive()
                       ? game::GameLevels::Chapter().GetState().meleeSeconds
@@ -615,7 +616,11 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
     if (downed)
     {
         rotation.pitch = -1.35f;
-        rotation.position.z = .12f;
+        // Offset along local forward so the supine body rests around its torso center rather than ankle origin.
+        constexpr float kSupinePivotOffset = .42f;
+        rotation.position.x = std::cos(yaw) * kSupinePivotOffset;
+        rotation.position.y = std::sin(yaw) * kSupinePivotOffset;
+        rotation.position.z = .16f;
     }
     const auto &characterModel = models::ModelLibrary::Character(type, gender);
     int skinSlot = -1;

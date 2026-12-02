@@ -320,7 +320,8 @@ struct SchematicView
 bool PlanetMapActive()
 {
     const auto &w = Game::Get().GetState();
-    return w.surfaceExploration && (!Game::Get().IsSurfaceMine() || (w.mapVisible && w.planetMapSurface));
+    return w.surfaceExploration && !story::StoryArc::Get().IsActive() &&
+           (!Game::Get().IsSurfaceMine() || (w.mapVisible && w.planetMapSurface));
 }
 SchematicView PlanetMapView(bool full)
 {
@@ -1057,8 +1058,9 @@ struct GlobeView
     double planetRadius = 1200000.;
     double halfAngle = world::SurfaceGeometry::Pi * 0.5;
     double sinHalf = 1.0;
-    world::Vector3d east = {0, 1, 0};
-    world::Vector3d north = {0, 0, 1};
+    world::Vector3d east = {0, 1, 0};     // Screen-aligned RIGHT axis (matches D key).
+    world::Vector3d north = {0, 0, 1};    // Screen-aligned UP axis (matches W key).
+    world::Vector3d geoNorth = {0, 0, 1}; // True geographic North for synchronized compass N.
     world::Vector3d forward = {1, 0, 0};
 
     static GlobeView Build(const world::SurfaceSession &session)
@@ -1070,8 +1072,17 @@ struct GlobeView
         g.forward = world::SurfaceGeometry::Unit(focus.normal);
         const world::Vector3d upRef =
             std::fabs(g.forward.z) < 0.995 ? world::Vector3d{0, 0, 1} : world::Vector3d{0, 1, 0};
-        g.east = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(upRef, g.forward));
-        g.north = world::SurfaceGeometry::Cross(g.forward, g.east);
+        const auto geoEast = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(upRef, g.forward));
+        g.geoNorth = world::SurfaceGeometry::Cross(g.forward, geoEast);
+        // Align 3D Globe to gameplay screen direction (W = Screen UP, D = Screen RIGHT)
+        // matching the isometric WorldToScreen handedness & orientation 1:1 with the minimap.
+        constexpr double kInvSqrt2 = 0.7071067811865475244;
+        g.east = {(geoEast.x - g.geoNorth.x) * kInvSqrt2,
+                  (geoEast.y - g.geoNorth.y) * kInvSqrt2,
+                  (geoEast.z - g.geoNorth.z) * kInvSqrt2};
+        g.north = {(-geoEast.x - g.geoNorth.x) * kInvSqrt2,
+                   (-geoEast.y - g.geoNorth.y) * kInvSqrt2,
+                   (-geoEast.z - g.geoNorth.z) * kInvSqrt2};
         g.halfAngle = Game::Clamp(double(w.planetMapRange) / g.planetRadius, 64.0 / g.planetRadius,
                                   world::SurfaceGeometry::Pi * 0.5);
         g.sinHalf = std::sin(g.halfAngle);
@@ -1484,7 +1495,19 @@ void DrawSpaceSystemMap(const world::SurfaceSession &session)
         Drawing::DrawGlow(pos, r * (isSelected ? 2.4f : 1.7f),
                           {body.rimColor.r, body.rimColor.g, body.rimColor.b, isSelected ? .55f : .30f});
         // Real ColonyV4 textured 3D mini-globe when available, else clean shaded disc fallback.
-        if (const unsigned int planetTex = GameRenderer::Get().Backend().PlanetAlbedoTexture(body.id))
+        unsigned int planetTex = 0;
+        if (isCurrent)
+        {
+            if (auto snap = session.Stream().Snapshot(); snap && snap->planet)
+            {
+                planetTex = GameRenderer::Get().Backend().GeneratedPlanetAlbedoTexture(*snap->planet);
+            }
+        }
+        if (planetTex == 0)
+        {
+            planetTex = GameRenderer::Get().Backend().PlanetAlbedoTexture(body.id);
+        }
+        if (planetTex != 0)
         {
             DrawTexturedMiniPlanet(pos, r, planetTex, body.baseAngle + w.mapSpaceYaw * 0.5f);
         }
@@ -2035,7 +2058,7 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
                     {
                         w.relayStatus.clear();
                         w.selectedRelay = hit->id;
-                        w.planetDestination = hit->location.position;
+                        w.planetDestination = hit->Position();
                         return true;
                     }
                 }
@@ -2293,7 +2316,7 @@ bool MapHud::HandleClick(Vector2 point, bool clear)
             {
                 world.relayStatus.clear();
                 world.selectedRelay = hit->id;
-                world.planetDestination = hit->location.position;
+                world.planetDestination = hit->Position();
                 return true;
             }
             auto target = PlanetAt(point);
@@ -3013,6 +3036,67 @@ void MineHud::DrawScanner()
 // ============================================================================
 // MineHud
 // ============================================================================
+static void DrawMineBossHud(const game::Enemy &boss)
+{
+    const auto &w = Game::Get().GetState();
+    const float logicalWidth = WorldCamera::LogicalWidth();
+    constexpr float width = 458.f, height = 110.f, y = 68.f;
+    // Leave the objective card and north-up minimap clear on the default canvas.
+    const float x = logicalWidth >= 1200.f ? (std::max)(504.f, (logicalWidth - width) * .5f)
+                                            : (logicalWidth - width) * .5f;
+    const float top = logicalWidth >= 1200.f ? y : 206.f;
+    renderqueue::Opacity(w.uiPreferences.background);
+    Drawing::SetColor({1,1,1});
+    if (!GameRenderer::Get().Backend().DrawUiSprite("Components/mine_boss_frame", x, top, width, height, 1, true))
+        Drawing::DrawRectangle(x, top, width, height, {.05f,.10f,.14f,.94f});
+    renderqueue::Opacity(w.uiPreferences.content);
+    UiText(x + 18.f, top + 25.f, "고대 공명 수호자", 18, kUiInk, true);
+    const auto hp = std::to_string(boss.health) + " / " + std::to_string(boss.maxHealth);
+    UiText(x + 348.f, top + 24.f, hp, 14, kUiInk, true);
+    const float hpRatio = Game::Clamp(float(boss.health) / float((std::max)(1, boss.maxHealth)), 0.f, 1.f);
+    Sprite("Components/mine_boss_health_track", x + 18.f, top + 31.f, 422.f, 16.f);
+    Drawing::DrawRectangle(x + 21.f, top + 35.f, 416.f * hpRatio, 8.f, {.98f,.35f,.22f,.92f});
+
+    const char *icon = nullptr;
+    const char *instruction = nullptr;
+    if (boss.phase == game::MineAttackPhase::ChargeWindup || boss.phase == game::MineAttackPhase::Charge)
+    {
+        icon = "Components/mine_phase_charge";
+        instruction = "돌진 경로에서 벗어나세요";
+    }
+    else if (boss.phase == game::MineAttackPhase::EnergyWindup || boss.phase == game::MineAttackPhase::EnergyBurst)
+    {
+        icon = "Components/mine_phase_burst";
+        instruction = "푸른 원으로 대피";
+    }
+    else if (boss.phase == game::MineAttackPhase::Volley)
+    {
+        icon = "Components/mine_phase_volley";
+        instruction = "계속 이동";
+    }
+    else if (boss.phase == game::MineAttackPhase::Absorb)
+    {
+        icon = "Components/mine_phase_absorb";
+        instruction = "흡수 중 · 사격 중지";
+        const int threshold = game::kRuinBossHealth / 6;
+        const int charge = (std::min)(threshold, boss.absorbedEnergy);
+        Sprite("Components/mine_boss_absorb_track", x + 18.f, top + 87.f, 312.f, 10.f);
+        Drawing::DrawRectangle(x + 20.f, top + 89.f, 308.f * float(charge) / float(threshold), 6.f,
+                               {.66f,.56f,1.f,.95f});
+        UiText(x + 342.f, top + 97.f, std::to_string(charge) + " / " + std::to_string(threshold), 14,
+               {.80f,.75f,1.f}, true);
+    }
+    if (icon)
+    {
+        Sprite(icon, x + 16.f, top + 48.f, 28.f, 28.f);
+        UiText(x + 52.f, top + 70.f, instruction, 17, kUiInk, true);
+    }
+    if (boss.enraged)
+    {
+        Sprite("Components/mine_phase_enraged", x + 331.f, top + 48.f, 28.f, 28.f);
+        UiText(x + 368.f, top + 70.f, "광폭화", 16, {1.f,.56f,.40f}, true);
+    }
+}
 void MineHud::Draw()
 {
     auto &level = game::GameLevels::Mine();
@@ -3027,6 +3111,17 @@ void MineHud::Draw()
     }
     MapHud::DrawMinimap();
     DrawScanner();
+    if (!Dialogue::Active() && !FieldMinigame::Active())
+    {
+        const auto player = Game::Get().GetState().playerPosition;
+        for (const auto &enemy : s.enemies)
+        {
+            if (enemy.kind != game::MineEnemyKind::RuinBoss || enemy.health <= 0 ||
+                Game::Distance(player, enemy.position) > 28.f) continue;
+            DrawMineBossHud(enemy);
+            break;
+        }
+    }
     // Unified non-overlapping left-top Mine status card (companions + rescue progress + hunting/mining strip).
     {
         const bool ria = Game::Get().HasCompanion(CompanionId::Ria, CompanionPlace::Mine);
@@ -3174,8 +3269,11 @@ std::vector<ActivityRow> StoryChapterRows()
     };
     const auto mineStatus = w.missions.Status(MissionId::Mine);
     const auto signalStatus = w.missions.Status(MissionId::Signal);
-    const bool mineDone = mineStatus == MissionStatus::Completed || w.isComplete ||
-                          game::GameLevels::Mine().GetState().quest.GetStage() == game::MineQuestStage::Complete;
+    const bool mineDone =
+        mineStatus == MissionStatus::Completed ||
+        (mineStatus != MissionStatus::Active &&
+         (w.isComplete ||
+          game::GameLevels::Mine().GetState().quest.GetStage() == game::MineQuestStage::Complete));
     const bool mineCurrent = mineDone || mineStatus != MissionStatus::NotAccepted ||
                              signalStatus == MissionStatus::Completed ||
                              (signalStatus == MissionStatus::NotAccepted && w.gateSignalHeard &&
@@ -5839,7 +5937,15 @@ void PlanetHud::DrawMap(bool full)
         Drawing::DrawEllipse(center.x, center.y, radius + 8.f, radius + 8.f, {.18f, .64f, .78f, .22f});
         Drawing::DrawEllipse(center.x, center.y, radius + 3.f, radius + 3.f, {.38f, .82f, .86f, .90f});
         Drawing::DrawEllipse(center.x, center.y, radius, radius, {.028f, .078f, .115f, 1.f});
-        const unsigned int albedoTex = GameRenderer::Get().Backend().PlanetAlbedoTexture(session->Planet().id);
+        unsigned int albedoTex = 0;
+        if (snapshot && snapshot->planet)
+        {
+            albedoTex = GameRenderer::Get().Backend().GeneratedPlanetAlbedoTexture(*snapshot->planet);
+        }
+        if (albedoTex == 0)
+        {
+            albedoTex = GameRenderer::Get().Backend().PlanetAlbedoTexture(session->Planet().id);
+        }
         const unsigned int cloudTex = GameRenderer::Get().Backend().PlanetCloudTexture(session->Planet().id);
         if (albedoTex != 0)
         {
@@ -5867,9 +5973,10 @@ void PlanetHud::DrawMap(bool full)
     mapLabels.clear();
     const double planetRadius = session->Planet().radiusMeters;
     const auto &originFrame = session->Origin();
+    const auto &minimapFrame = session->Pose();
     const float pxPerMeter = full ? globe.PixelsPerMeter() : view.scale;
     auto project = [&](const world::SurfacePoint &point) {
-        auto p = world::SurfaceAtlas::Project(originFrame, point, planetRadius);
+        const auto p = world::SurfaceAtlas::Project(minimapFrame, point, planetRadius);
         return Vector2{float(p.x), float(p.y)};
     };
     auto toScreen = [&](const world::SurfacePoint &point, bool *frontOut = nullptr) -> Vector2 {
@@ -5881,7 +5988,12 @@ void PlanetHud::DrawMap(bool full)
         {
             *frontOut = true;
         }
-        return view.Project(project(point));
+        // Screen-aligned isometric basis: W (screen UP) -> 12:00 UP, D (screen RIGHT) -> 3:00 RIGHT,
+        // matching gameplay movement and the 3D Globe 1:1.
+        constexpr float kInvSqrt2 = 0.7071067811865475f;
+        const auto p = project(point);
+        return {center.x + (p.x - p.y) * kInvSqrt2 * view.scale,
+                center.y + (p.x + p.y) * kInvSqrt2 * view.scale};
     };
     auto insideDisc = [&](Vector2 p, float inset = 0.f) {
         return Game::Distance(p, center) <= radius - inset;
@@ -5963,7 +6075,8 @@ void PlanetHud::DrawMap(bool full)
     static StaticMapCacheKey staticCache[2];
     auto &cache = staticCache[full ? 1 : 0];
     const bool dragFast = full && w.mapDragging;
-    const double moveThreshold = full ? (std::max)(.5f, range * (dragFast ? .012f : .0015f)) : .5f;
+    const double moveThreshold =
+        full ? (std::max)(.5f, range * (dragFast ? .012f : .0015f)) : (w.aircraft.mounted ? 6.f : 1.5f);
     const bool originMoved = std::fabs(originFrame.origin.normal.x - cache.originX) > 1.e-11 ||
                              std::fabs(originFrame.origin.normal.y - cache.originY) > 1.e-11 ||
                              std::fabs(originFrame.origin.normal.z - cache.originZ) > 1.e-11;
@@ -6235,6 +6348,24 @@ void PlanetHud::DrawMap(bool full)
         } clearDrawnStructures{drawnStructures};
         drawnStructures.clear();
         auto structure = [&](const world::SurfaceStructure &item) {
+            // Declutter minimap & globe: skip flora, boulders, street furniture, and small decorative props.
+            const bool isLandingPad =
+                item.form == world::ContentForm::Scenery &&
+                item.variant == std::uint16_t(models::SceneryType::LandingPad);
+            if (!isLandingPad)
+            {
+                if (!item.solid ||
+                    item.form == world::ContentForm::Rock || item.form == world::ContentForm::Reeds ||
+                    item.form == world::ContentForm::Scenery || item.form == world::ContentForm::Lantern ||
+                    item.form == world::ContentForm::Table || item.form == world::ContentForm::Salvage ||
+                    item.form == world::ContentForm::Vehicle || item.form == world::ContentForm::Beacon ||
+                    item.form == world::ContentForm::Breaker || item.form == world::ContentForm::Console ||
+                    item.form == world::ContentForm::Generator ||
+                    (std::max)(item.sizeMeters.x, item.sizeMeters.y) < 3.5)
+                {
+                    return;
+                }
+            }
             const double diag = std::hypot(item.sizeMeters.x, item.sizeMeters.y);
             if (chordFar(item.frame.origin, focus, range + diag) ||
                 world::SurfaceGeometry::Distance(planetRadius, item.frame.origin, focus) > range + diag)
@@ -6261,9 +6392,10 @@ void PlanetHud::DrawMap(bool full)
             }
             if (allFront)
             {
-                MapPolygonData(clipView, quad, 4,
-                               item.use == world::ContentUse::Housing ? ColorRGBA(.46f, .60f, .62f)
-                                                                      : ColorRGBA(.58f, .70f, .50f));
+                const ColorRGBA fillCol = isLandingPad                           ? ColorRGBA(.30f, .64f, .72f)
+                                          : item.use == world::ContentUse::Housing ? ColorRGBA(.46f, .60f, .62f)
+                                                                                   : ColorRGBA(.58f, .70f, .50f);
+                MapPolygonData(clipView, quad, 4, fillCol);
             }
         };
         if (range < 10000 && !dragFast)
@@ -6564,7 +6696,18 @@ void PlanetHud::DrawMap(bool full)
         else if (world::SurfaceGeometry::Dot(session->Origin().origin.normal, goal.surfaceTarget->normal) >
                  -1 + 1.e-12)
         {
-            DrawTrackedMarker(view, project(*goal.surfaceTarget), goal.title, false);
+            const Vector2 sp = toScreen(*goal.surfaceTarget);
+            if (insideDisc(sp, 10.f))
+            {
+                Icon("destination", sp.x - 8.f, sp.y - 8.f, 16.f, false, {1.f, .88f, .34f});
+            }
+            else
+            {
+                const float angle = std::atan2(sp.y - center.y, sp.x - center.x);
+                const Vector2 edge{center.x + std::cos(angle) * (radius - 12.f),
+                                   center.y + std::sin(angle) * (radius - 12.f)};
+                DirectionArrow(edge, angle, 8.f, {1.f, .86f, .34f}, true);
+            }
         }
     }
     if (auto bike = Game::Get().SurfaceBike();
@@ -6651,12 +6794,12 @@ void PlanetHud::DrawMap(bool full)
         else if (world::SurfaceGeometry::Dot(session->Origin().origin.normal, w.planetDestination->normal) >
                  -1 + 1.e-12)
         {
-            const auto playerPt = view.Project({float(local.x), float(local.y)});
-            const float distance = Game::Distance(point, view.center);
+            const auto playerPt = toScreen(session->Pose().origin);
+            const float distance = Game::Distance(point, center);
             if (distance > .001f)
             {
-                Vector2 edge{view.center.x + (point.x - view.center.x) * (radius - 12) / distance,
-                             view.center.y + (point.y - view.center.y) * (radius - 12) / distance};
+                Vector2 edge{center.x + (point.x - center.x) * (radius - 12) / distance,
+                             center.y + (point.y - center.y) * (radius - 12) / distance};
                 DirectionArrow(edge, std::atan2(point.y - playerPt.y, point.x - playerPt.x), 8, {1, .78f, .3f},
                                true);
             }
@@ -6675,17 +6818,14 @@ void PlanetHud::DrawMap(bool full)
     const auto player = toScreen(session->Pose().origin, &playerFront);
     if (playerFront && insideDisc(player, 14.f))
     {
-        float playerAngle = (w.isBikeMounted ? w.bikeYaw : w.facingYaw) + kPi * .25f;
-        if (full)
-        {
-            const float yaw = w.car.mounted      ? w.car.Yaw(session->Origin())
-                              : w.isBikeMounted  ? w.bikeYaw
-                                                 : w.facingYaw;
-            const auto aheadPt =
-                session->PointAt(local.x + std::cos(yaw) * 4.0, local.y + std::sin(yaw) * 4.0);
-            const auto ahead = globe.Project(aheadPt);
-            playerAngle = std::atan2(ahead.y - player.y, ahead.x - player.x);
-        }
+        const float yaw = w.aircraft.mounted && w.aircraft.position ? w.aircraft.Yaw(session->Origin())
+                          : w.car.mounted                           ? w.car.Yaw(session->Origin())
+                          : w.isBikeMounted                         ? w.bikeYaw
+                                                                    : w.facingYaw;
+        const auto aheadPt =
+            session->PointAt(local.x + std::cos(yaw) * 4.0, local.y + std::sin(yaw) * 4.0);
+        const auto ahead = toScreen(aheadPt);
+        const float playerAngle = std::atan2(ahead.y - player.y, ahead.x - player.x);
         DirectionArrow(player, playerAngle, full ? 12 : 8, {.3f, .95f, .88f});
     }
     if (full)
@@ -6736,10 +6876,34 @@ void PlanetHud::DrawMap(bool full)
         std::snprintf(distance, sizeof(distance), meters >= 1000 ? "%.1f km" : "%.0f m",
                       meters >= 1000 ? meters / 1000 : meters);
         UiText(700, 712, distance, 14, {.80f, .92f, .90f});
+        // Synchronized geographic North badge (12 o'clock = Screen UP / W; N sits at true geographic North).
+        const double gnx = world::SurfaceGeometry::Dot(globe.geoNorth, globe.east);
+        const double gny = world::SurfaceGeometry::Dot(globe.geoNorth, globe.north);
+        const float globeNorthAngle = float(std::atan2(-gny, gnx));
+        const Vector2 globeNorth{center.x + std::cos(globeNorthAngle) * (radius - 14.f),
+                                 center.y + std::sin(globeNorthAngle) * (radius - 14.f)};
+        Drawing::DrawEllipse(globeNorth.x, globeNorth.y, 10.f, 10.f, {.03f, .07f, .09f, .92f});
+        UiText(globeNorth.x - 4.5f, globeNorth.y + 4.5f, "N", 12, {.52f, .96f, .90f}, true);
     }
     else
     {
-        const Vector2 northPos{center.x - radius * .72f, center.y - radius * .72f};
+        // Screen-UP minimap synchronized with gameplay & 3D Globe: 12 o'clock is Screen UP (W key),
+        // while the N compass badge tracks true geographic North at the exact same bearing as the 3D Globe.
+        constexpr double kInvSqrt2 = 0.7071067811865475244;
+        const auto geoN = world::SurfaceGeometry::Frame(focus).forward;
+        const world::Vector3d mapRight{(minimapFrame.right.x - minimapFrame.forward.x) * kInvSqrt2,
+                                       (minimapFrame.right.y - minimapFrame.forward.y) * kInvSqrt2,
+                                       (minimapFrame.right.z - minimapFrame.forward.z) * kInvSqrt2};
+        const world::Vector3d mapUp{(-minimapFrame.right.x - minimapFrame.forward.x) * kInvSqrt2,
+                                    (-minimapFrame.right.y - minimapFrame.forward.y) * kInvSqrt2,
+                                    (-minimapFrame.right.z - minimapFrame.forward.z) * kInvSqrt2};
+        const float miniNorthAngle = float(std::atan2(-world::SurfaceGeometry::Dot(geoN, mapUp),
+                                                      world::SurfaceGeometry::Dot(geoN, mapRight)));
+        const Vector2 northPos{center.x + std::cos(miniNorthAngle) * (radius - 11.f),
+                               center.y + std::sin(miniNorthAngle) * (radius - 11.f)};
+        // Subtle 12 o'clock screen-up orientation tick on minimap rim.
+        Drawing::DrawLine({center.x, center.y - radius - 2.f}, {center.x, center.y - radius + 5.f},
+                          {.48f, .96f, .92f, .90f}, 2.f);
         Drawing::DrawEllipse(northPos.x, northPos.y, 9.f, 9.f, {.03f, .07f, .09f, .92f});
         UiText(northPos.x - 4.5f, northPos.y + 4.5f, "N", 12, {.52f, .96f, .90f}, true);
         HudCard(1042.f, 218.f, 218.f, 26.f, {.36f, .84f, .82f}, false);
@@ -6770,7 +6934,55 @@ void Hud::Render()
         case WorldMode::StoryOperation:
         {
             const auto &arc = story::StoryArc::Get();
-            DrawObjective(arc.CurrentObjectiveAction(), arc.ActiveZoneTitle() + " · F 스캔 · V 경로 안내 · Q 무기");
+            const auto &st = arc.State();
+            DrawObjective(arc.CurrentObjectiveAction(), arc.ActiveZoneTitle() + " · F 스캔 · Q 무기 · R 재장전 · G 회복");
+            // Compact tactical zone minimap in top-right corner so player sees objectives, obstacles, companions & enemies.
+            const float mx = 1094.f, my = 32.f, mw = 158.f, mh = 128.f;
+            HudCard(mx, my, mw, mh, {.34f, .86f, .88f}, false);
+            const float worldW = (std::max)(1.f, st.worldSize.x);
+            const float worldH = (std::max)(1.f, st.worldSize.y);
+            auto toMini = [&](Vector2 p) -> Vector2 {
+                return {mx + 8.f + (p.x / worldW) * (mw - 16.f), my + 8.f + (p.y / worldH) * (mh - 16.f)};
+            };
+            for (const auto &obs : st.obstacles)
+            {
+                const Vector2 p0 = toMini(obs.min);
+                const Vector2 p1 = toMini(obs.max);
+                Drawing::DrawRectangle(p0.x, p0.y, (std::max)(2.f, p1.x - p0.x), (std::max)(2.f, p1.y - p0.y),
+                                       {.26f, .34f, .40f, .78f});
+            }
+            for (const auto &n : st.nodes)
+            {
+                if (!n.visible)
+                {
+                    continue;
+                }
+                const Vector2 np = toMini(n.position);
+                Drawing::DrawEllipse(np.x, np.y, n.completed ? 2.5f : 4.f, n.completed ? 2.5f : 4.f,
+                                     n.completed ? ColorRGBA(.36f, .86f, .64f, .7f) : n.glow);
+            }
+            for (const auto &e : st.enemies)
+            {
+                if (!e.active || e.health <= 0)
+                {
+                    continue;
+                }
+                const Vector2 ep = toMini(e.position);
+                Drawing::DrawEllipse(ep.x, ep.y, 3.f, 3.f, {.98f, .32f, .28f, .95f});
+            }
+            for (const auto &npc : st.npcs)
+            {
+                if (!npc.visible)
+                {
+                    continue;
+                }
+                const Vector2 cp = toMini(npc.position);
+                Drawing::DrawEllipse(cp.x, cp.y, 3.f, 3.f,
+                                     npc.isCompanion ? ColorRGBA(.42f, .96f, .82f, .95f)
+                                                     : ColorRGBA(.88f, .86f, .52f, .88f));
+            }
+            const Vector2 pp = toMini(w.playerPosition);
+            DirectionArrow(pp, w.facingYaw, 6.f, {1.f, .94f, .42f});
             const std::string prompt = arc.NearbyInteractionLabel(w.playerPosition);
             if (!prompt.empty())
             {

@@ -58,6 +58,7 @@ struct FieldMinigameState
     float perfectHalfWidth = 0.048f;
     int strikesDone = 0;
     int strikesNeeded = 2;
+    int priorFailures = 0;
 };
 
 class FieldMinigame
@@ -65,7 +66,7 @@ class FieldMinigame
   public:
     static void Begin(FieldMinigameKind kind, const std::string &title, const std::string &subtitle, unsigned seed,
                       std::function<void(const FieldMinigameOutcome &)> onComplete,
-                      std::function<void()> onMiss = {}, int strikesNeeded = 2);
+                      std::function<void()> onMiss = {}, int strikesNeeded = 2, int priorFailures = 0);
     static bool Active();
     static void Cancel();
     static void Reset();

@@ -46,7 +46,7 @@ class Drawing
                            models::HairStyle hair = models::HairStyle::SidePart, bool npcArmed = false,
                            float npcFlash = 0, bool downed = false, float locomotionSpeed = 2.1f,
                            float reloadProgress = -1, const MovementFacing *motion = nullptr,
-                           const ai::SupportState *support = nullptr);
+                           const ai::SupportState *support = nullptr, float npcMeleeSeconds = 0);
     static void DrawHair(Vector2 screen, models::Point scale, const models::Transform3D &rotation,
                          float depth, const models::CharacterPose &pose, models::CharacterType type,
                          models::Gender gender, models::HairStyle hair, int *sharedSkinSlot = nullptr);

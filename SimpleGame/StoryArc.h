@@ -128,8 +128,11 @@ struct OpEnemy
     float fireCooldown = .8f;
     float alertSeconds = 0.f;
     float hitFlash = 0.f;
+    float attackedAt = -10.f;
+    float damagedAt = -10.f;
     int couplingIndex = -1;
     bool active = true;
+    bool walking = false;
 };
 
 struct OpNpc
@@ -148,6 +151,7 @@ struct OpNpc
     bool isCompanion = false;
     bool escorting = false;
     bool visible = true;
+    bool walking = false;
 };
 
 struct OpNode
@@ -263,6 +267,8 @@ struct StoryArcState
     Vector2 worldSize = {52.f, 44.f};
     Vector2 playerStart = {6.f, 22.f};
     float invulnerability = 0.f;
+    float muzzleFlash = 0.f;
+    float meleeSeconds = 0.f;
     float scannerCooldown = 0.f;
     float scannerPulseRadius = 0.f;
     Vector2 scannerOrigin = {};

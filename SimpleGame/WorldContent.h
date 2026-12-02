@@ -122,6 +122,8 @@ struct SurfaceIntersection
     double radiusMeters = 8.;
     double islandRadiusMeters = 0.; // > 0 on Roundabout (central traffic island)
     unsigned maxLanes = 2;
+    unsigned lanesX = 2; // Carriageway lanes along local X (mainAxisYaw).
+    unsigned lanesY = 2; // Carriageway lanes along local Y (mainAxisYaw + pi/2).
     unsigned arms = 2;
     double mainAxisYaw = 0.;
     int missingArm = -1;
@@ -177,6 +179,11 @@ struct CoreApproach
     Vector3d join;
     std::vector<Vector3d> points;
 };
+struct CoreAccess
+{
+    Vector3d authored, resolved;
+    std::string lot;
+};
 struct CityCore
 {
     std::string regionId;
@@ -184,6 +191,8 @@ struct CityCore
     double elevationMeters = 0;
     std::vector<CoreLot> lots;
     std::vector<CoreRoad> roads;
+    std::vector<CoreAccess> access;
+    std::map<std::string, Vector3d, std::less<>> resolvedLots;
     // Prepared on the world worker, then published immutable with its terrain/region plan.
     std::vector<CoreApproach> approaches;
     std::map<std::pair<std::int64_t, std::int64_t>, ContentCell> cells;
@@ -198,6 +207,7 @@ class CityCorePlan
     const CityCore *Find(std::string_view region) const;
     void Validate() const;
     void Prepare(GeneratedPlanet &planet, const std::atomic_bool *cancel = nullptr);
+    void ResolveLandmarks(const GeneratedPlanet &planet);
     bool Reserved(const GeneratedPlanet &planet, const GeneratedRegion &region, Vector3d position,
                   double clearance) const;
     std::uint64_t Digest() const;
@@ -208,6 +218,13 @@ struct UrbanTrafficRoute
     unsigned fromNode = 0, toNode = 0;
     std::vector<SurfacePoint> points;
     unsigned lanes = 4;
+    double roundaboutFrom = 0, roundaboutTo = 0;
+};
+struct SettlementGridInfo
+{
+    std::int64_t ringCell = 0;
+    double halfX = 0., halfY = 0.;
+    std::array<Vector3d, 4> cardinalPortals{};
 };
 // ============================================================================
 // ContentLayout — seeded, bounded neighbourhoods; no GL, assets, quests or visit state
@@ -221,6 +238,9 @@ class ContentLayout
         return revision >= GeneratedPlanet::LegacyLayoutRevision &&
                revision <= GeneratedPlanet::CurrentLayoutRevision;
     }
+    static SettlementGridInfo SettlementGrid(const GeneratedPlanet &planet, const GeneratedRegion &region);
+    static bool InsideSettlementGrid(const GeneratedPlanet &planet, const GeneratedRegion &region,
+                                     const SurfacePoint &point, double marginMeters = 0.);
     static std::vector<ContentCellKey> Near(const GeneratedPlanet &planet, const SurfacePoint &point,
                                             double radiusMeters);
     static ContentCell Generate(const GeneratedPlanet &planet, ContentCellKey key,
@@ -269,6 +289,7 @@ class ContentCollision
         double reach = 100;
         std::uint64_t seed = 0;
         double width = 96, depth = 96, yaw = 0;
+        double offsetX = 0, offsetY = 0;
         double warpA = 0, warpB = 0, warpScale = .13, cellDiag = 0;
         bool surface = true;
     };

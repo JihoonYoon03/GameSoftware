@@ -8,7 +8,8 @@ enum class CombatArea
     Inactive,
     Mine,
     Frontier,
-    Exterior
+    Exterior,
+    StoryOperation
 };
 enum class CombatAction
 {

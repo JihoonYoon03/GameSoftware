@@ -139,7 +139,7 @@ void EnsureSurfaceTargets()
     }
     for (int city = 0; city < Overworld::kCityCount; ++city)
     {
-        if (!cityNear[city])
+        if (!cityNear[city] || !cityLegacyRoads[city])
         {
             continue;
         }
@@ -1320,7 +1320,8 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
     Vector2 local = Local(point);
     float z = Elevation(point);
     auto &aircraft = g.GetState().aircraft;
-    if (aircraft.Contains(*g.Surface(), point, .06))
+    const bool airborneCraft = aircraft.mounted && !aircraft.grounded;
+    if (!(!playerOwned && airborneCraft) && aircraft.Contains(*g.Surface(), point, .06))
     {
         aircraft.health = (std::max)(0, aircraft.health - damage);
         return true;
@@ -1479,7 +1480,7 @@ CivicState &CivicJustice::State()
 bool CivicJustice::IsExterior()
 {
     const auto &world = Game::Get().GetState();
-    return !world.IsInsideAny() &&
+    return !world.IsInsideAny() && !story::StoryArc::Get().IsActive() &&
            (world.surfaceExploration
                 ? Game::Get().Surface() && Game::Get().Surface()->Ready() && !Game::Get().IsSurfaceMine()
                 : !game::GameLevels::Active());
@@ -1758,6 +1759,10 @@ bool CivicJustice::CanSee(const SecurityOfficer &officer, Vector2 target, float 
             auto targetPoint = surface.PointAt(target.x * 2, target.y * 2);
             targetPoint.altitudeMeters = surface.Stream().Contact(targetPoint).heightMeters;
             targetAlt = PlanetSecurity::Elevation(targetPoint) + altitude;
+        }
+        if (world.aircraft.mounted && !world.aircraft.grounded)
+        {
+            return false; // Ground foot officers cannot engage an airborne aircraft in flight.
         }
         constexpr float kSurfaceVerticalSight = 10.f; // 20 metres vertical engagement envelope for foot units.
         if (!ai::Perception::InSight({officer.position.x, officer.position.y, officerAlt}, officer.facing.yaw,
@@ -2079,13 +2084,8 @@ void CivicJustice::Update(float dt)
         const auto role = SecurityResponse::RoleForUnit(officer.tier, officer.id);
         const float preferredRange = SecurityResponse::PreferredRange(role);
         bool sees = mobilized && CanSee(officer, world.playerPosition, PlayerHeight());
-        // Tier 5 Interceptor units track airborne aircraft up to 60 metres slant range.
-        const bool airTarget =
-            surfaceMode && role == SecurityRole::Interceptor && world.aircraft.mounted &&
-            world.aircraft.position && mobilized && distance < 26.f &&
-            std::abs(PlayerHeight() -
-                     PlanetSecurity::Elevation(
-                         Game::Get().Surface()->PointAt(officer.position.x * 2, officer.position.y * 2))) <= 35.f;
+        // Ground security units cannot hit an airborne aircraft cruising in flight.
+        const bool airTarget = false;
         if (airTarget)
         {
             sees = true;
@@ -2274,7 +2274,8 @@ void CivicJustice::Update(float dt)
         }
         const float prevYaw = officer.facing.yaw;
         officer.facing.Update(previous, officer.position, dt);
-        if (!sees && !officer.departing && !officer.facing.walking)
+        if (!sees && !officer.departing && !officer.facing.walking &&
+            officer.impact.seconds <= 0 && officer.impact.response == BodyResponse::None)
         {
             const float scanRate = (mobilized && officer.threat.Known()) ? 2.4f : .8f;
             officer.facing.yaw += dt * scanRate;
@@ -2527,6 +2528,10 @@ bool CivicCombat::Available()
 }
 void CivicCombat::DamagePlayer(int damage, Vector2 impulse)
 {
+    if (Game::Get().GetState().aircraft.mounted && !Game::Get().GetState().aircraft.grounded)
+    {
+        return;
+    }
     auto &stats = Game::Get().Player();
     if (damage <= 0 || stats.health <= 0 || HospitalRecovery::Active() || civic.playerGrace > 0 ||
         civic.playerImpact.invulnerability > 0 || Game::Get().GetState().playerMotion.mobility.Invulnerable())
@@ -2932,6 +2937,8 @@ void CivicCombat::Melee()
         return;
     }
     auto impulse = Add({}, aim, focused ? 5.2f : 4.f);
+    // Unarmed punches stagger living security officers instead of pitching them flat onto their backs for 0.6s.
+    auto officerImpulse = Add({}, aim, focused ? 2.8f : 2.3f);
     auto hit = [&](Vector2 p) {
         auto d = Sub(p, world.playerPosition);
         float range = std::hypot(d.x, d.y);
@@ -2940,11 +2947,11 @@ void CivicCombat::Melee()
     };
     if (world.surfaceExploration)
     {
-        // Sweep true melee arc against officers first (matches legacy 1.45u cone + knockback),
+        // Sweep true melee arc against officers first (matches legacy 1.45u cone + stagger knockback),
         // then fall through to 3D ray sweep for vehicles/community/city residents with impulse.
         for (size_t i = 0; i < civic.officers.size(); ++i)
         {
-            if (hit(civic.officers[i].position) && DamageOfficer(i, meleeDamage, impulse))
+            if (hit(civic.officers[i].position) && DamageOfficer(i, meleeDamage, officerImpulse))
             {
                 return;
             }
@@ -2967,7 +2974,7 @@ void CivicCombat::Melee()
     }
     for (size_t i = 0; i < civic.officers.size(); ++i)
     {
-        if (hit(civic.officers[i].position) && DamageOfficer(i, meleeDamage, impulse))
+        if (hit(civic.officers[i].position) && DamageOfficer(i, meleeDamage, officerImpulse))
         {
             return;
         }
@@ -3332,13 +3339,25 @@ void BodyCollision::AgeResident(Resident &resident, float dt)
         resident.corpseSeconds += dt;
     }
 }
-void BodyCollision::UpdateCity(float dt, int city, bool playerPresent)
+void BodyCollision::UpdateCity(float dt, int city, bool playerPresent, bool legacyGeometry)
 {
     if (ObservedCity() != city || dt <= 0)
     {
         return;
     }
     auto &world = Game::Get().GetState();
+    if (!legacyGeometry)
+    {
+        if (playerPresent)
+        {
+            const auto impulse = civic.playerImpact.velocity;
+            const bool shift = civic.playerImpact.seconds > 0 && !world.Mounted();
+            AdvanceImpact(world.playerPosition, civic.playerImpact, dt, false);
+            if (shift)
+                world.playerPosition = Add(world.playerPosition, impulse, dt);
+        }
+        return; // Only the authoritative surface collision sweep resolves this displacement.
+    }
     if (playerPresent)
     {
         auto before = world.playerPosition;

@@ -3,6 +3,7 @@
 #include "Game.h"
 #include "Level.h"
 #include "Civic.h"
+#include "StoryArc.h"
 #include "Save.h"
 #include "Profiler.h"
 
@@ -14,8 +15,16 @@ PlayerCombatContext PlayerCombat::Current()
     const auto &mine = game::GameLevels::Mine().GetState();
     const auto &chapter = game::GameLevels::Chapter().GetState();
     const auto &civic = tutorial::CivicJustice::State();
+    const auto &storyArc = story::StoryArc::Get();
     PlayerCombatContext context;
-    if (mine.active)
+    if (storyArc.IsActive())
+    {
+        context.area = CombatArea::StoryOperation;
+        context.meleeRemaining = storyArc.State().meleeSeconds;
+        context.projectiles = storyArc.State().bullets.size();
+        context.projectileLimit = 128;
+    }
+    else if (mine.active)
     {
         context.area = CombatArea::Mine;
         context.meleeRemaining = mine.meleeSeconds;
@@ -208,6 +217,8 @@ const char *PlayerCombat::AreaName(CombatArea area)
         return "frontier";
     case CombatArea::Exterior:
         return "exterior";
+    case CombatArea::StoryOperation:
+        return "story_operation";
     }
     return "unknown";
 }

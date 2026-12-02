@@ -204,7 +204,7 @@ class BodyCollision
     static void VehicleContacts(float deltaSeconds);
     static Vector2 SurfaceVehicleContacts(const world::SurfacePoint &from, const world::SurfacePoint &to,
                                           float previousYaw, float impactSpeed);
-    static void UpdateCity(float deltaSeconds, int city, bool playerPresent);
+    static void UpdateCity(float deltaSeconds, int city, bool playerPresent, bool legacyGeometry = true);
     static void AgeResident(Resident &resident, float deltaSeconds);
 };
 // ============================================================================

@@ -5,7 +5,7 @@
     "file": "ui_complete.png",
     "width": 2048,
     "height": 2048,
-    "sha256": "8f6bd4f0f2ba4a5c1df1672e5680005c34a08df073f5ec407225dc060b0fc404"
+    "sha256": "598c21de1f7e2398e08ea617108b6c89bb34b498335f8a2080c4161b85c27e8a"
   },
   "format": {
     "channels": "RGBA8",
@@ -23,7 +23,7 @@
     "mipmaps": false,
     "wrap": "clamp_to_edge"
   },
-  "source_count": 184,
+  "source_count": 195,
   "legacy_count": 127,
   "sprites": {
     "Components/globe_bezel_ring": {
@@ -290,8 +290,25 @@
       "nine_slice_inset": 12,
       "alpha_bleed_px": 2
     },
-    "Components/world_focus_ring": {
+    "Components/mine_boss_frame": {
       "x": 956,
+      "y": 996,
+      "width": 192,
+      "height": 64,
+      "source": "Export/Components/mine_boss_frame.png",
+      "source_sha256": "9141e9bc98d6b1dfcc355419f59a9bffa7720e1bdfced92a77a642edb04eb8db",
+      "rgba_sha256": "57ad68db3a94676f564462b6f181031dcd4984a2ab1513088652c3f5c1d73cf0",
+      "source_rgba_sha256": "44cbbc4c69e39d5895f545e54643260688c3445921645b1330ba6a19e193e393",
+      "uv_pixel_centers": [
+        0.467041015625,
+        0.486572265625,
+        0.560302734375,
+        0.517333984375
+      ],
+      "alpha_bleed_px": 2
+    },
+    "Components/world_focus_ring": {
+      "x": 1156,
       "y": 996,
       "width": 128,
       "height": 64,
@@ -300,14 +317,14 @@
       "rgba_sha256": "401f2ddd38cc4ff569556d1064529df7d1382f05369ba272d11b0bf2f18f3ed0",
       "source_rgba_sha256": "401f2ddd38cc4ff569556d1064529df7d1382f05369ba272d11b0bf2f18f3ed0",
       "uv_pixel_centers": [
-        0.467041015625,
+        0.564697265625,
         0.486572265625,
-        0.529052734375,
+        0.626708984375,
         0.517333984375
       ]
     },
     "Components/reticle_blocked": {
-      "x": 1092,
+      "x": 1292,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -316,14 +333,14 @@
       "rgba_sha256": "5596b0ee8a1d0202aee00f260ed07743de79834c9240672e86aa818e3d691b65",
       "source_rgba_sha256": "5596b0ee8a1d0202aee00f260ed07743de79834c9240672e86aa818e3d691b65",
       "uv_pixel_centers": [
-        0.533447265625,
+        0.631103515625,
         0.486572265625,
-        0.564208984375,
+        0.661865234375,
         0.517333984375
       ]
     },
     "Components/reticle_ready": {
-      "x": 1164,
+      "x": 1364,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -332,14 +349,14 @@
       "rgba_sha256": "48ea2e5ce30fd504cffa5c17d302db35b4d62513d2b42d1c69092948a2b456e4",
       "source_rgba_sha256": "48ea2e5ce30fd504cffa5c17d302db35b4d62513d2b42d1c69092948a2b456e4",
       "uv_pixel_centers": [
-        0.568603515625,
+        0.666259765625,
         0.486572265625,
-        0.599365234375,
+        0.697021484375,
         0.517333984375
       ]
     },
     "Components/reticle_recovering": {
-      "x": 1236,
+      "x": 1436,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -348,14 +365,14 @@
       "rgba_sha256": "f6f316e0ef21e696f53b16adbe339758d02c641f7a6d9325eb16a822c782c6ad",
       "source_rgba_sha256": "f6f316e0ef21e696f53b16adbe339758d02c641f7a6d9325eb16a822c782c6ad",
       "uv_pixel_centers": [
-        0.603759765625,
+        0.701416015625,
         0.486572265625,
-        0.634521484375,
+        0.732177734375,
         0.517333984375
       ]
     },
     "Components/reticle_spread": {
-      "x": 1308,
+      "x": 1508,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -364,14 +381,14 @@
       "rgba_sha256": "cfb2773bc1461706ba86e4c06d3ac09c2d95e900c32b4fdabaeaa11b3249320d",
       "source_rgba_sha256": "cfb2773bc1461706ba86e4c06d3ac09c2d95e900c32b4fdabaeaa11b3249320d",
       "uv_pixel_centers": [
-        0.638916015625,
+        0.736572265625,
         0.486572265625,
-        0.669677734375,
+        0.767333984375,
         0.517333984375
       ]
     },
     "HUDIcons/activity_payment_hold": {
-      "x": 1380,
+      "x": 1580,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -380,14 +397,14 @@
       "rgba_sha256": "040e9506faf99733042138cbf8515f160450908ccbfe5167f90f9ec92a8e590a",
       "source_rgba_sha256": "040e9506faf99733042138cbf8515f160450908ccbfe5167f90f9ec92a8e590a",
       "uv_pixel_centers": [
-        0.674072265625,
+        0.771728515625,
         0.486572265625,
-        0.704833984375,
+        0.802490234375,
         0.517333984375
       ]
     },
     "HUDIcons/activity_submit": {
-      "x": 1452,
+      "x": 1652,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -396,14 +413,14 @@
       "rgba_sha256": "795cd491dd5ecced016cc0318be20473b6091aade4dd4314b8d9550e47373a97",
       "source_rgba_sha256": "795cd491dd5ecced016cc0318be20473b6091aade4dd4314b8d9550e47373a97",
       "uv_pixel_centers": [
-        0.709228515625,
+        0.806884765625,
         0.486572265625,
-        0.739990234375,
+        0.837646484375,
         0.517333984375
       ]
     },
     "HUDIcons/activity_track": {
-      "x": 1524,
+      "x": 1724,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -412,14 +429,14 @@
       "rgba_sha256": "07b57e8e14bd5e9d946a36b6ceff7d5f32618295ea1d850f2b310ef8444cbd74",
       "source_rgba_sha256": "07b57e8e14bd5e9d946a36b6ceff7d5f32618295ea1d850f2b310ef8444cbd74",
       "uv_pixel_centers": [
-        0.744384765625,
+        0.842041015625,
         0.486572265625,
-        0.775146484375,
+        0.872802734375,
         0.517333984375
       ]
     },
     "HUDIcons/bike": {
-      "x": 1596,
+      "x": 1796,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -428,14 +445,14 @@
       "rgba_sha256": "cc9ca125560c94a952b1e6c54505c9783ef7f2c80c4065f29efa19ed8a62d683",
       "source_rgba_sha256": "cc9ca125560c94a952b1e6c54505c9783ef7f2c80c4065f29efa19ed8a62d683",
       "uv_pixel_centers": [
-        0.779541015625,
+        0.877197265625,
         0.486572265625,
-        0.810302734375,
+        0.907958984375,
         0.517333984375
       ]
     },
     "HUDIcons/boost": {
-      "x": 1668,
+      "x": 1868,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -444,14 +461,14 @@
       "rgba_sha256": "1373f30a2e2a8693975be4e50b08ad3df436e729fdabf6d4c493b1c010f3309a",
       "source_rgba_sha256": "1373f30a2e2a8693975be4e50b08ad3df436e729fdabf6d4c493b1c010f3309a",
       "uv_pixel_centers": [
-        0.814697265625,
+        0.912353515625,
         0.486572265625,
-        0.845458984375,
+        0.943115234375,
         0.517333984375
       ]
     },
     "HUDIcons/carbine": {
-      "x": 1740,
+      "x": 1940,
       "y": 996,
       "width": 64,
       "height": 64,
@@ -460,15 +477,15 @@
       "rgba_sha256": "c961be721bd86defd89651a96a627b55fd976c8ce367dbdb140e5b44b1987552",
       "source_rgba_sha256": "c961be721bd86defd89651a96a627b55fd976c8ce367dbdb140e5b44b1987552",
       "uv_pixel_centers": [
-        0.849853515625,
+        0.947509765625,
         0.486572265625,
-        0.880615234375,
+        0.978271484375,
         0.517333984375
       ]
     },
     "HUDIcons/check": {
-      "x": 1812,
-      "y": 996,
+      "x": 4,
+      "y": 1116,
       "width": 64,
       "height": 64,
       "source": "Export/HUDIcons/check.png",
@@ -476,15 +493,15 @@
       "rgba_sha256": "a4abfdb0dfef44eea274c92d334cf414c2f938a02751c1f3cb1e6626721a1a15",
       "source_rgba_sha256": "a4abfdb0dfef44eea274c92d334cf414c2f938a02751c1f3cb1e6626721a1a15",
       "uv_pixel_centers": [
-        0.885009765625,
-        0.486572265625,
-        0.915771484375,
-        0.517333984375
+        0.002197265625,
+        0.545166015625,
+        0.032958984375,
+        0.575927734375
       ]
     },
     "HUDIcons/companion": {
-      "x": 1884,
-      "y": 996,
+      "x": 76,
+      "y": 1116,
       "width": 64,
       "height": 64,
       "source": "Export/HUDIcons/companion.png",
@@ -492,15 +509,15 @@
       "rgba_sha256": "81bd06e434c035958de8e286669e5e0ab38ac5d472e22c36a7c91e03042a1e49",
       "source_rgba_sha256": "81bd06e434c035958de8e286669e5e0ab38ac5d472e22c36a7c91e03042a1e49",
       "uv_pixel_centers": [
-        0.920166015625,
-        0.486572265625,
-        0.950927734375,
-        0.517333984375
+        0.037353515625,
+        0.545166015625,
+        0.068115234375,
+        0.575927734375
       ]
     },
     "HUDIcons/destination": {
-      "x": 1956,
-      "y": 996,
+      "x": 148,
+      "y": 1116,
       "width": 64,
       "height": 64,
       "source": "Export/HUDIcons/destination.png",
@@ -508,14 +525,14 @@
       "rgba_sha256": "66ef5a9ad4718cdb17a44346d2d99213acbae0618172d0d3121e8622519c15ee",
       "source_rgba_sha256": "66ef5a9ad4718cdb17a44346d2d99213acbae0618172d0d3121e8622519c15ee",
       "uv_pixel_centers": [
-        0.955322265625,
-        0.486572265625,
-        0.986083984375,
-        0.517333984375
+        0.072509765625,
+        0.545166015625,
+        0.103271484375,
+        0.575927734375
       ]
     },
     "HUDIcons/flight": {
-      "x": 4,
+      "x": 220,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -524,14 +541,14 @@
       "rgba_sha256": "184e014cb02989a769afc1327c1e4fac1ef2520023afaa4cbc202520e6748ffd",
       "source_rgba_sha256": "184e014cb02989a769afc1327c1e4fac1ef2520023afaa4cbc202520e6748ffd",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.107666015625,
         0.545166015625,
-        0.032958984375,
+        0.138427734375,
         0.575927734375
       ]
     },
     "HUDIcons/ground_car": {
-      "x": 76,
+      "x": 292,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -540,14 +557,14 @@
       "rgba_sha256": "7078fd59d045789d7d0822da4efc9d716d0480b32605f06d6fa3ccdeffdde93b",
       "source_rgba_sha256": "7078fd59d045789d7d0822da4efc9d716d0480b32605f06d6fa3ccdeffdde93b",
       "uv_pixel_centers": [
-        0.037353515625,
+        0.142822265625,
         0.545166015625,
-        0.068115234375,
+        0.173583984375,
         0.575927734375
       ]
     },
     "HUDIcons/health": {
-      "x": 148,
+      "x": 364,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -556,14 +573,14 @@
       "rgba_sha256": "3679ea5216eca6f10070103b1a5c14940f9be86078ac76ef6f3120d6b6a75e7a",
       "source_rgba_sha256": "3679ea5216eca6f10070103b1a5c14940f9be86078ac76ef6f3120d6b6a75e7a",
       "uv_pixel_centers": [
-        0.072509765625,
+        0.177978515625,
         0.545166015625,
-        0.103271484375,
+        0.208740234375,
         0.575927734375
       ]
     },
     "HUDIcons/infinite": {
-      "x": 220,
+      "x": 436,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -572,14 +589,14 @@
       "rgba_sha256": "11e9883d335a914cb1abe1257501bd2cd76749e97a4edbca65df3679ce012a84",
       "source_rgba_sha256": "11e9883d335a914cb1abe1257501bd2cd76749e97a4edbca65df3679ce012a84",
       "uv_pixel_centers": [
-        0.107666015625,
+        0.213134765625,
         0.545166015625,
-        0.138427734375,
+        0.243896484375,
         0.575927734375
       ]
     },
     "HUDIcons/injured": {
-      "x": 292,
+      "x": 508,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -588,14 +605,14 @@
       "rgba_sha256": "583ec2b38d85d18b51ba5329526765e9dfc445a4cd491844156267660d39c44b",
       "source_rgba_sha256": "583ec2b38d85d18b51ba5329526765e9dfc445a4cd491844156267660d39c44b",
       "uv_pixel_centers": [
-        0.142822265625,
+        0.248291015625,
         0.545166015625,
-        0.173583984375,
+        0.279052734375,
         0.575927734375
       ]
     },
     "HUDIcons/key_release": {
-      "x": 364,
+      "x": 580,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -604,14 +621,14 @@
       "rgba_sha256": "6877cc1b9b73e27eaccfbffb7a0dd66f3a7d3924dfd98a60793e2d715606b540",
       "source_rgba_sha256": "6877cc1b9b73e27eaccfbffb7a0dd66f3a7d3924dfd98a60793e2d715606b540",
       "uv_pixel_centers": [
-        0.177978515625,
+        0.283447265625,
         0.545166015625,
-        0.208740234375,
+        0.314208984375,
         0.575927734375
       ]
     },
     "HUDIcons/landing": {
-      "x": 436,
+      "x": 652,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -620,14 +637,14 @@
       "rgba_sha256": "4c9356c230aa683359653999e6f7dc6532fddbb4a4ab0e55271aa0f4c7c9ca4b",
       "source_rgba_sha256": "4c9356c230aa683359653999e6f7dc6532fddbb4a4ab0e55271aa0f4c7c9ca4b",
       "uv_pixel_centers": [
-        0.213134765625,
+        0.318603515625,
         0.545166015625,
-        0.243896484375,
+        0.349365234375,
         0.575927734375
       ]
     },
     "HUDIcons/mouse_right": {
-      "x": 508,
+      "x": 724,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -636,14 +653,14 @@
       "rgba_sha256": "81d221c306add3df8fc313abe1daddfe6777d35abac27605927ae755fa10a01f",
       "source_rgba_sha256": "81d221c306add3df8fc313abe1daddfe6777d35abac27605927ae755fa10a01f",
       "uv_pixel_centers": [
-        0.248291015625,
+        0.353759765625,
         0.545166015625,
-        0.279052734375,
+        0.384521484375,
         0.575927734375
       ]
     },
     "HUDIcons/objective": {
-      "x": 580,
+      "x": 796,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -652,14 +669,14 @@
       "rgba_sha256": "577458ff242f55d07b345167a1d50308e684db582ce4e943bda33281f7bac3a7",
       "source_rgba_sha256": "577458ff242f55d07b345167a1d50308e684db582ce4e943bda33281f7bac3a7",
       "uv_pixel_centers": [
-        0.283447265625,
+        0.388916015625,
         0.545166015625,
-        0.314208984375,
+        0.419677734375,
         0.575927734375
       ]
     },
     "HUDIcons/pistol": {
-      "x": 652,
+      "x": 868,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -668,14 +685,14 @@
       "rgba_sha256": "2782675f2f682592ebaaf6c9614ac4695d84cc15127862fd862320f309f0779c",
       "source_rgba_sha256": "2782675f2f682592ebaaf6c9614ac4695d84cc15127862fd862320f309f0779c",
       "uv_pixel_centers": [
-        0.318603515625,
+        0.424072265625,
         0.545166015625,
-        0.349365234375,
+        0.454833984375,
         0.575927734375
       ]
     },
     "HUDIcons/player": {
-      "x": 724,
+      "x": 940,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -684,14 +701,14 @@
       "rgba_sha256": "0304eecf2110a9dcbf6f4425fc5af635e6a04cf093b74b29e935e2baa9b2e264",
       "source_rgba_sha256": "0304eecf2110a9dcbf6f4425fc5af635e6a04cf093b74b29e935e2baa9b2e264",
       "uv_pixel_centers": [
-        0.353759765625,
+        0.459228515625,
         0.545166015625,
-        0.384521484375,
+        0.489990234375,
         0.575927734375
       ]
     },
     "HUDIcons/reload": {
-      "x": 796,
+      "x": 1012,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -700,14 +717,14 @@
       "rgba_sha256": "7f76f43d658f7174ee8265b8df7bc2465d73309371da2e01c8c7f58df2c12991",
       "source_rgba_sha256": "7f76f43d658f7174ee8265b8df7bc2465d73309371da2e01c8c7f58df2c12991",
       "uv_pixel_centers": [
-        0.388916015625,
+        0.494384765625,
         0.545166015625,
-        0.419677734375,
+        0.525146484375,
         0.575927734375
       ]
     },
     "HUDIcons/rescue": {
-      "x": 868,
+      "x": 1084,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -716,14 +733,14 @@
       "rgba_sha256": "3bb6fcc8544e0a5a63a5c924b51fd89c4e07961ad487ff881f241f6cd460af1c",
       "source_rgba_sha256": "3bb6fcc8544e0a5a63a5c924b51fd89c4e07961ad487ff881f241f6cd460af1c",
       "uv_pixel_centers": [
-        0.424072265625,
+        0.529541015625,
         0.545166015625,
-        0.454833984375,
+        0.560302734375,
         0.575927734375
       ]
     },
     "HUDIcons/reverse": {
-      "x": 940,
+      "x": 1156,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -732,14 +749,14 @@
       "rgba_sha256": "c2400ea104b7a2b1c5f3d40d1b0a9cac44f48b767d7f13ca29c14bf8d57a6086",
       "source_rgba_sha256": "c2400ea104b7a2b1c5f3d40d1b0a9cac44f48b767d7f13ca29c14bf8d57a6086",
       "uv_pixel_centers": [
-        0.459228515625,
+        0.564697265625,
         0.545166015625,
-        0.489990234375,
+        0.595458984375,
         0.575927734375
       ]
     },
     "HUDIcons/scan": {
-      "x": 1012,
+      "x": 1228,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -748,14 +765,14 @@
       "rgba_sha256": "e09186da8540aeb01376969a937c55b176cd7dafacd01f73d8ab6b7b6b6e6ead",
       "source_rgba_sha256": "e09186da8540aeb01376969a937c55b176cd7dafacd01f73d8ab6b7b6b6e6ead",
       "uv_pixel_centers": [
-        0.494384765625,
+        0.599853515625,
         0.545166015625,
-        0.525146484375,
+        0.630615234375,
         0.575927734375
       ]
     },
     "HUDIcons/security": {
-      "x": 1084,
+      "x": 1300,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -764,14 +781,14 @@
       "rgba_sha256": "26f9c3e06ce95acfc52a779bbbb556445d7fee3269e83c83f6a1225e035d9451",
       "source_rgba_sha256": "26f9c3e06ce95acfc52a779bbbb556445d7fee3269e83c83f6a1225e035d9451",
       "uv_pixel_centers": [
-        0.529541015625,
+        0.635009765625,
         0.545166015625,
-        0.560302734375,
+        0.665771484375,
         0.575927734375
       ]
     },
     "HUDIcons/signal": {
-      "x": 1156,
+      "x": 1372,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -780,14 +797,14 @@
       "rgba_sha256": "9872226f5c7a587d997a9d1d6f6b010d792ccd7aef584d59c443d17891b43939",
       "source_rgba_sha256": "9872226f5c7a587d997a9d1d6f6b010d792ccd7aef584d59c443d17891b43939",
       "uv_pixel_centers": [
-        0.564697265625,
+        0.670166015625,
         0.545166015625,
-        0.595458984375,
+        0.700927734375,
         0.575927734375
       ]
     },
     "HUDIcons/slot_empty": {
-      "x": 1228,
+      "x": 1444,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -796,14 +813,14 @@
       "rgba_sha256": "86c3b2da47a074915b78f5a791cb624f48b489296839c1df91cfbad5935132eb",
       "source_rgba_sha256": "86c3b2da47a074915b78f5a791cb624f48b489296839c1df91cfbad5935132eb",
       "uv_pixel_centers": [
-        0.599853515625,
+        0.705322265625,
         0.545166015625,
-        0.630615234375,
+        0.736083984375,
         0.575927734375
       ]
     },
     "HUDIcons/speed": {
-      "x": 1300,
+      "x": 1516,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -812,14 +829,14 @@
       "rgba_sha256": "75c4464db7ba1de6bd55bdc5d46e68cb769f96413a01800418be65b4126a4243",
       "source_rgba_sha256": "75c4464db7ba1de6bd55bdc5d46e68cb769f96413a01800418be65b4126a4243",
       "uv_pixel_centers": [
-        0.635009765625,
+        0.740478515625,
         0.545166015625,
-        0.665771484375,
+        0.771240234375,
         0.575927734375
       ]
     },
     "HUDIcons/stamina": {
-      "x": 1372,
+      "x": 1588,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -828,14 +845,14 @@
       "rgba_sha256": "ffd9afce7aac8b3b8253d72504ee115d22a88481ee9c92d7499a240877bd051b",
       "source_rgba_sha256": "ffd9afce7aac8b3b8253d72504ee115d22a88481ee9c92d7499a240877bd051b",
       "uv_pixel_centers": [
-        0.670166015625,
+        0.775634765625,
         0.545166015625,
-        0.700927734375,
+        0.806396484375,
         0.575927734375
       ]
     },
     "HUDIcons/unarmed": {
-      "x": 1444,
+      "x": 1660,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -844,14 +861,14 @@
       "rgba_sha256": "eca7efb4cab7b875c485c62fdccb8c5fabe3747c57ff5c7d306bfe3246078fc0",
       "source_rgba_sha256": "eca7efb4cab7b875c485c62fdccb8c5fabe3747c57ff5c7d306bfe3246078fc0",
       "uv_pixel_centers": [
-        0.705322265625,
+        0.810791015625,
         0.545166015625,
-        0.736083984375,
+        0.841552734375,
         0.575927734375
       ]
     },
     "HUDIcons/unknown_signal": {
-      "x": 1516,
+      "x": 1732,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -860,14 +877,14 @@
       "rgba_sha256": "5e65d96c0d6e91939926291441a15225ad6d99d54c20299bf805f30e81ac5c70",
       "source_rgba_sha256": "5e65d96c0d6e91939926291441a15225ad6d99d54c20299bf805f30e81ac5c70",
       "uv_pixel_centers": [
-        0.740478515625,
+        0.845947265625,
         0.545166015625,
-        0.771240234375,
+        0.876708984375,
         0.575927734375
       ]
     },
     "HUDIcons/wanted": {
-      "x": 1588,
+      "x": 1804,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -876,14 +893,14 @@
       "rgba_sha256": "cc95e556daa43337903e0a1fe285aacf3771d3d110925b17464625fedbead545",
       "source_rgba_sha256": "cc95e556daa43337903e0a1fe285aacf3771d3d110925b17464625fedbead545",
       "uv_pixel_centers": [
-        0.775634765625,
+        0.881103515625,
         0.545166015625,
-        0.806396484375,
+        0.911865234375,
         0.575927734375
       ]
     },
     "HUDIcons/warning": {
-      "x": 1660,
+      "x": 1876,
       "y": 1116,
       "width": 64,
       "height": 64,
@@ -892,15 +909,15 @@
       "rgba_sha256": "b7db5f02093b866340a0817281da2410ffa071b558ddb4eb7d4d8213318f959d",
       "source_rgba_sha256": "b7db5f02093b866340a0817281da2410ffa071b558ddb4eb7d4d8213318f959d",
       "uv_pixel_centers": [
-        0.810791015625,
+        0.916259765625,
         0.545166015625,
-        0.841552734375,
+        0.947021484375,
         0.575927734375
       ]
     },
     "Components/button_default": {
-      "x": 1732,
-      "y": 1116,
+      "x": 4,
+      "y": 1188,
       "width": 160,
       "height": 48,
       "source": "Export/Components/button_default.png",
@@ -908,10 +925,10 @@
       "rgba_sha256": "dcb7572095b378a37c2414baa1c0966243e0744f2b6e33346561993e25f40fd4",
       "source_rgba_sha256": "9029064bc8b14e6f6e8d43804f9aab90b551aae6929189647695db0548a7028e",
       "uv_pixel_centers": [
-        0.845947265625,
-        0.545166015625,
-        0.923583984375,
-        0.568115234375
+        0.002197265625,
+        0.580322265625,
+        0.079833984375,
+        0.603271484375
       ],
       "nine_slice_ltrb": [
         12,
@@ -923,7 +940,7 @@
       "alpha_bleed_px": 2
     },
     "Components/button_disabled": {
-      "x": 4,
+      "x": 172,
       "y": 1188,
       "width": 160,
       "height": 48,
@@ -932,15 +949,15 @@
       "rgba_sha256": "663709466bad39eb3ddc7a8112d62d82e3c53f94e07673b3be0f5a730db9d107",
       "source_rgba_sha256": "c3cd5cc5ce77cf7247ed00f7067ac5fb6d68e0126ca9b86d6ebe13f57df59e70",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.084228515625,
         0.580322265625,
-        0.079833984375,
+        0.161865234375,
         0.603271484375
       ],
       "alpha_bleed_px": 2
     },
     "Components/button_hover": {
-      "x": 172,
+      "x": 340,
       "y": 1188,
       "width": 160,
       "height": 48,
@@ -949,9 +966,9 @@
       "rgba_sha256": "e6d6eb60087b45dac849a224a000407aaca5f6d41a659cec78335cbf31fbe227",
       "source_rgba_sha256": "b7f200d103e436ec280daa8e72ba40c53233cfe17bcc92680fc7af9642ec0094",
       "uv_pixel_centers": [
-        0.084228515625,
+        0.166259765625,
         0.580322265625,
-        0.161865234375,
+        0.243896484375,
         0.603271484375
       ],
       "nine_slice_ltrb": [
@@ -964,7 +981,7 @@
       "alpha_bleed_px": 2
     },
     "Components/button_pressed": {
-      "x": 340,
+      "x": 508,
       "y": 1188,
       "width": 160,
       "height": 48,
@@ -973,9 +990,9 @@
       "rgba_sha256": "9bc057cae2f9e1775e6454133b91c4e302b70e79798a3b466899df1b82e06a0c",
       "source_rgba_sha256": "36072d041f397adbf36bf2901729b7f7986e3e2896e0386a8ec50008e232682d",
       "uv_pixel_centers": [
-        0.166259765625,
+        0.248291015625,
         0.580322265625,
-        0.243896484375,
+        0.325927734375,
         0.603271484375
       ],
       "nine_slice_ltrb": [
@@ -988,7 +1005,7 @@
       "alpha_bleed_px": 2
     },
     "Components/button_selected": {
-      "x": 508,
+      "x": 676,
       "y": 1188,
       "width": 160,
       "height": 48,
@@ -997,9 +1014,9 @@
       "rgba_sha256": "3cf6a998e77c0b3c2f16071927db2343156a371e521011aa99a19539554418d6",
       "source_rgba_sha256": "abbf4e982d2b28d3192fa46f54abb52d4305085da905913cc8b8509013c0f55e",
       "uv_pixel_centers": [
-        0.248291015625,
+        0.330322265625,
         0.580322265625,
-        0.325927734375,
+        0.407958984375,
         0.603271484375
       ],
       "nine_slice_ltrb": [
@@ -1012,7 +1029,7 @@
       "alpha_bleed_px": 2
     },
     "Components/button_warning": {
-      "x": 676,
+      "x": 844,
       "y": 1188,
       "width": 160,
       "height": 48,
@@ -1021,15 +1038,15 @@
       "rgba_sha256": "93f29a301d573e9ac0f2c5e98e01830f5391a23b50cbab1417b5915c0feffa92",
       "source_rgba_sha256": "cec41adbe8a70a2c4d1553a7e9256ce31e77beac43a5786a8fbece86c5848a66",
       "uv_pixel_centers": [
-        0.330322265625,
+        0.412353515625,
         0.580322265625,
-        0.407958984375,
+        0.489990234375,
         0.603271484375
       ],
       "alpha_bleed_px": 2
     },
     "Components/hud_scan_arc": {
-      "x": 844,
+      "x": 1012,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1038,14 +1055,14 @@
       "rgba_sha256": "a361b872cba02ec162b186e792de8a35615c7e9d19fa6da1c0908fa0b1c8d4a6",
       "source_rgba_sha256": "a361b872cba02ec162b186e792de8a35615c7e9d19fa6da1c0908fa0b1c8d4a6",
       "uv_pixel_centers": [
-        0.412353515625,
+        0.494384765625,
         0.580322265625,
-        0.435302734375,
+        0.517333984375,
         0.603271484375
       ]
     },
     "Components/hud_scan_track": {
-      "x": 900,
+      "x": 1068,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1054,14 +1071,14 @@
       "rgba_sha256": "aaed37a02dbf4ecee55d9e2caeb94cd77ad795f55fa45960d6b82fd217465ddf",
       "source_rgba_sha256": "aaed37a02dbf4ecee55d9e2caeb94cd77ad795f55fa45960d6b82fd217465ddf",
       "uv_pixel_centers": [
-        0.439697265625,
+        0.521728515625,
         0.580322265625,
-        0.462646484375,
+        0.544677734375,
         0.603271484375
       ]
     },
     "Components/minigame_circuit_node": {
-      "x": 956,
+      "x": 1124,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1070,14 +1087,14 @@
       "rgba_sha256": "6334983f354a8c5efa9c5d97cda2fd7648ff3f052f33a4587862a264882bdadd",
       "source_rgba_sha256": "6334983f354a8c5efa9c5d97cda2fd7648ff3f052f33a4587862a264882bdadd",
       "uv_pixel_centers": [
-        0.467041015625,
+        0.549072265625,
         0.580322265625,
-        0.489990234375,
+        0.572021484375,
         0.603271484375
       ]
     },
     "Icons/activity_active": {
-      "x": 1012,
+      "x": 1180,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1086,14 +1103,14 @@
       "rgba_sha256": "0628f00ca2073cd7992a993ee423eefc110b78c29b9009a39c9a5b211b2616fb",
       "source_rgba_sha256": "0628f00ca2073cd7992a993ee423eefc110b78c29b9009a39c9a5b211b2616fb",
       "uv_pixel_centers": [
-        0.494384765625,
+        0.576416015625,
         0.580322265625,
-        0.517333984375,
+        0.599365234375,
         0.603271484375
       ]
     },
     "Icons/activity_complete": {
-      "x": 1068,
+      "x": 1236,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1102,14 +1119,14 @@
       "rgba_sha256": "1f3b2c32b0c17665b57c41c517425cd80125a2ea81ff4cc1aef4e6bf7b4011c3",
       "source_rgba_sha256": "1f3b2c32b0c17665b57c41c517425cd80125a2ea81ff4cc1aef4e6bf7b4011c3",
       "uv_pixel_centers": [
-        0.521728515625,
+        0.603759765625,
         0.580322265625,
-        0.544677734375,
+        0.626708984375,
         0.603271484375
       ]
     },
     "Icons/activity_map": {
-      "x": 1124,
+      "x": 1292,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1118,14 +1135,14 @@
       "rgba_sha256": "1933d29c786434a0f88fde539a975deab2570804dd4c99d5a667603d143cb6a3",
       "source_rgba_sha256": "1933d29c786434a0f88fde539a975deab2570804dd4c99d5a667603d143cb6a3",
       "uv_pixel_centers": [
-        0.549072265625,
+        0.631103515625,
         0.580322265625,
-        0.572021484375,
+        0.654052734375,
         0.603271484375
       ]
     },
     "Icons/activity_measure": {
-      "x": 1180,
+      "x": 1348,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1134,14 +1151,14 @@
       "rgba_sha256": "39fcc10cb311f79dbe56f734b9251e4f2b7caa5fe5e713e36cd08deffb1aeba4",
       "source_rgba_sha256": "39fcc10cb311f79dbe56f734b9251e4f2b7caa5fe5e713e36cd08deffb1aeba4",
       "uv_pixel_centers": [
-        0.576416015625,
+        0.658447265625,
         0.580322265625,
-        0.599365234375,
+        0.681396484375,
         0.603271484375
       ]
     },
     "Icons/activity_offer": {
-      "x": 1236,
+      "x": 1404,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1150,14 +1167,14 @@
       "rgba_sha256": "af2d11065639a99c2003b071d2870068385fefcf44eec465699c2e277a73eeb3",
       "source_rgba_sha256": "af2d11065639a99c2003b071d2870068385fefcf44eec465699c2e277a73eeb3",
       "uv_pixel_centers": [
-        0.603759765625,
+        0.685791015625,
         0.580322265625,
-        0.626708984375,
+        0.708740234375,
         0.603271484375
       ]
     },
     "Icons/activity_paused": {
-      "x": 1292,
+      "x": 1460,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1166,14 +1183,14 @@
       "rgba_sha256": "d1d258bd95161d2c9a44f137c4be8090102f47fc183b10bcc011c33654bd90aa",
       "source_rgba_sha256": "d1d258bd95161d2c9a44f137c4be8090102f47fc183b10bcc011c33654bd90aa",
       "uv_pixel_centers": [
-        0.631103515625,
+        0.713134765625,
         0.580322265625,
-        0.654052734375,
+        0.736083984375,
         0.603271484375
       ]
     },
     "Icons/activity_payment_hold": {
-      "x": 1348,
+      "x": 1516,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1182,14 +1199,14 @@
       "rgba_sha256": "5cf708a7861fb3c1d0136fe62e172e460e187220eaa51b1f43f687bc08e48024",
       "source_rgba_sha256": "5cf708a7861fb3c1d0136fe62e172e460e187220eaa51b1f43f687bc08e48024",
       "uv_pixel_centers": [
-        0.658447265625,
+        0.740478515625,
         0.580322265625,
-        0.681396484375,
+        0.763427734375,
         0.603271484375
       ]
     },
     "Icons/activity_prerequisite": {
-      "x": 1404,
+      "x": 1572,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1198,14 +1215,14 @@
       "rgba_sha256": "dcf5130c087a26b4d0e759b0856f0e70fb8a2e2f9ce83efbd4e2fd06a961a683",
       "source_rgba_sha256": "dcf5130c087a26b4d0e759b0856f0e70fb8a2e2f9ce83efbd4e2fd06a961a683",
       "uv_pixel_centers": [
-        0.685791015625,
+        0.767822265625,
         0.580322265625,
-        0.708740234375,
+        0.790771484375,
         0.603271484375
       ]
     },
     "Icons/activity_restore": {
-      "x": 1460,
+      "x": 1628,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1214,14 +1231,14 @@
       "rgba_sha256": "2cf081dda130a575062e183000b69f7c1bd9cca7bb881995b941d9b57916a883",
       "source_rgba_sha256": "2cf081dda130a575062e183000b69f7c1bd9cca7bb881995b941d9b57916a883",
       "uv_pixel_centers": [
-        0.713134765625,
+        0.795166015625,
         0.580322265625,
-        0.736083984375,
+        0.818115234375,
         0.603271484375
       ]
     },
     "Icons/activity_submit": {
-      "x": 1516,
+      "x": 1684,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1230,14 +1247,14 @@
       "rgba_sha256": "5c4ed61e38c89552cd49875e6ba6a4cd81c3b1eecca19035be856b6c62134e21",
       "source_rgba_sha256": "5c4ed61e38c89552cd49875e6ba6a4cd81c3b1eecca19035be856b6c62134e21",
       "uv_pixel_centers": [
-        0.740478515625,
+        0.822509765625,
         0.580322265625,
-        0.763427734375,
+        0.845458984375,
         0.603271484375
       ]
     },
     "Icons/activity_track": {
-      "x": 1572,
+      "x": 1740,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1246,14 +1263,14 @@
       "rgba_sha256": "c19eeda10286a5bcff6308a68550b00fd8c03edd337609fc02e7a38f6e9a3493",
       "source_rgba_sha256": "c19eeda10286a5bcff6308a68550b00fd8c03edd337609fc02e7a38f6e9a3493",
       "uv_pixel_centers": [
-        0.767822265625,
+        0.849853515625,
         0.580322265625,
-        0.790771484375,
+        0.872802734375,
         0.603271484375
       ]
     },
     "Icons/activity_untracked": {
-      "x": 1628,
+      "x": 1796,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1262,14 +1279,14 @@
       "rgba_sha256": "db034a1291c9b4459bc7118bdd94d528c3fab24b78ffc0cc9f822fffc1f1c759",
       "source_rgba_sha256": "db034a1291c9b4459bc7118bdd94d528c3fab24b78ffc0cc9f822fffc1f1c759",
       "uv_pixel_centers": [
-        0.795166015625,
+        0.877197265625,
         0.580322265625,
-        0.818115234375,
+        0.900146484375,
         0.603271484375
       ]
     },
     "Icons/arrow": {
-      "x": 1684,
+      "x": 1852,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1278,14 +1295,14 @@
       "rgba_sha256": "88d539d41c40dd4afefbb8245ee55646e25ecddb3112a94264065ba22e865b6e",
       "source_rgba_sha256": "88d539d41c40dd4afefbb8245ee55646e25ecddb3112a94264065ba22e865b6e",
       "uv_pixel_centers": [
-        0.822509765625,
+        0.904541015625,
         0.580322265625,
-        0.845458984375,
+        0.927490234375,
         0.603271484375
       ]
     },
     "Icons/attack": {
-      "x": 1740,
+      "x": 1908,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1294,14 +1311,14 @@
       "rgba_sha256": "0be442fbf55ce7780177b1b72a497332c4e7847f33e0798fbc8d626a434a1de9",
       "source_rgba_sha256": "0be442fbf55ce7780177b1b72a497332c4e7847f33e0798fbc8d626a434a1de9",
       "uv_pixel_centers": [
-        0.849853515625,
+        0.931884765625,
         0.580322265625,
-        0.872802734375,
+        0.954833984375,
         0.603271484375
       ]
     },
     "Icons/bike": {
-      "x": 1796,
+      "x": 1964,
       "y": 1188,
       "width": 48,
       "height": 48,
@@ -1310,15 +1327,15 @@
       "rgba_sha256": "16ec224f96371ffbcea33b6a63ab31d96f8a6d6f67bdebfaf80bfd59c4482bb0",
       "source_rgba_sha256": "16ec224f96371ffbcea33b6a63ab31d96f8a6d6f67bdebfaf80bfd59c4482bb0",
       "uv_pixel_centers": [
-        0.877197265625,
+        0.959228515625,
         0.580322265625,
-        0.900146484375,
+        0.982177734375,
         0.603271484375
       ]
     },
     "Icons/boost": {
-      "x": 1852,
-      "y": 1188,
+      "x": 4,
+      "y": 1244,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/boost.png",
@@ -1326,15 +1343,15 @@
       "rgba_sha256": "a98aedd8c9ee0e9c931e8a7523b757074984a05e83e088956c33f5f80d0e0452",
       "source_rgba_sha256": "a98aedd8c9ee0e9c931e8a7523b757074984a05e83e088956c33f5f80d0e0452",
       "uv_pixel_centers": [
-        0.904541015625,
-        0.580322265625,
-        0.927490234375,
-        0.603271484375
+        0.002197265625,
+        0.607666015625,
+        0.025146484375,
+        0.630615234375
       ]
     },
     "Icons/carbine": {
-      "x": 1908,
-      "y": 1188,
+      "x": 60,
+      "y": 1244,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/carbine.png",
@@ -1342,15 +1359,15 @@
       "rgba_sha256": "98f7c6f8acfef1363d1e819632e5de9dd2cf1c0eb71a50b63839a8f17371c5f0",
       "source_rgba_sha256": "98f7c6f8acfef1363d1e819632e5de9dd2cf1c0eb71a50b63839a8f17371c5f0",
       "uv_pixel_centers": [
-        0.931884765625,
-        0.580322265625,
-        0.954833984375,
-        0.603271484375
+        0.029541015625,
+        0.607666015625,
+        0.052490234375,
+        0.630615234375
       ]
     },
     "Icons/check": {
-      "x": 1964,
-      "y": 1188,
+      "x": 116,
+      "y": 1244,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/check.png",
@@ -1358,14 +1375,14 @@
       "rgba_sha256": "44464afc1f536e28a52ef003defc13232e6af313b9f268c2a35f86749954419c",
       "source_rgba_sha256": "44464afc1f536e28a52ef003defc13232e6af313b9f268c2a35f86749954419c",
       "uv_pixel_centers": [
-        0.959228515625,
-        0.580322265625,
-        0.982177734375,
-        0.603271484375
+        0.056884765625,
+        0.607666015625,
+        0.079833984375,
+        0.630615234375
       ]
     },
     "Icons/checkpoint": {
-      "x": 4,
+      "x": 172,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1374,14 +1391,14 @@
       "rgba_sha256": "53fc03ccc148e0687a0d3ebcf94640b238f390239e91d2055d32552bc08b71b0",
       "source_rgba_sha256": "53fc03ccc148e0687a0d3ebcf94640b238f390239e91d2055d32552bc08b71b0",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.084228515625,
         0.607666015625,
-        0.025146484375,
+        0.107177734375,
         0.630615234375
       ]
     },
     "Icons/chevron": {
-      "x": 60,
+      "x": 228,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1390,14 +1407,14 @@
       "rgba_sha256": "4858bf615ce09754693a6e3397870809ed2164720894c26edcc21abb978ca442",
       "source_rgba_sha256": "4858bf615ce09754693a6e3397870809ed2164720894c26edcc21abb978ca442",
       "uv_pixel_centers": [
-        0.029541015625,
+        0.111572265625,
         0.607666015625,
-        0.052490234375,
+        0.134521484375,
         0.630615234375
       ]
     },
     "Icons/close": {
-      "x": 116,
+      "x": 284,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1406,14 +1423,14 @@
       "rgba_sha256": "8ee3f00438ed4ae79700061f092847048cf5f93c27b40986150ecd72d13d3da0",
       "source_rgba_sha256": "8ee3f00438ed4ae79700061f092847048cf5f93c27b40986150ecd72d13d3da0",
       "uv_pixel_centers": [
-        0.056884765625,
+        0.138916015625,
         0.607666015625,
-        0.079833984375,
+        0.161865234375,
         0.630615234375
       ]
     },
     "Icons/companion": {
-      "x": 172,
+      "x": 340,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1422,14 +1439,14 @@
       "rgba_sha256": "104caf4fb2c94c3e29f6e7c8c4fb13c08253b1579f23fb01724ada328763aef6",
       "source_rgba_sha256": "104caf4fb2c94c3e29f6e7c8c4fb13c08253b1579f23fb01724ada328763aef6",
       "uv_pixel_centers": [
-        0.084228515625,
+        0.166259765625,
         0.607666015625,
-        0.107177734375,
+        0.189208984375,
         0.630615234375
       ]
     },
     "Icons/credit": {
-      "x": 228,
+      "x": 396,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1438,14 +1455,14 @@
       "rgba_sha256": "385a884e726e29216ad88fa80b7d6d5577b3442305129c6e076d4324ed64de58",
       "source_rgba_sha256": "385a884e726e29216ad88fa80b7d6d5577b3442305129c6e076d4324ed64de58",
       "uv_pixel_centers": [
-        0.111572265625,
+        0.193603515625,
         0.607666015625,
-        0.134521484375,
+        0.216552734375,
         0.630615234375
       ]
     },
     "Icons/defense": {
-      "x": 284,
+      "x": 452,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1454,14 +1471,14 @@
       "rgba_sha256": "47930738d88369da26474769a5105678a52bacb70d59923f100ac0cef25747f5",
       "source_rgba_sha256": "47930738d88369da26474769a5105678a52bacb70d59923f100ac0cef25747f5",
       "uv_pixel_centers": [
-        0.138916015625,
+        0.220947265625,
         0.607666015625,
-        0.161865234375,
+        0.243896484375,
         0.630615234375
       ]
     },
     "Icons/destination": {
-      "x": 340,
+      "x": 508,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1470,14 +1487,14 @@
       "rgba_sha256": "e3466114cdef0a43a15ea21892c1077bf7735bcb8031540bad72802a66cdeb4d",
       "source_rgba_sha256": "e3466114cdef0a43a15ea21892c1077bf7735bcb8031540bad72802a66cdeb4d",
       "uv_pixel_centers": [
-        0.166259765625,
+        0.248291015625,
         0.607666015625,
-        0.189208984375,
+        0.271240234375,
         0.630615234375
       ]
     },
     "Icons/dialogue": {
-      "x": 396,
+      "x": 564,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1486,14 +1503,14 @@
       "rgba_sha256": "f87b810d959cb9d9ff2b2b0aae5e0f4e5dcde1e83e9d3e9f513bfa2e711ee078",
       "source_rgba_sha256": "f87b810d959cb9d9ff2b2b0aae5e0f4e5dcde1e83e9d3e9f513bfa2e711ee078",
       "uv_pixel_centers": [
-        0.193603515625,
+        0.275634765625,
         0.607666015625,
-        0.216552734375,
+        0.298583984375,
         0.630615234375
       ]
     },
     "Icons/empty": {
-      "x": 452,
+      "x": 620,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1502,14 +1519,14 @@
       "rgba_sha256": "6315b983691e18ed4264acba72f08714c1439a3770e0e2a0dab5b081fa31d7f2",
       "source_rgba_sha256": "6315b983691e18ed4264acba72f08714c1439a3770e0e2a0dab5b081fa31d7f2",
       "uv_pixel_centers": [
-        0.220947265625,
+        0.302978515625,
         0.607666015625,
-        0.243896484375,
+        0.325927734375,
         0.630615234375
       ]
     },
     "Icons/exit": {
-      "x": 508,
+      "x": 676,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1518,14 +1535,14 @@
       "rgba_sha256": "034230035918f513e789117709846384ca20f122b057a49c3ca0e1d470e29e07",
       "source_rgba_sha256": "034230035918f513e789117709846384ca20f122b057a49c3ca0e1d470e29e07",
       "uv_pixel_centers": [
-        0.248291015625,
+        0.330322265625,
         0.607666015625,
-        0.271240234375,
+        0.353271484375,
         0.630615234375
       ]
     },
     "Icons/flight": {
-      "x": 564,
+      "x": 732,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1534,14 +1551,14 @@
       "rgba_sha256": "3337f4dd0d45b74aa3343c8fb1be60e3c5850585b20e2aa56a8c01275ab4b714",
       "source_rgba_sha256": "3337f4dd0d45b74aa3343c8fb1be60e3c5850585b20e2aa56a8c01275ab4b714",
       "uv_pixel_centers": [
-        0.275634765625,
+        0.357666015625,
         0.607666015625,
-        0.298583984375,
+        0.380615234375,
         0.630615234375
       ]
     },
     "Icons/gate": {
-      "x": 620,
+      "x": 788,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1550,14 +1567,14 @@
       "rgba_sha256": "2ce57f90617a0fe7962383b1971fbdcad1cad1fcde862916b33a710fc23c059c",
       "source_rgba_sha256": "2ce57f90617a0fe7962383b1971fbdcad1cad1fcde862916b33a710fc23c059c",
       "uv_pixel_centers": [
-        0.302978515625,
+        0.385009765625,
         0.607666015625,
-        0.325927734375,
+        0.407958984375,
         0.630615234375
       ]
     },
     "Icons/ground_car": {
-      "x": 676,
+      "x": 844,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1566,14 +1583,14 @@
       "rgba_sha256": "f8e16997a144c609ec5f1ebbb5c13b047cb087fb275fc525b043b0b2383a811f",
       "source_rgba_sha256": "f8e16997a144c609ec5f1ebbb5c13b047cb087fb275fc525b043b0b2383a811f",
       "uv_pixel_centers": [
-        0.330322265625,
+        0.412353515625,
         0.607666015625,
-        0.353271484375,
+        0.435302734375,
         0.630615234375
       ]
     },
     "Icons/heal": {
-      "x": 732,
+      "x": 900,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1582,14 +1599,14 @@
       "rgba_sha256": "13d5a7153623ffbb397b3ea96e688f1f1d45f0a02beb778d709d96f939bcbb52",
       "source_rgba_sha256": "13d5a7153623ffbb397b3ea96e688f1f1d45f0a02beb778d709d96f939bcbb52",
       "uv_pixel_centers": [
-        0.357666015625,
+        0.439697265625,
         0.607666015625,
-        0.380615234375,
+        0.462646484375,
         0.630615234375
       ]
     },
     "Icons/health": {
-      "x": 788,
+      "x": 956,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1598,14 +1615,14 @@
       "rgba_sha256": "1f49358a6afba0d9e562a4d8262e29f5e4bf6f534e93578ac8867ddcf1dfee52",
       "source_rgba_sha256": "1f49358a6afba0d9e562a4d8262e29f5e4bf6f534e93578ac8867ddcf1dfee52",
       "uv_pixel_centers": [
-        0.385009765625,
+        0.467041015625,
         0.607666015625,
-        0.407958984375,
+        0.489990234375,
         0.630615234375
       ]
     },
     "Icons/history": {
-      "x": 844,
+      "x": 1012,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1614,14 +1631,14 @@
       "rgba_sha256": "bae7b16dfd93243d4d7ed501ed835633ec237a7245e766fc4b4160b9eaabb7b1",
       "source_rgba_sha256": "bae7b16dfd93243d4d7ed501ed835633ec237a7245e766fc4b4160b9eaabb7b1",
       "uv_pixel_centers": [
-        0.412353515625,
+        0.494384765625,
         0.607666015625,
-        0.435302734375,
+        0.517333984375,
         0.630615234375
       ]
     },
     "Icons/home": {
-      "x": 900,
+      "x": 1068,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1630,14 +1647,14 @@
       "rgba_sha256": "6e07c1dbc7e9c3cd3f96feb78da8bef101bbd1999346a6c30417c2214875f8cc",
       "source_rgba_sha256": "6e07c1dbc7e9c3cd3f96feb78da8bef101bbd1999346a6c30417c2214875f8cc",
       "uv_pixel_centers": [
-        0.439697265625,
+        0.521728515625,
         0.607666015625,
-        0.462646484375,
+        0.544677734375,
         0.630615234375
       ]
     },
     "Icons/infinite": {
-      "x": 956,
+      "x": 1124,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1646,14 +1663,14 @@
       "rgba_sha256": "268cc31b865d31d986945335089e1a1d099e1c327f40fcc0cc14e71b8b5e2070",
       "source_rgba_sha256": "268cc31b865d31d986945335089e1a1d099e1c327f40fcc0cc14e71b8b5e2070",
       "uv_pixel_centers": [
-        0.467041015625,
+        0.549072265625,
         0.607666015625,
-        0.489990234375,
+        0.572021484375,
         0.630615234375
       ]
     },
     "Icons/injured": {
-      "x": 1012,
+      "x": 1180,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1662,14 +1679,14 @@
       "rgba_sha256": "06b0193ecb2436887f826f91ddef7a2dc5069265921ab5ef188421028be16cbb",
       "source_rgba_sha256": "06b0193ecb2436887f826f91ddef7a2dc5069265921ab5ef188421028be16cbb",
       "uv_pixel_centers": [
-        0.494384765625,
+        0.576416015625,
         0.607666015625,
-        0.517333984375,
+        0.599365234375,
         0.630615234375
       ]
     },
     "Icons/investigate": {
-      "x": 1068,
+      "x": 1236,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1678,14 +1695,14 @@
       "rgba_sha256": "20bb06dcae9c02853e36fa8427053a9ab6d39dc205f69136cbd1e6be238e9a01",
       "source_rgba_sha256": "20bb06dcae9c02853e36fa8427053a9ab6d39dc205f69136cbd1e6be238e9a01",
       "uv_pixel_centers": [
-        0.521728515625,
+        0.603759765625,
         0.607666015625,
-        0.544677734375,
+        0.626708984375,
         0.630615234375
       ]
     },
     "Icons/investigation_site": {
-      "x": 1124,
+      "x": 1292,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1694,14 +1711,14 @@
       "rgba_sha256": "9c8b27dbcaeab34ccf1f1f5196278f8d1a4a4765d4a53edaf8018d6bb09815cc",
       "source_rgba_sha256": "9c8b27dbcaeab34ccf1f1f5196278f8d1a4a4765d4a53edaf8018d6bb09815cc",
       "uv_pixel_centers": [
-        0.549072265625,
+        0.631103515625,
         0.607666015625,
-        0.572021484375,
+        0.654052734375,
         0.630615234375
       ]
     },
     "Icons/key_release": {
-      "x": 1180,
+      "x": 1348,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1710,14 +1727,14 @@
       "rgba_sha256": "18f0cc83190407abcdd17332f38eb6752c3d915660084bddf7649aeda4630898",
       "source_rgba_sha256": "18f0cc83190407abcdd17332f38eb6752c3d915660084bddf7649aeda4630898",
       "uv_pixel_centers": [
-        0.576416015625,
+        0.658447265625,
         0.607666015625,
-        0.599365234375,
+        0.681396484375,
         0.630615234375
       ]
     },
     "Icons/keyboard": {
-      "x": 1236,
+      "x": 1404,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1726,14 +1743,14 @@
       "rgba_sha256": "776c01df15e9d94245214bd3f61e3bec250e4b23e749ba0eb9125a3ad8b0a611",
       "source_rgba_sha256": "776c01df15e9d94245214bd3f61e3bec250e4b23e749ba0eb9125a3ad8b0a611",
       "uv_pixel_centers": [
-        0.603759765625,
+        0.685791015625,
         0.607666015625,
-        0.626708984375,
+        0.708740234375,
         0.630615234375
       ]
     },
     "Icons/landing": {
-      "x": 1292,
+      "x": 1460,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1742,14 +1759,14 @@
       "rgba_sha256": "0707062d8eb92876a0d86ee7e62a1a05d756299f1715f0e7630a0922f47d995f",
       "source_rgba_sha256": "0707062d8eb92876a0d86ee7e62a1a05d756299f1715f0e7630a0922f47d995f",
       "uv_pixel_centers": [
-        0.631103515625,
+        0.713134765625,
         0.607666015625,
-        0.654052734375,
+        0.736083984375,
         0.630615234375
       ]
     },
     "Icons/level": {
-      "x": 1348,
+      "x": 1516,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1758,14 +1775,14 @@
       "rgba_sha256": "31651c7f1b0ab1f38b005ed22de8ac494e76801f571148584c5f5fcc5a0a8cef",
       "source_rgba_sha256": "31651c7f1b0ab1f38b005ed22de8ac494e76801f571148584c5f5fcc5a0a8cef",
       "uv_pixel_centers": [
-        0.658447265625,
+        0.740478515625,
         0.607666015625,
-        0.681396484375,
+        0.763427734375,
         0.630615234375
       ]
     },
     "Icons/lock": {
-      "x": 1404,
+      "x": 1572,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1774,14 +1791,14 @@
       "rgba_sha256": "3d2beb1683be4c7543e0b088fd0b5c7359d42926c386ac9e6697ea4f294d98e2",
       "source_rgba_sha256": "3d2beb1683be4c7543e0b088fd0b5c7359d42926c386ac9e6697ea4f294d98e2",
       "uv_pixel_centers": [
-        0.685791015625,
+        0.767822265625,
         0.607666015625,
-        0.708740234375,
+        0.790771484375,
         0.630615234375
       ]
     },
     "Icons/magazine": {
-      "x": 1460,
+      "x": 1628,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1790,14 +1807,14 @@
       "rgba_sha256": "b5bdec77c012d18ea97a9e97f851f5a1d8c358c476e659e8482b1c64edeeef73",
       "source_rgba_sha256": "b5bdec77c012d18ea97a9e97f851f5a1d8c358c476e659e8482b1c64edeeef73",
       "uv_pixel_centers": [
-        0.713134765625,
+        0.795166015625,
         0.607666015625,
-        0.736083984375,
+        0.818115234375,
         0.630615234375
       ]
     },
     "Icons/medical": {
-      "x": 1516,
+      "x": 1684,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1806,14 +1823,14 @@
       "rgba_sha256": "1d9b7e585fa4ce18b378a4c7a1f9b582dbc927b14e70cde1d4ff6b7281f4c398",
       "source_rgba_sha256": "1d9b7e585fa4ce18b378a4c7a1f9b582dbc927b14e70cde1d4ff6b7281f4c398",
       "uv_pixel_centers": [
-        0.740478515625,
+        0.822509765625,
         0.607666015625,
-        0.763427734375,
+        0.845458984375,
         0.630615234375
       ]
     },
     "Icons/mouse": {
-      "x": 1572,
+      "x": 1740,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1822,14 +1839,14 @@
       "rgba_sha256": "50df85c155dcddc77986b88e794e4672fbefcd4f1dd5518d70fc1772f506f8f3",
       "source_rgba_sha256": "50df85c155dcddc77986b88e794e4672fbefcd4f1dd5518d70fc1772f506f8f3",
       "uv_pixel_centers": [
-        0.767822265625,
+        0.849853515625,
         0.607666015625,
-        0.790771484375,
+        0.872802734375,
         0.630615234375
       ]
     },
     "Icons/mouse_right": {
-      "x": 1628,
+      "x": 1796,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1838,14 +1855,14 @@
       "rgba_sha256": "29081dfdbfb4a8d5c0919908e5773a7f996189054e9bf39edbede3158e551a1c",
       "source_rgba_sha256": "29081dfdbfb4a8d5c0919908e5773a7f996189054e9bf39edbede3158e551a1c",
       "uv_pixel_centers": [
-        0.795166015625,
+        0.877197265625,
         0.607666015625,
-        0.818115234375,
+        0.900146484375,
         0.630615234375
       ]
     },
     "Icons/objective": {
-      "x": 1684,
+      "x": 1852,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1854,14 +1871,14 @@
       "rgba_sha256": "b883461d8e76a1829aeec5e3f07776d782bf674e814da84deeda265c049a609f",
       "source_rgba_sha256": "b883461d8e76a1829aeec5e3f07776d782bf674e814da84deeda265c049a609f",
       "uv_pixel_centers": [
-        0.822509765625,
+        0.904541015625,
         0.607666015625,
-        0.845458984375,
+        0.927490234375,
         0.630615234375
       ]
     },
     "Icons/parts": {
-      "x": 1740,
+      "x": 1908,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1870,14 +1887,14 @@
       "rgba_sha256": "2c99395605e3e2b96ac4c6cce3988d65d0eef18fc2406983449725a069ac2544",
       "source_rgba_sha256": "2c99395605e3e2b96ac4c6cce3988d65d0eef18fc2406983449725a069ac2544",
       "uv_pixel_centers": [
-        0.849853515625,
+        0.931884765625,
         0.607666015625,
-        0.872802734375,
+        0.954833984375,
         0.630615234375
       ]
     },
     "Icons/pause": {
-      "x": 1796,
+      "x": 1964,
       "y": 1244,
       "width": 48,
       "height": 48,
@@ -1886,15 +1903,15 @@
       "rgba_sha256": "e74f642d4e8a5f8c14846aa854781e7a52aa425c8f439e578a281bb24fca0cca",
       "source_rgba_sha256": "e74f642d4e8a5f8c14846aa854781e7a52aa425c8f439e578a281bb24fca0cca",
       "uv_pixel_centers": [
-        0.877197265625,
+        0.959228515625,
         0.607666015625,
-        0.900146484375,
+        0.982177734375,
         0.630615234375
       ]
     },
     "Icons/pistol": {
-      "x": 1852,
-      "y": 1244,
+      "x": 4,
+      "y": 1300,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/pistol.png",
@@ -1902,15 +1919,15 @@
       "rgba_sha256": "5b567dc25eb528eae724db464d397c332a888c6c4572a38d143b394b4810dd41",
       "source_rgba_sha256": "5b567dc25eb528eae724db464d397c332a888c6c4572a38d143b394b4810dd41",
       "uv_pixel_centers": [
-        0.904541015625,
-        0.607666015625,
-        0.927490234375,
-        0.630615234375
+        0.002197265625,
+        0.635009765625,
+        0.025146484375,
+        0.657958984375
       ]
     },
     "Icons/player": {
-      "x": 1908,
-      "y": 1244,
+      "x": 60,
+      "y": 1300,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/player.png",
@@ -1918,15 +1935,15 @@
       "rgba_sha256": "1c4cb212ddd4bcba256f466cd4bce22985e26991db2f4f43c2ea51399bad29cb",
       "source_rgba_sha256": "1c4cb212ddd4bcba256f466cd4bce22985e26991db2f4f43c2ea51399bad29cb",
       "uv_pixel_centers": [
-        0.931884765625,
-        0.607666015625,
-        0.954833984375,
-        0.630615234375
+        0.029541015625,
+        0.635009765625,
+        0.052490234375,
+        0.657958984375
       ]
     },
     "Icons/power": {
-      "x": 1964,
-      "y": 1244,
+      "x": 116,
+      "y": 1300,
       "width": 48,
       "height": 48,
       "source": "Export/Icons/power.png",
@@ -1934,14 +1951,14 @@
       "rgba_sha256": "bdeee19386784a54b427de9b7c4ed4e2eb9daf5048cee6251b06440d09e7a2c6",
       "source_rgba_sha256": "bdeee19386784a54b427de9b7c4ed4e2eb9daf5048cee6251b06440d09e7a2c6",
       "uv_pixel_centers": [
-        0.959228515625,
-        0.607666015625,
-        0.982177734375,
-        0.630615234375
+        0.056884765625,
+        0.635009765625,
+        0.079833984375,
+        0.657958984375
       ]
     },
     "Icons/radio": {
-      "x": 4,
+      "x": 172,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -1950,14 +1967,14 @@
       "rgba_sha256": "629d40f0a0cb697bdb6d44f7f31822a2fe1c6dc93e333e50094bc2ab6a07790d",
       "source_rgba_sha256": "629d40f0a0cb697bdb6d44f7f31822a2fe1c6dc93e333e50094bc2ab6a07790d",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.084228515625,
         0.635009765625,
-        0.025146484375,
+        0.107177734375,
         0.657958984375
       ]
     },
     "Icons/record": {
-      "x": 60,
+      "x": 228,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -1966,14 +1983,14 @@
       "rgba_sha256": "a21d470d689ff5a3b2331e637311f4080b3bc808f1ada26bb655336f414e83c1",
       "source_rgba_sha256": "a21d470d689ff5a3b2331e637311f4080b3bc808f1ada26bb655336f414e83c1",
       "uv_pixel_centers": [
-        0.029541015625,
+        0.111572265625,
         0.635009765625,
-        0.052490234375,
+        0.134521484375,
         0.657958984375
       ]
     },
     "Icons/relay": {
-      "x": 116,
+      "x": 284,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -1982,14 +1999,14 @@
       "rgba_sha256": "62841ea453d835a9962e9b83fb8dffaf5d5fecc789bac40b727b95c3e123af21",
       "source_rgba_sha256": "62841ea453d835a9962e9b83fb8dffaf5d5fecc789bac40b727b95c3e123af21",
       "uv_pixel_centers": [
-        0.056884765625,
+        0.138916015625,
         0.635009765625,
-        0.079833984375,
+        0.161865234375,
         0.657958984375
       ]
     },
     "Icons/reload": {
-      "x": 172,
+      "x": 340,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -1998,14 +2015,14 @@
       "rgba_sha256": "059c2ef124f0befb1ed19e0427e0ab85d1844f4942cc513ed6b322703017a0c4",
       "source_rgba_sha256": "059c2ef124f0befb1ed19e0427e0ab85d1844f4942cc513ed6b322703017a0c4",
       "uv_pixel_centers": [
-        0.084228515625,
+        0.166259765625,
         0.635009765625,
-        0.107177734375,
+        0.189208984375,
         0.657958984375
       ]
     },
     "Icons/reputation": {
-      "x": 228,
+      "x": 396,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2014,14 +2031,14 @@
       "rgba_sha256": "094c5b92b14767635254c45933f93bf0515539e18177983268bb9c7e37c60a0d",
       "source_rgba_sha256": "094c5b92b14767635254c45933f93bf0515539e18177983268bb9c7e37c60a0d",
       "uv_pixel_centers": [
-        0.111572265625,
+        0.193603515625,
         0.635009765625,
-        0.134521484375,
+        0.216552734375,
         0.657958984375
       ]
     },
     "Icons/rescue": {
-      "x": 284,
+      "x": 452,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2030,14 +2047,14 @@
       "rgba_sha256": "fde3e8999c989b0f58fe2aaf497e2cb7ac4adb47fee91e6499173f0b93f7ea75",
       "source_rgba_sha256": "fde3e8999c989b0f58fe2aaf497e2cb7ac4adb47fee91e6499173f0b93f7ea75",
       "uv_pixel_centers": [
-        0.138916015625,
+        0.220947265625,
         0.635009765625,
-        0.161865234375,
+        0.243896484375,
         0.657958984375
       ]
     },
     "Icons/reverse": {
-      "x": 340,
+      "x": 508,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2046,14 +2063,14 @@
       "rgba_sha256": "0cfa3e83dbcfd65153c18faf1e210ad59092e94a2651a908222b9f901e7dd162",
       "source_rgba_sha256": "0cfa3e83dbcfd65153c18faf1e210ad59092e94a2651a908222b9f901e7dd162",
       "uv_pixel_centers": [
-        0.166259765625,
+        0.248291015625,
         0.635009765625,
-        0.189208984375,
+        0.271240234375,
         0.657958984375
       ]
     },
     "Icons/scan": {
-      "x": 396,
+      "x": 564,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2062,14 +2079,14 @@
       "rgba_sha256": "c9d2515dfe811ebab08052d1c0f969155184cfb255ad46f26c4a6218056857d2",
       "source_rgba_sha256": "c9d2515dfe811ebab08052d1c0f969155184cfb255ad46f26c4a6218056857d2",
       "uv_pixel_centers": [
-        0.193603515625,
+        0.275634765625,
         0.635009765625,
-        0.216552734375,
+        0.298583984375,
         0.657958984375
       ]
     },
     "Icons/security": {
-      "x": 452,
+      "x": 620,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2078,14 +2095,14 @@
       "rgba_sha256": "e65aaa355ced1281f27adcd000c76a2227b07578f2385d59500e1aee9e944023",
       "source_rgba_sha256": "e65aaa355ced1281f27adcd000c76a2227b07578f2385d59500e1aee9e944023",
       "uv_pixel_centers": [
-        0.220947265625,
+        0.302978515625,
         0.635009765625,
-        0.243896484375,
+        0.325927734375,
         0.657958984375
       ]
     },
     "Icons/settings": {
-      "x": 508,
+      "x": 676,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2094,14 +2111,14 @@
       "rgba_sha256": "b2dd0dcc4286cf35f825040804e5e02c39552db35043ebbea91e76d11cac3a13",
       "source_rgba_sha256": "b2dd0dcc4286cf35f825040804e5e02c39552db35043ebbea91e76d11cac3a13",
       "uv_pixel_centers": [
-        0.248291015625,
+        0.330322265625,
         0.635009765625,
-        0.271240234375,
+        0.353271484375,
         0.657958984375
       ]
     },
     "Icons/signal": {
-      "x": 564,
+      "x": 732,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2110,14 +2127,14 @@
       "rgba_sha256": "9292142574765c60bb20cd933c7d4e09783b12d6af72ce0a2763cb7fa8cfec39",
       "source_rgba_sha256": "9292142574765c60bb20cd933c7d4e09783b12d6af72ce0a2763cb7fa8cfec39",
       "uv_pixel_centers": [
-        0.275634765625,
+        0.357666015625,
         0.635009765625,
-        0.298583984375,
+        0.380615234375,
         0.657958984375
       ]
     },
     "Icons/slot_empty": {
-      "x": 620,
+      "x": 788,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2126,14 +2143,14 @@
       "rgba_sha256": "b4b87400b7544b6620e8c832fd2d6c6e2b7eff7ba41277b121bdd67490e26e8e",
       "source_rgba_sha256": "b4b87400b7544b6620e8c832fd2d6c6e2b7eff7ba41277b121bdd67490e26e8e",
       "uv_pixel_centers": [
-        0.302978515625,
+        0.385009765625,
         0.635009765625,
-        0.325927734375,
+        0.407958984375,
         0.657958984375
       ]
     },
     "Icons/speed": {
-      "x": 676,
+      "x": 844,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2142,14 +2159,14 @@
       "rgba_sha256": "5f6fbe1f28f4a967b92be38afac4c3f962dc346612660cbc75eb31d56ceddefb",
       "source_rgba_sha256": "5f6fbe1f28f4a967b92be38afac4c3f962dc346612660cbc75eb31d56ceddefb",
       "uv_pixel_centers": [
-        0.330322265625,
+        0.412353515625,
         0.635009765625,
-        0.353271484375,
+        0.435302734375,
         0.657958984375
       ]
     },
     "Icons/stage": {
-      "x": 732,
+      "x": 900,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2158,14 +2175,14 @@
       "rgba_sha256": "141cb976dd790ce40fa71f84557c8c34566bb8140da93b249fa68afd7fe619b4",
       "source_rgba_sha256": "141cb976dd790ce40fa71f84557c8c34566bb8140da93b249fa68afd7fe619b4",
       "uv_pixel_centers": [
-        0.357666015625,
+        0.439697265625,
         0.635009765625,
-        0.380615234375,
+        0.462646484375,
         0.657958984375
       ]
     },
     "Icons/stamina": {
-      "x": 788,
+      "x": 956,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2174,14 +2191,14 @@
       "rgba_sha256": "8e383a720f0f61f7cec9a91c5ce8e31bf6ca6f31190f190e872beed89ebbdc79",
       "source_rgba_sha256": "8e383a720f0f61f7cec9a91c5ce8e31bf6ca6f31190f190e872beed89ebbdc79",
       "uv_pixel_centers": [
-        0.385009765625,
+        0.467041015625,
         0.635009765625,
-        0.407958984375,
+        0.489990234375,
         0.657958984375
       ]
     },
     "Icons/stop": {
-      "x": 844,
+      "x": 1012,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2190,14 +2207,14 @@
       "rgba_sha256": "19dc0bc1b45961a38249813dd2e611fe7fc16e5671b4c75f44e1be58f6271c16",
       "source_rgba_sha256": "19dc0bc1b45961a38249813dd2e611fe7fc16e5671b4c75f44e1be58f6271c16",
       "uv_pixel_centers": [
-        0.412353515625,
+        0.494384765625,
         0.635009765625,
-        0.435302734375,
+        0.517333984375,
         0.657958984375
       ]
     },
     "Icons/supply": {
-      "x": 900,
+      "x": 1068,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2206,14 +2223,14 @@
       "rgba_sha256": "8122b70efe60d2ebe9c0d0f201b5d54ee3d1a64a5899ac041219406e548a86e3",
       "source_rgba_sha256": "8122b70efe60d2ebe9c0d0f201b5d54ee3d1a64a5899ac041219406e548a86e3",
       "uv_pixel_centers": [
-        0.439697265625,
+        0.521728515625,
         0.635009765625,
-        0.462646484375,
+        0.544677734375,
         0.657958984375
       ]
     },
     "Icons/terminal": {
-      "x": 956,
+      "x": 1124,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2222,14 +2239,14 @@
       "rgba_sha256": "a92ae29442caaefcc1a0df267734a190f0fb27a89f54c092ec053383ed54d873",
       "source_rgba_sha256": "a92ae29442caaefcc1a0df267734a190f0fb27a89f54c092ec053383ed54d873",
       "uv_pixel_centers": [
-        0.467041015625,
+        0.549072265625,
         0.635009765625,
-        0.489990234375,
+        0.572021484375,
         0.657958984375
       ]
     },
     "Icons/transport": {
-      "x": 1012,
+      "x": 1180,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2238,14 +2255,14 @@
       "rgba_sha256": "a9787067f8f33eaa369c7fe694017ece923a4735f739351aa7c7ae765fc3a347",
       "source_rgba_sha256": "a9787067f8f33eaa369c7fe694017ece923a4735f739351aa7c7ae765fc3a347",
       "uv_pixel_centers": [
-        0.494384765625,
+        0.576416015625,
         0.635009765625,
-        0.517333984375,
+        0.599365234375,
         0.657958984375
       ]
     },
     "Icons/unarmed": {
-      "x": 1068,
+      "x": 1236,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2254,14 +2271,14 @@
       "rgba_sha256": "b7a3013f337d3d64f31b94a527b648ed4dae67cf1041e84d6d8aebbd062ba05c",
       "source_rgba_sha256": "b7a3013f337d3d64f31b94a527b648ed4dae67cf1041e84d6d8aebbd062ba05c",
       "uv_pixel_centers": [
-        0.521728515625,
+        0.603759765625,
         0.635009765625,
-        0.544677734375,
+        0.626708984375,
         0.657958984375
       ]
     },
     "Icons/unknown_signal": {
-      "x": 1124,
+      "x": 1292,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2270,14 +2287,14 @@
       "rgba_sha256": "6d531b935061d7a2dd8e275cfd7f99c3dda633b0273dfcda80b961079ef1c1fe",
       "source_rgba_sha256": "6d531b935061d7a2dd8e275cfd7f99c3dda633b0273dfcda80b961079ef1c1fe",
       "uv_pixel_centers": [
-        0.549072265625,
+        0.631103515625,
         0.635009765625,
-        0.572021484375,
+        0.654052734375,
         0.657958984375
       ]
     },
     "Icons/walk": {
-      "x": 1180,
+      "x": 1348,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2286,14 +2303,14 @@
       "rgba_sha256": "e9375a7b5ee0796579234aaa5af8babfa9f4177b36b09781533eb4801501d7ae",
       "source_rgba_sha256": "e9375a7b5ee0796579234aaa5af8babfa9f4177b36b09781533eb4801501d7ae",
       "uv_pixel_centers": [
-        0.576416015625,
+        0.658447265625,
         0.635009765625,
-        0.599365234375,
+        0.681396484375,
         0.657958984375
       ]
     },
     "Icons/wanted": {
-      "x": 1236,
+      "x": 1404,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2302,14 +2319,14 @@
       "rgba_sha256": "425cd01f000f6560795d036a184c24bd691c6a5299e5d9bd3931f2c9807f514b",
       "source_rgba_sha256": "425cd01f000f6560795d036a184c24bd691c6a5299e5d9bd3931f2c9807f514b",
       "uv_pixel_centers": [
-        0.603759765625,
+        0.685791015625,
         0.635009765625,
-        0.626708984375,
+        0.708740234375,
         0.657958984375
       ]
     },
     "Icons/warning": {
-      "x": 1292,
+      "x": 1460,
       "y": 1300,
       "width": 48,
       "height": 48,
@@ -2318,14 +2335,14 @@
       "rgba_sha256": "d29be7295e3289432f27dacd2ce3e5f68d69e56a4f634f4c1c8b26dd905c108f",
       "source_rgba_sha256": "d29be7295e3289432f27dacd2ce3e5f68d69e56a4f634f4c1c8b26dd905c108f",
       "uv_pixel_centers": [
-        0.631103515625,
+        0.713134765625,
         0.635009765625,
-        0.654052734375,
+        0.736083984375,
         0.657958984375
       ]
     },
     "Components/world_prompt_edge": {
-      "x": 1348,
+      "x": 1516,
       "y": 1300,
       "width": 96,
       "height": 40,
@@ -2334,9 +2351,9 @@
       "rgba_sha256": "9cb231d99a8b760692e54c97f2d828b9aaa63b110f1e5b02dabb57e29d30dab1",
       "source_rgba_sha256": "f73a500cd7ea5021f8b44bd5ec8cd009bba8d562fe75ca1faac41e2c00b26576",
       "uv_pixel_centers": [
-        0.658447265625,
+        0.740478515625,
         0.635009765625,
-        0.704833984375,
+        0.786865234375,
         0.654052734375
       ],
       "nine_slice_ltrb": [
@@ -2349,7 +2366,7 @@
       "alpha_bleed_px": 2
     },
     "Components/world_prompt_fill": {
-      "x": 1452,
+      "x": 1620,
       "y": 1300,
       "width": 96,
       "height": 40,
@@ -2358,9 +2375,9 @@
       "rgba_sha256": "54823ed9611b62773e612d2df7c5a25d689f958735de3db0fbcd01f325255f4b",
       "source_rgba_sha256": "9c20f329ff9072614c7134d91a5c08f45746bba1ef5f4dfc2c4319cea45098d0",
       "uv_pixel_centers": [
-        0.709228515625,
+        0.791259765625,
         0.635009765625,
-        0.755615234375,
+        0.837646484375,
         0.654052734375
       ],
       "nine_slice_ltrb": [
@@ -2373,7 +2390,7 @@
       "alpha_bleed_px": 2
     },
     "Components/world_prompt_pill": {
-      "x": 1556,
+      "x": 1724,
       "y": 1300,
       "width": 96,
       "height": 40,
@@ -2382,9 +2399,9 @@
       "rgba_sha256": "9781500e3c070882f8606c088516605f44cf78c3eed76d9b829861a6a792da26",
       "source_rgba_sha256": "140c7e9d7137f102d52eeb56d93d3c7377c8135db6b30f375182da57e823a3ad",
       "uv_pixel_centers": [
-        0.760009765625,
+        0.842041015625,
         0.635009765625,
-        0.806396484375,
+        0.888427734375,
         0.654052734375
       ],
       "nine_slice_ltrb": [
@@ -2397,7 +2414,7 @@
       "alpha_bleed_px": 2
     },
     "Components/signal_edge": {
-      "x": 1660,
+      "x": 1828,
       "y": 1300,
       "width": 48,
       "height": 40,
@@ -2406,14 +2423,14 @@
       "rgba_sha256": "33c7f76eaf3693d6406094e34d0e4bbb5bec7975c1e0cce38a7fa1af0214b46a",
       "source_rgba_sha256": "33c7f76eaf3693d6406094e34d0e4bbb5bec7975c1e0cce38a7fa1af0214b46a",
       "uv_pixel_centers": [
-        0.810791015625,
+        0.892822265625,
         0.635009765625,
-        0.833740234375,
+        0.915771484375,
         0.654052734375
       ]
     },
     "Components/cursor_menu": {
-      "x": 1716,
+      "x": 1884,
       "y": 1300,
       "width": 40,
       "height": 40,
@@ -2422,14 +2439,14 @@
       "rgba_sha256": "5d784aef5f8dca899fb8380a02b3c22f7fb8b8fc9e7fb3a56885dae34f060e6a",
       "source_rgba_sha256": "5d784aef5f8dca899fb8380a02b3c22f7fb8b8fc9e7fb3a56885dae34f060e6a",
       "uv_pixel_centers": [
-        0.838134765625,
+        0.920166015625,
         0.635009765625,
-        0.857177734375,
+        0.939208984375,
         0.654052734375
       ]
     },
     "Components/destination_edge": {
-      "x": 1764,
+      "x": 1932,
       "y": 1300,
       "width": 40,
       "height": 40,
@@ -2438,14 +2455,30 @@
       "rgba_sha256": "9c99fad189e07099c8207196854cb778649014e4d9bbc4b793e11528de23bc13",
       "source_rgba_sha256": "9c99fad189e07099c8207196854cb778649014e4d9bbc4b793e11528de23bc13",
       "uv_pixel_centers": [
-        0.861572265625,
+        0.943603515625,
         0.635009765625,
-        0.880615234375,
+        0.962646484375,
         0.654052734375
       ]
     },
-    "Components/minigame_timing_track": {
+    "Components/mine_timing_empty_track": {
       "x": 4,
+      "y": 1356,
+      "width": 256,
+      "height": 32,
+      "source": "Export/Components/mine_timing_empty_track.png",
+      "source_sha256": "978d43d3248b377ca54577ef2bc35833b14f22a748ecf367cb65428154023656",
+      "rgba_sha256": "990cd51026a688d7cc66295f192e1fdf5507d4c46efaa52ed787dfbfdb1e51ab",
+      "source_rgba_sha256": "990cd51026a688d7cc66295f192e1fdf5507d4c46efaa52ed787dfbfdb1e51ab",
+      "uv_pixel_centers": [
+        0.002197265625,
+        0.662353515625,
+        0.126708984375,
+        0.677490234375
+      ]
+    },
+    "Components/minigame_timing_track": {
+      "x": 268,
       "y": 1356,
       "width": 256,
       "height": 32,
@@ -2454,14 +2487,14 @@
       "rgba_sha256": "0ab432fd7d41a526bc104e70a3b86c838bc55f27be6609fad12ca82a0d8200fd",
       "source_rgba_sha256": "0ab432fd7d41a526bc104e70a3b86c838bc55f27be6609fad12ca82a0d8200fd",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.131103515625,
         0.662353515625,
-        0.126708984375,
+        0.255615234375,
         0.677490234375
       ]
     },
     "Components/keycap": {
-      "x": 268,
+      "x": 532,
       "y": 1356,
       "width": 48,
       "height": 32,
@@ -2470,9 +2503,9 @@
       "rgba_sha256": "daa06aed0105cce1a64b117fe65568c5e9990505a631affc378c490503296354",
       "source_rgba_sha256": "63bd4f0c43ae1d384f02f59d5a0159b843f98dd6b4e64d5aceb267bfad2d5ac7",
       "uv_pixel_centers": [
-        0.131103515625,
+        0.260009765625,
         0.662353515625,
-        0.154052734375,
+        0.282958984375,
         0.677490234375
       ],
       "nine_slice_ltrb": [
@@ -2485,7 +2518,7 @@
       "alpha_bleed_px": 2
     },
     "Components/part_chip_off": {
-      "x": 324,
+      "x": 588,
       "y": 1356,
       "width": 48,
       "height": 32,
@@ -2494,9 +2527,9 @@
       "rgba_sha256": "4780796bebec81ee5378e257044c8725447fd658d7314e2ae3bb159877d17677",
       "source_rgba_sha256": "3a6510530fb7498757c44babaa9e3847899210429f342b0fff801a06bfbd3406",
       "uv_pixel_centers": [
-        0.158447265625,
+        0.287353515625,
         0.662353515625,
-        0.181396484375,
+        0.310302734375,
         0.677490234375
       ],
       "nine_slice_ltrb": [
@@ -2509,7 +2542,7 @@
       "alpha_bleed_px": 2
     },
     "Components/part_chip_on": {
-      "x": 380,
+      "x": 644,
       "y": 1356,
       "width": 48,
       "height": 32,
@@ -2518,9 +2551,9 @@
       "rgba_sha256": "e7e854e8071315854d49ad7684a85649199372710abebd525089b55a7a7f04aa",
       "source_rgba_sha256": "440897713af98c4dd8a9d678e5e6f832f14db2fd44b042f6793737ed8f79ede4",
       "uv_pixel_centers": [
-        0.185791015625,
+        0.314697265625,
         0.662353515625,
-        0.208740234375,
+        0.337646484375,
         0.677490234375
       ],
       "nine_slice_ltrb": [
@@ -2533,7 +2566,7 @@
       "alpha_bleed_px": 2
     },
     "Components/cursor_hip": {
-      "x": 436,
+      "x": 700,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2542,14 +2575,14 @@
       "rgba_sha256": "cfc181f3583e8aef596d3852c5c8f029e23a33f86349c6fd8f12ce14c263b046",
       "source_rgba_sha256": "cfc181f3583e8aef596d3852c5c8f029e23a33f86349c6fd8f12ce14c263b046",
       "uv_pixel_centers": [
-        0.213134765625,
+        0.342041015625,
         0.662353515625,
-        0.228271484375,
+        0.357177734375,
         0.677490234375
       ]
     },
     "Components/cursor_unarmed": {
-      "x": 476,
+      "x": 740,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2558,14 +2591,94 @@
       "rgba_sha256": "f9bc0bde3c8b59090d02f9275ed1dd7a3a85fc6b72e6c080507104fde9f24ded",
       "source_rgba_sha256": "f9bc0bde3c8b59090d02f9275ed1dd7a3a85fc6b72e6c080507104fde9f24ded",
       "uv_pixel_centers": [
-        0.232666015625,
+        0.361572265625,
         0.662353515625,
-        0.247802734375,
+        0.376708984375,
+        0.677490234375
+      ]
+    },
+    "Components/mine_phase_absorb": {
+      "x": 780,
+      "y": 1356,
+      "width": 32,
+      "height": 32,
+      "source": "Export/Components/mine_phase_absorb.png",
+      "source_sha256": "30f2648a105dc7c56c6aaf9fa96f469b2211b2c181ff17f6272e5007c729b9dc",
+      "rgba_sha256": "09ba30d2be544335ce6fe3b9913f4b06f4d4717ef527f1799b86e38d2869f245",
+      "source_rgba_sha256": "09ba30d2be544335ce6fe3b9913f4b06f4d4717ef527f1799b86e38d2869f245",
+      "uv_pixel_centers": [
+        0.381103515625,
+        0.662353515625,
+        0.396240234375,
+        0.677490234375
+      ]
+    },
+    "Components/mine_phase_burst": {
+      "x": 820,
+      "y": 1356,
+      "width": 32,
+      "height": 32,
+      "source": "Export/Components/mine_phase_burst.png",
+      "source_sha256": "657457d3e961a8cdf946ba30130f4e563c35ce3752471581ce8fa944c0320240",
+      "rgba_sha256": "d00e2578ab57e567617bea2efb5949c00c715f2b97ee7947d2ac71f8d887372b",
+      "source_rgba_sha256": "d00e2578ab57e567617bea2efb5949c00c715f2b97ee7947d2ac71f8d887372b",
+      "uv_pixel_centers": [
+        0.400634765625,
+        0.662353515625,
+        0.415771484375,
+        0.677490234375
+      ]
+    },
+    "Components/mine_phase_charge": {
+      "x": 860,
+      "y": 1356,
+      "width": 32,
+      "height": 32,
+      "source": "Export/Components/mine_phase_charge.png",
+      "source_sha256": "f90841345fe2ed095afeea4e976a0c61036005a5189edcdfeca924181b464299",
+      "rgba_sha256": "63d2ec220544337d7f6dcefe2c5fb39f8957f0180b410b7a6140480148123e1e",
+      "source_rgba_sha256": "63d2ec220544337d7f6dcefe2c5fb39f8957f0180b410b7a6140480148123e1e",
+      "uv_pixel_centers": [
+        0.420166015625,
+        0.662353515625,
+        0.435302734375,
+        0.677490234375
+      ]
+    },
+    "Components/mine_phase_enraged": {
+      "x": 900,
+      "y": 1356,
+      "width": 32,
+      "height": 32,
+      "source": "Export/Components/mine_phase_enraged.png",
+      "source_sha256": "70a6e37f088b34483aeb1ca0faf34d891869523548d3074ebf1bd8a4f8f47f1d",
+      "rgba_sha256": "3e3f967704e0733acd1e9716c56af3b1d56dd315381c073c12eb3a2e1fd1a0cb",
+      "source_rgba_sha256": "3e3f967704e0733acd1e9716c56af3b1d56dd315381c073c12eb3a2e1fd1a0cb",
+      "uv_pixel_centers": [
+        0.439697265625,
+        0.662353515625,
+        0.454833984375,
+        0.677490234375
+      ]
+    },
+    "Components/mine_phase_volley": {
+      "x": 940,
+      "y": 1356,
+      "width": 32,
+      "height": 32,
+      "source": "Export/Components/mine_phase_volley.png",
+      "source_sha256": "160faa81dbd595d43a7e390b307ce747949ace0752fe82b7cb65071d5895c6dd",
+      "rgba_sha256": "d60dcf3804da31bf8a940aedba812e6ef6a22365ee24e494c17ea61ce94460ec",
+      "source_rgba_sha256": "d60dcf3804da31bf8a940aedba812e6ef6a22365ee24e494c17ea61ce94460ec",
+      "uv_pixel_centers": [
+        0.459228515625,
+        0.662353515625,
+        0.474365234375,
         0.677490234375
       ]
     },
     "Components/world_keycap_e": {
-      "x": 516,
+      "x": 980,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2574,14 +2687,14 @@
       "rgba_sha256": "ac3305dcf6c8229e26eafa7b8052a0ecc892375d16d579114fa048272dd4bb43",
       "source_rgba_sha256": "ac3305dcf6c8229e26eafa7b8052a0ecc892375d16d579114fa048272dd4bb43",
       "uv_pixel_centers": [
-        0.252197265625,
+        0.478759765625,
         0.662353515625,
-        0.267333984375,
+        0.493896484375,
         0.677490234375
       ]
     },
     "Components/world_keycap_e_active": {
-      "x": 556,
+      "x": 1020,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2590,14 +2703,14 @@
       "rgba_sha256": "baf804a46ff9eeff1e9043f6428151b0c2e44e9956701af9323a78f109690191",
       "source_rgba_sha256": "baf804a46ff9eeff1e9043f6428151b0c2e44e9956701af9323a78f109690191",
       "uv_pixel_centers": [
-        0.271728515625,
+        0.498291015625,
         0.662353515625,
-        0.286865234375,
+        0.513427734375,
         0.677490234375
       ]
     },
     "Icons/interact_door": {
-      "x": 596,
+      "x": 1060,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2606,14 +2719,14 @@
       "rgba_sha256": "9bfb0e46a04744e7f047a058e3a4a8363d34e262c02cf0a183c48e008d2e9b5f",
       "source_rgba_sha256": "9bfb0e46a04744e7f047a058e3a4a8363d34e262c02cf0a183c48e008d2e9b5f",
       "uv_pixel_centers": [
-        0.291259765625,
+        0.517822265625,
         0.662353515625,
-        0.306396484375,
+        0.532958984375,
         0.677490234375
       ]
     },
     "Icons/interact_hack": {
-      "x": 636,
+      "x": 1100,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2622,14 +2735,14 @@
       "rgba_sha256": "c0cffed048d48a36329238967b1a0d602984ab08b5ac9b8b1f43fc73509536b5",
       "source_rgba_sha256": "c0cffed048d48a36329238967b1a0d602984ab08b5ac9b8b1f43fc73509536b5",
       "uv_pixel_centers": [
-        0.310791015625,
+        0.537353515625,
         0.662353515625,
-        0.325927734375,
+        0.552490234375,
         0.677490234375
       ]
     },
     "Icons/interact_quest": {
-      "x": 676,
+      "x": 1140,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2638,14 +2751,14 @@
       "rgba_sha256": "92e6fe0b981d5692a45493c9bb258f6db601a9ab29eadf9ffeebccaa4f654045",
       "source_rgba_sha256": "92e6fe0b981d5692a45493c9bb258f6db601a9ab29eadf9ffeebccaa4f654045",
       "uv_pixel_centers": [
-        0.330322265625,
+        0.556884765625,
         0.662353515625,
-        0.345458984375,
+        0.572021484375,
         0.677490234375
       ]
     },
     "Icons/interact_salvage": {
-      "x": 716,
+      "x": 1180,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2654,14 +2767,14 @@
       "rgba_sha256": "a7908936e9fa127704c1e2af0a497af40325d7852b8074848b97ea0faab2aa85",
       "source_rgba_sha256": "a7908936e9fa127704c1e2af0a497af40325d7852b8074848b97ea0faab2aa85",
       "uv_pixel_centers": [
-        0.349853515625,
+        0.576416015625,
         0.662353515625,
-        0.364990234375,
+        0.591552734375,
         0.677490234375
       ]
     },
     "Icons/interact_talk": {
-      "x": 756,
+      "x": 1220,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2670,14 +2783,14 @@
       "rgba_sha256": "8dd634b7b1a9ce8960820a610911b6be305a2fd99741f749822ea58a9cfff5c8",
       "source_rgba_sha256": "8dd634b7b1a9ce8960820a610911b6be305a2fd99741f749822ea58a9cfff5c8",
       "uv_pixel_centers": [
-        0.369384765625,
+        0.595947265625,
         0.662353515625,
-        0.384521484375,
+        0.611083984375,
         0.677490234375
       ]
     },
     "Icons/interact_vehicle": {
-      "x": 796,
+      "x": 1260,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2686,14 +2799,14 @@
       "rgba_sha256": "1eb6035877da9d307d0abdd02a020dbd197f8a8916b4dc701b6e120b45482de1",
       "source_rgba_sha256": "1eb6035877da9d307d0abdd02a020dbd197f8a8916b4dc701b6e120b45482de1",
       "uv_pixel_centers": [
-        0.388916015625,
+        0.615478515625,
         0.662353515625,
-        0.404052734375,
+        0.630615234375,
         0.677490234375
       ]
     },
     "Icons/map_cluster_subquest": {
-      "x": 836,
+      "x": 1300,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2702,14 +2815,14 @@
       "rgba_sha256": "a60f6e0fdef9d53d960cf851a043cbc8a9ccca7ee8912296a584dc8509fd9f08",
       "source_rgba_sha256": "a60f6e0fdef9d53d960cf851a043cbc8a9ccca7ee8912296a584dc8509fd9f08",
       "uv_pixel_centers": [
-        0.408447265625,
+        0.635009765625,
         0.662353515625,
-        0.423583984375,
+        0.650146484375,
         0.677490234375
       ]
     },
     "Icons/map_planet_view": {
-      "x": 876,
+      "x": 1340,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2718,14 +2831,14 @@
       "rgba_sha256": "8f7946552f108a81924d1c33ffda9d82fce6c9fa76d262609da487b9520ca326",
       "source_rgba_sha256": "8f7946552f108a81924d1c33ffda9d82fce6c9fa76d262609da487b9520ca326",
       "uv_pixel_centers": [
-        0.427978515625,
+        0.654541015625,
         0.662353515625,
-        0.443115234375,
+        0.669677734375,
         0.677490234375
       ]
     },
     "Icons/map_space_view": {
-      "x": 916,
+      "x": 1380,
       "y": 1356,
       "width": 32,
       "height": 32,
@@ -2734,14 +2847,14 @@
       "rgba_sha256": "4c27af7e8320b8b1571576cc39ce8d876818c60b4de348625c3b759b197d495e",
       "source_rgba_sha256": "4c27af7e8320b8b1571576cc39ce8d876818c60b4de348625c3b759b197d495e",
       "uv_pixel_centers": [
-        0.447509765625,
+        0.674072265625,
         0.662353515625,
-        0.462646484375,
+        0.689208984375,
         0.677490234375
       ]
     },
     "Components/minigame_timing_target": {
-      "x": 956,
+      "x": 1420,
       "y": 1356,
       "width": 24,
       "height": 32,
@@ -2750,14 +2863,62 @@
       "rgba_sha256": "a0ec1b1918eaf6616a200911ba4ed0796dc2b75a10cebe4deba9c7dd84b75ef4",
       "source_rgba_sha256": "a0ec1b1918eaf6616a200911ba4ed0796dc2b75a10cebe4deba9c7dd84b75ef4",
       "uv_pixel_centers": [
-        0.467041015625,
+        0.693603515625,
         0.662353515625,
-        0.478271484375,
+        0.704833984375,
         0.677490234375
       ]
     },
+    "Components/mine_strike_empty": {
+      "x": 1452,
+      "y": 1356,
+      "width": 24,
+      "height": 24,
+      "source": "Export/Components/mine_strike_empty.png",
+      "source_sha256": "7c49abb244e58721abbd346c1b44e6b5fa6009ff2410f3e6580fda300636b2ae",
+      "rgba_sha256": "63db9a153f660119fd583389b415215145da6e35dfa305e22b80a1a1ed0202d0",
+      "source_rgba_sha256": "63db9a153f660119fd583389b415215145da6e35dfa305e22b80a1a1ed0202d0",
+      "uv_pixel_centers": [
+        0.709228515625,
+        0.662353515625,
+        0.720458984375,
+        0.673583984375
+      ]
+    },
+    "Components/mine_strike_failed": {
+      "x": 1484,
+      "y": 1356,
+      "width": 24,
+      "height": 24,
+      "source": "Export/Components/mine_strike_failed.png",
+      "source_sha256": "caa27b7f7d1f6c289d9656a399ae76c683fb190f20acf2f81dba15c0b209fccf",
+      "rgba_sha256": "b2885341f6a7b4f14d451fbf574e2a0be35b1b0fec9b5449f363e52d5c487634",
+      "source_rgba_sha256": "b2885341f6a7b4f14d451fbf574e2a0be35b1b0fec9b5449f363e52d5c487634",
+      "uv_pixel_centers": [
+        0.724853515625,
+        0.662353515625,
+        0.736083984375,
+        0.673583984375
+      ]
+    },
+    "Components/mine_boss_health_track": {
+      "x": 1516,
+      "y": 1356,
+      "width": 256,
+      "height": 16,
+      "source": "Export/Components/mine_boss_health_track.png",
+      "source_sha256": "db5166abbfbdad9e2fe644826f4b1b3cbe3b022cc7d768596e0a0b9f9538cff9",
+      "rgba_sha256": "c45287a961fc2b8361dd119c32e665994d3f7689860caaa05ee491645f81c0b1",
+      "source_rgba_sha256": "c45287a961fc2b8361dd119c32e665994d3f7689860caaa05ee491645f81c0b1",
+      "uv_pixel_centers": [
+        0.740478515625,
+        0.662353515625,
+        0.864990234375,
+        0.669677734375
+      ]
+    },
     "Components/hud_health_track": {
-      "x": 988,
+      "x": 1780,
       "y": 1356,
       "width": 224,
       "height": 16,
@@ -2766,14 +2927,14 @@
       "rgba_sha256": "a8ec330d8aa738a64fe4248cb12bcd1d3b728e19cfff00eb805e98f99986741b",
       "source_rgba_sha256": "a8ec330d8aa738a64fe4248cb12bcd1d3b728e19cfff00eb805e98f99986741b",
       "uv_pixel_centers": [
-        0.482666015625,
+        0.869384765625,
         0.662353515625,
-        0.591552734375,
+        0.978271484375,
         0.669677734375
       ]
     },
     "Components/fade_overlay": {
-      "x": 1220,
+      "x": 2012,
       "y": 1356,
       "width": 16,
       "height": 16,
@@ -2782,15 +2943,15 @@
       "rgba_sha256": "3afa4bd6428ef80a2157bcd93bd31c71a55d5530fd7928b2406bf5fdb387591e",
       "source_rgba_sha256": "3afa4bd6428ef80a2157bcd93bd31c71a55d5530fd7928b2406bf5fdb387591e",
       "uv_pixel_centers": [
-        0.595947265625,
+        0.982666015625,
         0.662353515625,
-        0.603271484375,
+        0.989990234375,
         0.669677734375
       ]
     },
     "Components/hud_reload_track": {
-      "x": 1244,
-      "y": 1356,
+      "x": 4,
+      "y": 1396,
       "width": 156,
       "height": 14,
       "source": "Export/Components/hud_reload_track.png",
@@ -2798,15 +2959,15 @@
       "rgba_sha256": "3578b7ceb99009170fae613d7fec00c1403b88909f08a389eff0dfa36331b410",
       "source_rgba_sha256": "3578b7ceb99009170fae613d7fec00c1403b88909f08a389eff0dfa36331b410",
       "uv_pixel_centers": [
-        0.607666015625,
-        0.662353515625,
-        0.683349609375,
-        0.668701171875
+        0.002197265625,
+        0.681884765625,
+        0.077880859375,
+        0.688232421875
       ]
     },
     "Components/hud_health_fill": {
-      "x": 1408,
-      "y": 1356,
+      "x": 168,
+      "y": 1396,
       "width": 220,
       "height": 12,
       "source": "Export/Components/hud_health_fill.png",
@@ -2814,15 +2975,15 @@
       "rgba_sha256": "07006f261afad82f6e852b85bac1bed06b005a18bafd6fe7f270de596a92d1a2",
       "source_rgba_sha256": "07006f261afad82f6e852b85bac1bed06b005a18bafd6fe7f270de596a92d1a2",
       "uv_pixel_centers": [
-        0.687744140625,
-        0.662353515625,
-        0.794677734375,
-        0.667724609375
+        0.082275390625,
+        0.681884765625,
+        0.189208984375,
+        0.687255859375
       ]
     },
     "Components/hud_ammo_pip": {
-      "x": 1636,
-      "y": 1356,
+      "x": 396,
+      "y": 1396,
       "width": 11,
       "height": 12,
       "source": "Export/Components/hud_ammo_pip.png",
@@ -2830,15 +2991,15 @@
       "rgba_sha256": "8a132ae11ea4395c0a31541480fee5d2ab492da54c44b4c6bf5a96c552a1ac1f",
       "source_rgba_sha256": "8a132ae11ea4395c0a31541480fee5d2ab492da54c44b4c6bf5a96c552a1ac1f",
       "uv_pixel_centers": [
-        0.799072265625,
-        0.662353515625,
-        0.803955078125,
-        0.667724609375
+        0.193603515625,
+        0.681884765625,
+        0.198486328125,
+        0.687255859375
       ]
     },
     "Components/hud_ammo_pip_empty": {
-      "x": 1655,
-      "y": 1356,
+      "x": 415,
+      "y": 1396,
       "width": 11,
       "height": 12,
       "source": "Export/Components/hud_ammo_pip_empty.png",
@@ -2846,15 +3007,31 @@
       "rgba_sha256": "79b2d6af8ece1285f3266bb2869610f75aa6636f063830c0cda03c6fad14f0cc",
       "source_rgba_sha256": "79b2d6af8ece1285f3266bb2869610f75aa6636f063830c0cda03c6fad14f0cc",
       "uv_pixel_centers": [
-        0.808349609375,
-        0.662353515625,
-        0.813232421875,
-        0.667724609375
+        0.202880859375,
+        0.681884765625,
+        0.207763671875,
+        0.687255859375
+      ]
+    },
+    "Components/mine_boss_absorb_track": {
+      "x": 434,
+      "y": 1396,
+      "width": 256,
+      "height": 10,
+      "source": "Export/Components/mine_boss_absorb_track.png",
+      "source_sha256": "0552cfd93626c3e4576e5a19f485b15f877e4ac91fdf76daa4f06d9a7bd9568a",
+      "rgba_sha256": "a7b57ae5e035e556e02d427f2e73dd2c0268a5784dd73056ab227c66e7e52379",
+      "source_rgba_sha256": "a7b57ae5e035e556e02d427f2e73dd2c0268a5784dd73056ab227c66e7e52379",
+      "uv_pixel_centers": [
+        0.212158203125,
+        0.681884765625,
+        0.336669921875,
+        0.686279296875
       ]
     },
     "Components/hud_heat_track": {
-      "x": 1674,
-      "y": 1356,
+      "x": 698,
+      "y": 1396,
       "width": 169,
       "height": 10,
       "source": "Export/Components/hud_heat_track.png",
@@ -2862,15 +3039,15 @@
       "rgba_sha256": "fad3c1a7e8dc84860ef8eb3d380ad16b7a86b2bf6ba09070e48c4698dee04cdb",
       "source_rgba_sha256": "fad3c1a7e8dc84860ef8eb3d380ad16b7a86b2bf6ba09070e48c4698dee04cdb",
       "uv_pixel_centers": [
-        0.817626953125,
-        0.662353515625,
-        0.899658203125,
-        0.666748046875
+        0.341064453125,
+        0.681884765625,
+        0.423095703125,
+        0.686279296875
       ]
     },
     "Components/hud_reload_fill": {
-      "x": 1851,
-      "y": 1356,
+      "x": 875,
+      "y": 1396,
       "width": 152,
       "height": 10,
       "source": "Export/Components/hud_reload_fill.png",
@@ -2878,15 +3055,15 @@
       "rgba_sha256": "3c3ef367e61ea9a4df661901909f0cf513ab3023a770732604705608bed3d707",
       "source_rgba_sha256": "3c3ef367e61ea9a4df661901909f0cf513ab3023a770732604705608bed3d707",
       "uv_pixel_centers": [
-        0.904052734375,
-        0.662353515625,
-        0.977783203125,
-        0.666748046875
+        0.427490234375,
+        0.681884765625,
+        0.501220703125,
+        0.686279296875
       ]
     },
     "Components/activity_page_dot": {
-      "x": 2011,
-      "y": 1356,
+      "x": 1035,
+      "y": 1396,
       "width": 10,
       "height": 10,
       "source": "Export/Components/activity_page_dot.png",
@@ -2894,14 +3071,14 @@
       "rgba_sha256": "e31b903980500e4999f5bdf9f59ff2b374c2b115405a0e609f9b14a631a6de90",
       "source_rgba_sha256": "e31b903980500e4999f5bdf9f59ff2b374c2b115405a0e609f9b14a631a6de90",
       "uv_pixel_centers": [
-        0.982177734375,
-        0.662353515625,
-        0.986572265625,
-        0.666748046875
+        0.505615234375,
+        0.681884765625,
+        0.510009765625,
+        0.686279296875
       ]
     },
     "Components/gauge_critical": {
-      "x": 4,
+      "x": 1053,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -2910,9 +3087,9 @@
       "rgba_sha256": "1711e39a2593f3ad5b66e158ebc6d567a53a503c5e3893b5cb6fbcb01647e512",
       "source_rgba_sha256": "90ac07c546c65595a67d759557c7fd771d382839ba589e3444464806c9b31693",
       "uv_pixel_centers": [
-        0.002197265625,
+        0.514404296875,
         0.681884765625,
-        0.064208984375,
+        0.576416015625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -2925,7 +3102,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_experience": {
-      "x": 140,
+      "x": 1189,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -2934,9 +3111,9 @@
       "rgba_sha256": "1c7c3d1e470661129c3bf290d779f9e95c371ece5b57f97cbf70f72d4189099d",
       "source_rgba_sha256": "932fe432f94e42052a89dcd4bcd3512ddf5fb0fd705008f4573e5e9baff6df24",
       "uv_pixel_centers": [
-        0.068603515625,
+        0.580810546875,
         0.681884765625,
-        0.130615234375,
+        0.642822265625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -2949,7 +3126,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_health": {
-      "x": 276,
+      "x": 1325,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -2958,9 +3135,9 @@
       "rgba_sha256": "1c7c3d1e470661129c3bf290d779f9e95c371ece5b57f97cbf70f72d4189099d",
       "source_rgba_sha256": "932fe432f94e42052a89dcd4bcd3512ddf5fb0fd705008f4573e5e9baff6df24",
       "uv_pixel_centers": [
-        0.135009765625,
+        0.647216796875,
         0.681884765625,
-        0.197021484375,
+        0.709228515625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -2973,7 +3150,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_heat": {
-      "x": 412,
+      "x": 1461,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -2982,9 +3159,9 @@
       "rgba_sha256": "3ccdf163342abe2061ec110d89c27581f5951439d4fe30dd5ce569d814476308",
       "source_rgba_sha256": "8501b818d7666b4aaea5a7a012b24ff3469072943f4d9ddf0ceda354fa709acc",
       "uv_pixel_centers": [
-        0.201416015625,
+        0.713623046875,
         0.681884765625,
-        0.263427734375,
+        0.775634765625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -2997,7 +3174,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_reload": {
-      "x": 548,
+      "x": 1597,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -3006,9 +3183,9 @@
       "rgba_sha256": "3ccdf163342abe2061ec110d89c27581f5951439d4fe30dd5ce569d814476308",
       "source_rgba_sha256": "8501b818d7666b4aaea5a7a012b24ff3469072943f4d9ddf0ceda354fa709acc",
       "uv_pixel_centers": [
-        0.267822265625,
+        0.780029296875,
         0.681884765625,
-        0.329833984375,
+        0.842041015625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -3021,7 +3198,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_scan": {
-      "x": 684,
+      "x": 1733,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -3030,9 +3207,9 @@
       "rgba_sha256": "8675ce45c9987953068744ab86ed87cdc6a222c5b08fb794a2d4cb3640889c9b",
       "source_rgba_sha256": "ce758dbcbc5269899d046c3ce461c76c5acdf812d4b54c3ed5592f630b772bcb",
       "uv_pixel_centers": [
-        0.334228515625,
+        0.846435546875,
         0.681884765625,
-        0.396240234375,
+        0.908447265625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -3045,7 +3222,7 @@
       "alpha_bleed_px": 2
     },
     "Components/gauge_track": {
-      "x": 820,
+      "x": 1869,
       "y": 1396,
       "width": 128,
       "height": 8,
@@ -3054,9 +3231,9 @@
       "rgba_sha256": "30da59daf8b45abd967e82a10fa6099a4de62a708472e784d978c79654600ede",
       "source_rgba_sha256": "68a22a647bec107cbf145186caa2f983c36e57f38b0d834ba16032d95d30301e",
       "uv_pixel_centers": [
-        0.400634765625,
+        0.912841796875,
         0.681884765625,
-        0.462646484375,
+        0.974853515625,
         0.685302734375
       ],
       "nine_slice_ltrb": [
@@ -3069,8 +3246,8 @@
       "alpha_bleed_px": 2
     },
     "Components/hud_heat_fill": {
-      "x": 956,
-      "y": 1396,
+      "x": 4,
+      "y": 1418,
       "width": 165,
       "height": 6,
       "source": "Export/Components/hud_heat_fill.png",
@@ -3078,15 +3255,15 @@
       "rgba_sha256": "c0cb14bc3db2d635de021666ab6dc0935a7ae84378b265372f16ff99c37a0727",
       "source_rgba_sha256": "c0cb14bc3db2d635de021666ab6dc0935a7ae84378b265372f16ff99c37a0727",
       "uv_pixel_centers": [
-        0.467041015625,
-        0.681884765625,
-        0.547119140625,
-        0.684326171875
+        0.002197265625,
+        0.692626953125,
+        0.082275390625,
+        0.695068359375
       ]
     },
     "Components/hud_reticle_arm": {
-      "x": 1129,
-      "y": 1396,
+      "x": 177,
+      "y": 1418,
       "width": 14,
       "height": 6,
       "source": "Export/Components/hud_reticle_arm.png",
@@ -3094,15 +3271,15 @@
       "rgba_sha256": "9ddf8cf45e8fa08fc37cf7104ee378435d353b976db989e11c3bec84a6602833",
       "source_rgba_sha256": "9ddf8cf45e8fa08fc37cf7104ee378435d353b976db989e11c3bec84a6602833",
       "uv_pixel_centers": [
-        0.551513671875,
-        0.681884765625,
-        0.557861328125,
-        0.684326171875
+        0.086669921875,
+        0.692626953125,
+        0.093017578125,
+        0.695068359375
       ]
     },
     "Components/panel_accent": {
-      "x": 1151,
-      "y": 1396,
+      "x": 199,
+      "y": 1418,
       "width": 32,
       "height": 4,
       "source": "Export/Components/panel_accent.png",
@@ -3110,16 +3287,16 @@
       "rgba_sha256": "0ad1bf0688e7a16ebceb31e6a4800851a3f5462726b2699e673fd1ead2b11147",
       "source_rgba_sha256": "432ad82b4f637a935ed33b9d2c57bb0849540b1b220f440ae6bcb46390ef7a16",
       "uv_pixel_centers": [
-        0.562255859375,
-        0.681884765625,
-        0.577392578125,
-        0.683349609375
+        0.097412109375,
+        0.692626953125,
+        0.112548828125,
+        0.694091796875
       ],
       "alpha_bleed_px": 2
     },
     "Components/divider": {
-      "x": 1191,
-      "y": 1396,
+      "x": 239,
+      "y": 1418,
       "width": 128,
       "height": 1,
       "source": "Export/Components/divider.png",
@@ -3127,10 +3304,10 @@
       "rgba_sha256": "a8e744aaf389eb588dd1bbdb2195093a800f5ee84173285f17ce69dc438cee81",
       "source_rgba_sha256": "a8e744aaf389eb588dd1bbdb2195093a800f5ee84173285f17ce69dc438cee81",
       "uv_pixel_centers": [
-        0.581787109375,
-        0.681884765625,
-        0.643798828125,
-        0.681884765625
+        0.116943359375,
+        0.692626953125,
+        0.178955078125,
+        0.692626953125
       ]
     }
   },

@@ -1731,7 +1731,7 @@ void TestQuestAndResources()
     }
     assert(quest.Advance(game::MineQuestStage::ShowRecord));
     draw();
-    assert(graph.Find("marker/city-receiver") && !graph.Find("marker/jet-bike") && !graph.Find("marker/lia"));
+    assert(graph.Find("marker/lia") && !graph.Find("marker/jet-bike") && !graph.Find("marker/city-receiver"));
     assert(quest.Advance(game::MineQuestStage::CheckCityRelay));
     draw();
     assert(graph.Find("marker/jet-bike") && !graph.Find("marker/city-receiver"));
@@ -2060,6 +2060,74 @@ void QualityCaptures(const std::filesystem::path &output)
     game::SceneManager::Get(game::SceneKind::Mine);
     static_cast<game::MineScene &>(game::SceneManager::Get(game::SceneKind::Mine)).DrawDarkness();
     Save(output / "mine-wall-lighting.bmp");
+}
+void TestEncounterDelivery(const std::filesystem::path &output)
+{
+    auto &renderer = GameRenderer::Get().Backend();
+    assert(renderer.HasEncounterEffects());
+    const auto *model = ModelLibrary::ColonyV4("RuinGuardianBoss_v4");
+    assert(model && ResourceAssets::Get(model->resourceId).boneCount > 0);
+    CharacterPose pose{};
+    pose.authoredClip = "Guardian_Energy_Tell";
+    SkinMatrices start, finish;
+    ResourceAssets::Sample(model->resourceId, &pose, start);
+    pose.authoredTime = 1.3f;
+    ResourceAssets::Sample(model->resourceId, &pose, finish);
+    assert(start != finish);
+
+    const std::array<RenderPoint, 4> quad{{{540,300,0}, {740,300,0}, {740,500,0}, {540,500,0}}};
+    auto draw = [&](bool blocked) {
+        Begin();
+        glDepthMask(GL_TRUE);
+        glClearColor(0,0,0,1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (blocked)
+        {
+            renderqueue::Depth(true);
+            renderqueue::PushMatrix();
+            renderqueue::Translate(0,0,128.f);
+            Drawing::DrawRectangle(600,360,80,80,{0,1,0});
+            renderqueue::PopMatrix();
+        }
+        renderer.DrawEncounterEffect(quad, EncounterEffect::EnrageCore, {1,0,0,1});
+        return Pixels();
+    };
+    const size_t pixel = size_t((kCanvasHeight - 401) * kCanvasWidth + 640) * 4;
+    const auto visible = draw(false);
+    const auto occluded = draw(true);
+    assert(visible[pixel] > 100 && occluded[pixel] < 10 && occluded[pixel + 1] > 180);
+
+    auto &game = Game::Get();
+    game.Reset();
+    auto &world = game.GetState();
+    auto &mine = game::GameLevels::Mine();
+    mine.Enter(true);
+    mine.AwakenRuinBoss();
+    auto &enemy = mine.GetState().enemies.back();
+    world.playerPosition = world.cameraPosition = {enemy.position.x + 2.f, enemy.position.y + 2.f};
+    enemy.phase = game::MineAttackPhase::EnergyWindup;
+    enemy.patternSeconds = 1.f;
+    enemy.phaseAge = 1.f;
+    enemy.safeZones = {{{enemy.position.x+4.2f,enemy.position.y}, {enemy.position.x,enemy.position.y+4.2f},
+                        {enemy.position.x-4.2f,enemy.position.y}}};
+    auto drawMine = [&]() {
+        Begin();
+        auto &scene = static_cast<game::MineScene &>(game::SceneManager::Get(game::SceneKind::Mine));
+        scene.Draw();
+        renderer.EndScene(0);
+        scene.DrawDarkness();
+        MineHud hud;
+        hud.Draw();
+    };
+    drawMine();
+    Save(output / "mine-guardian-burst.bmp");
+    FieldMinigame::Begin(FieldMinigameKind::ExtractionTiming, "프리즘 수정맥 정밀 채굴",
+                         "핵심 절단 지점에 맞춰 드릴을 작동하세요.", 37, {}, {}, 3, 1);
+    drawMine();
+    FieldMinigame::Draw();
+    Save(output / "mine-extraction.bmp");
+    FieldMinigame::Cancel();
+    game.Reset();
 }
 void CaptureDistrictAndBodies(const std::filesystem::path &output)
 {
@@ -3197,6 +3265,17 @@ void BenchmarkQuality(const std::filesystem::path &output)
 int main(int argc, char **argv)
 {
     useGlfwContext = argc > 2 && std::string(argv[argc - 1]) == "--glfw";
+    if (argc > 2 && std::string(argv[1]) == "--encounter-delivery")
+    {
+        OffscreenContext context;
+        GameRenderer::Get().Initialize();
+        const std::filesystem::path output = argv[2];
+        std::filesystem::create_directories(output);
+        TestEncounterDelivery(output);
+        GameRenderer::Get().Shutdown();
+        std::cout << "Encounter animation, depth-tested VFX atlas and mine HUD capture checks passed.\n";
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--civic-only")
     {
         OffscreenContext context;

@@ -57,8 +57,10 @@ class RenderAssets
     unsigned int AssetOrmArray() const;
     unsigned int DamageMaskTexture() const;
     unsigned int EffectMasksTexture() const;
+    unsigned int EncounterEffectsTexture() const;
     unsigned int WaterFlowTexture() const;
     unsigned int PlanetAlbedoTexture(const std::string &planetId) const;
+    unsigned int GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const;
     unsigned int PlanetCloudTexture(const std::string &planetId) const;
     unsigned int PlanetRingTexture(const std::string &planetId) const;
     unsigned int SpaceNebulaTexture() const;

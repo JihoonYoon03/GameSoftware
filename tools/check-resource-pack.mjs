@@ -80,7 +80,7 @@ const bankCount = u32(), banks = [];
 assert.equal(bankCount, manifest.animationBanks);
 assert.ok(bankCount > 0 && bankCount <= 512);
 for (let bank = 0; bank < bankCount; ++bank) {
-    const bones = u32(), clips = u32(), clipNames = [], gear = new Map();
+    const bones = u32(), clips = u32(), clipNames = [], gear = new Map(), clipTiming = new Map();
     assert.ok(bones > 0 && bones < 72 && clips > 0 && clips <= maxAnimationClips);
     const boneNames = [];
     for (let j = 0; j < bones; ++j) {
@@ -98,6 +98,7 @@ for (let bank = 0; bank < bankCount; ++bank) {
         const name = text(); clipNames.push(name);
         const frames = u32(), [duration] = floats(1);
         assert.ok(frames >= 2 && frames <= 10000 && duration > 0);
+        clipTiming.set(name, { frames, duration });
         const matrices = floats(frames * bones * 16); floats(frames * 3);
         if (bones === 17 && ['Aircraft_Reference', 'Cruise'].includes(name))
             gear.set(name, [...matrices.slice(11 * 16, 12 * 16), ...matrices.slice(16 * 16, 17 * 16)]);
@@ -105,7 +106,7 @@ for (let bank = 0; bank < bankCount; ++bank) {
     }
     assert.equal(new Set(clipNames).size, clips);
     for (const sample of samples) assert.ok(clipNames.includes(sample));
-    banks.push({ bones, clipNames, gear });
+    banks.push({ bones, clipNames, gear, clipTiming });
 }
 const signalDigests = new Set();
 assert.equal(count, manifest.assets.length);
@@ -282,6 +283,20 @@ for (const id of ['Coupe', 'Courier']) {
     assert.ok(asset.lods.shadow < asset.lods.lod0);
 }
 const colonyV4 = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/colony_v4_assets.json')));
+const encounters = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/encounter_v4.json')));
+for (const [id, entry] of Object.entries(encounters.assets)) {
+    const report = manifest.assets.find(asset => asset.name === 'colony_v4/' + id);
+    assert.ok(report, 'Encounter asset missing: ' + id);
+    for (const [runtime, source] of Object.entries({ lod0: 'LOD0', lod1: 'LOD1', lod2: 'LOD2', shadow: 'ShadowProxy' })) {
+        assert.equal(report.lods[runtime], entry.lods[source].triangles, `${id}: authored ${source} was not preserved`);
+    }
+    assert.deepEqual(report.clips, Object.keys(entry.clips), 'Missing authored encounter animation: ' + id);
+    for (const [name, clip] of Object.entries(entry.clips)) {
+        const { frames, duration } = banks[report.animationBank - 1].clipTiming.get(name);
+        assert.ok(Math.abs(duration - clip.seconds) < .001 && frames === Math.round(duration * encounters.baked_rate_hz) + 1,
+            'Changed encounter animation timing: ' + name);
+    }
+}
 function colonyBuildingSource(id) {
     const file = colonyV4.buildings[id]?.levels?.LOD0?.file;
     assert.ok(file, 'Missing ColonyV4 building: ' + id);

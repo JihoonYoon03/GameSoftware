@@ -456,8 +456,13 @@ void PlanetParty::Update(float seconds)
         }
         bool simulated = (member.place == CompanionPlace::Mine && g.IsSurfaceMine()) ||
                          (member.place == CompanionPlace::Frontier && field.IsActive());
-        if (simulated || seconds <= 0)
+        if (simulated)
         {
+            continue;
+        }
+        if (seconds <= 0)
+        {
+            member.walking = false;
             continue;
         }
         auto &combat = member.combat;
@@ -601,6 +606,7 @@ void PlanetParty::Update(float seconds)
                                std::abs(member.position.altitudeMeters - target.altitudeMeters) > 3)
                             : !member.motion.Follow(float(distance / 2), float(stopDistance / 2)))
         {
+            member.motion.Update({}, {}, seconds);
             continue;
         }
         auto frame = G::Frame(member.position);
@@ -612,14 +618,24 @@ void PlanetParty::Update(float seconds)
             angle += G::Pi;
         }
         // Bounded steps and steering check local obstacles without per-frame global pathfinding.
+        // Only accept a lateral sidestep if it actually makes progress toward the goal so companions
+        // never pace in place against walls/vehicles with walking animation stuck on.
+        bool stepped = false;
         for (double turn : {0., -.45, .45, -.9, .9, -G::Pi / 2, G::Pi / 2})
         {
             auto candidate =
                 G::Advance(frame, std::cos(angle + turn) * step, std::sin(angle + turn) * step, radius)
                     .origin;
+            const double candDist = G::Distance(radius, candidate, target);
+            const bool makesProgress = waitingForPilot ? (candDist > distance + step * .15)
+                                                       : (candDist < distance - step * .15);
+            if (!makesProgress && std::abs(turn) > .5)
+            {
+                continue;
+            }
             const bool leavingAircraft = waitingForPilot &&
                                          aircraft.Contains(*g.Surface(), member.position, .4) &&
-                                         G::Distance(radius, candidate, target) > distance;
+                                         candDist > distance;
             if (Clear(candidate, int(i), leavingAircraft))
             {
                 candidate.altitudeMeters = g.Surface()->Stream().Contact(candidate).heightMeters;
@@ -630,8 +646,14 @@ void PlanetParty::Update(float seconds)
                 member.position = candidate;
                 member.walking = true;
                 member.motion.Update({}, {float(step / 2), 0}, seconds);
+                stepped = true;
                 break;
             }
+        }
+        if (!stepped)
+        {
+            member.walking = false;
+            member.motion.Update({}, {}, seconds);
         }
     }
     Publish();
@@ -684,9 +706,15 @@ void PlanetParty::Arrive(const std::array<bool, 2> &travelers)
             continue;
         }
         bool placed = false;
+        // Prefer flanking and rear offsets over directly in front (+X) so arriving companions
+        // do not immediately block the player's forward path or mounted vehicle.
+        const unsigned order0[8] = {2, 6, 3, 5, 4, 1, 7, 0};
+        const unsigned order1[8] = {6, 2, 5, 3, 4, 7, 1, 0};
+        const unsigned *order = (i % 2 == 0) ? order0 : order1;
         auto tryRing = [&](unsigned ring) {
-            for (unsigned j = 0; j < 8; ++j)
+            for (unsigned step = 0; step < 8; ++step)
             {
+                const unsigned j = order[step];
                 auto candidate = world::SurfaceGeometry::Advance(
                                      g.Surface()->Pose(), ring * std::cos(j * world::SurfaceGeometry::Pi / 4),
                                      ring * std::sin(j * world::SurfaceGeometry::Pi / 4),
@@ -1327,10 +1355,12 @@ void TrafficSystem::Reset()
 }
 bool TrafficSystem::OutsideView(Vector2 p, Vector2 camera, float padding, float altitude)
 {
+    const float width = WorldCamera::LogicalWidth();
     Vector2 screen = WorldCamera::ToViewport(
-        {kCanvasWidth * .5f + (p.x - p.y - camera.x + camera.y) * 36,
-         kCanvasHeight * .57f + (p.x + p.y - camera.x - camera.y) * 18 - altitude * 44});
-    return screen.x < -padding || screen.x > kCanvasWidth + padding || screen.y < -padding ||
+        {width * .5f + (p.x - p.y - camera.x + camera.y) * 36,
+         kCanvasHeight * .57f + (p.x + p.y - camera.x - camera.y) * WorldCamera::IsoYScale() -
+             altitude * WorldCamera::IsoZScale()});
+    return screen.x < -padding || screen.x > width + padding || screen.y < -padding ||
            screen.y > kCanvasHeight + padding;
 }
 Vector2 TrafficSystem::RenderPosition(size_t index) const
@@ -2824,26 +2854,30 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
         double cosInner;
     };
     std::vector<TrafficSettlementClip> settlementClips;
+    std::vector<const world::GeneratedRegion *> clipSettlements;
     const bool rev5Traffic = input->layoutRevision >= 5 && !input->regions.empty();
     if (rev5Traffic)
     {
         for (const auto &region : input->regions)
         {
-            if (region.definition.kind != world::RegionKind::Settlement ||
-                region.center.space != world::SpaceKind::Surface)
+            if (region.center.space != world::SpaceKind::Surface)
             {
                 continue;
             }
-            double clipRadius = (std::max)(160., region.boundingRadiusMeters * .66);
-            if (input->cityCores)
+            if (region.definition.kind == world::RegionKind::Settlement)
             {
-                if (const auto *core = input->cityCores->Find(region.definition.id))
-                {
-                    clipRadius = (std::max)(clipRadius, core->radiusMeters + 100.);
-                }
+                clipSettlements.push_back(&region);
             }
-            settlementClips.push_back({region.center.position.normal,
-                                       std::cos((std::max)(10., clipRadius - 6.) / p.radiusMeters)});
+            else if (region.definition.kind == world::RegionKind::Outlaw ||
+                     region.definition.kind == world::RegionKind::AncientRuins ||
+                     region.definition.kind == world::RegionKind::Wilderness)
+            {
+                // Match WorldStreaming.cpp: stop outskirts traffic cleanly at the 26m paved road edge
+                // so vehicles never drive off-road into camps/ruins/N-0 outskirts and pile up.
+                constexpr double kCampClearMeters = 26.;
+                settlementClips.push_back({region.access.position.normal,
+                                           std::cos(kCampClearMeters / p.radiusMeters)});
+            }
         }
     }
     auto insideBuiltCity = [&](const world::SurfacePoint &pt) {
@@ -2854,10 +2888,95 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
                 return true;
             }
         }
+        for (const auto *reg : clipSettlements)
+        {
+            if (world::ContentLayout::InsideSettlementGrid(*input, *reg, pt, 10.))
+            {
+                return true;
+            }
+        }
         return false;
     };
     // Reserve node IDs well past macro nodes + CityCore portal markers (nodes.size() + kCityCount * 2).
     unsigned nextSyntheticNode = unsigned(input->nodes.size()) + unsigned(Overworld::kCityCount * 4) + 16u;
+
+    // Precompute rural highway node degrees so multi-road rural junctions use 12.5m roundabout curves.
+    std::vector<unsigned> macroRoadDeg(input->nodes.size(), 0u);
+    for (const auto &edge : input->connections)
+    {
+        if (edge.mode == world::RouteMode::Road && edge.from < macroRoadDeg.size() && edge.to < macroRoadDeg.size())
+        {
+            ++macroRoadDeg[edge.from];
+            ++macroRoadDeg[edge.to];
+        }
+    }
+
+    // CQ-04B (Rev 5+): Populate urban Ring Roads and arterials first so incoming highways can
+    // stitch directly onto the nearest Ring Road portal roundabout node.
+    struct PortalStitchNode
+    {
+        unsigned nodeId = 0;
+        world::SurfacePoint point;
+        double roundabout = 0.;
+    };
+    std::vector<PortalStitchNode> portalNodes;
+    if (rev5Traffic)
+    {
+        for (std::size_t rIdx = 0; rIdx < input->regions.size(); ++rIdx)
+        {
+            auto urbanRoutes = world::ContentLayout::TrafficRoutes(*input, rIdx);
+            if (urbanRoutes.empty())
+            {
+                continue;
+            }
+            const auto &regId = input->regions[rIdx].definition.id;
+            const unsigned baseNode = nextSyntheticNode;
+            unsigned maxLocal = 0;
+            for (auto &ur : urbanRoutes)
+            {
+                maxLocal = (std::max)(maxLocal, (std::max)(ur.fromNode, ur.toNode));
+                auto rid = world::WorldIdentity::ContentKey(p, regId, "traffic5." + ur.suffix);
+                PlanetTrafficRoute route{std::move(rid), baseNode + ur.fromNode, baseNode + ur.toNode,
+                                         false, std::move(ur.points)};
+                route.roundaboutFrom = ur.roundaboutFrom;
+                route.roundaboutTo = ur.roundaboutTo;
+                if (!route.points.empty())
+                {
+                    if (route.roundaboutFrom >= 18.)
+                    {
+                        portalNodes.push_back({route.from, route.points.front(), route.roundaboutFrom});
+                    }
+                    if (route.roundaboutTo >= 18.)
+                    {
+                        portalNodes.push_back({route.to, route.points.back(), route.roundaboutTo});
+                    }
+                }
+                add(std::move(route));
+            }
+            nextSyntheticNode = baseNode + maxLocal + 2u;
+        }
+    }
+    auto findPortalStitch = [&](const world::SurfacePoint &endPt, double &rbOut) -> std::optional<unsigned> {
+        unsigned bestNode = 0;
+        double bestDist = 42.;
+        double bestRb = 0.;
+        for (const auto &pn : portalNodes)
+        {
+            const double d = TG::Distance(p.radiusMeters, endPt, pn.point);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                bestNode = pn.nodeId;
+                bestRb = pn.roundabout;
+            }
+        }
+        if (bestDist < 42.)
+        {
+            rbOut = bestRb;
+            return bestNode;
+        }
+        return std::nullopt;
+    };
 
     for (size_t i = 0; i < input->connections.size(); ++i)
     {
@@ -2871,7 +2990,8 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
         {
             if (rev5Traffic)
             {
-                // Skip removed intra-settlement logical edges; clip intercity highways outside built Ring Roads.
+                // Skip removed intra-settlement logical edges; clip intercity highways outside built Ring Roads
+                // and unpaved camp perimeters with fine 8m substeps matching WorldStreaming.
                 bool intraSettlement = false;
                 if (edge.from < input->nodes.size() && edge.to < input->nodes.size() &&
                     input->nodes[edge.from].regionId == input->nodes[edge.to].regionId)
@@ -2888,12 +3008,48 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
                     auto flushSeg = [&](bool clippedEnd) {
                         if (seg.size() >= 2)
                         {
-                            const unsigned fNode = clippedStart ? nextSyntheticNode++ : edge.from;
-                            const unsigned tNode = clippedEnd ? nextSyntheticNode++ : edge.to;
+                            double rbFrom = 0., rbTo = 0.;
+                            unsigned fNode = edge.from;
+                            if (clippedStart)
+                            {
+                                if (auto stitched = findPortalStitch(seg.front(), rbFrom))
+                                {
+                                    fNode = *stitched;
+                                }
+                                else
+                                {
+                                    fNode = nextSyntheticNode++;
+                                }
+                            }
+                            else if (edge.from < macroRoadDeg.size() && macroRoadDeg[edge.from] >= 2 &&
+                                     !input->nodes[edge.from].relay)
+                            {
+                                rbFrom = 12.5;
+                            }
+                            unsigned tNode = edge.to;
+                            if (clippedEnd)
+                            {
+                                if (auto stitched = findPortalStitch(seg.back(), rbTo))
+                                {
+                                    tNode = *stitched;
+                                }
+                                else
+                                {
+                                    tNode = nextSyntheticNode++;
+                                }
+                            }
+                            else if (edge.to < macroRoadDeg.size() && macroRoadDeg[edge.to] >= 2 &&
+                                     !input->nodes[edge.to].relay)
+                            {
+                                rbTo = 12.5;
+                            }
                             const std::string suffix =
                                 partIdx == 0 ? ".road" : (".road." + std::to_string(partIdx));
                             ++partIdx;
-                            add({id + suffix, fNode, tNode, false, std::move(seg)});
+                            PlanetTrafficRoute route{id + suffix, fNode, tNode, false, std::move(seg)};
+                            route.roundaboutFrom = rbFrom;
+                            route.roundaboutTo = rbTo;
+                            add(std::move(route));
                         }
                         seg.clear();
                     };
@@ -2902,7 +3058,7 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
                         const auto &pa = edge.points[k - 1];
                         const auto &pb = edge.points[k];
                         const double segLen = TG::Distance(p.radiusMeters, pa, pb);
-                        const unsigned subSteps = (std::max)(1u, unsigned(std::ceil(segLen / 40.)));
+                        const unsigned subSteps = (std::max)(1u, unsigned(std::ceil(segLen / 8.)));
                         for (unsigned s = 0; s < subSteps; ++s)
                         {
                             const auto qa = TransitArc(pa, pb, double(s) / subSteps);
@@ -2949,29 +3105,6 @@ void PlanetTraffic::BindLayout(std::shared_ptr<const world::GeneratedPlanet> inp
             flight.points.push_back(TransitArc(TransitArc(a, control, t), TransitArc(control, b, t), t));
         }
         add(std::move(flight));
-    }
-    // CQ-04B (Rev 5+): Populate ground traffic routes directly on the newly built Ring Roads and
-    // major 4/6-lane urban arterials (including elevated viaducts and underpasses).
-    if (rev5Traffic)
-    {
-        for (std::size_t rIdx = 0; rIdx < input->regions.size(); ++rIdx)
-        {
-            auto urbanRoutes = world::ContentLayout::TrafficRoutes(*input, rIdx);
-            if (urbanRoutes.empty())
-            {
-                continue;
-            }
-            const auto &regId = input->regions[rIdx].definition.id;
-            const unsigned baseNode = nextSyntheticNode;
-            unsigned maxLocal = 0;
-            for (auto &ur : urbanRoutes)
-            {
-                maxLocal = (std::max)(maxLocal, (std::max)(ur.fromNode, ur.toNode));
-                auto rid = world::WorldIdentity::ContentKey(p, regId, "traffic5." + ur.suffix);
-                add({std::move(rid), baseNode + ur.fromNode, baseNode + ur.toNode, false, std::move(ur.points)});
-            }
-            nextSyntheticNode = baseNode + maxLocal + 2u;
-        }
     }
     // The macro planner ends each authored city's roads at its first real approach join.
     // Add two directed lane-centre paths on that existing pavement; never invent a bridge across lots.
@@ -3228,9 +3361,9 @@ world::SurfacePoint PlanetTraffic::Position(const PlanetTrafficRoute &route, dou
         // The game uses downward local Y: match RoadNetwork::RightOf({x,y}) == {-y,x}.
         auto right =
             TG::Unit(leftTraffic ? TG::Cross(tangent, point.normal) : TG::Cross(point.normal, tangent));
-        const bool urban = route.id.find("/e/traffic5.") != std::string::npos;
-        const double lane =
-            1.5 * direction * std::clamp((std::min)(clamped, route.lengthMeters - clamped) / (urban ? 6. : 20.), 0., 1.);
+        // Keep full two-way lane separation all the way to highway endpoints so opposing traffic
+        // never collapses to a single head-on deadlock point in outskirts zones.
+        const double lane = 1.5 * direction;
         point = TG::Advance(frame, TG::Dot(right, frame.right) * lane, TG::Dot(right, frame.forward) * lane,
                             radius)
                     .origin;
@@ -3308,7 +3441,7 @@ std::optional<double> PlanetTraffic::NearestGroundDistance(const world::SurfaceP
 }
 bool PlanetTraffic::CommandeerNearest(const world::SurfacePoint &origin, double rangeMeters,
                                       world::SurfacePoint &outPos, world::Vector3d &outHeading,
-                                      int &outHealth, bool &outOccupied)
+                                      int &outHealth, bool &outOccupied, std::uint64_t *outActorId)
 {
     if (!planet)
     {
@@ -3342,6 +3475,10 @@ bool PlanetTraffic::CommandeerNearest(const world::SurfacePoint &origin, double 
     outHeading = actor.heading;
     outHealth = (std::min)(GroundVehicle::MaxHealth, (std::max)(20, actor.health));
     outOccupied = actor.occupied;
+    if (outActorId)
+    {
+        *outActorId = actor.id;
+    }
     return true;
 }
 bool PlanetTraffic::Damage(std::uint64_t id, int amount, bool playerOwned)
@@ -3775,7 +3912,14 @@ TrafficLight IntersectionSignalController::ApproachLight(const world::SurfaceInt
     const bool isMainAxis = std::fabs(diff) < kPi * .25;
     if (turn == TrafficTurn::Left)
     {
-        return isMainAxis ? state.mainLeft : state.sideLeft;
+        // Shared single-lane procedural approaches allow permissive left turns on through-green
+        // (yielding to oncoming straight/right traffic via Conflicts) so lead left-turners
+        // never stall the entire lane during a green gantry light.
+        const TrafficLight leftLight = isMainAxis ? state.mainLeft : state.sideLeft;
+        const TrafficLight throughLight = isMainAxis ? state.mainThrough : state.sideThrough;
+        return (leftLight == TrafficLight::Green || throughLight == TrafficLight::Green)
+                   ? TrafficLight::Green
+                   : leftLight;
     }
     if (turn == TrafficTurn::Right && intersection.maxLanes >= 6)
     {
@@ -3784,6 +3928,157 @@ TrafficLight IntersectionSignalController::ApproachLight(const world::SurfaceInt
     return isMainAxis ? state.mainThrough : state.sideThrough;
 }
 
+const PlanetTrafficRoute *PlanetTraffic::NextRoad(const PlanetTrafficRoute &route, int direction, std::uint64_t actor) const
+{
+    const unsigned node = direction > 0 ? route.to : route.from;
+    const PlanetTrafficRoute *next = nullptr;
+    unsigned best = 0;
+    const auto adjacent = groundConnections.find(node);
+    if (adjacent != groundConnections.end())
+    {
+        for (const size_t index : adjacent->second)
+        {
+            const auto &candidate = routes->at(index);
+            if (candidate.id == route.id ||
+                (candidate.portalCity >= 0 && (candidate.from != node ||
+                 (route.portalCity >= 0 && candidate.portalCity == route.portalCity))))
+                continue;
+            // A driver must keep the same intended turn while approaching a signal.
+            const unsigned choice = unsigned(index + 1) * 2654435761u ^ unsigned(actor) * 2246822519u;
+            const unsigned score = (choice ^ (choice >> 16)) * 3266489917u;
+            if (!next || score > best)
+            {
+                next = &candidate;
+                best = score;
+            }
+        }
+    }
+    return next;
+}
+world::Vector3d PlanetTraffic::JunctionPath::Sample(double t) const
+{
+    auto cubic = [](const auto &points, double t) {
+        const double u = 1. - std::clamp(t, 0., 1.);
+        t = 1. - u;
+        return TransitAdd(TransitAdd(TransitAdd(
+            {points[0].x * u*u*u, points[0].y * u*u*u, points[0].z * u*u*u},
+            points[1], 3*u*u*t), points[2], 3*u*t*t), points[3], t*t*t);
+    };
+    if (ringRadius <= 0.)
+        return cubic(control, t);
+    constexpr double approach = .23;
+    if (t < approach)
+        return cubic(control, t / approach);
+    if (t > 1. - approach)
+        return cubic(exitControl, (t - 1. + approach) / approach);
+    const double angle = ringStart - ringSweep * (t - approach) / (1. - approach * 2.);
+    return {ringRadius * std::cos(angle), ringRadius * std::sin(angle), ringHeight};
+}
+bool PlanetTraffic::JunctionPath::Conflicts(const JunctionPath &other, double radius) const
+{
+    constexpr int segments = 10;
+    std::array<Vector2, segments + 1> one{}, two{};
+    for (int i = 0; i <= segments; ++i)
+    {
+        const auto a = Sample(double(i) / segments);
+        const auto b = TG::ToLocal(frame, TG::FromLocal(other.frame, other.Sample(double(i) / segments), radius), radius);
+        one[i] = {float(a.x), float(a.y)};
+        two[i] = {float(b.x), float(b.y)};
+    }
+    for (int a = 0; a < segments; ++a)
+        for (int b = 0; b < segments; ++b)
+        {
+            const auto u = Sub(one[a + 1], one[a]), v = Sub(two[b + 1], two[b]);
+            const auto d = Sub(two[b], one[a]);
+            const float den = Cross(u, v);
+            if (std::abs(den) > .0001f)
+            {
+                const float s = Cross(d, v) / den, t = Cross(d, u) / den;
+                if (s >= 0 && s <= 1 && t >= 0 && t <= 1)
+                    return true;
+            }
+            if ((std::min)({SegmentDistance(one[a], two[b], two[b+1]),
+                            SegmentDistance(one[a+1], two[b], two[b+1]),
+                            SegmentDistance(two[b], one[a], one[a+1]),
+                            SegmentDistance(two[b+1], one[a], one[a+1])}) < 1.95f)
+                return true;
+        }
+    return false;
+}
+PlanetTraffic::JunctionPath PlanetTraffic::Connect(const PlanetTrafficRoute &from, int forward,
+                                                    const PlanetTrafficRoute &to, int onward) const
+{
+    JunctionPath path;
+    path.frame = TG::Frame(forward > 0 ? from.points.back() : from.points.front());
+    const double radius = planet->terrain.Planet().radiusMeters;
+    const double circle = forward > 0 ? from.roundaboutTo : from.roundaboutFrom;
+    const double cutoff = circle > 0 ? circle + 4. : 12.;
+    path.entering = (std::min)(cutoff, from.lengthMeters * .39);
+    path.leaving = (std::min)(cutoff, to.lengthMeters * .39);
+    auto read = [&](const PlanetTrafficRoute &r, double progress, int direction) {
+        return TG::ToLocal(path.frame, Position(r, progress, direction), radius);
+    };
+    const double begin = forward > 0 ? from.lengthMeters - path.entering : path.entering;
+    const double end = onward > 0 ? path.leaving : to.lengthMeters - path.leaving;
+    auto &c = path.control;
+    c[0] = read(from, begin, forward);
+    c[3] = read(to, end, onward);
+    const auto p = read(from, begin - forward * .5, forward), q = read(to, end + onward * .5, onward);
+    const auto in = TG::Unit(TransitAdd(c[0], p, -1));
+    const auto out = TG::Unit(TransitAdd(q, c[3], -1));
+    const double turn = std::atan2(in.x * out.y - in.y * out.x, in.x * out.x + in.y * out.y);
+    if (std::abs(turn) > .52)
+        path.turn = turn < 0 ? TrafficTurn::Left : TrafficTurn::Right;
+    const double tangent = path.turn == TrafficTurn::Straight ? .67 : .58;
+    c[1] = TransitAdd(c[0], in, path.entering * tangent);
+    c[2] = TransitAdd(c[3], out, -path.leaving * tangent);
+    if (circle > 0 && path.entering > circle && path.leaving > circle)
+    {
+        path.ringRadius = circle * .76;
+        path.ringHeight = (c[0].z + c[3].z) * .5;
+        constexpr double mergeAngle = .21;
+        const double a = std::atan2(c[0].y, c[0].x), b = std::atan2(c[3].y, c[3].x);
+        path.ringStart = a - mergeAngle;
+        path.ringSweep = std::fmod(a - b + 2. * TG::Pi, 2. * TG::Pi) - 2. * mergeAngle;
+        if (path.ringSweep <= 0.)
+            path.ringSweep += 2. * TG::Pi;
+        const double finish = path.ringStart - path.ringSweep;
+        auto ring = [&](double angle) {
+            return world::Vector3d{path.ringRadius * std::cos(angle), path.ringRadius * std::sin(angle), path.ringHeight};
+        };
+        auto forwardRing = [](double angle) {
+            return world::Vector3d{std::sin(angle), -std::cos(angle), 0.};
+        };
+        const double entryBlend = (path.entering - path.ringRadius) * .55;
+        const double exitBlend = (path.leaving - path.ringRadius) * .55;
+        const auto endPoint = c[3];
+        c[1] = TransitAdd(c[0], in, entryBlend);
+        c[3] = ring(path.ringStart);
+        c[2] = TransitAdd(c[3], forwardRing(path.ringStart), -entryBlend);
+        auto &exit = path.exitControl;
+        exit[0] = ring(finish);
+        exit[1] = TransitAdd(exit[0], forwardRing(finish), exitBlend);
+        exit[2] = TransitAdd(endPoint, out, -exitBlend);
+        exit[3] = endPoint;
+    }
+    return path;
+}
+PlanetTrafficState PlanetTraffic::CaptureState() const
+{
+    auto copy = state;
+    for (auto &actor : copy.actors)
+    {
+        if (const auto *r = Find(actor.routeId); r && actor.city < 0 && IsProceduralCityTraffic(*r))
+        {
+            actor.position = Position(*r, actor.distanceMeters, actor.direction);
+            const double ground = planet->terrain.Height(actor.position);
+            if (std::abs(actor.position.altitudeMeters - ground) < 1.25)
+                actor.position.altitudeMeters = ground;
+            actor.incomingRoute.clear();
+        }
+    }
+    return copy;
+}
 void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const GameState &world,
                             const world::SurfaceSession &session, bool exterior)
 {
@@ -3857,37 +4152,28 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             }
         }
     }
-    auto nextRoad = [&](unsigned node) {
-        const PlanetTrafficRoute *next = nullptr;
-        unsigned best = 0;
-        const auto adjacent = groundConnections.find(node);
-        if (adjacent != groundConnections.end())
-        {
-            for (const size_t index : adjacent->second)
-            {
-                const auto &candidate = routes->at(index);
-                if (candidate.id == route->id ||
-                    (candidate.portalCity >= 0 && (candidate.from != node ||
-                     (route->portalCity >= 0 && candidate.portalCity == route->portalCity))))
-                    continue;
-                // A driver must keep the same intended turn while approaching a signal.
-                const unsigned choice = unsigned(index + 1) * 2654435761u ^ unsigned(actor.id) * 2246822519u;
-                const unsigned score = (choice ^ (choice >> 16)) * 3266489917u;
-                if (!next || score > best)
-                {
-                    next = &candidate;
-                    best = score;
-                }
-            }
-        }
-        return next;
+    const unsigned junction = actor.direction > 0 ? route->to : route->from;
+    const double remaining = actor.direction > 0 ? route->lengthMeters - actor.distanceMeters : actor.distanceMeters;
+    const double traveled = route->lengthMeters - remaining;
+    const auto *planned = actor.airborne ? nullptr : NextRoad(*route, actor.direction, actor.id);
+    int plannedDirection = planned && planned->from != junction ? -1 : 1;
+    const auto hasJunctionCurves = [&](const PlanetTrafficRoute &r) {
+        return IsProceduralCityTraffic(r) || (planet && planet->layoutRevision >= 5 && r.portalCity < 0);
     };
+    std::optional<JunctionPath> incoming, upcoming;
+    if (!actor.airborne && hasJunctionCurves(*route))
+    {
+        if (traveled < 30. && !actor.incomingRoute.empty())
+            if (const auto *previous = Find(actor.incomingRoute))
+                if (hasJunctionCurves(*previous))
+                    incoming = Connect(*previous, actor.incomingDirection, *route, actor.direction);
+        if (planned && remaining < 43. && hasJunctionCurves(*planned))
+            upcoming = Connect(*route, actor.direction, *planned, plannedDirection);
+    }
     if (!actor.airborne)
     {
         const auto snapshot = session.Stream().Snapshot();
         const int urgentAxis = CivicJustice::State().wanted >= 2 ? 0 : -1;
-        const auto end = actor.direction > 0 ? route->to : route->from;
-        const double remaining = actor.direction > 0 ? route->lengthMeters - actor.distanceMeters : actor.distanceMeters;
         const double nose = (std::max)(1.6, double(models::ResourceAssets::Get(TransitModel(actor).resourceId).maximum.x) * 2);
         for (const auto &chunk : snapshot->chunks)
         {
@@ -3909,32 +4195,64 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                     continue;
                 const double stop = std::sqrt((std::max)(0., inter.radiusMeters * inter.radiusMeters - cross * cross)) + nose;
                 const double gap = (std::max)(0., forward - stop);
-                TrafficTurn turn = TrafficTurn::Straight;
-                if (remaining <= inter.radiusMeters + 35.)
-                {
-                    const auto &endPoint = actor.direction > 0 ? route->points.back() : route->points.front();
-                    if (TG::Distance(radius, endPoint, inter.center) < 4.)
-                    {
-                        if (const auto *next = nextRoad(end))
-                        {
-                            const auto &sample = next->from == end ? next->points[1] : next->points[next->points.size() - 2];
-                            const auto dir = TG::ToLocal(inter.frame, sample, radius);
-                            const double angle = std::atan2(hx * dir.y - hy * dir.x, hx * dir.x + hy * dir.y);
-                            if (std::abs(angle) > .55) turn = angle < 0 ? TrafficTurn::Left : TrafficTurn::Right;
-                        }
-                    }
-                }
+                const auto &endPoint = actor.direction > 0 ? route->points.back() : route->points.front();
+                const bool ownJunction = upcoming && TG::Distance(radius, endPoint, inter.center) < 4.;
+                const auto turn = ownJunction ? upcoming->turn : TrafficTurn::Straight;
+                if (ownJunction && remaining < upcoming->entering - .05)
+                    continue; // The car has committed to its curve and clears the junction.
                 bool wait = IntersectionSignalController::ApproachLight(inter, std::atan2(hy, hx), turn,
                               double(world.animationTimeSeconds), urgentAxis) != TrafficLight::Green;
-                if (!wait)
+                if (!wait && ownJunction)
                 {
                     for (const auto &other : state.actors)
                     {
                         if (other.id == actor.id || other.airborne || other.city >= 0 || other.health <= 0 ||
-                            std::abs(other.position.altitudeMeters - inter.center.altitudeMeters) > 3.)
+                            std::abs(other.position.altitudeMeters - inter.center.altitudeMeters) > 3. ||
+                            TG::Distance(radius, other.position, inter.center) > inter.radiusMeters + 14.)
                             continue;
-                        const double otherDistance = TG::Distance(radius, other.position, inter.center);
-                        if (otherDistance < inter.radiusMeters + .15)
+                        const auto *otherRoad = Find(other.routeId);
+                        if (!otherRoad || !hasJunctionCurves(*otherRoad))
+                            continue;
+                        if (!other.incomingRoute.empty() &&
+                            (other.direction > 0 ? otherRoad->from : otherRoad->to) == junction)
+                        {
+                            if (const auto *previous = Find(other.incomingRoute))
+                            {
+                                const auto path = Connect(*previous, other.incomingDirection, *otherRoad, other.direction);
+                                const double passed = other.direction > 0 ? other.distanceMeters
+                                                                            : otherRoad->lengthMeters - other.distanceMeters;
+                                if (passed < path.leaving + 2. && upcoming->Conflicts(path, radius))
+                                {
+                                    wait = true;
+                                    break;
+                                }
+                            }
+                        }
+                        const unsigned otherEnd = other.direction > 0 ? otherRoad->to : otherRoad->from;
+                        if (otherEnd != junction || (otherRoad == route && other.direction == actor.direction))
+                            continue;
+                        const auto *exit = NextRoad(*otherRoad, other.direction, other.id);
+                        if (!exit || !hasJunctionCurves(*exit))
+                            continue;
+                        const auto path = Connect(*otherRoad, other.direction, *exit, exit->from == junction ? 1 : -1);
+                        const double otherRemaining = other.direction > 0 ? otherRoad->lengthMeters - other.distanceMeters
+                                                                           : other.distanceMeters;
+                        const double yaw = std::atan2(TG::Dot(other.heading, inter.frame.forward),
+                                                      TG::Dot(other.heading, inter.frame.right));
+                        const auto otherLight = IntersectionSignalController::ApproachLight(
+                            inter, yaw, path.turn, double(world.animationTimeSeconds), urgentAxis);
+                        const bool otherInsideBox =
+                            TG::Distance(radius, other.position, inter.center) < inter.radiusMeters + .5;
+                        const bool otherCommitted =
+                            otherRemaining < path.entering - .10 && otherInsideBox &&
+                            (other.speedMeters > .25 || otherLight == TrafficLight::Green);
+                        const bool permissiveYield =
+                            turn == TrafficTurn::Left && path.turn != TrafficTurn::Left &&
+                            otherLight == TrafficLight::Green && otherRemaining <= path.entering + 8.;
+                        const bool otherHasPriority =
+                            otherRemaining <= path.entering + .05 && other.id < actor.id &&
+                            otherLight == TrafficLight::Green;
+                        if ((otherCommitted || otherHasPriority || permissiveYield) && upcoming->Conflicts(path, radius))
                         {
                             wait = true;
                             break;
@@ -3943,8 +4261,9 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                 }
                 if (wait)
                 {
-                    nodeTravel = (std::min)(nodeTravel, gap);
-                    target = (std::min)(target, gap * 1.6);
+                    const double stopGap = gap;
+                    nodeTravel = (std::min)(nodeTravel, stopGap);
+                    target = (std::min)(target, stopGap * 1.6);
                 }
                 else
                 {
@@ -3989,14 +4308,35 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
 
     if (!actor.airborne && (progress < 0 || progress > route->lengthMeters))
     {
-        const unsigned node = actor.direction > 0 ? route->to : route->from;
-        const auto *next = nextRoad(node);
+        const unsigned node = junction;
+        const auto *next = planned;
         if (!next)
         {
             progress = std::clamp(progress, 0., route->lengthMeters);
-            if (planet && planet->layoutRevision >= 5 && route->portalCity < 0)
+            if (planet && planet->layoutRevision >= 5)
             {
-                direction = -direction;
+                if (route->portalCity >= 0 && !route->entry)
+                {
+                    // In Rev 5+, return city portal departures smoothly onto the inbound portal lane
+                    // rather than permanently halting on top of the dead-end join node.
+                    const std::string inId = world::WorldIdentity::ContentKey(
+                        planet->terrain.Planet(), Overworld::Cities()[size_t(route->portalCity)].id,
+                        "traffic1.portal.in");
+                    if (const auto *inbound = Find(inId))
+                    {
+                        route = inbound;
+                        direction = 1;
+                        progress = 0.;
+                    }
+                    else
+                    {
+                        direction = -direction;
+                    }
+                }
+                else
+                {
+                    direction = -direction;
+                }
             }
             else
             {
@@ -4025,6 +4365,47 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         }
     }
     auto next = Position(*route, progress, direction);
+    bool onJunctionCurve = false;
+    auto junctionAhead = next;
+    if (upcoming && route == planned)
+    {
+        const double passed = direction > 0 ? progress : route->lengthMeters - progress;
+        if (passed < upcoming->leaving)
+        {
+            const double span = (std::max)(.01, upcoming->entering + upcoming->leaving);
+            const double t = (upcoming->entering + passed) / span;
+            next = TG::FromLocal(upcoming->frame, upcoming->Sample(t), radius);
+            junctionAhead =
+                TG::FromLocal(upcoming->frame, upcoming->Sample((std::min)(1., t + .25 / span)), radius);
+            onJunctionCurve = true;
+        }
+    }
+    else if (upcoming && route == originalRoute && direction == actor.direction)
+    {
+        const double left = direction > 0 ? route->lengthMeters - progress : progress;
+        if (left < upcoming->entering)
+        {
+            const double span = (std::max)(.01, upcoming->entering + upcoming->leaving);
+            const double t = (upcoming->entering - left) / span;
+            next = TG::FromLocal(upcoming->frame, upcoming->Sample(t), radius);
+            junctionAhead =
+                TG::FromLocal(upcoming->frame, upcoming->Sample((std::min)(1., t + .25 / span)), radius);
+            onJunctionCurve = true;
+        }
+    }
+    if (!onJunctionCurve && incoming && route == originalRoute && direction == actor.direction)
+    {
+        const double passed = direction > 0 ? progress : route->lengthMeters - progress;
+        if (passed < incoming->leaving)
+        {
+            const double span = (std::max)(.01, incoming->entering + incoming->leaving);
+            const double t = (incoming->entering + passed) / span;
+            next = TG::FromLocal(incoming->frame, incoming->Sample(t), radius);
+            junctionAhead =
+                TG::FromLocal(incoming->frame, incoming->Sample((std::min)(1., t + .25 / span)), radius);
+            onJunctionCurve = true;
+        }
+    }
     const double nominalGround = planet->terrain.Height(next);
     const double groundHeight = TG::Distance(radius, next, session.Pose().origin) < DetailedMeters + 40.
         ? session.Stream().Contact(next).heightMeters
@@ -4040,9 +4421,10 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
     if (!actor.airborne)
     {
         profiling::Scope contactTimer(profiling::Timer::PlanetTrafficContacts);
-        if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) ||
-            (TG::Distance(radius, next, session.Pose().origin) < DetailedMeters &&
-             !session.LandingClear(next, .8)))
+        const bool blockedRoad =
+            TG::Distance(radius, next, session.Pose().origin) < DetailedMeters &&
+            (IsProceduralCityTraffic(*route) ? session.ContentBlocked(next, .72) : !session.LandingClear(next, .8));
+        if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) || blockedRoad)
         {
             actor.speedMeters = 0;
             return;
@@ -4086,6 +4468,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         }
         bool playerContact = false;
         if (exterior && !world.aircraft.mounted &&
+            std::abs(session.Pose().origin.altitudeMeters - actor.position.altitudeMeters) <= 1.8 &&
             TG::Distance(radius, actor.position, session.Pose().origin) < 45)
         {
             const unsigned steps =
@@ -4151,6 +4534,17 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                         }
                     }
                 }
+                for (const auto &drv : community->TransientDrivers())
+                {
+                    if (drv.health > 0 && hit(drv.position))
+                    {
+                        if (actor.speedMeters > 2)
+                        {
+                            community->DamageDriver(drv.id, int(8 + actor.speedMeters * 2), false);
+                        }
+                        npcContact = true;
+                    }
+                }
             }
             for (const auto &record : PlanetSecurity::State().officers)
             {
@@ -4185,7 +4579,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             return;
         }
     }
-    auto ahead = Position(*route, progress + direction * .25, direction);
+    auto ahead = onJunctionCurve ? junctionAhead : Position(*route, progress + direction * .25, direction);
     auto tangent = TransitAdd(ahead.normal, next.normal, -TG::Dot(ahead.normal, next.normal));
     if (TG::Dot(tangent, tangent) > 1.e-18)
     {
@@ -4208,9 +4602,17 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
     }
     actor.distanceMeters = progress;
     actor.position = next;
-    if (route != originalRoute)
+    if (route != originalRoute || direction != actor.direction)
     {
+        actor.incomingRoute = (route != originalRoute && upcoming && route == planned)
+                                  ? originalRoute->id
+                                  : std::string{};
+        actor.incomingDirection = actor.direction;
         actor.routeId = route->id;
+    }
+    else if (traveled > 30.)
+    {
+        actor.incomingRoute.clear();
     }
     actor.direction = direction;
 }
@@ -4258,31 +4660,79 @@ void PlanetTraffic::Populate(const GameState &world, const world::SurfaceSession
         actor.collisionReady = !actor.airborne;
         actor.direction = Random() % 2 ? 1 : -1;
         const bool urban = IsProceduralCityTraffic(route);
-        const double offset = urban ? 50. + Random() % 120 : 220. + Random() % 220;
+        const double offset = urban ? 85. + Random() % 130 : 220. + Random() % 220;
         actor.distanceMeters = candidate.distance + (Random() % 2 ? 1 : -1) * offset;
-        if (actor.distanceMeters < (urban ? 5 : 20) || actor.distanceMeters > route.lengthMeters - (urban ? 5 : 20))
+        if (actor.distanceMeters < (urban ? 10 : 20) || actor.distanceMeters > route.lengthMeters - (urban ? 10 : 20))
         {
             continue;
         }
         actor.health = actor.airborne ? 180 : 140;
         actor.altitudeMeters = actor.airborne ? 88 + actor.id % 3 * 6 : 0;
         actor.position = Position(route, actor.distanceMeters, actor.direction);
-        actor.position.altitudeMeters =
-            (std::max)(::world::PlanetTerrain::SeaLevelMeters, planet->terrain.Height(actor.position)) +
-            actor.altitudeMeters;
+        const double spawnTerrain =
+            (std::max)(::world::PlanetTerrain::SeaLevelMeters, planet->terrain.Height(actor.position));
+        if (actor.airborne)
+        {
+            actor.position.altitudeMeters = spawnTerrain + actor.altitudeMeters;
+        }
+        else if (std::abs(actor.position.altitudeMeters - spawnTerrain) < 1.25)
+        {
+            actor.position.altitudeMeters = spawnTerrain;
+        }
         const double distance =
             TG::Distance(session.Planet().radiusMeters, actor.position, session.Pose().origin);
-        if (distance < (urban ? 50 : 180) || distance > 700 ||
+        if (distance < (urban ? 85 : 180) || distance > 700 ||
             (!actor.airborne &&
              ((!urban && InsideCore(actor.position)) || !session.LandingClearIsolated(actor.position, 1, populateCollision))))
         {
             continue;
         }
+        // Never pop-in vehicles inside or right at the lip of a grade-separated underpass slab or plaza.
+        if (!actor.airborne && urban)
+        {
+            bool nearPlazaOrUnderpass = false;
+            if (const auto snap = session.Stream().Snapshot())
+            {
+                for (const auto &chunk : snap->chunks)
+                {
+                    if (TG::Distance(session.Planet().radiusMeters, chunk->frame.origin, actor.position) >
+                        chunk->radiusMeters + 24.)
+                    {
+                        continue;
+                    }
+                    for (const auto &inter : chunk->intersections)
+                    {
+                        if (inter.control == world::IntersectionControl::GradeSeparated &&
+                            TG::Distance(session.Planet().radiusMeters, inter.center, actor.position) <
+                                inter.radiusMeters + 14.)
+                        {
+                            nearPlazaOrUnderpass = true;
+                            break;
+                        }
+                    }
+                    for (const auto &rd : chunk->roads)
+                    {
+                        if (nearPlazaOrUnderpass || rd.kind != world::StreetKind::PedestrianPlaza || rd.points.empty())
+                            continue;
+                        if (TG::Distance(session.Planet().radiusMeters, rd.points.front(), actor.position) <
+                            rd.widthMeters * .5 + 14.)
+                        {
+                            nearPlazaOrUnderpass = true;
+                            break;
+                        }
+                    }
+                    if (nearPlazaOrUnderpass)
+                        break;
+                }
+            }
+            if (nearPlazaOrUnderpass)
+                continue;
+        }
         auto ahead = Position(route, actor.distanceMeters + actor.direction * .25, actor.direction);
         actor.heading = TG::Unit(
             TransitAdd(ahead.normal, actor.position.normal, -TG::Dot(ahead.normal, actor.position.normal)));
         actor.speedMeters = actor.airborne ? 40 : 10;
-        if (!Outside(actor, world, session, urban ? 60 : 320))
+        if (!Outside(actor, world, session, urban ? 220 : 320))
         {
             continue;
         }
@@ -4546,6 +4996,7 @@ void PlanetCommunity::Bind(std::shared_ptr<const world::GeneratedPlanet> input)
         }
     }
     planet = std::move(input);
+    saturatedRegions.clear();
     if (state.worldKey.empty())
     {
         world::RelayNetwork key;
@@ -4572,31 +5023,36 @@ size_t PlanetCommunity::TargetResidents(const world::GeneratedRegion &region)
     }
     if (region.definition.id == "halo_07")
     {
-        return 14;
+        return 42;
     }
     switch (region.definition.tier)
     {
     case world::SettlementTier::SystemCapital:
-        return 18;
+        return 54;
     case world::SettlementTier::Metropolis:
-        return 14;
+        return 42;
     case world::SettlementTier::Town:
-        return 10;
+        return 30;
     case world::SettlementTier::District:
     default:
-        return 6;
+        return 18;
     }
 }
 bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
 {
     auto *surface = Game::Get().Surface();
-    if (!surface || !surface->Ready() || state.sites.size() >= SiteLimit)
+    const auto existing = std::find_if(state.sites.begin(), state.sites.end(), [&](const auto &site) {
+        return site.regionId == region.definition.id;
+    });
+    if (!surface || !surface->Ready() || (existing == state.sites.end() && state.sites.size() >= SiteLimit))
     {
         return false;
     }
     const auto &p = surface->Planet();
-    CommunitySite site;
+    CommunitySite site = existing == state.sites.end() ? CommunitySite{} : *existing;
     site.regionId = region.definition.id;
+    const size_t originalPopulation = site.residents.size();
+    const bool city = region.definition.kind == world::RegionKind::Settlement;
     const size_t targetResidents = TargetResidents(region);
     auto cells = world::ContentLayout::Near(*planet, region.access.position, 150);
     cells.erase(std::remove_if(cells.begin(), cells.end(),
@@ -4615,7 +5071,7 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
     size_t generated = 0, attempts = 0;
     for (const auto &key : cells)
     {
-        if (++generated > 32 || attempts >= 128 || site.residents.size() >= targetResidents)
+        if (++generated > (city ? 48u : 32u) || attempts >= (city ? 300u : 128u) || site.residents.size() >= targetResidents)
         {
             break;
         }
@@ -4649,13 +5105,14 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
         for (const auto &street : cell.streets)
         {
             if (street.sidewalkMeters <= 0 ||
-                (street.kind != world::StreetKind::Surface && street.kind != world::StreetKind::PedestrianPlaza))
+                (street.kind != world::StreetKind::Surface && street.kind != world::StreetKind::PedestrianPlaza &&
+                 street.kind != world::StreetKind::RingRoad && street.kind != world::StreetKind::Taper))
             {
                 continue;
             }
             for (size_t segment = 0; segment + 1 < street.points.size();)
             {
-                if (++attempts > 128 || site.residents.size() >= targetResidents)
+                if (++attempts > (city ? 300u : 128u) || site.residents.size() >= targetResidents)
                 {
                     break;
                 }
@@ -4663,10 +5120,30 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
                 // straight street instead of rejecting each short terrain segment as a whole path.
                 const size_t first = segment;
                 double reach = 0;
+                const auto segFrame = TG::Frame(street.points[first]);
+                auto firstDir = TG::ToLocal(segFrame, street.points[first + 1], p.radiusMeters);
+                const double firstNorm = std::hypot(firstDir.x, firstDir.y);
+                if (firstNorm > .001)
+                {
+                    firstDir.x /= firstNorm;
+                    firstDir.y /= firstNorm;
+                }
                 do
                 {
                     reach += TG::Distance(p.radiusMeters, street.points[segment], street.points[segment + 1]);
                     ++segment;
+                    if (segment + 1 < street.points.size() && firstNorm > .001)
+                    {
+                        const auto nextDir = TG::ToLocal(segFrame, street.points[segment + 1], p.radiusMeters);
+                        const auto curPt = TG::ToLocal(segFrame, street.points[segment], p.radiusMeters);
+                        const double dx = nextDir.x - curPt.x, dy = nextDir.y - curPt.y;
+                        const double dn = std::hypot(dx, dy);
+                        // Break chord whenever street bends > 5 degrees so sidewalk never bows onto asphalt.
+                        if (dn > .001 && (dx * firstDir.x + dy * firstDir.y) / dn < 0.996)
+                        {
+                            break;
+                        }
+                    }
                 } while (segment + 1 < street.points.size() && reach < 45);
                 const auto &a = street.points[first], &b = street.points[segment];
                 const double length = TG::Distance(p.radiusMeters, a, b);
@@ -4687,68 +5164,72 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
                 direction.x /= norm;
                 direction.y /= norm;
                 // Use the real sidewalk, never the road centre or a building parcel.
-                const double side = site.residents.size() % 2 ? -1 : 1;
-                const double offset =
-                    side * (street.widthMeters * .5 + (std::min)(street.sidewalkMeters * .5, 1.5));
-                auto at = [&](double distance) {
-                    auto point = TG::FromLocal(frame,
-                                               {direction.x * distance - direction.y * offset,
-                                                direction.y * distance + direction.x * offset, 0},
-                                               p.radiusMeters);
-                    point.altitudeMeters = planet->terrain.Height(point);
-                    return point;
-                };
-                const auto start = at(inset), end = at((std::min)(length - inset, inset + 58.));
-                if (TG::Distance(p.radiusMeters, region.access.position, start) > 210 ||
-                    TG::Distance(p.radiusMeters, region.access.position, end) > 210)
+                const double maxWidth = (std::max)(street.widthMeters, street.startWidthMeters);
+                for (double side : {1., -1.})
                 {
-                    continue;
-                }
-                bool clear = true;
-                for (unsigned n = 0; n <= 8 && clear; ++n)
-                {
-                    const auto sample = TransitArc(start, end, n / 8.);
-                    clear = surface->LandingClear(sample, .45);
-                    if (clear && region.definition.kind == world::RegionKind::Settlement)
+                    if (site.residents.size() >= targetResidents)
+                        break;
+                    const double offset = side * (maxWidth * .5 + (std::min)(street.sidewalkMeters * .5, 1.5));
+                    auto at = [&](double distance) {
+                        auto point = TG::FromLocal(frame,
+                                                   {direction.x * distance - direction.y * offset,
+                                                    direction.y * distance + direction.x * offset, 0},
+                                                   p.radiusMeters);
+                        point.altitudeMeters = planet->terrain.Height(point);
+                        return point;
+                    };
+                    const auto start = at(inset), end = at((std::min)(length - inset, inset + 58.));
+                    if (TG::Distance(p.radiusMeters, region.access.position, start) > 210 ||
+                        TG::Distance(p.radiusMeters, region.access.position, end) > 210)
                     {
-                        for (const auto &inter : cell.intersections)
+                        continue;
+                    }
+                    bool clear = true;
+                    for (unsigned n = 0; n <= 8 && clear; ++n)
+                    {
+                        const auto sample = TransitArc(start, end, n / 8.);
+                        clear = surface->LandingClear(sample, .45);
+                        if (clear && region.definition.kind == world::RegionKind::Settlement)
                         {
-                            if (TG::Distance(p.radiusMeters, sample, inter.center) < inter.radiusMeters + .8)
+                            for (const auto &inter : cell.intersections)
                             {
-                                clear = false;
-                                break;
+                                if (TG::Distance(p.radiusMeters, sample, inter.center) < inter.radiusMeters + .8)
+                                {
+                                    clear = false;
+                                    break;
+                                }
                             }
                         }
                     }
+                    if (!clear)
+                    {
+                        continue;
+                    }
+                    if (std::any_of(site.residents.begin(), site.residents.end(), [&](const auto &person) {
+                            return TG::Distance(p.radiusMeters, person.path[0], start) < 4;
+                        }))
+                    {
+                        continue;
+                    }
+                    CommunityResident person;
+                    const auto slot = site.residents.size();
+                    person.id = world::WorldIdentity::ContentKey(p, site.regionId,
+                                                                 "community1.resident." + std::to_string(slot));
+                    person.appearance = world::WorldIdentity::StreamSeed(
+                        p, site.regionId, "community1.appearance." + std::to_string(slot));
+                    person.path = {start, end};
+                    person.distanceMeters = 3;
+                    person.position =
+                        TransitArc(start, end, person.distanceMeters / TG::Distance(p.radiusMeters, start, end));
+                    person.position.altitudeMeters = planet->terrain.Height(person.position);
+                    auto local = TG::ToLocal(TG::Frame(person.position), end, p.radiusMeters);
+                    auto basis = TG::Frame(person.position);
+                    person.heading = TG::Unit(
+                        TransitAdd({basis.right.x * local.x, basis.right.y * local.x, basis.right.z * local.x},
+                                   basis.forward, local.y));
+                    person.hostile = (region.definition.kind == world::RegionKind::Outlaw && slot > 0);
+                    site.residents.push_back(std::move(person));
                 }
-                if (!clear)
-                {
-                    continue;
-                }
-                if (std::any_of(site.residents.begin(), site.residents.end(), [&](const auto &person) {
-                        return TG::Distance(p.radiusMeters, person.path[0], start) < 4;
-                    }))
-                {
-                    continue;
-                }
-                CommunityResident person;
-                const auto slot = site.residents.size();
-                person.id = world::WorldIdentity::ContentKey(p, site.regionId,
-                                                             "community1.resident." + std::to_string(slot));
-                person.appearance = world::WorldIdentity::StreamSeed(
-                    p, site.regionId, "community1.appearance." + std::to_string(slot));
-                person.path = {start, end};
-                person.distanceMeters = 3;
-                person.position =
-                    TransitArc(start, end, person.distanceMeters / TG::Distance(p.radiusMeters, start, end));
-                person.position.altitudeMeters = planet->terrain.Height(person.position);
-                auto local = TG::ToLocal(TG::Frame(person.position), end, p.radiusMeters);
-                auto basis = TG::Frame(person.position);
-                person.heading = TG::Unit(
-                    TransitAdd({basis.right.x * local.x, basis.right.y * local.x, basis.right.z * local.x},
-                               basis.forward, local.y));
-                person.hostile = (region.definition.kind == world::RegionKind::Outlaw && slot > 0);
-                site.residents.push_back(std::move(person));
             }
         }
     }
@@ -4811,6 +5292,13 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
     {
         return false;
     }
+    if (existing != state.sites.end())
+    {
+        if (site.residents.size() == originalPopulation)
+            return false;
+        *existing = std::move(site);
+        return true;
+    }
     site.contact = site.residents.front().path[0];
     auto target = std::find_if(site.residents.rbegin(), site.residents.rend(), [&](const auto &person) {
         return TG::Distance(p.radiusMeters, site.contact, person.path[1]) >= 12;
@@ -4851,8 +5339,13 @@ void PlanetCommunity::Update(float dt, bool exterior)
         for (const auto &region : planet->regions)
         {
             if (!IsCommunitySurfaceRegion(region, *planet) ||
+                saturatedRegions.count(region.definition.id) > 0 ||
                 std::any_of(state.sites.begin(), state.sites.end(),
-                            [&](const auto &site) { return site.regionId == region.definition.id; }))
+                            [&](const auto &site) {
+                                return site.regionId == region.definition.id &&
+                                       (region.definition.kind != world::RegionKind::Settlement ||
+                                        site.residents.size() >= TargetResidents(region));
+                            }))
             {
                 continue;
             }
@@ -4863,9 +5356,22 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 nearest = &region;
             }
         }
-        if (nearest && !Populate(*nearest))
+        if (nearest)
         {
-            prepareSeconds = 5;
+            if (!Populate(*nearest))
+            {
+                saturatedRegions.insert(nearest->definition.id);
+                prepareSeconds = 2.f;
+            }
+            else if (nearest->definition.kind == world::RegionKind::Settlement)
+            {
+                const auto it = std::find_if(state.sites.begin(), state.sites.end(),
+                                             [&](const auto &s) { return s.regionId == nearest->definition.id; });
+                if (it != state.sites.end() && it->residents.size() < TargetResidents(*nearest))
+                {
+                    saturatedRegions.insert(nearest->definition.id);
+                }
+            }
         }
     }
     size_t active = 0;
@@ -5024,26 +5530,242 @@ void PlanetCommunity::Update(float dt, bool exterior)
             }
             const bool alarm = person.threat.Known() && person.lastThreat;
             person.fearSeconds = (std::max)(person.fearSeconds, person.threat.Remaining());
-            const double length = TG::Distance(p.radiusMeters, person.path[0], person.path[1]);
+            double length = TG::Distance(p.radiusMeters, person.path[0], person.path[1]);
+            bool waitForSignal = false;
             if (alarm)
             {
                 const auto startDistance = TG::Distance(p.radiusMeters, *person.lastThreat, person.path[0]);
                 const auto endDistance = TG::Distance(p.radiusMeters, *person.lastThreat, person.path[1]);
                 person.direction = endDistance > startDistance ? 1 : -1;
             }
-            else if (person.distanceMeters >= length - 2.05)
+            else if (person.distanceMeters >= length - 2.05 || person.distanceMeters <= 2.05)
             {
-                person.direction = -1;
-            }
-            else if (person.distanceMeters <= 2.05)
-            {
-                person.direction = 1;
+                const bool atEnd = person.distanceMeters >= length - 2.05;
+                // Snapshot each resident's initial sidewalk segment as an immutable reference so routing
+                // never degrades into arbitrary mid-road diagonal chords.
+                for (auto &res : site.residents)
+                {
+                    if (!res.hasHomePath)
+                    {
+                        res.homePath = res.path;
+                        res.hasHomePath = true;
+                    }
+                }
+                bool routed = false;
+                if (site.residents.size() > 2 && !person.hostile && g.Surface() && g.Surface()->Ready())
+                {
+                    const auto snap = g.Surface()->Stream().Snapshot();
+                    const auto &curEnd = atEnd ? person.path[1] : person.path[0];
+                    const auto &curOther = atEnd ? person.path[0] : person.path[1];
+                    const auto curFrame = TG::Frame(curEnd);
+                    const auto prevDir = TG::ToLocal(curFrame, curOther, p.radiusMeters);
+                    const double prevNorm = std::hypot(prevDir.x, prevDir.y);
+                    auto entersCarriageway = [&](const world::SurfacePoint &pt) -> bool {
+                        if (!snap)
+                        {
+                            return false;
+                        }
+                        for (const auto &chunk : snap->chunks)
+                        {
+                            if (TG::Distance(p.radiusMeters, chunk->frame.origin, pt) > chunk->radiusMeters + 8.)
+                            {
+                                continue;
+                            }
+                            const auto loc = TG::ToLocal(chunk->frame, pt, p.radiusMeters);
+                            for (const auto &rd : chunk->contactRoads)
+                            {
+                                const double dx = rd.b.x - rd.a.x, dy = rd.b.y - rd.a.y;
+                                const double len2 = dx * dx + dy * dy;
+                                if (len2 < .01)
+                                {
+                                    continue;
+                                }
+                                const double t = std::clamp(((loc.x - rd.a.x) * dx + (loc.y - rd.a.y) * dy) / len2, 0., 1.);
+                                const double lat = std::hypot(loc.x - rd.a.x - dx * t, loc.y - rd.a.y - dy * t);
+                                const double wHalf = rd.startHalfWidth + (rd.halfWidth - rd.startHalfWidth) * t;
+                                if (lat < wHalf - .15)
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                        return false;
+                    };
+                    struct CandidateLeg
+                    {
+                        world::SurfacePoint a, b;
+                        bool crosswalk = false;
+                        double score = 0.;
+                    };
+                    std::vector<CandidateLeg> candidates;
+                    for (size_t j = 0; j < site.residents.size(); ++j)
+                    {
+                        if (j == i)
+                        {
+                            continue;
+                        }
+                        const auto &other = site.residents[j];
+                        for (int endIdx = 0; endIdx < 2; ++endIdx)
+                        {
+                            const auto &targetStart = other.homePath[size_t(endIdx)];
+                            const auto &targetFar = other.homePath[size_t(1 - endIdx)];
+                            const double gap = TG::Distance(p.radiusMeters, curEnd, targetStart);
+                            const double legLen = TG::Distance(p.radiusMeters, targetStart, targetFar);
+                            if (gap < 1.2 || gap > 28. || legLen < 10.)
+                            {
+                                continue;
+                            }
+                            // Avoid picking the exact same segment in reverse.
+                            if (TG::Distance(p.radiusMeters, targetFar, curOther) < 4.)
+                            {
+                                continue;
+                            }
+                            const bool isCrosswalk = gap > 6.5;
+                            const auto &destPt = isCrosswalk ? targetStart : targetFar;
+                            const double destLen = TG::Distance(p.radiusMeters, person.position, destPt);
+                            if (destLen < 6.5 || destLen > 64.)
+                            {
+                                continue;
+                            }
+                            const auto toDest = TG::ToLocal(curFrame, destPt, p.radiusMeters);
+                            const double destNorm = std::hypot(toDest.x, toDest.y);
+                            if (destNorm < 1.)
+                            {
+                                continue;
+                            }
+                            double turnPreference = 1.0;
+                            if (prevNorm > 1.)
+                            {
+                                const double dot = (toDest.x * (-prevDir.x) + toDest.y * (-prevDir.y)) /
+                                                   (destNorm * prevNorm);
+                                turnPreference = dot > -0.35 ? (1.4 - std::abs(dot) * 0.3) : 0.2;
+                            }
+                            const auto hash = std::hash<std::string>{}(person.id) ^
+                                              (std::uint64_t(j + 1) * 2654435761ull) ^
+                                              (std::uint64_t(w.lastUpdateMilliseconds / 3000) * 11400714819323198485ull);
+                            const double jitter = double(hash % 100) / 250.;
+                            candidates.push_back({person.position, destPt, isCrosswalk, turnPreference + jitter});
+                        }
+                    }
+                    if (!candidates.empty())
+                    {
+                        std::sort(candidates.begin(), candidates.end(),
+                                  [](const CandidateLeg &x, const CandidateLeg &y) { return x.score > y.score; });
+                        for (size_t cIdx = 0; cIdx < (std::min)(candidates.size(), size_t(6)); ++cIdx)
+                        {
+                            const auto &cand = candidates[cIdx];
+                            const auto mid = TransitArc(cand.a, cand.b, .5);
+                            if (!g.Surface()->LandingClear(mid, .38))
+                            {
+                                continue;
+                            }
+                            if (!cand.crosswalk)
+                            {
+                                // Non-crosswalk sidewalk transitions must stay off the asphalt carriageway.
+                                if (entersCarriageway(TransitArc(cand.a, cand.b, .25)) ||
+                                    entersCarriageway(mid) ||
+                                    entersCarriageway(TransitArc(cand.a, cand.b, .75)))
+                                {
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                // Crosswalk legs are strictly restricted to orthogonal crosswalk bands at actual
+                                // intersections (never mid-block jaywalking or diagonal X-crossings).
+                                bool validCrosswalk = false;
+                                if (snap)
+                                {
+                                    const auto walkFrame = TG::Frame(cand.a);
+                                    const auto walkVec = TG::ToLocal(walkFrame, cand.b, p.radiusMeters);
+                                    const double walkYaw = std::atan2(walkVec.y, walkVec.x);
+                                    for (const auto &chunk : snap->chunks)
+                                    {
+                                        if (TG::Distance(p.radiusMeters, chunk->frame.origin, mid) >
+                                            chunk->radiusMeters + 24.)
+                                        {
+                                            continue;
+                                        }
+                                        const auto &jList =
+                                            chunk->contactIntersections.empty() ? chunk->intersections
+                                                                                : chunk->contactIntersections;
+                                        for (const auto &inter : jList)
+                                        {
+                                            if (inter.control == world::IntersectionControl::GradeSeparated ||
+                                                inter.control == world::IntersectionControl::Roundabout)
+                                            {
+                                                continue;
+                                            }
+                                            const double dMid = TG::Distance(p.radiusMeters, mid, inter.center);
+                                            if (dMid > inter.radiusMeters + 3.5 ||
+                                                dMid < (std::min)(inter.radiusMeters * .42, 3.0))
+                                            {
+                                                continue;
+                                            }
+                                            // Must align closely with one of the intersection's two orthogonal axes.
+                                            const auto axisVec = TG::TransformDirection(
+                                                {std::cos(inter.mainAxisYaw), std::sin(inter.mainAxisYaw), 0},
+                                                inter.frame, walkFrame);
+                                            const double localMainYaw = std::atan2(axisVec.y, axisVec.x);
+                                            const double orthoErr =
+                                                std::abs(std::remainder(walkYaw - localMainYaw, kPi * .5));
+                                            if (orthoErr > 0.35)
+                                            {
+                                                continue;
+                                            }
+                                            validCrosswalk = true;
+                                            if (inter.control == world::IntersectionControl::Signalized)
+                                            {
+                                                const auto sig = IntersectionSignalController::Evaluate(
+                                                    inter, double(w.animationTimeSeconds), true, true, true, -1);
+                                                const double diff =
+                                                    std::remainder(walkYaw - localMainYaw, kPi);
+                                                const bool parallelMain = std::fabs(diff) < kPi * .25;
+                                                const bool canCross =
+                                                    parallelMain ? sig.mainWalkGreen : sig.sideWalkGreen;
+                                                if (!canCross)
+                                                {
+                                                    waitForSignal = true;
+                                                }
+                                            }
+                                            break;
+                                        }
+                                        if (validCrosswalk)
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!validCrosswalk)
+                                {
+                                    continue;
+                                }
+                            }
+                            if (waitForSignal)
+                            {
+                                routed = true;
+                                break;
+                            }
+                            person.path[0] = cand.a;
+                            person.path[1] = cand.b;
+                            length = TG::Distance(p.radiusMeters, person.path[0], person.path[1]);
+                            person.distanceMeters = 2.05;
+                            person.direction = 1;
+                            routed = true;
+                            break;
+                        }
+                    }
+                }
+                if (!routed)
+                {
+                    person.direction = atEnd ? -1 : 1;
+                }
             }
             const bool talking = (Dialogue::Active() && distance < 5.5) || (i == 0 && !alarm) ||
-                                 (distance < 1.5 && !alarm);
+                                 (distance < 1.5 && !alarm) || waitForSignal;
             const float desired = talking ? 0 : person.fearSeconds > 0 ? 2.5f : 1.1f;
             person.speed += std::clamp(desired - person.speed, -5.f * dt, 3.f * dt);
-            if (talking && !alarm && distance > .05)
+            if (talking && !alarm && !waitForSignal && distance > .05)
             {
                 const auto f = TG::Frame(person.position);
                 const auto toHero = TG::ToLocal(f, hero, p.radiusMeters);
@@ -5064,21 +5786,35 @@ void PlanetCommunity::Update(float dt, bool exterior)
             const double step = person.speed * dt;
             if (step <= .00001)
             {
+                person.stuckSeconds = 0.f;
+                person.motion.Update({}, {}, dt);
                 continue;
             }
             const auto from = person.position;
             const auto movementFrame = TG::Frame(from);
             const double ahead = std::clamp(person.distanceMeters + person.direction * 1.5, 2., length - 2);
-            const auto goal = TransitArc(person.path[0], person.path[1], ahead / length);
+            const auto rawGoal = TransitArc(person.path[0], person.path[1], ahead / length);
             const auto center = TransitArc(person.path[0], person.path[1], person.distanceMeters / length);
             const auto routeFrame = TG::Frame(center);
             const auto routeEnd = TG::ToLocal(routeFrame, person.path[1], p.radiusMeters);
             const double routeLength = std::hypot(routeEnd.x, routeEnd.y);
+            // Keep right-hand sidewalk lane bias (+0.35m right of walking direction) so opposing
+            // pedestrians pass shoulder-to-shoulder cleanly without head-on deadlocks.
+            auto goal = rawGoal;
+            if (routeLength > .01)
+            {
+                const double rx = (routeEnd.x / routeLength) * person.direction;
+                const double ry = (routeEnd.y / routeLength) * person.direction;
+                const double rightX = ry * 0.35, rightY = -rx * 0.35;
+                const auto gLocal = TG::ToLocal(routeFrame, rawGoal, p.radiusMeters);
+                goal = TG::FromLocal(routeFrame, {gLocal.x + rightX, gLocal.y + rightY, 0.}, p.radiusMeters);
+            }
             const auto toward = TG::ToLocal(movementFrame, goal, p.radiusMeters);
             const double angle = std::atan2(toward.y, toward.x);
             auto next = from;
             bool moved = false;
-            for (double turn : {0., -.9, -TG::Pi / 2, TG::Pi / 2})
+            const double crowdGap = person.stuckSeconds > 0.9f ? .42 : .80;
+            for (double turn : {0., .55, -.55, 1.05, -1.05, TG::Pi / 2, -TG::Pi / 2})
             {
                 auto candidate = TG::Advance(movementFrame, std::cos(angle + turn) * step,
                                              std::sin(angle + turn) * step, p.radiusMeters)
@@ -5093,7 +5829,7 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 const bool crowded =
                     std::any_of(site.residents.begin(), site.residents.end(), [&](const auto &other) {
                         const double gap = TG::Distance(p.radiusMeters, candidate, other.position);
-                        return other.id != person.id && other.health > 0 && gap < .85 &&
+                        return other.id != person.id && other.health > 0 && gap < crowdGap &&
                                gap <= TG::Distance(p.radiusMeters, from, other.position);
                     });
                 if ((!w.Mounted() && TG::Distance(p.radiusMeters, candidate, hero) < .8 &&
@@ -5113,8 +5849,16 @@ void PlanetCommunity::Update(float dt, bool exterior)
             if (!moved)
             {
                 person.speed = 0;
+                person.stuckSeconds += dt;
+                person.motion.Update({}, {}, dt);
+                if (person.stuckSeconds > 2.2f)
+                {
+                    person.direction = -person.direction;
+                    person.stuckSeconds = 0.f;
+                }
                 continue;
             }
+            person.stuckSeconds = (std::max)(0.f, person.stuckSeconds - dt * 2.f);
             const auto frame = TG::Frame(next);
             const auto movement = TG::ToLocal(movementFrame, next, p.radiusMeters);
             if (std::hypot(movement.x, movement.y) > .001)
@@ -5139,6 +5883,258 @@ void PlanetCommunity::Update(float dt, bool exterior)
             person.motion.Update({}, {float(TG::Distance(p.radiusMeters, from, next) / 2), 0}, dt);
         }
     }
+    // Simulate transient drivers ejected from commandeered vehicles (flee, melee brawl, or armed retaliation).
+    for (auto &drv : transientDrivers)
+    {
+        drv.lifetimeSeconds += dt;
+        drv.hitFlash = (std::max)(0.f, drv.hitFlash - dt);
+        drv.attackCooldown = (std::max)(0.f, drv.attackCooldown - dt);
+        drv.meleeSeconds = (std::max)(0.f, drv.meleeSeconds - dt);
+        drv.muzzleFlash = (std::max)(0.f, drv.muzzleFlash - dt);
+        if (drv.health <= 0)
+        {
+            drv.speed = 0;
+            drv.corpseSeconds = (std::min)(60.f, drv.corpseSeconds + dt);
+            drv.motion.Update({}, {}, dt);
+            continue;
+        }
+        const double dHero = TG::Distance(p.radiusMeters, drv.position, hero);
+        if (!exterior || dHero > 95. || drv.lifetimeSeconds > 90.f)
+        {
+            drv.speed = 0;
+            drv.motion.Update({}, {}, dt);
+            continue;
+        }
+        const auto from = drv.position;
+        const auto moveFrame = TG::Frame(from);
+        const auto toHero = TG::ToLocal(moveFrame, hero, p.radiusMeters);
+        const double toHeroNorm = std::hypot(toHero.x, toHero.y);
+        if (drv.reaction == EjectedDriver::Reaction::MeleeRetaliate && dHero > 38.)
+        {
+            drv.reaction = EjectedDriver::Reaction::Flee;
+        }
+        else if (drv.reaction == EjectedDriver::Reaction::ArmedRetaliate && dHero > 48.)
+        {
+            drv.reaction = EjectedDriver::Reaction::Flee;
+        }
+        bool wantMove = false;
+        double desiredYaw = 0.;
+        float moveSpeed = 0.f;
+        if (drv.reaction == EjectedDriver::Reaction::Flee)
+        {
+            wantMove = true;
+            desiredYaw = toHeroNorm > .05 ? std::atan2(-toHero.y, -toHero.x) : 0.;
+            moveSpeed = 3.1f;
+        }
+        else if (drv.reaction == EjectedDriver::Reaction::MeleeRetaliate)
+        {
+            const double stopDist = w.car.mounted ? 3.2 : 1.75;
+            if (!w.aircraft.mounted && dHero > stopDist)
+            {
+                wantMove = true;
+                desiredYaw = std::atan2(toHero.y, toHero.x);
+                moveSpeed = 3.0f;
+            }
+        }
+        else if (drv.reaction == EjectedDriver::Reaction::ArmedRetaliate)
+        {
+            if (!w.aircraft.mounted)
+            {
+                if (dHero > 18.)
+                {
+                    wantMove = true;
+                    desiredYaw = std::atan2(toHero.y, toHero.x);
+                    moveSpeed = 2.6f;
+                }
+                else if (dHero < 7.)
+                {
+                    wantMove = true;
+                    desiredYaw = std::atan2(-toHero.y, -toHero.x);
+                    moveSpeed = 2.2f;
+                }
+            }
+        }
+        bool moved = false;
+        if (wantMove && moveSpeed > 0.f)
+        {
+            const double stepDist = double(moveSpeed) * dt;
+            for (double angleOff : {0., .55, -.55, 1.05, -1.05, kPi * .5, -kPi * .5})
+            {
+                const double yaw = desiredYaw + angleOff;
+                auto cand = TG::FromLocal(moveFrame, {std::cos(yaw) * stepDist, std::sin(yaw) * stepDist, 0},
+                                          p.radiusMeters);
+                const auto contact = g.Surface()->Stream().Contact(cand);
+                if (!contact.land || contact.slope > .42)
+                {
+                    continue;
+                }
+                cand.altitudeMeters = contact.heightMeters;
+                if (g.Surface()->ContentBlocked(cand, .34))
+                {
+                    continue;
+                }
+                if (!w.Mounted() && TG::Distance(p.radiusMeters, cand, hero) < 1.05)
+                {
+                    continue;
+                }
+                if (w.car.mounted && w.car.Contains(*g.Surface(), cand, .35))
+                {
+                    continue;
+                }
+                drv.position = cand;
+                drv.speed = moveSpeed;
+                const auto nextFrame = TG::Frame(cand);
+                const auto stepVec = TG::ToLocal(moveFrame, cand, p.radiusMeters);
+                if (std::hypot(stepVec.x, stepVec.y) > .001)
+                {
+                    const float oldYaw = float(std::atan2(TG::Dot(drv.heading, nextFrame.forward),
+                                                          TG::Dot(drv.heading, nextFrame.right)));
+                    const float newYaw = MotionMath::Turn(oldYaw, float(std::atan2(stepVec.y, stepVec.x)), 10.f * dt);
+                    drv.heading = TG::Unit(TransitAdd(
+                        {nextFrame.right.x * std::cos(newYaw), nextFrame.right.y * std::cos(newYaw),
+                         nextFrame.right.z * std::cos(newYaw)},
+                        nextFrame.forward, std::sin(newYaw)));
+                }
+                drv.motion.Update({}, {float(TG::Distance(p.radiusMeters, from, cand) / 2), 0}, dt);
+                moved = true;
+                break;
+            }
+        }
+        if (!moved)
+        {
+            drv.speed = 0;
+            if (drv.reaction != EjectedDriver::Reaction::Flee && toHeroNorm > .05)
+            {
+                const float oldYaw = float(std::atan2(TG::Dot(drv.heading, moveFrame.forward),
+                                                      TG::Dot(drv.heading, moveFrame.right)));
+                const float newYaw = MotionMath::Turn(oldYaw, float(std::atan2(toHero.y, toHero.x)), 10.f * dt);
+                drv.heading = TG::Unit(TransitAdd(
+                    {moveFrame.right.x * std::cos(newYaw), moveFrame.right.y * std::cos(newYaw),
+                     moveFrame.right.z * std::cos(newYaw)},
+                    moveFrame.forward, std::sin(newYaw)));
+            }
+            drv.motion.Update({}, {}, dt);
+        }
+        if (drv.reaction == EjectedDriver::Reaction::MeleeRetaliate && !w.aircraft.mounted &&
+            drv.attackCooldown <= 0.f)
+        {
+            const double reach = w.car.mounted ? 3.7 : 2.2;
+            if (dHero <= reach)
+            {
+                drv.meleeSeconds = .65f;
+                drv.attackCooldown = 1.15f;
+                if (w.car.mounted && w.car.health > 0)
+                {
+                    if (std::abs(w.car.speed) < 3.5f)
+                    {
+                        auto &car = g.GetState().car;
+                        car.health = (std::max)(1, car.health - 6);
+                    }
+                }
+                else if (!w.car.mounted && !w.playerMotion.mobility.Invulnerable())
+                {
+                    const Vector2 impulse = toHeroNorm > .05
+                                                ? Vector2{float(toHero.x / toHeroNorm) * 1.4f,
+                                                          float(toHero.y / toHeroNorm) * 1.4f}
+                                                : Vector2{};
+                    CivicCombat::DamagePlayer(10, impulse);
+                }
+            }
+        }
+        else if (drv.reaction == EjectedDriver::Reaction::ArmedRetaliate && !w.aircraft.mounted &&
+                 dHero <= 28. && drv.attackCooldown <= 0.f)
+        {
+            const auto shooterLocal = PlanetSecurity::Local(drv.position);
+            const auto heroLocal = PlanetSecurity::Local(hero);
+            if (CivicJustice::ClearLine(shooterLocal, heroLocal))
+            {
+                const float dx = heroLocal.x - shooterLocal.x;
+                const float dy = heroLocal.y - shooterLocal.y;
+                const float dlen = std::hypot(dx, dy);
+                if (dlen > .05f)
+                {
+                    drv.attackCooldown = 1.1f;
+                    drv.muzzleFlash = .055f;
+                    const float dirX = dx / dlen, dirY = dy / dlen;
+                    const Vector2 muzzle{shooterLocal.x + dirX * .55f, shooterLocal.y + dirY * .55f};
+                    const float elev = PlanetSecurity::Elevation(drv.position) +
+                                       models::WorldScale::aimHeightPixels / 44.f;
+                    CivicJustice::State().bullets.push_back(
+                        {muzzle, {dirX, dirY}, 16.f, 18.f, 9, false, false, elev});
+                }
+            }
+        }
+    }
+    transientDrivers.erase(std::remove_if(transientDrivers.begin(), transientDrivers.end(),
+                                          [&](const EjectedDriver &drv) {
+                                              if (drv.health <= 0 && drv.corpseSeconds >= 25.f)
+                                              {
+                                                  return true;
+                                              }
+                                              if (drv.lifetimeSeconds > 90.f)
+                                              {
+                                                  return true;
+                                              }
+                                              return TG::Distance(p.radiusMeters, drv.position, hero) > 105.;
+                                          }),
+                           transientDrivers.end());
+}
+void PlanetCommunity::SpawnEjectedDriver(const world::SurfacePoint &position, const world::Vector3d &heading,
+                                         std::uint64_t seed, EjectedDriver::Reaction reaction)
+{
+    if (!planet)
+    {
+        return;
+    }
+    if (transientDrivers.size() >= 12)
+    {
+        auto deadIt = std::find_if(transientDrivers.begin(), transientDrivers.end(),
+                                   [](const EjectedDriver &d) { return d.health <= 0; });
+        if (deadIt != transientDrivers.end())
+        {
+            transientDrivers.erase(deadIt);
+        }
+        else
+        {
+            transientDrivers.erase(transientDrivers.begin());
+        }
+    }
+    EjectedDriver drv;
+    drv.id = nextDriverId++;
+    drv.appearance = seed ^ 0x9e3779b97f4a7c15ULL;
+    drv.reaction = reaction;
+    drv.position = position;
+    if (const auto *session = Game::Get().Surface(); session && session->Ready())
+    {
+        drv.position.altitudeMeters = session->Stream().Contact(position).heightMeters;
+    }
+    else
+    {
+        drv.position.altitudeMeters = planet->terrain.Height(position);
+    }
+    drv.heading = TG::Dot(heading, heading) > 1e-8 ? TG::Unit(heading) : TG::Frame(drv.position).forward;
+    drv.health = reaction == EjectedDriver::Reaction::ArmedRetaliate   ? 90
+                 : reaction == EjectedDriver::Reaction::MeleeRetaliate ? 85
+                                                                       : 65;
+    drv.attackCooldown = .65f;
+    transientDrivers.push_back(std::move(drv));
+}
+bool PlanetCommunity::DamageDriver(std::uint64_t id, int damage, bool playerOwned)
+{
+    auto it = std::find_if(transientDrivers.begin(), transientDrivers.end(),
+                           [&](const EjectedDriver &d) { return d.id == id; });
+    if (it == transientDrivers.end() || it->health <= 0 || damage <= 0)
+    {
+        return false;
+    }
+    it->health = (std::max)(0, it->health - damage);
+    it->hitFlash = .15f;
+    it->speed = 0;
+    if (playerOwned && it->reaction == EjectedDriver::Reaction::Flee)
+    {
+        PlanetSecurity::Report(it->health > 0 ? Offense::Assault : Offense::Homicide, it->position);
+    }
+    return true;
 }
 CommunityResident *PlanetCommunity::Find(const std::string &id)
 {
@@ -5176,6 +6172,18 @@ bool PlanetCommunity::Blocked(const world::SurfacePoint &point, double clearance
             if (includePeople && person.health > 0 &&
                 std::abs(person.position.altitudeMeters - point.altitudeMeters) < 1.8 &&
                 TG::Distance(radius, point, person.position) < .4 + clearance)
+            {
+                return true;
+            }
+        }
+    }
+    if (includePeople)
+    {
+        for (const auto &drv : transientDrivers)
+        {
+            if (drv.health > 0 &&
+                std::abs(drv.position.altitudeMeters - point.altitudeMeters) < 1.8 &&
+                TG::Distance(radius, point, drv.position) < .4 + clearance)
             {
                 return true;
             }
@@ -5270,6 +6278,19 @@ bool PlanetCommunity::Hit(const world::SurfacePoint &point, int damage, bool pla
             {
                 return Damage(person.id, damage, playerOwned);
             }
+        }
+    }
+    for (const auto &drv : transientDrivers)
+    {
+        if (!playerOwned && drv.reaction != EjectedDriver::Reaction::Flee)
+        {
+            continue;
+        }
+        if (drv.health > 0 && point.altitudeMeters >= drv.position.altitudeMeters &&
+            point.altitudeMeters <= drv.position.altitudeMeters + 1.9 &&
+            TG::Distance(planet->terrain.Planet().radiusMeters, point, drv.position) < .7)
+        {
+            return DamageDriver(drv.id, damage, playerOwned);
         }
     }
     return false;
@@ -6347,6 +7368,33 @@ world::CityCorePlan PlanetCities::Describe(const GameState &state)
         };
         model("power", world::ContentForm::Breaker, 0, library.breaker, kRelayPosition, 0, true);
         model("observatory_lift", world::ContentForm::Beacon, 0, library.beacon, kBeaconPosition, 0, true);
+        {
+            world::CoreLot pad;
+            pad.id = "public_helipad";
+            pad.form = world::ContentForm::Scenery;
+            pad.variant = std::uint16_t(models::SceneryType::LandingPad);
+            pad.use = world::ContentUse::Services;
+            pad.positionMeters = {-18.0, 20.0, 0.0};
+            pad.sizeMeters = {16.0, 16.0, 0.45};
+            pad.yaw = 0.0;
+            pad.solid = false;
+            pad.palette = palette({});
+            core.lots.push_back(std::move(pad));
+        }
+        auto access = [&](Vector2 point, const char *lot = "") {
+            const world::Vector3d local{(point.x - center.x) * 2, (point.y - center.y) * 2, 0};
+            core.access.push_back({local, local, lot});
+        };
+        access(kHomeDoor, "building_0");
+        access(kBeaconPosition, "observatory_lift");
+        access(kRelayPosition, "power");
+        access(kLiaPosition);
+        access(kMaraPosition);
+        access(kCityKainPosition);
+        access({25.f, 7.f});
+        access({kMaraPosition.x + 1.6f, kMaraPosition.y});
+        access({11.f, -2.f});
+        access({19.f, 2.f});
         double maxReach = 40.;
         for (const auto &lot : core.lots)
         {
@@ -6375,13 +7423,16 @@ std::optional<world::SurfacePoint> PlanetCities::Point(const world::SurfaceSessi
     }
     const auto &region = plan->Region(Overworld::Cities()[size_t(city)].id);
     auto center = Overworld::Cities()[size_t(city)].center;
-    auto point = world::SurfaceGeometry::FromLocal(region.frame,
-                                                   {(legacy.x - center.x) * 2, (legacy.y - center.y) * 2, 0},
-                                                   session.Planet().radiusMeters);
     auto core = plan->cityCores->Find(Overworld::Cities()[size_t(city)].id);
-    point.altitudeMeters = Game::Distance(legacy, center) * 2 <= core->radiusMeters
-                               ? core->elevationMeters
-                               : plan->terrain.Height(point);
+    world::Vector3d local{(legacy.x - center.x) * 2, (legacy.y - center.y) * 2, 0};
+    const auto access = std::find_if(core->access.begin(), core->access.end(), [&](const auto &site) {
+        return std::hypot(local.x - site.authored.x, local.y - site.authored.y) < .015;
+    });
+    if (access != core->access.end())
+        local = access->resolved;
+    auto point = world::SurfaceGeometry::FromLocal(region.frame, local, session.Planet().radiusMeters);
+    point.altitudeMeters = access != core->access.end() || Game::Distance(legacy, center) * 2 > core->radiusMeters
+                               ? plan->terrain.Height(point) : core->elevationMeters;
     return point;
 }
 std::optional<Vector2> PlanetCities::Local(const world::SurfaceSession &session, int city,
@@ -6520,7 +7571,7 @@ void PlanetCities::Update(GameState &state, const world::SurfaceSession &session
         if (status.band == CitySimulationBand::Detailed)
         {
             Observe(state, session, city, [&] {
-                BodyCollision::UpdateCity(dt, city, city == activeCity);
+                BodyCollision::UpdateCity(dt, city, city == activeCity, hasLegacyRoads);
                 if (hasLegacyRoads)
                 {
                     traffic[size_t(city)].Update(state, dt);
@@ -6537,13 +7588,13 @@ void PlanetCities::Update(GameState &state, const world::SurfaceSession &session
             {
                 auto retired = traffic[size_t(city)].AdvanceDormant(dt);
                 profiling::Count(profiling::Counter::CityRetiredWrecks, retired);
-                for (auto &resident : state.residents)
+            }
+            for (auto &resident : state.residents)
+            {
+                if (resident.cityIndex == city)
                 {
-                    if (resident.cityIndex == city)
-                    {
-                        CitySimulation::AdvanceDormant(resident, dt);
-                        profiling::Count(profiling::Counter::CityPassiveResidents);
-                    }
+                    CitySimulation::AdvanceDormant(resident, dt);
+                    profiling::Count(profiling::Counter::CityPassiveResidents);
                 }
             }
         }
@@ -6829,27 +7880,29 @@ bool PlanetCities::OccupiedAt(const GameState &state, const world::SurfaceSessio
     }
     if (includePeople && city == 0)
     {
-        for (auto point : {kLiaPosition, kMaraPosition, kCityKainPosition})
+        for (auto legacy : {kLiaPosition, kMaraPosition, kCityKainPosition})
         {
-            if (point.x == kLiaPosition.x && point.y == kLiaPosition.y && story::StoryArc::Get().IsRiaMissing())
+            if (legacy.x == kLiaPosition.x && legacy.y == kLiaPosition.y && story::StoryArc::Get().IsRiaMissing())
             {
                 continue;
             }
             if (Game::Get().SurfaceParty() &&
-                ((point.x == kLiaPosition.x && point.y == kLiaPosition.y &&
+                ((legacy.x == kLiaPosition.x && legacy.y == kLiaPosition.y &&
                   Game::Get().SurfaceParty()->Joined(CompanionId::Ria)) ||
-                 (point.x == kCityKainPosition.x && point.y == kCityKainPosition.y &&
+                 (legacy.x == kCityKainPosition.x && legacy.y == kCityKainPosition.y &&
                   Game::Get().SurfaceParty()->Joined(CompanionId::Kain))))
             {
                 continue;
             }
-            if (point.x == kCityKainPosition.x && point.y == kCityKainPosition.y &&
+            if (legacy.x == kCityKainPosition.x && legacy.y == kCityKainPosition.y &&
                 !game::GameLevels::Chapter().GetState().kainJoined)
             {
                 continue;
             }
-            if (!CivicCombat::LandmarkDown(point) && Game::Distance(query, point) < .36f &&
-                (!escapeFrom || Game::Distance(query, point) <= Game::Distance(previous, point)))
+            const auto placed = Point(session, city, legacy);
+            const double gap = placed ? TG::Distance(planetRadius, point, *placed) : 100.;
+            if (!CivicCombat::LandmarkDown(legacy) && gap < .72 &&
+                (!escapeFrom || gap <= TG::Distance(planetRadius, *escapeFrom, *placed)))
             {
                 return true;
             }

@@ -1,0 +1,133 @@
+{
+  "request": "UI-31",
+  "assets": {
+    "mine_boss_frame": {
+      "svg": "Source/Components/mine_boss_frame.svg",
+      "png": "Export/Components/mine_boss_frame.png",
+      "width": 192,
+      "height": 64,
+      "role": "UI-31",
+      "nine_slice_inset": [
+        12,
+        12,
+        12,
+        12
+      ]
+    },
+    "mine_boss_health_track": {
+      "svg": "Source/Components/mine_boss_health_track.svg",
+      "png": "Export/Components/mine_boss_health_track.png",
+      "width": 256,
+      "height": 16,
+      "role": "UI-31"
+    },
+    "mine_boss_absorb_track": {
+      "svg": "Source/Components/mine_boss_absorb_track.svg",
+      "png": "Export/Components/mine_boss_absorb_track.png",
+      "width": 256,
+      "height": 10,
+      "role": "UI-31"
+    },
+    "mine_timing_empty_track": {
+      "svg": "Source/Components/mine_timing_empty_track.svg",
+      "png": "Export/Components/mine_timing_empty_track.png",
+      "width": 256,
+      "height": 32,
+      "role": "UI-31"
+    },
+    "mine_strike_empty": {
+      "svg": "Source/Components/mine_strike_empty.svg",
+      "png": "Export/Components/mine_strike_empty.png",
+      "width": 24,
+      "height": 24,
+      "role": "UI-31"
+    },
+    "mine_strike_failed": {
+      "svg": "Source/Components/mine_strike_failed.svg",
+      "png": "Export/Components/mine_strike_failed.png",
+      "width": 24,
+      "height": 24,
+      "role": "UI-31"
+    },
+    "mine_phase_absorb": {
+      "svg": "Source/Components/mine_phase_absorb.svg",
+      "png": "Export/Components/mine_phase_absorb.png",
+      "width": 32,
+      "height": 32,
+      "role": "UI-31"
+    },
+    "mine_phase_burst": {
+      "svg": "Source/Components/mine_phase_burst.svg",
+      "png": "Export/Components/mine_phase_burst.png",
+      "width": 32,
+      "height": 32,
+      "role": "UI-31"
+    },
+    "mine_phase_volley": {
+      "svg": "Source/Components/mine_phase_volley.svg",
+      "png": "Export/Components/mine_phase_volley.png",
+      "width": 32,
+      "height": 32,
+      "role": "UI-31"
+    },
+    "mine_phase_enraged": {
+      "svg": "Source/Components/mine_phase_enraged.svg",
+      "png": "Export/Components/mine_phase_enraged.png",
+      "width": 32,
+      "height": 32,
+      "role": "UI-31"
+    },
+    "mine_phase_charge": {
+      "svg": "Source/Components/mine_phase_charge.svg",
+      "png": "Export/Components/mine_phase_charge.png",
+      "width": 32,
+      "height": 32,
+      "role": "UI-31"
+    }
+  },
+  "boss": {
+    "anchor": "top safe centre below mission line",
+    "reference_box_1280x800": [
+      411,
+      68,
+      458,
+      122
+    ],
+    "health": "live HP / max HP",
+    "absorb": "live intake / threshold",
+    "rage": "separate symbol and text",
+    "prompts": {
+      "ChargeWindup": "돌진 경로에서 벗어나세요",
+      "Absorb": "사격 중지",
+      "EnergyWindup": "푸른 원으로 대피",
+      "Volley": "계속 이동"
+    }
+  },
+  "extraction": {
+    "reference_box_1280x800": [
+      320,
+      512,
+      640,
+      216
+    ],
+    "valid_and_precision": "project actual runtime bounds into the empty track",
+    "stages": [
+      2,
+      3
+    ],
+    "retry_marks": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "failure_cues": [
+      "체력 피해",
+      "경보",
+      "3회 실패 시 자원 소실"
+    ],
+    "input_action": "timing press",
+    "alternate_skip": false
+  },
+  "ground_telegraph": "Resource/Documentation/encounter_vfx_v4.json"
+}

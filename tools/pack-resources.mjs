@@ -185,13 +185,36 @@ function textureImage(data, texture) {
     }
     return data.images.get(index);
 }
-function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo, detailScale) {
-    const albedo = albedoInfo && textureImage(data, albedoInfo.index);
-    const normal = normalInfo && textureImage(data, normalInfo.index);
-    const orm = ormInfo && textureImage(data, ormInfo.index);
-    const occlusion = occlusionInfo && textureImage(data, occlusionInfo.index);
+function externalTexture(relative) {
+    const file = path.join(resources, relative);
+    if (!externalPngCache.has(file)) {
+        const bytes = fs.readFileSync(file);
+        textureInputs.set(relative, crypto.createHash('sha256').update(bytes).digest('hex'));
+        externalPngCache.set(file, { key: textureInputs.get(relative), image: png(bytes) });
+    }
+    return externalPngCache.get(file);
+}
+const cleanGroundTextureOverrides = [
+    [/^(Road[ _]Basalt)$/i, 'Export/Textures/Road_Basalt'],
+    [/^(Concrete Paving|Cast Curb|Habitat_Concrete)$/i, 'Export/Textures/Habitat_Concrete'],
+    [/^(Rock_Mine)$/i, 'Export/Textures/Rock_Mine'],
+    [/^(Dryland Planting|Terrain_AlienGrass)$/i, 'Export/Textures/Terrain_AlienGrass'],
+    [/^(Ruin_Obsidian)$/i, 'Export/Textures/Ruin_Obsidian'],
+];
+function cleanTextureSetForMaterial(materialName) {
+    for (const [pattern, prefix] of cleanGroundTextureOverrides) {
+        if (pattern.test(materialName)) return prefix;
+    }
+    return null;
+}
+function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo, detailScale, materialName = '') {
+    const cleanPrefix = cleanTextureSetForMaterial(materialName);
+    const albedo = cleanPrefix ? externalTexture(cleanPrefix + '_BaseColor.png') : (albedoInfo && textureImage(data, albedoInfo.index));
+    const normal = cleanPrefix ? externalTexture(cleanPrefix + '_Normal.png') : (normalInfo && textureImage(data, normalInfo.index));
+    const orm = cleanPrefix ? externalTexture(cleanPrefix + '_ORM.png') : (ormInfo && textureImage(data, ormInfo.index));
+    const occlusion = cleanPrefix ? orm : (occlusionInfo && textureImage(data, occlusionInfo.index));
     const normalScale = (normalInfo?.scale ?? 1) * detailScale;
-    const occlusionStrength = occlusion ? occlusionInfo.strength ?? 1 : 0;
+    const occlusionStrength = occlusion ? occlusionInfo?.strength ?? 1 : 0;
     const maps = [albedo, normal, orm, occlusion].map(map => map?.key ?? '');
     const key = [...maps, normalScale, occlusionStrength, detailScale].join('/');
     if (!materialLayers.has(key)) {
@@ -204,12 +227,32 @@ function texturePixels(source, fallback) {
     const out = Buffer.alloc(materialTextureSize ** 2 * 4);
     if (!source) return out.fill(Buffer.from(fallback));
     const { width, height, channels, pixels } = source.image;
-    for (let y = 0; y < materialTextureSize; ++y) for (let x = 0; x < materialTextureSize; ++x) {
-        const src = (Math.floor((y + .5) * height / materialTextureSize) * width +
-                     Math.floor((x + .5) * width / materialTextureSize)) * channels;
-        const dst = (y * materialTextureSize + x) * 4;
-        out[dst] = pixels[src]; out[dst + 1] = pixels[src + 1]; out[dst + 2] = pixels[src + 2];
-        out[dst + 3] = channels === 4 ? pixels[src + 3] : 255;
+    const scaleX = width / materialTextureSize;
+    const scaleY = height / materialTextureSize;
+    for (let y = 0; y < materialTextureSize; ++y) {
+        const y0 = Math.floor(y * scaleY);
+        const y1 = Math.max(y0 + 1, Math.min(height, Math.ceil((y + 1) * scaleY)));
+        for (let x = 0; x < materialTextureSize; ++x) {
+            const x0 = Math.floor(x * scaleX);
+            const x1 = Math.max(x0 + 1, Math.min(width, Math.ceil((x + 1) * scaleX)));
+            let r = 0, g = 0, b = 0, a = 0, count = 0;
+            for (let sy = y0; sy < y1; ++sy) {
+                const row = sy * width;
+                for (let sx = x0; sx < x1; ++sx) {
+                    const src = (row + sx) * channels;
+                    r += pixels[src];
+                    g += pixels[src + 1];
+                    b += pixels[src + 2];
+                    a += channels === 4 ? pixels[src + 3] : 255;
+                    ++count;
+                }
+            }
+            const dst = (y * materialTextureSize + x) * 4;
+            out[dst] = Math.round(r / count);
+            out[dst + 1] = Math.round(g / count);
+            out[dst + 2] = Math.round(b / count);
+            out[dst + 3] = Math.round(a / count);
+        }
     }
     return out;
 }
@@ -254,8 +297,10 @@ function convert(name, relative, kind = 'prop', options = {}) {
     const engineSurfaces = { 'engine.L': [], 'engine.R': [] };
     if (kind === 'human' && JSON.stringify(jointNames) !== JSON.stringify(load('Characters/Player_Explorer').json.skins[0].joints.map(i => load('Characters/Player_Explorer').json.nodes[i].name)))
         throw Error('HUMAN_7H palette order changed');
-    const components = options.components ?? [{ data: template }];
-    for (const { data, offset = [0, 0, 0], skinOverride } of components) {
+    const authoredLods = options.lods?.map(relative => ({ data: load(relative), vertices: [] }));
+    const components = options.components ?? [{ data: template }, ...(authoredLods ?? [])];
+    const keepParts = name.startsWith('character/') || name.startsWith('modular/');
+    for (const [partIndex, { data, vertices: output = vertices, offset = [0, 0, 0], skinOverride }] of components.entries()) {
         const world = globals(data), scene = data.json.scenes[data.json.scene ?? 0];
         const visible = new Set();
         function visit(i) { visible.add(i); (data.json.nodes[i].children ?? []).forEach(visit); }
@@ -281,13 +326,21 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const compatible = info => info && uvContract(info) === uvContract(primary) ? info : null;
                 const mineralGround = /^(Rock_Mine|Road[ _]Basalt|Concrete Paving|Cast Curb)$/.test(materialName);
                 const planarTile = name === 'ground/mine' && materialName === 'Rock_Mine';
-                const layer = uv && primary ? textureLayer(data, albedo, compatible(normal), compatible(orm),
-                    compatible(material.occlusionTexture), /Concrete Paving|Cast Curb/.test(materialName) ? .22 :
-                        mineralGround ? .45 : 1) : -1;
+                const isColonyRock = name.startsWith('colony_v4/prop_rock_');
+                const isVehicleOrAircraft = kind === 'vehicle' || kind === 'aircraft' || name.startsWith('boarding/');
+                const layer = (!isColonyRock && uv && primary) ? textureLayer(data, albedo, compatible(normal), compatible(orm),
+                    compatible(material.occlusionTexture), mineralGround ? .75 : 1, materialName) : -1;
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
+                if (isColonyRock) {
+                    const rockTint = name.includes('seira') ? [.66, .52, .42, 1]
+                        : name.includes('orren') ? [.48, .55, .62, 1]
+                        : [.52, .55, .54, 1];
+                    base.splice(0, 4, ...rockTint);
+                }
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
-                const isGlass = /Glass/i.test(materialName);
-                let palette = !isGlass && (/Glow|Emission|Emissive/.test(materialName) || material.emissiveFactor?.some(x => x > 0)) ? 3
+                const isGlass = /Glass|Glazing/i.test(materialName);
+                let palette = isColonyRock ? 0
+                    : !isGlass && (/Glow|Emission|Emissive/.test(materialName) || material.emissiveFactor?.some(x => x > 0)) ? 3
                     : options.tintable === false ? 0
                     : /Cloth|Vehicle_|Hair/.test(materialName) ? 1 : /Accent|Trim/.test(materialName) ? 2 : 0;
                 if (options.neutralEmission && palette === 3) base.splice(0, 4, 1, 1, 1, 1);
@@ -308,7 +361,9 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 }
                 const surfaceMap = { default: 0, fabric: 1, metal: 2, glass: 3, emissive: 4, rubber: 5, stone: 6, skin: 7 };
                 const inferredMatteCloth = (pbr.metallicFactor ?? 1) <= 0.15 && (pbr.roughnessFactor ?? 0.5) >= 0.70;
-                const surface = palette === 3 ? 4 : /Skin/i.test(materialName) ? 7 : isGlass ? 3
+                const surface = isColonyRock ? 6
+                    : palette === 3 ? 4 : /Skin/i.test(materialName) ? 7
+                    : isGlass ? (isVehicleOrAircraft ? 13 : 3)
                     : /Cloth|Fabric|Hair/i.test(materialName) ? 1 : /Rubber|Road Basalt/i.test(materialName) ? 5
                     : /Concrete Paving|Cast Curb/i.test(materialName) ? 0
                     : /Rock|Soil|Grass|Sand|Mine/i.test(materialName) ? 6
@@ -321,7 +376,9 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const transform = nodeSkin ? identity() : world[i];
                 const normalMatrix = inverse(multiply(c, transform));
                 const slot = /Engine_.*_L$/.test(nodeName) ? 'engine.L' : /Engine_.*_R$/.test(nodeName) ? 'engine.R' : /Nose_/.test(nodeName) ? 'nose' : null;
-                const indices = accessor(data, primitive.indices);
+                const rawIndices = accessor(data, primitive.indices);
+                // Copy before flipping triangle winding so shared cached GLBs (e.g. signal_gantry_4aspect variants) are never mutated in place.
+                const indices = options.reflectY ? rawIndices.slice() : rawIndices;
                 if (options.reflectY) {
                     for (let k = 0; k < indices.length; k += 3)
                         [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
@@ -340,8 +397,8 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
                     const uvCoord = planarTile && n[2] > length * .8 ? [pos[0], -pos[1]] : uv ? uv[index] : [0, 0];
                     const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
-                    vertices.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
-                        ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag]);
+                    output.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
+                        ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag, keepParts ? partIndex : 0]);
                 }
             }
         }
@@ -359,7 +416,8 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     if (da >= 0) polygon.push(a);
                     if ((da >= 0) !== (db >= 0)) {
                         const t = da / (da - db);
-                        const v = a.map((value, axis) => value + (b[axis] - value) * t);
+                        const v = a.map((value, axis) =>
+                            (axis >= 10 && axis <= 16) || axis >= 23 ? value : value + (b[axis] - value) * t);
                         const normal = Math.hypot(...v.slice(3, 6));
                         for (let axis = 3; axis < 6; ++axis) v[axis] /= normal;
                         polygon.push(v);
@@ -405,6 +463,11 @@ function convert(name, relative, kind = 'prop', options = {}) {
         [lo, hi] = bounds(vertices);
     }
     const sockets = Array.from({ length: 6 }, () => [0, 0, 0]);
+    for (const [index, name] of ['muzzle', 'resonance_core', 'lift_core'].entries()) {
+        const socket = options.modelSockets?.[name];
+        if (options.modelSockets) sockets[3][index] = jointNames.indexOf(socket?.bone);
+        if (socket) sockets[index] = socket.model_bind_xyz_m.map(value => value * .5);
+    }
     const baseWorld = globals(template);
     const socketNode = name => template.json.nodes.findIndex(n => n.name === name);
     function socket(name, world = baseWorld) { const n = socketNode(name); return n < 0 ? [0, 0, 0] : point(c, point(world[n], [0, 0, 0])); }
@@ -504,7 +567,11 @@ function convert(name, relative, kind = 'prop', options = {}) {
         } else if (skin) {
             const inverseBinds = accessor(template, skin.inverseBindMatrices);
             const sourceClips = template.json.animations ?? [];
-            const selected = kind === 'human' ? [...sourceClips] : sourceClips.filter(a => ['Reference_A', 'Idle', 'Walk', 'Run', 'Aim_Base', 'Attack_Fire', 'Attack_Melee', 'Jump_Air',
+            const selected = options.clipNames ? options.clipNames.map(name => {
+                const clip = sourceClips.find(clip => clip.name === name);
+                if (!clip) throw Error('Missing authored encounter clip: ' + relative + ': ' + name);
+                return clip;
+            }) : kind === 'human' ? [...sourceClips] : sourceClips.filter(a => ['Reference_A', 'Idle', 'Walk', 'Run', 'Aim_Base', 'Attack_Fire', 'Attack_Melee', 'Jump_Air',
                 'Vehicle_Reference', 'Hover_Idle', 'Cruise', 'Boost', 'Steer_Left', 'Steer_Right',
                 'Aircraft_Reference', 'Flight_Idle', 'Bank_Left', 'Bank_Right', 'LandingGear_Deploy',
                 'LandingGear_Retract', 'Canopy_Open', 'Canopy_Close', 'Cargo_Open', 'Cargo_Close'].includes(a.name));
@@ -512,9 +579,10 @@ function convert(name, relative, kind = 'prop', options = {}) {
             for (const clip of selected) {
                 let duration = Math.max(1 / 30, ...((clip.samplers ?? []).map(s => accessor(template, s.input).at(-1)[0])));
                 if (clip.name === 'Ride') duration = 1 / 30;
-                const frames = Math.max(2, Math.round(duration * 30) + 1), matrices = [], muzzles = [];
+                const rate = options.animationRate ?? 30;
+                const frames = Math.max(2, Math.round(duration * rate) + 1), matrices = [], muzzles = [];
                 for (let frame = 0; frame < frames; ++frame) {
-                    let overrides = sampleOverrides(template, clip, Math.min(duration, frame / 30));
+                    let overrides = sampleOverrides(template, clip, Math.min(duration, frame / rate));
                     if (kind === 'aircraft' && ['Cruise', 'Boost', 'Flight_Idle'].includes(clip.name)) {
                         const gear = sourceClips.find(a => a.name === 'LandingGear_Retract');
                         for (const [node, transform] of sampleOverrides(template, gear, 1))
@@ -570,9 +638,15 @@ function convert(name, relative, kind = 'prop', options = {}) {
         }
         animationSamples.set(animationKey, clips);
     }
-    if (!vertices.length || vertices.length % 3 || vertices.some(v => v.length !== 24 || v.some(n => !Number.isFinite(n)))) throw Error('Invalid converted mesh: ' + name);
+    if (!vertices.length || vertices.length % 3 || vertices.some(v => v.length !== 25 || v.some(n => !Number.isFinite(n)))) throw Error('Invalid converted mesh: ' + name);
     if (clips.length > maxAnimationClips) throw Error('Animation clip limit exceeded: ' + name);
-    const packed = buildIndexedLodMesh(name, vertices, skin?.joints.length ?? 0, lo, hi);
+    for (const lod of authoredLods ?? []) {
+        const [lodLo, lodHi] = bounds(lod.vertices);
+        lo = lo.map((value, axis) => Math.min(value, lodLo[axis]));
+        hi = hi.map((value, axis) => Math.max(value, lodHi[axis]));
+    }
+    const packed = buildIndexedLodMesh(name, vertices, skin?.joints.length ?? 0, lo, hi,
+        authoredLods?.map(lod => lod.vertices));
     assets.push({ name, relative, packed, boneCount: skin?.joints.length ?? 0, clips,
         rig: animationRigs.get(animationKey), lo, hi, physical, sockets });
 }
@@ -632,6 +706,14 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
     const spanY = Math.max(1e-4, hi[1] - lo[1]);
     const spanZ = Math.max(1e-4, hi[2] - lo[2]);
     const maxSpan = Math.max(spanX, spanY, spanZ);
+    const parts = new Map();
+    if (!shadowMode && uniqueMeta.some(v => v.part > 0)) {
+        for (let i = 0; i < lod0Indices.length; i += 3) {
+            const indices = parts.get(uniqueMeta[lod0Indices[i]].part) ?? [];
+            indices.push(i);
+            parts.set(uniqueMeta[lod0Indices[i]].part, indices);
+        }
+    }
     const clusterAt = (gridN) => {
         const scale = gridN / maxSpan;
         const clusters = new Map();
@@ -648,7 +730,7 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
             }
             const key = shadowMode
                 ? `${cx},${cy},${cz},${v.visibility},${boneCount > 0 ? v.domBone : 0}`
-                : `${cx},${cy},${cz},${v.palette},${v.visibility},${v.surface},${v.textureSlot},${boneCount > 0 ? v.domBone : 0}`;
+                : `${cx},${cy},${cz},${v.part},${v.palette},${v.visibility},${v.surface},${v.textureSlot},${boneCount > 0 ? v.domBone : 0}`;
             let rep = clusters.get(key);
             if (rep === undefined) {
                 rep = i;
@@ -657,6 +739,7 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
             remap[i] = rep;
         }
         const out = [];
+        const retained = new Map();
         const seen = new Set();
         for (let i = 0; i < lod0Indices.length; i += 3) {
             const a = remap[lod0Indices[i]], b = remap[lod0Indices[i + 1]], c = remap[lod0Indices[i + 2]];
@@ -669,8 +752,25 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
             if (seen.has(triKey)) continue;
             seen.add(triKey);
             out.push(a, b, c);
+            if (parts.size) {
+                const part = uniqueMeta[a].part;
+                retained.set(part, (retained.get(part) ?? 0) + 1);
+            }
         }
-        return out;
+        if (parts.size === 0) return out;
+        // Thin authored pieces such as cuffs and greaves can vanish on a coarse whole-body grid.
+        // Replace the simplified piece with its source triangles if it loses most of its surface.
+        const restore = new Set();
+        for (const [part, triangles] of parts)
+            if ((retained.get(part) ?? 0) < Math.min(triangles.length, Math.max(8, triangles.length * .36)))
+                restore.add(part);
+        if (!restore.size) return out;
+        const repaired = [];
+        for (let i = 0; i < out.length; i += 3)
+            if (!restore.has(uniqueMeta[out[i]].part)) repaired.push(out[i], out[i + 1], out[i + 2]);
+        for (const part of restore)
+            for (const i of parts.get(part)) repaired.push(lod0Indices[i], lod0Indices[i + 1], lod0Indices[i + 2]);
+        return repaired;
     };
     let low = 3, high = 96;
     let best = null, bestErr = Infinity;
@@ -689,15 +789,15 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
     if (!best || best.length < 36 || best.length >= lod0Indices.length * 0.92) return null;
     return best;
 }
-function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
+function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi, authoredLods) {
     const uniqueBufs = [];
     const uniqueMeta = [];
     const vertMap = new Map();
     const uvByPoint = new Map();
-    const lod0Indices = new Array(rawVertices.length);
+    const streams = [rawVertices, ...(authoredLods ?? [])];
+    const sourceIndices = streams.map(vertices => new Array(vertices.length));
     const scratch = Buffer.allocUnsafe(36);
-    for (let i = 0; i < rawVertices.length; ++i) {
-        const v = rawVertices[i];
+    for (const [lod, vertices] of streams.entries()) for (const [i, v] of vertices.entries()) {
         const [onx, ony] = encodeOctNormal(v[3], v[4], v[5]);
         const hu = floatToHalf(v[21]);
         const hv = floatToHalf(v[22]);
@@ -722,7 +822,8 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
         scratch[24] = palette; scratch[25] = visibility; scratch[26] = surface; scratch[27] = flags;
         scratch[28] = j0; scratch[29] = j1; scratch[30] = j2; scratch[31] = j3;
         scratch[32] = qw[0]; scratch[33] = qw[1]; scratch[34] = qw[2]; scratch[35] = qw[3];
-        const key = scratch.toString('latin1');
+        const part = v[24] ?? 0;
+        const key = scratch.toString('latin1') + part;
         let idx = vertMap.get(key);
         if (idx === undefined) {
             idx = uniqueBufs.length;
@@ -733,8 +834,9 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
             if (qw[2] > maxW) { maxW = qw[2]; domBone = j2; }
             if (qw[3] > maxW) { domBone = j3; }
             const textureSlot = flags >> 1;
-            const meta = { x: v[0], y: v[1], z: v[2], palette, visibility, surface, domBone, textureSlot, uvSeam: false };
-            if (textureSlot) {
+            const hasUvFlag = (flags & 1) !== 0;
+            const meta = { x: v[0], y: v[1], z: v[2], palette, visibility, surface, domBone, textureSlot, part, uvSeam: false };
+            if (hasUvFlag || textureSlot) {
                 const point = scratch.subarray(0, 12).toString('latin1');
                 const uv = `${textureSlot},${hu},${hv}`;
                 const first = uvByPoint.get(point);
@@ -749,8 +851,9 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
             }
             uniqueMeta.push(meta);
         }
-        lod0Indices[i] = idx;
+        sourceIndices[lod][i] = idx;
     }
+    const lod0Indices = sourceIndices[0];
     const lod0Tris = lod0Indices.length / 3;
     const isGround = name.startsWith('ground/');
     const isSignal = name.startsWith('scenery/City_TrafficSignal');
@@ -758,7 +861,15 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi) {
     const allIndices = lod0Indices.slice();
     const lodOffsets = [0, 0, 0, 0];
     const lodCounts = [lod0Indices.length, lod0Indices.length, lod0Indices.length, lod0Indices.length];
-    if (lod0Tris >= 250 && !isGround && !isSignal) {
+    if (authoredLods) {
+        for (let lod = 1; lod < sourceIndices.length; ++lod) {
+            const indices = sourceIndices[lod];
+            if (!indices.length || indices.length % 3) throw Error('Invalid authored LOD: ' + name);
+            lodOffsets[lod] = allIndices.length;
+            lodCounts[lod] = indices.length;
+            for (const index of indices) allIndices.push(index);
+        }
+    } else if (lod0Tris >= 250 && !isGround && !isSignal) {
         if (!isTransit) {
             const lod1 = decimateIndices(uniqueMeta, lod0Indices, lo, hi, 0.48, boneCount, false);
             if (lod1) {
@@ -1002,6 +1113,18 @@ const landmarks = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation
 for (const [id, entry] of Object.entries(landmarks.assets)) {
     convert('colony_v4/' + id, colonyV4Source(entry), 'prop');
 }
+const encounters = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/encounter_v4.json'), 'utf8'));
+for (const [id, entry] of Object.entries(encounters.assets)) {
+    const stems = ['LOD0', 'LOD1', 'LOD2', 'ShadowProxy'].map(lod => {
+        const file = entry.lods[lod].file;
+        if (!file.startsWith('Export/') || !file.endsWith('.glb')) throw Error('Invalid encounter model path: ' + file);
+        return file.slice('Export/'.length, -'.glb'.length);
+    });
+    convert('colony_v4/' + id, stems[0], 'prop', {
+        lods: stems.slice(1), clipNames: Object.keys(entry.clips), animationRate: encounters.baked_rate_hz,
+        modelSockets: entry.sockets, tintable: false, neutralEmission: true
+    });
+}
 
 const chunks = [];
 function u32(value) { const b = Buffer.alloc(4); b.writeUInt32LE(value); chunks.push(b); }
@@ -1090,6 +1213,7 @@ if (checking) {
     if (!fs.existsSync(path.join(output, 'game-assets.bin')) || !fs.readFileSync(path.join(output, 'game-assets.bin')).equals(binary)) throw Error('Resource pack is stale; regenerate it.');
     const previous = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')));
     if (JSON.stringify(previous.sources) !== JSON.stringify(report.sources)) throw Error('Resource source hashes changed');
+    if (JSON.stringify(previous.textureInputs ?? {}) !== JSON.stringify(report.textureInputs)) throw Error('Resource texture inputs changed');
     if (JSON.stringify(previous.buildInputs) !== JSON.stringify(report.buildInputs)) throw Error('Resource build inputs changed');
 } else {
     fs.mkdirSync(output, { recursive: true });

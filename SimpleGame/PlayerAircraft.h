@@ -43,7 +43,7 @@ class PlayerAircraftController
     static bool CanLand(const Game &game);
 
   private:
-    static bool Occupied(const Game &game, const world::SurfacePoint &point);
+    static bool Occupied(const Game &game, const world::SurfacePoint &point, bool liftoff = false);
     static std::optional<double> LandingHeight(const Game &game, const world::SurfacePoint &point);
     static bool Exit(Game &game);
 };

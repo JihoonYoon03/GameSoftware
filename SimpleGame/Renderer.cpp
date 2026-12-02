@@ -129,6 +129,7 @@ uniform vec3 uProjectionBasis;
 uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
+out vec3 modelPosition;
 out vec3 fragIsoPos;
 out vec4 tint;
 out vec4 finish;
@@ -168,6 +169,7 @@ void main() {
     vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
     normal = normalize(rotate * (nrm / instanceScale.xyz));
     localPosition = p;
+    modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
     meshUv = vertexUv;
     int uvFlags = int(vertexInfo.w + 0.5);
@@ -251,6 +253,7 @@ uniform vec3 uProjectionBasis;
 uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
+out vec3 modelPosition;
 out vec3 fragIsoPos;
 out vec4 tint;
 out vec4 finish;
@@ -289,6 +292,7 @@ void main() {
     vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
     normal = normalize(rotate * (nrm / instanceScale.xyz));
     localPosition = p;
+    modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
     meshUv = vertexUv;
     int uvFlags = int(vertexInfo.w + 0.5);
@@ -359,7 +363,7 @@ void main() {
 }
 )GLSL";
 
-const char *kMeshFragmentBody = R"GLSL(
+const char *kMeshFragmentBodyA = R"GLSL(
 uniform int cartoon;
 uniform int shadowPass;
 uniform sampler2DArray pbrBaseArray;
@@ -387,6 +391,7 @@ uniform vec4 uPointLightColor[16];
 uniform vec3 uProjectionBasis;
 in vec3 normal;
 in vec3 localPosition;
+in vec3 modelPosition;
 in vec3 fragIsoPos;
 in vec4 tint;
 in vec4 finish;
@@ -424,7 +429,7 @@ vec3 evalDirectPbr(vec3 n, vec3 v, vec3 l, vec3 albedo, vec3 f0, float rough, fl
     float ndl = max(rawNdl, 0.0);
     float ndv = max(dot(n, v), 0.02);
     // Soft wrap lighting for skin so faces/hands stay warm across the terminator.
-    bool isSkin = surfType > 6.5;
+    bool isSkin = surfType > 6.5 && surfType < 7.5;
     bool isCloth = surfType > 0.5 && surfType < 1.5;
     float wrapNdl = isSkin ? clamp((rawNdl + 0.24) / 1.24, 0.0, 1.0) : ndl;
     float diffFactor = wrapNdl;
@@ -485,29 +490,44 @@ void main() {
     float rough = finish.x;
     float metal = finish.y;
     if (surface > 0.5 && surface < 1.5) { rough = 0.90; metal = 0.0; }
-    if (surface > 1.5 && surface < 2.5) { rough = 0.44; metal = 0.36; }
+    if (surface > 1.5 && surface < 2.5) {
+        // Preserve automotive/aerospace metallic finish for vehicles & aircraft instead of clamping to brushed steel.
+        rough = finish.y > 0.45 ? clamp(finish.x, 0.22, 0.46) : 0.44;
+        metal = finish.y > 0.45 ? clamp(finish.y, 0.45, 0.78) : 0.36;
+    }
     if (surface > 2.5 && surface < 3.5) { rough = 0.12; metal = 0.16; }
     if (surface > 4.5 && surface < 5.5) { rough = 0.92; metal = 0.0; }
     if (surface > 5.5 && surface < 6.5) { rough = 0.86; metal = 0.0; }
-    if (surface > 6.5) { rough = 0.66; metal = 0.0; }
+    if (surface > 6.5 && surface < 7.5) { rough = 0.66; metal = 0.0; }
+    if (surface > 7.5 && surface < 12.5) { rough = 0.88; metal = 0.0; }
+    if (surface > 12.5) { rough = 0.08; metal = 0.22; } // Aerospace / vehicle CanopyGlass
     vec3 baseColor = tint.rgb;
     float ao = 1.0;
+    vec3 triW = pow(abs(n), vec3(4.0));
+    triW /= max(triW.x + triW.y + triW.z, 1.e-4);
     vec2 triUv = (abs(n.z) > 0.72) ? localPosition.xy : ((abs(n.x) > abs(n.y)) ? localPosition.yz : localPosition.xz);
     triUv *= 0.45;
+    vec2 modelTriUv = (abs(n.z) > 0.72) ? modelPosition.xy : ((abs(n.x) > abs(n.y)) ? modelPosition.yz : modelPosition.xz);
+    modelTriUv *= 0.45;
     vec2 sampleUv = hasAuthoredUv > 0.5 ? meshUv : triUv;
     bool useAssetAlbedo = hasAssetAlbedo != 0 && materialLayer >= 0;
     vec2 dUvX = dFdx(meshUv), dUvY = dFdy(meshUv);
     vec3 dPosX = dFdx(localPosition), dPosY = dFdy(localPosition);
     if (useAssetAlbedo) {
+        float uvFreq = max(length(dUvX), length(dUvY));
+        float moireFade = smoothstep(0.05, 0.22, uvFreq);
         vec4 texel = texture(assetAlbedoArray, vec3(meshUv, float(materialLayer)));
-        baseColor = texel.rgb * tint.rgb;
+        // Soften extreme high-frequency grating/signage tiling moire at steep angles or distance.
+        vec3 avgTex = mix(texel.rgb, vec3(dot(texel.rgb, vec3(0.299, 0.587, 0.114))), moireFade * 0.45);
+        baseColor = mix(texel.rgb, avgTex, moireFade * 0.65) * tint.rgb;
         vec4 assetOrm = texture(assetOrmArray, vec3(meshUv, float(materialLayer)));
         if (assetOrm.a > 0.5) {
-            ao *= assetOrm.r;
-            rough = clamp(assetOrm.g, 0.05, 1.0);
+            ao *= mix(assetOrm.r, 1.0, moireFade * 0.35);
+            rough = clamp(mix(assetOrm.g, 0.62, moireFade * 0.30), 0.05, 1.0);
             metal = assetOrm.b;
         }
         vec3 assetN = texture(assetNormalArray, vec3(meshUv, float(materialLayer))).xyz * 2.0 - 1.0;
+        assetN.xy *= (1.0 - moireFade * 0.65);
         float det = dUvX.x * dUvY.y - dUvX.y * dUvY.x;
         if (abs(det) > 1.e-9) {
             vec3 tangent = (dPosX * dUvY.y - dPosY * dUvX.y) / det;
@@ -518,9 +538,19 @@ void main() {
                 n = normalize(normalize(tangent) * assetN.x + normalize(bitangent) * assetN.y + n * assetN.z);
         }
     }
-    bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && (surface > 4.5);
-    bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && (surface < 3.5 || (surface > 4.5 && surface < 6.5));
-    if (useDetail || usePilot) {
+    bool isCanopyGlass = !useAssetAlbedo && (surface > 12.5);
+    bool isTerrainPbr = !useAssetAlbedo && (surface > 7.5 && surface < 12.5);
+    bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && (surface > 4.5 && surface < 12.5);
+    bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && !isCanopyGlass && (surface < 3.5);
+    if (isCanopyGlass) {
+        // Sleek tinted aerospace/vehicle canopy glass with Fresnel sheen (no 2x2 skyscraper window mullions).
+        vec3 vCanopy = normalize(vec3(1.0, 1.0, 0.818));
+        float ndvC = clamp(dot(n, vCanopy), 0.0, 1.0);
+        float rimC = pow(1.0 - ndvC, 3.0);
+        baseColor = mix(baseColor * 0.42, vec3(0.46, 0.78, 0.94), rimC * 0.65);
+        rough = 0.08;
+        metal = 0.24;
+    } else if (useDetail || usePilot) {
         vec3 pbrBase = vec3(1.0);
         vec3 pbrNrm = vec3(0.0, 0.0, 1.0);
         vec3 pbrOrm = vec3(1.0, rough, metal);
@@ -528,24 +558,45 @@ void main() {
         float grainStrength = 0.24;
         float aoStrength = 0.38;
         bool isGlassPbr = (surface > 2.5 && surface < 3.5);
+        bool useSmoothTriplanar = isTerrainPbr || (surface > 5.5 && surface < 6.5);
         if (useDetail) {
-            // Detail 512^2 array: 0=SkinMicrograin, 3=Road_Basalt(Rubber), 4=Rock_Mine(Stone).
-            float detailLayer = surface > 6.5 ? 0.0 : (surface > 5.5 ? 4.0 : 3.0);
-            vec2 dUv = surface > 6.5 ? sampleUv * 1.8 : sampleUv;
-            pbrBase = texture(pbrDetailBaseArray, vec3(dUv, detailLayer)).rgb;
-            pbrNrm = texture(pbrDetailNormalArray, vec3(dUv, detailLayer)).xyz * 2.0 - 1.0;
-            pbrOrm = texture(pbrDetailOrmArray, vec3(dUv, detailLayer)).rgb;
-            if (surface > 6.5) {
-                normalStrength = 0.20;
-                grainStrength = 0.14;
-                aoStrength = 0.24;
+            // Detail 512^2 array: 0=SkinMicrograin, 1=Habitat_Concrete, 3=Road_Basalt, 4=Rock_Mine,
+            // 6=Terrain_AlienGrass, 7=Terrain_Dunes, 8=Terrain_Regolith.
+            float detailLayer = 3.0;
+            float triScale = 0.32;
+            if (surface > 11.5) { detailLayer = 1.0; triScale = 0.28; normalStrength = 0.26; grainStrength = 0.20; }
+            else if (surface > 10.5) { detailLayer = 3.0; triScale = 0.34; normalStrength = 0.28; grainStrength = 0.22; }
+            else if (surface > 9.5) { detailLayer = 8.0; triScale = 0.20; normalStrength = 0.32; grainStrength = 0.26; }
+            else if (surface > 8.5) { detailLayer = 7.0; triScale = 0.17; normalStrength = 0.28; grainStrength = 0.24; }
+            else if (surface > 7.5) { detailLayer = 6.0; triScale = 0.18; normalStrength = 0.26; grainStrength = 0.24; }
+            else if (surface > 6.5) { detailLayer = 0.0; normalStrength = 0.20; grainStrength = 0.14; aoStrength = 0.24; }
+            else if (surface > 5.5) { detailLayer = 4.0; triScale = 0.36; normalStrength = 0.42; grainStrength = 0.36; aoStrength = 0.45; }
+            if (useSmoothTriplanar) {
+                vec3 tp = isTerrainPbr ? localPosition : modelPosition;
+                vec2 uvXY = tp.xy * triScale;
+                vec2 uvYZ = tp.yz * triScale;
+                vec2 uvXZ = tp.xz * triScale;
+                pbrBase = texture(pbrDetailBaseArray, vec3(uvXY, detailLayer)).rgb * triW.z +
+                          texture(pbrDetailBaseArray, vec3(uvYZ, detailLayer)).rgb * triW.x +
+                          texture(pbrDetailBaseArray, vec3(uvXZ, detailLayer)).rgb * triW.y;
+                pbrNrm = (texture(pbrDetailNormalArray, vec3(uvXY, detailLayer)).xyz * triW.z +
+                          texture(pbrDetailNormalArray, vec3(uvYZ, detailLayer)).xyz * triW.x +
+                          texture(pbrDetailNormalArray, vec3(uvXZ, detailLayer)).xyz * triW.y) * 2.0 - 1.0;
+                pbrOrm = texture(pbrDetailOrmArray, vec3(uvXY, detailLayer)).rgb * triW.z +
+                         texture(pbrDetailOrmArray, vec3(uvYZ, detailLayer)).rgb * triW.x +
+                         texture(pbrDetailOrmArray, vec3(uvXZ, detailLayer)).rgb * triW.y;
+            } else {
+                vec2 dUv = (surface > 6.5 && surface < 7.5) ? sampleUv * 1.8 : sampleUv;
+                pbrBase = texture(pbrDetailBaseArray, vec3(dUv, detailLayer)).rgb;
+                pbrNrm = texture(pbrDetailNormalArray, vec3(dUv, detailLayer)).xyz * 2.0 - 1.0;
+                pbrOrm = texture(pbrDetailOrmArray, vec3(dUv, detailLayer)).rgb;
             }
         } else {
             // Pilot 1024^2 array: 0=CastPaving, 1=TechnicalWeave(Fabric), 2=BrushedSteel(Metal),
-            // 3=PaintedAlloy, 4=Colony_GlassCurtain(Glass/Windows/Domes).
+            // 3=PaintedAlloy(Vehicles/Aircraft), 4=Colony_GlassCurtain(Glass/Windows/Domes).
             float layer = isGlassPbr ? 4.0
                         : (surface > 0.5 && surface < 1.5) ? 1.0
-                        : (surface > 1.5 && surface < 2.5) ? 2.0
+                        : (surface > 1.5 && surface < 2.5) ? (metal > 0.45 ? 3.0 : 2.0)
                         : (metal > 0.35 ? 3.0 : 0.0);
             pbrBase = texture(pbrBaseArray, vec3(sampleUv, layer)).rgb;
             pbrNrm = texture(pbrNormalArray, vec3(sampleUv, layer)).xyz * 2.0 - 1.0;
@@ -553,11 +604,34 @@ void main() {
             if (isGlassPbr) {
                 normalStrength = 0.52;
                 aoStrength = 0.52;
+            } else if (layer > 2.5 && layer < 3.5) {
+                // Smooth automotive/aerospace painted alloy finish without harsh panel streaks.
+                normalStrength = 0.16;
+                grainStrength = 0.12;
+                aoStrength = 0.22;
             }
         }
-        vec3 upRef = abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
-        vec3 tangent = normalize(cross(upRef, n));
-        vec3 bitangent = cross(n, tangent);
+        vec3 tangent;
+        vec3 bitangent;
+        float uvDet = dUvX.x * dUvY.y - dUvX.y * dUvY.x;
+        if (hasAuthoredUv > 0.5 && !useSmoothTriplanar && abs(uvDet) > 1.e-9) {
+            tangent = (dPosX * dUvY.y - dPosY * dUvX.y) / uvDet;
+            bitangent = (dPosY * dUvX.x - dPosX * dUvY.x) / uvDet;
+            tangent -= n * dot(n, tangent);
+            bitangent -= n * dot(n, bitangent);
+            if (length(tangent) > 1.e-6 && length(bitangent) > 1.e-6) {
+                tangent = normalize(tangent);
+                bitangent = normalize(bitangent);
+            } else {
+                vec3 upRef = abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+                tangent = normalize(cross(upRef, n));
+                bitangent = cross(n, tangent);
+            }
+        } else {
+            vec3 upRef = abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+            tangent = normalize(cross(upRef, n));
+            bitangent = cross(n, tangent);
+        }
         vec3 detailN = normalize(tangent * pbrNrm.x + bitangent * pbrNrm.y + n * max(0.25, pbrNrm.z));
         n = normalize(mix(n, detailN, normalStrength));
         if (isGlassPbr) {
@@ -575,8 +649,10 @@ void main() {
         }
     }
     float damage = clamp(abs(finish.w) - 1.0, 0.0, 1.0);
+)GLSL";
+const char *kMeshFragmentBodyB = R"GLSL(
     if (hasDamageMask != 0 && damage > 0.01 && surface < 2.5) {
-        vec3 dmg = texture(damageMask, triUv * 1.45).rgb;
+        vec3 dmg = texture(damageMask, modelTriUv * 1.45).rgb;
         float chips = smoothstep(0.30, 0.78, dmg.r) * damage;
         float soot = smoothstep(0.22, 0.72, dmg.g) * damage;
         float scuffs = smoothstep(0.25, 0.75, dmg.b) * damage;
@@ -1526,11 +1602,11 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
     std::uint8_t lod = 0;
     if (!mesh->data->ground && mesh->data->hasLods)
     {
-        if (screenCoverage < .05f)
+        if (screenCoverage < .028f)
         {
             lod = 2;
         }
-        else if (screenCoverage < .12f)
+        else if (screenCoverage < .065f)
         {
             lod = 1;
         }
@@ -2541,9 +2617,10 @@ Renderer::Renderer(int width, int height)
 
         m_meshes->useBaseInstance = GLEW_VERSION_4_2 && glDrawElementsInstancedBaseInstance != nullptr &&
                                     glDrawElementsInstancedBaseVertexBaseInstance != nullptr;
+        const std::string meshFragFull = std::string(kMeshFragmentBodyA) + kMeshFragmentBodyB;
         if (GLEW_VERSION_4_3 && glBindBufferBase != nullptr)
         {
-            m_meshes->program = compileCore(kMeshVertexSsboBody, kMeshFragmentBody);
+            m_meshes->program = compileCore(kMeshVertexSsboBody, meshFragFull.c_str());
             m_meshes->useSsbo = m_meshes->program != 0;
         }
         const char *glVendor = reinterpret_cast<const char *>(glGetString(GL_VENDOR));
@@ -2554,7 +2631,7 @@ Renderer::Renderer(int width, int height)
         if (!m_meshes->program)
         {
             m_meshes->useSsbo = false;
-            m_meshes->program = compileCore(kMeshVertexUniformBody, kMeshFragmentBody);
+            m_meshes->program = compileCore(kMeshVertexUniformBody, meshFragFull.c_str());
         }
         if (m_meshes->program)
         {
@@ -2787,6 +2864,10 @@ void Renderer::SetStyle(RenderStyle style)
 }
 void Renderer::CreatePostProcessing()
 {
+    if (m_renderWidth <= 0 || m_renderHeight <= 0)
+    {
+        return;
+    }
     if (!m_postProgram)
     {
         const char *glslVersion = GLEW_VERSION_4_5   ? "#version 450 core\n"
@@ -2884,7 +2965,8 @@ void Renderer::SetPresentationViewport()
         return;
     }
     float scale = (std::min)(m_viewportWidth / float(m_width), m_viewportHeight / float(m_height));
-    int width = int(m_width * scale), height = int(m_height * scale);
+    int width = (std::max)(1, int(m_width * scale));
+    int height = (std::max)(1, int(m_height * scale));
     glViewport((m_viewportWidth - width) / 2, (m_viewportHeight - height) / 2, width, height);
 }
 void Renderer::BeginScene(int width, int height)
@@ -3063,6 +3145,35 @@ void Renderer::DrawEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect
         renderqueue::Effect(0, 0, 0);
     }
 }
+bool Renderer::HasEncounterEffects() const
+{
+    return m_assets && m_assets->EncounterEffectsTexture() != 0;
+}
+void Renderer::DrawEncounterEffect(std::array<RenderPoint, 4> vertices, EncounterEffect effect,
+                                   std::array<float, 4> tint)
+{
+    const auto texture = m_assets ? m_assets->EncounterEffectsTexture() : 0u;
+    if (!texture || tint[3] <= 0 || DeferOverlay([=]() { DrawEncounterEffect(vertices, effect, tint); }))
+        return;
+    constexpr float atlasSize = 1024, pitch = 256, padding = 12, extent = 232;
+    const int index = static_cast<int>(effect);
+    const float u = (index % 4 * pitch + padding) / atlasSize;
+    const float v = (index / 4 * pitch + padding) / atlasSize;
+    constexpr float span = extent / atlasSize;
+    constexpr float corners[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    renderqueue::Depth(true, false);
+    renderqueue::Texture(texture);
+    renderqueue::Color(tint[0], tint[1], tint[2], tint[3]);
+    renderqueue::Begin(GL_QUADS);
+    for (size_t i = 0; i < vertices.size(); ++i)
+    {
+        renderqueue::TexCoord(u + corners[i][0] * span, v + corners[i][1] * span);
+        renderqueue::Vertex(vertices[i].x, vertices[i].y, vertices[i].z);
+    }
+    renderqueue::End();
+    renderqueue::Texture(0);
+    renderqueue::Depth(false);
+}
 void Renderer::DrawUtf8Text(float x, float y, const std::string &text, int size)
 {
     m_assets->DrawUtf8Text(x, y, text, size);
@@ -3083,6 +3194,10 @@ size_t Renderer::UiSpriteCount() const
 unsigned int Renderer::PlanetAlbedoTexture(const std::string &planetId) const
 {
     return m_assets ? m_assets->PlanetAlbedoTexture(planetId) : 0u;
+}
+unsigned int Renderer::GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const
+{
+    return m_assets ? m_assets->GeneratedPlanetAlbedoTexture(planet) : 0u;
 }
 unsigned int Renderer::PlanetCloudTexture(const std::string &planetId) const
 {

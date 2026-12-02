@@ -69,6 +69,10 @@ enum class SurfaceMaterial
 };
 struct PbrTextureBudget;
 class RenderAssets;
+namespace world
+{
+class GeneratedPlanet;
+}
 
 // ============================================================================
 // RenderStyle — cartoon lighting and optional low-resolution world presentation
@@ -93,6 +97,12 @@ enum class SurfaceEffect
     Pulse,
     JetExhaust
 };
+// Row-major order of the delivered encounter atlas.
+enum class EncounterEffect
+{
+    ChargeLane, EnergyRadius, SafeRing, Muzzle, Projectile, Trail, Impact, AbsorbInflow,
+    EnrageCore, SettleGlow, Dust, Fragments, Spark, NestWave, WarpRing, WarpArrival
+};
 
 // Owns GPU resources; lifetime must stay inside the current GL context.
 class Renderer
@@ -115,12 +125,16 @@ class Renderer
     void DrawMaterial(const RenderPoint (&vertices)[4], SurfaceMaterial material);
     void DrawGlow(float x, float y, float size);
     void DrawEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect, float seconds);
+    void DrawEncounterEffect(std::array<RenderPoint, 4> vertices, EncounterEffect effect,
+                             std::array<float, 4> tint);
+    bool HasEncounterEffects() const;
     void DrawUtf8Text(float x, float baselineY, const std::string &utf8, int fontSize);
     void DrawUiText(float x, float baselineY, const std::string &text, int size, bool outlined = false);
     bool DrawUiSprite(const std::string &name, float x, float y, float width, float height,
                       float fraction = 1, bool nineSlice = false);
     size_t UiSpriteCount() const;
     unsigned int PlanetAlbedoTexture(const std::string &planetId) const;
+    unsigned int GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const;
     unsigned int PlanetCloudTexture(const std::string &planetId) const;
     unsigned int PlanetRingTexture(const std::string &planetId) const;
     unsigned int SpaceNebulaTexture() const;

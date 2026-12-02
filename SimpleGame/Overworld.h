@@ -349,6 +349,9 @@ struct PlanetTrafficActor
     float bank = 0, wreckSeconds = 0, fallSpeed = 0, farSeconds = 0;
     int city = -1;
     std::uint64_t cityVehicle = 0;
+    // Previous link is needed only while finishing a turn in live simulation.
+    std::string incomingRoute;
+    int incomingDirection = 1;
 };
 struct PlanetTrafficLink
 {
@@ -374,6 +377,7 @@ struct PlanetTrafficRoute
     double lengthMeters = 0;
     int portalCity = -1, lane = -1;
     bool entry = false; // City portals are directed; regional roads remain bidirectional.
+    double roundaboutFrom = 0, roundaboutTo = 0;
 };
 class PlanetTraffic
 {
@@ -390,6 +394,7 @@ class PlanetTraffic
     {
         return state;
     }
+    PlanetTrafficState CaptureState() const;
     const std::vector<PlanetTrafficRoute> &Routes() const
     {
         return *routes;
@@ -402,7 +407,7 @@ class PlanetTraffic
     std::optional<double> NearestGroundDistance(const world::SurfacePoint &origin, double rangeMeters) const;
     bool CommandeerNearest(const world::SurfacePoint &origin, double rangeMeters,
                            world::SurfacePoint &outPos, world::Vector3d &outHeading, int &outHealth,
-                           bool &outOccupied);
+                           bool &outOccupied, std::uint64_t *outActorId = nullptr);
     bool Damage(std::uint64_t id, int amount, bool playerOwned = false);
     bool Contains(const PlanetTrafficActor &actor, const world::SurfacePoint &point,
                   double padding = 0) const;
@@ -414,6 +419,18 @@ class PlanetTraffic
     std::vector<PlanetTrafficLink> Links() const;
 
   private:
+    struct JunctionPath
+    {
+        world::TangentFrame frame;
+        std::array<world::Vector3d, 4> control, exitControl;
+        double ringRadius = 0., ringStart = 0., ringSweep = 0., ringHeight = 0.;
+        double entering = 0., leaving = 0.;
+        TrafficTurn turn = TrafficTurn::Straight;
+        world::Vector3d Sample(double t) const;
+        bool Conflicts(const JunctionPath &other, double radius) const;
+    };
+    const PlanetTrafficRoute *NextRoad(const PlanetTrafficRoute &route, int direction, std::uint64_t actor) const;
+    JunctionPath Connect(const PlanetTrafficRoute &from, int forward, const PlanetTrafficRoute &to, int onward) const;
     void BindLayout(std::shared_ptr<const world::GeneratedPlanet> planet, bool leftTraffic);
     bool leftTraffic = false;
     unsigned Random();
@@ -441,10 +458,12 @@ struct CommunityResident
     std::string id;
     std::uint64_t appearance = 0;
     std::array<world::SurfacePoint, 2> path;
+    std::array<world::SurfacePoint, 2> homePath{}; // Immutable sidewalk segment for safe routing (transient).
+    bool hasHomePath = false;
     world::SurfacePoint position;
     world::Vector3d heading = {0, 1, 0};
     double distanceMeters = 0;
-    float speed = 0, fearSeconds = 0, hitFlash = 0, corpseSeconds = 0;
+    float speed = 0, fearSeconds = 0, hitFlash = 0, corpseSeconds = 0, stuckSeconds = 0;
     int direction = 1, health = 100;
     MovementFacing motion;
     ai::ThreatMemory threat;
@@ -485,6 +504,24 @@ class CommunityTaskProgress
     static bool Change(CommunitySite &site, unsigned expected, unsigned next);
 };
 
+struct EjectedDriver
+{
+    enum class Reaction
+    {
+        Flee,
+        MeleeRetaliate,
+        ArmedRetaliate
+    };
+    std::uint64_t id = 0;
+    std::uint64_t appearance = 0;
+    Reaction reaction = Reaction::Flee;
+    world::SurfacePoint position;
+    world::Vector3d heading = {0, 1, 0};
+    float speed = 0, hitFlash = 0, corpseSeconds = 0, lifetimeSeconds = 0;
+    float attackCooldown = 0, meleeSeconds = 0, muzzleFlash = 0;
+    int health = 80;
+    MovementFacing motion;
+};
 struct PlanetCommunityState
 {
     std::string worldKey;
@@ -493,7 +530,7 @@ struct PlanetCommunityState
 class PlanetCommunity
 {
   public:
-    static constexpr size_t SiteLimit = 512, ResidentsPerSite = 18, ActiveLimit = 72;
+    static constexpr size_t SiteLimit = 512, ResidentsPerSite = 54, ActiveLimit = 216;
     static constexpr double WakeMeters = 350, DetailedMeters = 180;
     static size_t TargetResidents(const world::GeneratedRegion &region);
     explicit PlanetCommunity(PlanetCommunityState state = {});
@@ -504,6 +541,13 @@ class PlanetCommunity
     {
         return state;
     }
+    void SpawnEjectedDriver(const world::SurfacePoint &position, const world::Vector3d &heading,
+                            std::uint64_t seed, EjectedDriver::Reaction reaction);
+    const std::vector<EjectedDriver> &TransientDrivers() const
+    {
+        return transientDrivers;
+    }
+    bool DamageDriver(std::uint64_t id, int damage, bool playerOwned);
     bool Blocked(const world::SurfacePoint &point, double clearance, bool includePeople = true) const;
     bool Damage(const std::string &id, int damage, bool playerOwned);
     bool Hit(const world::SurfacePoint &point, int damage, bool playerOwned);
@@ -526,6 +570,9 @@ class PlanetCommunity
     std::optional<Contact> Nearest() const;
     PlanetCommunityState state;
     std::shared_ptr<const world::GeneratedPlanet> planet;
+    std::set<std::string> saturatedRegions;
+    std::vector<EjectedDriver> transientDrivers;
+    std::uint64_t nextDriverId = 1;
     float prepareSeconds = 0;
 };
 

@@ -543,16 +543,24 @@ struct Selection
 };
 Selection Select(const ResourceMesh &mesh, const CharacterPose *pose, bool upper = false)
 {
-    const bool aircraft = mesh.name.find("aircraft/") == 0;
-    std::string name = aircraft                          ? "Aircraft_Reference"
-                       : mesh.name.find("vehicle/") == 0 ? "Hover_Idle"
-                                                         : "Idle";
+    const bool aircraft = mesh.name.find("aircraft/") == 0 || mesh.name == "boarding/Courier";
+    const bool vehicle = mesh.name.find("vehicle/") == 0 || mesh.name == "boarding/Coupe";
+    const bool jetBike = mesh.name.find("vehicle/jetbike") != std::string::npos ||
+                         mesh.name.find("vehicle/JetBike") != std::string::npos;
+    std::string name = aircraft   ? "Aircraft_Reference"
+                       : vehicle  ? (jetBike ? "Hover_Idle" : "Vehicle_Reference")
+                                  : "Idle";
     float time = pose ? pose->animationPhase / 10 : 0;
     if (pose)
     {
-        if (aircraft || mesh.name.find("vehicle/") == 0)
+        if (aircraft)
         {
-            name = pose->walking ? "Cruise" : aircraft ? "Aircraft_Reference" : "Hover_Idle";
+            name = pose->walking ? "Cruise" : "Aircraft_Reference";
+        }
+        else if (vehicle)
+        {
+            // Keep road vehicles steady without baked vertical chassis bobbing; jetbikes retain subtle hover.
+            name = jetBike ? (pose->walking ? "Cruise" : "Hover_Idle") : "Vehicle_Reference";
         }
         else if (pose->riding)
         {
@@ -592,6 +600,21 @@ Selection Select(const ResourceMesh &mesh, const CharacterPose *pose, bool upper
                               : std::clamp(time, 0.f, clip.duration);
             return {&clip,
                     (std::min)(clip.frames - 1, unsigned(t / clip.duration * (clip.frames - 1) + .5f))};
+        }
+    }
+    return {};
+}
+Selection SelectAuthored(const ResourceMesh &mesh, const char *name, float time, bool loop)
+{
+    if (name)
+    {
+        for (const auto &clip : mesh.Clips())
+        {
+            if (clip.name != name)
+                continue;
+            const float seconds = loop ? std::fmod((std::max)(0.f, time), clip.duration)
+                                       : std::clamp(time, 0.f, clip.duration);
+            return {&clip, (std::min)(clip.frames - 1, unsigned(seconds * (clip.frames - 1) / clip.duration + .5f))};
         }
     }
     return {};
@@ -846,6 +869,27 @@ void ResourceAssets::Sample(unsigned int id, const CharacterPose *pose, SkinMatr
         }
     }
     const auto &mesh = Get(id);
+    if (pose && pose->authoredClip)
+    {
+        const auto current = SelectAuthored(mesh, pose->authoredClip, pose->authoredTime, pose->authoredLoop);
+        const auto previous = SelectAuthored(mesh, pose->previousAuthoredClip, pose->previousAuthoredTime,
+                                             pose->previousAuthoredLoop);
+        const size_t size = (std::min)(size_t(mesh.boneCount), size_t(kMaxSkinBones)) * 16;
+        if (current.clip)
+        {
+            const float *target = current.clip->matrices.data() + size * current.frame;
+            if (pose->authoredBlend >= 1.f)
+                std::copy_n(target, size, matrices.begin());
+            else
+            {
+                const float *from = previous.clip ? previous.clip->matrices.data() + size * previous.frame
+                                                  : matrices.data();
+                for (size_t i = 0; i < size; ++i)
+                    matrices[i] = from[i] + (target[i] - from[i]) * pose->authoredBlend;
+            }
+        }
+        return;
+    }
     const bool layeredRig = mesh.rig && (mesh.boneCount == 23 || mesh.rig->preset == RigPreset::Mixamo) &&
                             mesh.rig->idle >= 0 && mesh.rig->walk >= 0 && mesh.rig->run >= 0;
     if (pose && layeredRig && !pose->riding)
@@ -942,7 +986,7 @@ void ResourcePoseSampler::Sample(unsigned int id, const CharacterPose &pose, Ski
     const auto &mesh = ResourceAssets::Get(id);
     const bool layeredRig = mesh.rig && (mesh.boneCount == 23 || mesh.rig->preset == RigPreset::Mixamo) &&
                             mesh.rig->idle >= 0 && mesh.rig->walk >= 0 && mesh.rig->run >= 0;
-    if (!layeredRig || pose.riding)
+    if (!layeredRig || pose.riding || pose.authoredClip)
     {
         ResourceAssets::Sample(id, &pose, matrices);
         return;

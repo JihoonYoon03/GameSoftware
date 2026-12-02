@@ -175,19 +175,36 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                 point.altitudeMeters > floorPoint.altitudeMeters + .65)
                 continue;
             const double floor = floorPoint.altitudeMeters + .004 +
-                                 (road.sidewalk > 1.2 && lateral > width ? .145 : 0.);
-            if (road.layered || floor >= result.heightMeters)
+                                 (road.sidewalk > 1.2 && lateral > width + .15 ? .145 : 0.);
+            const double roadSlope = std::abs(road.b.z - road.a.z) / std::sqrt(length2);
+            if (road.layered)
             {
-                result.heightMeters = floor;
-                result.slope = std::abs(road.b.z - road.a.z) / std::sqrt(length2);
+                const double layerDiff = std::abs(point.altitudeMeters - floor);
+                const double currentDiff = std::abs(point.altitudeMeters - result.heightMeters);
+                if (layerDiff <= currentDiff + .45 || floor >= result.heightMeters)
+                {
+                    result.heightMeters = floor;
+                    result.slope = roadSlope;
+                    best = lateral;
+                }
             }
-            best = lateral;
+            else if (floor >= result.heightMeters || std::abs(floor - result.heightMeters) <= .35)
+            {
+                // Keep paved surface road deck authoritative so minor terrain triangle poke-through
+                // never creates invisible vertical bumps/steps ("단차") along straight roads.
+                result.heightMeters = floor;
+                result.slope = (std::min)(roadSlope, .25);
+                best = lateral;
+            }
         }
     }
-    for (const auto &junction : intersections)
+    const auto &juncList = contactIntersections.empty() ? intersections : contactIntersections;
+    for (const auto &junction : juncList)
     {
-        if (junction.control == IntersectionControl::GradeSeparated ||
-            G::Distance(planetRadiusMeters, point, junction.center) >= junction.radiusMeters)
+        if (junction.control == IntersectionControl::GradeSeparated)
+            continue;
+        const double dist = G::Distance(planetRadiusMeters, point, junction.center);
+        if (dist >= junction.radiusMeters)
             continue;
         if (junction.arms < 3 && junction.control != IntersectionControl::Roundabout)
         {
@@ -204,7 +221,19 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
             if (!paved)
                 continue;
         }
-        result.heightMeters = (std::max)(result.heightMeters, junction.center.altitudeMeters + .015);
+        // Match road deck lift (+0.004m) and blend smoothly over the outer 2m rim so vehicles never hit a step.
+        const double jAlt = junction.center.altitudeMeters + .004;
+        const double edge = junction.radiusMeters - dist;
+        if (edge < 2.0)
+        {
+            const double alpha = std::clamp(edge / 2.0, 0., 1.);
+            const double blended = result.heightMeters + (jAlt - result.heightMeters) * alpha;
+            result.heightMeters = (std::max)(result.heightMeters, blended);
+        }
+        else
+        {
+            result.heightMeters = (std::max)(result.heightMeters, jAlt);
+        }
         result.slope = (std::min)(result.slope, .10);
         break;
     }
@@ -265,6 +294,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         double cosInner;
     };
     std::vector<SettlementClip> settlementClips;
+    std::vector<const GeneratedRegion *> nearbySettlements;
     if (plan.layoutRevision >= 5)
     {
         for (const auto &region : plan.regions)
@@ -275,20 +305,20 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
             if (region.definition.kind == RegionKind::Settlement)
             {
-                double clipRadius = (std::max)(160., region.boundingRadiusMeters * .66);
-                if (plan.cityCores)
+                const double reach = (std::max)(220., region.boundingRadiusMeters * 1.15);
+                if (Distance(p, center, region.center.position) <= reach + result->radiusMeters + 40.)
                 {
-                    if (const auto *core = plan.cityCores->Find(region.definition.id);
-                        core && (!core->lots.empty() || !core->roads.empty()))
-                    {
-                        clipRadius = (std::max)(clipRadius, core->radiusMeters + 100.);
-                    }
+                    nearbySettlements.push_back(&region);
                 }
-                if (Distance(p, center, region.center.position) <= clipRadius + result->radiusMeters + 24.)
+                const auto gridInfo = ContentLayout::SettlementGrid(plan, region);
+                for (const auto &portalLocal : gridInfo.cardinalPortals)
                 {
-                    settlementClips.push_back(
-                        {region.center.position.normal,
-                         std::cos((std::max)(10., clipRadius - 6.) / p.radiusMeters)});
+                    auto portalPt = G::FromLocal(region.frame, portalLocal, p.radiusMeters);
+                    if (Distance(p, center, portalPt) <= result->radiusMeters + 40.)
+                    {
+                        // Trim incoming intercity highway flush at the 26.0m cardinal Ring Road roundabout port.
+                        settlementClips.push_back({portalPt.normal, std::cos(26.0 / p.radiusMeters)});
+                    }
                 }
             }
             else if (region.definition.kind == RegionKind::Outlaw ||
@@ -306,11 +336,11 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
         }
         // Trim incoming highway ribbons cleanly at every non-settlement paved junction/roundabout rim
-        // so converging rural roads never stab/cross each other at acute V-angles.
+        // matching the 12.5m hwy.inter roundabout radius so converging rural roads join seamlessly.
         for (std::size_t nIdx = 0; nIdx < plan.nodes.size(); ++nIdx)
         {
             const auto &node = plan.nodes[nIdx];
-            if (Distance(p, center, node.location.position) > result->radiusMeters + 24.)
+            if (Distance(p, center, node.location.position) > result->radiusMeters + 28.)
             {
                 continue;
             }
@@ -336,7 +366,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                 if (!alreadyClipped)
                 {
                     settlementClips.push_back(
-                        {node.location.position.normal, std::cos(6.8 / p.radiusMeters)});
+                        {node.location.position.normal, std::cos(12.1 / p.radiusMeters)});
                 }
             }
         }
@@ -345,6 +375,13 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         for (const auto &clip : settlementClips)
         {
             if (G::Dot(pt.normal, clip.normal) > clip.cosInner)
+            {
+                return true;
+            }
+        }
+        for (const auto *reg : nearbySettlements)
+        {
+            if (ContentLayout::InsideSettlementGrid(plan, *reg, pt, 10.))
             {
                 return true;
             }
@@ -546,10 +583,9 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             return result->TerrainContact(point).heightMeters;
         return plan.terrain.Height(point);
     };
-    for (auto &junction : result->intersections)
-    {
+    auto liftJunction = [&](SurfaceIntersection &junction) {
         if (junction.control == IntersectionControl::GradeSeparated)
-            continue;
+            return;
         const auto frame = G::Frame(junction.center);
         double floor = terrainBelow(junction.center);
         for (unsigned i = 0; i < 8; ++i)
@@ -561,12 +597,34 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         }
         junction.center.altitudeMeters = (std::max)(junction.center.altitudeMeters, floor + .09);
         junction.frame.origin.altitudeMeters = junction.center.altitudeMeters;
+    };
+    for (auto &junction : result->intersections)
+    {
+        liftJunction(junction);
+    }
+    // Include border-overlapping streets & intersections from neighboring cells in contact geometry
+    // (never duplicating rendered roads/intersections) so crossing chunk boundaries has zero altitude cliffs.
+    std::vector<SurfaceIntersection> nearbyJuncs;
+    const auto nearbyStreets = ContentLayout::NearbyStreets(plan, result->frame.origin,
+                                                            result->radiusMeters + 34., nearbyJuncs);
+    result->contactIntersections = result->intersections;
+    for (auto j : nearbyJuncs)
+    {
+        if (G::Distance(p.radiusMeters, j.center, result->frame.origin) > result->radiusMeters + j.radiusMeters + 12.)
+            continue;
+        const bool dup = std::any_of(result->contactIntersections.begin(), result->contactIntersections.end(),
+                                     [&](const auto &ex) { return ex.id == j.id; });
+        if (dup)
+            continue;
+        liftJunction(j);
+        result->contactIntersections.push_back(std::move(j));
     }
     for (auto &road : result->roads)
     {
         if (road.kind != StreetKind::Surface && road.kind != StreetKind::Taper &&
             road.kind != StreetKind::RingRoad && road.kind != StreetKind::PedestrianPlaza)
             continue;
+        std::vector<double> minFloors(road.points.size(), 0.);
         for (size_t i = 0; i < road.points.size(); ++i)
         {
             auto &point = road.points[i];
@@ -582,16 +640,38 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                     floor = (std::max)(floor, terrainBelow(G::Advance(frame, -direction.y / length * side,
                                     direction.x / length * side, p.radiusMeters).origin));
             }
+            minFloors[i] = floor + .045;
             point.altitudeMeters = (std::max)(point.altitudeMeters, floor + .05);
-            for (const auto &junction : result->intersections)
+            for (const auto &junction : result->contactIntersections)
             {
                 if (junction.control == IntersectionControl::GradeSeparated) continue;
                 const double d = G::Distance(p.radiusMeters, point, junction.center) - junction.radiusMeters;
-                if (d >= -1. && d < 8.)
+                if (d >= -4. && d < 8.)
                 {
-                    const double blend = std::clamp((8. - d) / 8., 0., 1.);
+                    const double blend = std::clamp((8. - (std::max)(0., d)) / 8., 0., 1.);
                     point.altitudeMeters += (junction.center.altitudeMeters - point.altitudeMeters) * blend;
                     break;
+                }
+            }
+        }
+        // Smooth interior road profile to eliminate cross-slope vertex-to-vertex altitude sawtooths.
+        if (road.points.size() >= 3)
+        {
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                std::vector<double> smoothed(road.points.size());
+                smoothed.front() = road.points.front().altitudeMeters;
+                smoothed.back() = road.points.back().altitudeMeters;
+                for (size_t i = 1; i + 1 < road.points.size(); ++i)
+                {
+                    const double avg = 0.25 * road.points[i - 1].altitudeMeters +
+                                       0.50 * road.points[i].altitudeMeters +
+                                       0.25 * road.points[i + 1].altitudeMeters;
+                    smoothed[i] = (std::max)(minFloors[i], avg);
+                }
+                for (size_t i = 1; i + 1 < road.points.size(); ++i)
+                {
+                    road.points[i].altitudeMeters = smoothed[i];
                 }
             }
         }
@@ -611,6 +691,333 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                                  road.kind == StreetKind::Bridge;
             result->contactRoads.push_back({a,b,road.widthMeters*.5,road.sidewalkMeters,
                 road.startWidthMeters > 0 ? road.startWidthMeters*.5 : road.widthMeters*.5, layered});
+        }
+    }
+    // Add border-overlapping neighbor streets to contactRoads so vehicles near chunk edges never lose road height.
+    for (const auto &st : nearbyStreets)
+    {
+        if (st.kind == StreetKind::PedestrianPlaza || st.points.size() < 2)
+            continue;
+        const bool layered = st.kind == StreetKind::Elevated || st.kind == StreetKind::ElevatedRamp ||
+                             st.kind == StreetKind::Underpass || st.kind == StreetKind::UnderpassRamp ||
+                             st.kind == StreetKind::Bridge;
+        const double maxW = (std::max)(st.widthMeters, st.startWidthMeters) * .5 + st.sidewalkMeters + 2.;
+        for (size_t i = 1; i < st.points.size(); ++i)
+        {
+            auto p0 = st.points[i - 1], p1 = st.points[i];
+            const auto mid = G::Unit(Add(p0.normal, p1.normal));
+            SurfacePoint midPt{mid, (p0.altitudeMeters + p1.altitudeMeters) * .5};
+            if (CubeSphere::Address(p, midPt, key.level) == key)
+                continue; // Already owned & added from result->roads.
+            const auto a = G::ToLocal(result->frame, p0, p.radiusMeters);
+            const auto b = G::ToLocal(result->frame, p1, p.radiusMeters);
+            const double minX = (std::min)(a.x, b.x) - maxW, maxX = (std::max)(a.x, b.x) + maxW;
+            const double minY = (std::min)(a.y, b.y) - maxW, maxY = (std::max)(a.y, b.y) + maxW;
+            if (maxX < -result->radiusMeters || minX > result->radiusMeters ||
+                maxY < -result->radiusMeters || minY > result->radiusMeters)
+                continue;
+            if (!layered)
+            {
+                p0.altitudeMeters = (std::max)(p0.altitudeMeters, terrainBelow(p0) + .05);
+                p1.altitudeMeters = (std::max)(p1.altitudeMeters, terrainBelow(p1) + .05);
+            }
+            const auto a2 = G::ToLocal(result->frame, p0, p.radiusMeters);
+            const auto b2 = G::ToLocal(result->frame, p1, p.radiusMeters);
+            result->contactRoads.push_back({a2, b2, st.widthMeters * .5, st.sidewalkMeters,
+                                            st.startWidthMeters > 0 ? st.startWidthMeters * .5 : st.widthMeters * .5,
+                                            layered});
+        }
+    }
+    // Populate open overworld chunks between settlements/regions with deterministic biome flora,
+    // boulders, crystal outcrops, and occasional wilderness vignettes (runs on worker thread; zero main-thread cost).
+    if (!cancel.load() && plan.layoutRevision >= 5)
+    {
+        auto mix64 = [](std::uint64_t x) {
+            x ^= x >> 30;
+            x *= 0xbf58476d1ce4e5b9ULL;
+            x ^= x >> 27;
+            x *= 0x94d049bb133111ebULL;
+            return x ^ (x >> 31);
+        };
+        const std::uint64_t chunkSeed = mix64(
+            plan.terrain.Planet().seed ^ (std::uint64_t(key.face) * 0x9e3779b97f4a7c15ULL) ^
+            (std::uint64_t(key.x) * 0x517cc1b727220a95ULL) ^ (std::uint64_t(key.y) * 0x94d049bb133111ebULL) ^
+            (std::uint64_t(key.level) * 31ULL));
+        const double span = result->radiusMeters * 0.88;
+        auto clearForScatter = [&](const SurfacePoint &pt, const Vector3d &local, double clearMeters) -> bool {
+            if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1.4)
+            {
+                return false;
+            }
+            for (const auto *reg : nearbySettlements)
+            {
+                // 32m margin covers 26.0m cardinal portal roundabouts + prop footprint.
+                if (ContentLayout::InsideSettlementGrid(plan, *reg, pt, 32.))
+                {
+                    return false;
+                }
+            }
+            if (plan.cityCores)
+            {
+                for (const auto &cc : plan.cityCores->cities)
+                {
+                    for (const auto &cr : plan.regions)
+                    {
+                        if (cr.definition.id == cc.regionId)
+                        {
+                            if (Distance(p, pt, cr.center.position) < cc.radiusMeters + clearMeters + 8.)
+                            {
+                                return false;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            for (const auto &reg : plan.regions)
+            {
+                if (reg.center.space == SpaceKind::Surface &&
+                    Distance(p, pt, reg.access.position) < 34.)
+                {
+                    return false;
+                }
+            }
+            for (const auto &relay : plan.relays)
+            {
+                if (Distance(p, pt, relay.Position()) < 16.)
+                {
+                    return false;
+                }
+            }
+            for (const auto &inter : result->contactIntersections)
+            {
+                const double rClear = inter.control == IntersectionControl::Roundabout
+                                          ? (inter.radiusMeters + 5.5)
+                                          : inter.radiusMeters;
+                if (Distance(p, pt, inter.center) < rClear + clearMeters + 4.)
+                {
+                    return false;
+                }
+            }
+            for (const auto &road : result->contactRoads)
+            {
+                const double dx = road.b.x - road.a.x, dy = road.b.y - road.a.y;
+                const double l2 = dx * dx + dy * dy;
+                if (l2 < .01)
+                {
+                    continue;
+                }
+                const double t = std::clamp(((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / l2, 0., 1.);
+                const double d = std::hypot(local.x - (road.a.x + dx * t), local.y - (road.a.y + dy * t));
+                if (d < (std::max)(road.halfWidth, road.startHalfWidth) + road.sidewalk + clearMeters + 4.0)
+                {
+                    return false;
+                }
+            }
+            for (const auto &node : plan.nodes)
+            {
+                if (Distance(p, pt, node.location.position) < 20. + clearMeters)
+                {
+                    return false;
+                }
+            }
+            for (const auto &edge : plan.connections)
+            {
+                if (edge.mode != RouteMode::Road || edge.points.size() < 2)
+                {
+                    continue;
+                }
+                // Quick bounding skip using edge endpoints & midpoint before segment check.
+                const double chord = Distance(p, edge.points.front(), edge.points.back());
+                if (Distance(p, pt, edge.points[edge.points.size() / 2]) > chord * .75 + 80.)
+                {
+                    continue;
+                }
+                for (size_t ei = 1; ei < edge.points.size(); ++ei)
+                {
+                    const auto ea = G::ToLocal(result->frame, edge.points[ei - 1], p.radiusMeters);
+                    const auto eb = G::ToLocal(result->frame, edge.points[ei], p.radiusMeters);
+                    const double dx = eb.x - ea.x, dy = eb.y - ea.y, l2 = dx * dx + dy * dy;
+                    const double t = l2 > .01 ? std::clamp(((local.x - ea.x) * dx + (local.y - ea.y) * dy) / l2, 0., 1.) : 0.;
+                    if (std::hypot(local.x - (ea.x + dx * t), local.y - (ea.y + dy * t)) < 8.5 + clearMeters)
+                    {
+                        return false;
+                    }
+                }
+            }
+            for (const auto &s : result->structures)
+            {
+                if (Distance(p, pt, s.frame.origin) < std::hypot(s.sizeMeters.x, s.sizeMeters.y) * .5 + clearMeters + 2.)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const unsigned baseCount = 18u;
+        for (unsigned i = 0; i < baseCount; ++i)
+        {
+            const std::uint64_t h = mix64(chunkSeed + std::uint64_t(i) * 0x9e3779b97f4a7c15ULL);
+            const double fx = (double(h & 0xffffu) / 65535. - .5) * 2. * span;
+            const double fy = (double((h >> 16) & 0xffffu) / 65535. - .5) * 2. * span;
+            auto pt = G::FromLocal(result->frame, {fx, fy, 0.}, p.radiusMeters);
+            const auto uv = CubeSphere::Coordinates(key, pt);
+            if (uv[0] < .04 || uv[0] > .96 || uv[1] < .04 || uv[1] > .96)
+            {
+                continue;
+            }
+            const auto contact = result->TerrainContact(pt);
+            if (!contact.land || contact.slope > 0.62)
+            {
+                continue;
+            }
+            pt.altitudeMeters = contact.heightMeters;
+            if (!clearForScatter(pt, {fx, fy, 0.}, 5.5))
+            {
+                continue;
+            }
+            const auto env = plan.terrain.Environment(pt, pt.altitudeMeters, contact.slope);
+            if (env.biome == Biome::Ocean)
+            {
+                continue;
+            }
+            SurfaceStructure prop;
+            prop.id = "wild." + std::to_string(unsigned(key.face)) + "." + std::to_string(key.x) + "." +
+                      std::to_string(key.y) + "." + std::to_string(i);
+            prop.regionId = "wilderness";
+            prop.use = ContentUse::Expedition;
+            prop.solid = false;
+            prop.appearance = h;
+            prop.yaw = (double((h >> 32) & 0xffffu) / 65535.) * 2. * G::Pi;
+            const double scaleF = 0.78 + double((h >> 48) & 0xffu) / 255. * 0.55;
+            const unsigned roll = unsigned((h >> 56) & 0xffu);
+            if (env.biome == Biome::Forest)
+            {
+                if (roll < 175u)
+                {
+                    prop.form = ContentForm::Scenery;
+                    prop.variant = 33u; // SceneryType::SailTree
+                    prop.sizeMeters = {5.5 * scaleF, 5.5 * scaleF, 7.5 * scaleF};
+                }
+                else if (roll < 225u)
+                {
+                    prop.form = ContentForm::Reeds;
+                    prop.sizeMeters = {4.5 * scaleF, 4.5 * scaleF, 2.4 * scaleF};
+                }
+                else
+                {
+                    prop.form = ContentForm::Rock;
+                    prop.sizeMeters = {4.2 * scaleF, 4.2 * scaleF, 2.8 * scaleF};
+                }
+            }
+            else if (env.biome == Biome::Grassland)
+            {
+                if (roll < 115u)
+                {
+                    prop.form = ContentForm::Scenery;
+                    prop.variant = 33u; // SceneryType::SailTree
+                    prop.sizeMeters = {4.8 * scaleF, 4.8 * scaleF, 6.4 * scaleF};
+                }
+                else if (roll < 185u)
+                {
+                    prop.form = ContentForm::Rock;
+                    prop.sizeMeters = {3.8 * scaleF, 4.2 * scaleF, 2.5 * scaleF};
+                }
+                else if (roll < 225u)
+                {
+                    prop.form = ContentForm::Scenery;
+                    prop.variant = 32u; // SceneryType::PrismBloom
+                    prop.sizeMeters = {3.2 * scaleF, 3.2 * scaleF, 2.6 * scaleF};
+                }
+                else
+                {
+                    prop.form = ContentForm::Reeds;
+                    prop.sizeMeters = {4.0 * scaleF, 4.0 * scaleF, 2.0 * scaleF};
+                }
+            }
+            else if (env.biome == Biome::Desert)
+            {
+                if (roll < 170u)
+                {
+                    prop.form = ContentForm::Rock;
+                    prop.sizeMeters = {5.5 * scaleF, 5.2 * scaleF, 3.6 * scaleF};
+                }
+                else
+                {
+                    prop.form = ContentForm::Scenery;
+                    prop.variant = 33u; // desert flora / prop_plant_seira_v4
+                    prop.sizeMeters = {3.8 * scaleF, 3.8 * scaleF, 4.0 * scaleF};
+                }
+            }
+            else if (env.biome == Biome::Rocky || env.biome == Biome::Alpine || env.biome == Biome::Ice)
+            {
+                if (roll < 185u)
+                {
+                    prop.form = ContentForm::Rock;
+                    prop.sizeMeters = {5.8 * scaleF, 5.4 * scaleF, 4.0 * scaleF};
+                }
+                else
+                {
+                    prop.form = ContentForm::Scenery;
+                    prop.variant = 32u; // SceneryType::PrismBloom
+                    prop.sizeMeters = {3.4 * scaleF, 3.4 * scaleF, 4.2 * scaleF};
+                }
+            }
+            else // Coast
+            {
+                prop.form = roll < 140u ? ContentForm::Reeds : ContentForm::Rock;
+                prop.sizeMeters = {4.5 * scaleF, 4.5 * scaleF, 2.4 * scaleF};
+            }
+            prop.frame = G::Advance(result->frame, fx, fy, p.radiusMeters);
+            prop.frame.origin = pt;
+            result->structures.push_back(std::move(prop));
+        }
+        // Periodic wilderness vignette (~1 in 9 chunks) for visual discovery & flight landmarks.
+        if ((chunkSeed % 9u) == 0u)
+        {
+            const double vx = (double((chunkSeed >> 8) & 0xffu) / 255. - .5) * span;
+            const double vy = (double((chunkSeed >> 16) & 0xffu) / 255. - .5) * span;
+            auto vpt = G::FromLocal(result->frame, {vx, vy, 0.}, p.radiusMeters);
+            const auto vuv = CubeSphere::Coordinates(key, vpt);
+            if (vuv[0] < .04 || vuv[0] > .96 || vuv[1] < .04 || vuv[1] > .96)
+            {
+                return result;
+            }
+            const auto vc = result->TerrainContact(vpt);
+            if (vc.land && vc.slope < 0.35)
+            {
+                vpt.altitudeMeters = vc.heightMeters;
+                if (clearForScatter(vpt, {vx, vy, 0.}, 7.0))
+                {
+                    const unsigned kind = unsigned((chunkSeed >> 24) % 3u);
+                    SurfaceStructure lm;
+                    lm.id = "wild.lm." + std::to_string(unsigned(key.face)) + "." + std::to_string(key.x) + "." +
+                            std::to_string(key.y);
+                    lm.regionId = "wilderness";
+                    lm.use = ContentUse::Expedition;
+                    lm.solid = false;
+                    lm.appearance = chunkSeed;
+                    lm.yaw = double((chunkSeed >> 32) & 0xffu) / 255. * 2. * G::Pi;
+                    if (kind == 0u)
+                    {
+                        lm.form = ContentForm::Shelter;
+                        lm.sizeMeters = {7.0, 8.0, 4.0};
+                    }
+                    else if (kind == 1u)
+                    {
+                        lm.form = ContentForm::Arch;
+                        lm.sizeMeters = {9.5, 4.5, 8.5};
+                    }
+                    else
+                    {
+                        lm.form = ContentForm::Monolith;
+                        lm.sizeMeters = {4.2, 4.2, 9.5};
+                    }
+                    lm.frame = G::Advance(result->frame, vx, vy, p.radiusMeters);
+                    lm.frame.origin = vpt;
+                    result->structures.push_back(std::move(lm));
+                }
+            }
         }
     }
     return result;
@@ -1226,18 +1633,32 @@ bool SurfaceSession::AirClear(const SurfacePoint &base, double radius, double he
     {
         return false;
     }
-    const auto frame = G::Frame(base);
-    for (unsigned i = 0; i <= 8; ++i)
+    const auto centerGround = stream.Contact(base);
+    const double centerFloor = (std::max)(PlanetTerrain::SeaLevelMeters, centerGround.heightMeters);
+    if (base.altitudeMeters + .05 < centerFloor)
     {
-        const double angle = i * G::Pi / 4;
-        const double r = i == 8 ? 0 : radius;
-        const auto p =
-            G::FromLocal(frame, {r * std::cos(angle), r * std::sin(angle), 0}, planet.radiusMeters);
-        const auto ground = stream.Contact(p);
-        if (base.altitudeMeters + .05 < (std::max)(PlanetTerrain::SeaLevelMeters, ground.heightMeters))
+        return false;
+    }
+    const double centerAgl = base.altitudeMeters - centerFloor;
+    // Fast path at cruising altitude (> 22 m AGL): terrain bumps and street props cannot be clipped.
+    if (centerAgl <= 22.)
+    {
+        const auto frame = G::Frame(base);
+        for (unsigned i = 0; i < 8; ++i)
         {
-            return false;
+            const double angle = i * G::Pi / 4;
+            const auto p =
+                G::FromLocal(frame, {radius * std::cos(angle), radius * std::sin(angle), 0}, planet.radiusMeters);
+            const auto ground = stream.Contact(p);
+            if (base.altitudeMeters + .05 < (std::max)(PlanetTerrain::SeaLevelMeters, ground.heightMeters))
+            {
+                return false;
+            }
         }
+    }
+    if (centerAgl > 85.)
+    {
+        return true;
     }
     auto center = base;
     center.altitudeMeters += height / 2;
@@ -1248,7 +1669,14 @@ bool SurfaceSession::Fly(Vector3d delta, double radius, double height,
 {
     const double length = std::sqrt(G::Dot(delta, delta));
     Require(std::isfinite(length) && length <= 4096, "Invalid flight sweep");
-    const unsigned steps = (std::max)(1u, unsigned(std::ceil(length / .4)));
+    double stepMeters = .4;
+    if (Ready())
+    {
+        const double ground = (std::max)(PlanetTerrain::SeaLevelMeters, stream.Contact(pose.origin).heightMeters);
+        const double agl = (std::max)(0., pose.origin.altitudeMeters - ground);
+        stepMeters = std::clamp(agl * .25, .4, 3.5);
+    }
+    const unsigned steps = (std::max)(1u, unsigned(std::ceil(length / stepMeters)));
     bool complete = true;
     for (unsigned i = 0; i < steps; ++i)
     {
@@ -1338,6 +1766,20 @@ bool SurfaceSession::LandingClear(const SurfacePoint &point, double clearance) c
     return contact.land && contact.slope <= .3 &&
            !contentCollision.Blocked(*snapshot->planet, point, clearance);
 }
+bool SurfaceSession::ContentBlocked(const SurfacePoint &point, double clearance) const
+{
+    if (!std::isfinite(clearance) || clearance < 0 || clearance > 4)
+    {
+        return true;
+    }
+    auto snapshot = stream.Snapshot();
+    if (!snapshot->planet || !snapshot->planet->terrain.Planet().SameWorld(planet))
+    {
+        return true;
+    }
+    const auto contact = stream.Contact(*snapshot, point);
+    return !contact.land || contentCollision.Blocked(*snapshot->planet, point, clearance);
+}
 bool SurfaceSession::LandingClearIsolated(const SurfacePoint &point, double clearance,
                                           ContentCollision &isolatedCache) const
 {
@@ -1370,8 +1812,9 @@ bool SurfaceSession::RestorePose(const TangentFrame &savedPose, const TangentFra
     G::Validate(savedPose);
     G::Validate(savedOrigin);
     if (!Ready() ||
-        Distance(planet, savedPose.origin, savedOrigin.origin) > stream.Settings().originRadiusMeters + 2 ||
-        std::fabs(savedPose.origin.altitudeMeters - savedOrigin.origin.altitudeMeters) > 66)
+        Distance(planet, savedPose.origin, savedOrigin.origin) >
+            (std::max)(stream.Settings().originRadiusMeters, 384.) + 2 ||
+        std::fabs(savedPose.origin.altitudeMeters - savedOrigin.origin.altitudeMeters) > 130)
     {
         return false;
     }
@@ -1386,10 +1829,13 @@ bool SurfaceSession::RestorePose(const TangentFrame &savedPose, const TangentFra
     stream.Update(pose);
     return true;
 }
-std::optional<TangentFrame> SurfaceSession::Rebase()
+std::optional<TangentFrame> SurfaceSession::Rebase(bool airborne)
 {
-    if (Distance(planet, pose.origin, origin.origin) < stream.Settings().originRadiusMeters &&
-        std::fabs(pose.origin.altitudeMeters - origin.origin.altitudeMeters) < 64)
+    const double horizLimit = airborne ? (std::max)(stream.Settings().originRadiusMeters, 384.)
+                                       : stream.Settings().originRadiusMeters;
+    const double vertLimit = airborne ? 128. : 64.;
+    if (Distance(planet, pose.origin, origin.origin) < horizLimit &&
+        std::fabs(pose.origin.altitudeMeters - origin.origin.altitudeMeters) < vertLimit)
     {
         return std::nullopt;
     }

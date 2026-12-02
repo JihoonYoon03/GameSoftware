@@ -121,19 +121,27 @@ bool Clip(const GeneratedRegion &r, Vector3d &a, Vector3d &b)
 struct Grid
 {
     std::uint64_t seed;
-    double width, depth, yaw, warpScale;
+    double width, depth, yaw, warpScale, offsetX = 0., offsetY = 0.;
     explicit Grid(const GeneratedPlanet &p, const GeneratedRegion &r)
         : seed(WorldIdentity::StreamSeed(p.terrain.Planet(), r.definition.id, "surface_content_v1"))
     {
         bool city = r.definition.kind == RegionKind::Settlement;
         if (city && p.layoutRevision >= 5)
         {
-            // CQ-04B: Varied rectangular urban blocks (82-116m) with organic street curvature (warpScale 0.115)
-            // so settlements feel natural rather than rigid uniform checkerboards while keeping quarter-view alignment.
+            // CQ-04B: Strictly orthogonal 90-degree urban blocks (warpScale = 0) so rigid 90-degree
+            // 3D intersection & roundabout modules mate flush with zero curb skew or V-gaps on the sphere.
+            // Block variety is preserved via rectangular aspect ratios and superblock merges.
             const bool major = r.definition.tier >= SettlementTier::Metropolis;
             width = major ? 92 + Fraction(seed) * 16 : 82 + Fraction(seed) * 14;
             depth = major ? 98 + Fraction(seed + 1) * 18 : 88 + Fraction(seed + 1) * 16;
-            warpScale = .115;
+            warpScale = 0.;
+            if (r.definition.id == "halo_07")
+            {
+                // Center Halo's story civic landmarks (home, observatory, relay, helipad) cleanly inside
+                // orthogonal block (0, 0) rather than straddling the (0, 0) road crossing.
+                offsetX = -width * .46;
+                offsetY = -depth * .52;
+            }
         }
         else if (city && p.layoutRevision >= 4)
         {
@@ -156,8 +164,8 @@ struct Grid
     {
         // Shared nodes have smooth bounded warps: every edge joins exactly and no cells fold.
         double a = Fraction(seed + 3) * 6, b = Fraction(seed + 4) * 6;
-        return Rotate({double(x) * width + width * warpScale * std::sin(double(y) * .61 + a),
-                       double(y) * depth + depth * warpScale * std::sin(double(x) * .53 + b), 0},
+        return Rotate({double(x) * width + offsetX + width * warpScale * std::sin(double(y) * .61 + a),
+                       double(y) * depth + offsetY + depth * warpScale * std::sin(double(x) * .53 + b), 0},
                       yaw);
     }
     std::uint64_t CellSeed(ContentCellKey key) const
@@ -218,25 +226,37 @@ bool Reserved(const GeneratedPlanet &p, const SurfacePoint &point, double radius
             return true;
         }
     }
+    if (p.terrain.Planet().storyPlanet)
+    {
+        for (const auto &reg : p.regions)
+        {
+            if (reg.definition.id == "n0_outskirts" && reg.center.space == SpaceKind::Surface)
+            {
+                const auto pad = G::FromLocal(G::Frame(reg.access.position), {-15.0, 6.0, 0.0}, planetRadius);
+                if (G::Distance(planetRadius, point, pad) < radius + 14.)
+                {
+                    return true;
+                }
+                break;
+            }
+        }
+    }
     return false;
 }
 bool IntercityClear(const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d local, double radius)
 {
-    // Existing regional approach roads retain a clear corridor through generated parcels.
+    // Existing regional approach roads and pass-through intercity highways retain a clear corridor
+    // through generated parcels (including Outlaw/Ruins/Wilderness bases).
     auto center = G::FromLocal(r.frame, local, p.terrain.Planet().radiusMeters);
+    const double planetR = p.terrain.Planet().radiusMeters;
+    const double clearMargin = radius + 9.5;
     for (const auto &connection : p.connections)
     {
         if (connection.mode != RouteMode::Road)
         {
             continue;
         }
-        // The macro planner routes unrelated connections outside region footprints.
         if (connection.from >= p.nodes.size() || connection.to >= p.nodes.size())
-        {
-            continue;
-        }
-        if (p.nodes[connection.from].regionId != r.definition.id &&
-            p.nodes[connection.to].regionId != r.definition.id)
         {
             continue;
         }
@@ -244,18 +264,37 @@ bool IntercityClear(const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d
         {
             auto a = connection.points[i - 1], b = connection.points[i];
             // Chord broad phase avoids expensive tangent projections of distant route segments.
-            double chord = std::sqrt((std::max)(0., 2 - 2 * G::Dot(a.normal, b.normal))) *
-                           p.terrain.Planet().radiusMeters;
-            double reach = (chord * 1.001 + radius + 12) / p.terrain.Planet().radiusMeters;
+            double chord = std::sqrt((std::max)(0., 2 - 2 * G::Dot(a.normal, b.normal))) * planetR;
+            double reach = (chord * 1.001 + clearMargin + 6.) / planetR;
             if (reach < G::Pi && G::Dot(center.normal, a.normal) < std::cos(reach))
             {
                 continue;
             }
-            auto x = G::ToLocal(r.frame, a, p.terrain.Planet().radiusMeters);
-            auto y = G::ToLocal(r.frame, b, p.terrain.Planet().radiusMeters);
-            if (SegmentDistance(local, x, y) < radius + 7)
+            auto x = G::ToLocal(r.frame, a, planetR);
+            auto y = G::ToLocal(r.frame, b, planetR);
+            if (SegmentDistance(local, x, y) < clearMargin)
             {
                 return false;
+            }
+        }
+    }
+    // Keep rural highway roundabouts and settlement portal roundabouts clear of structures.
+    const double nodeCos = std::cos((radius + 26.5) / planetR);
+    for (std::size_t nIdx = 0; nIdx < p.nodes.size(); ++nIdx)
+    {
+        const auto &node = p.nodes[nIdx];
+        if (G::Dot(center.normal, node.location.position.normal) > nodeCos)
+        {
+            unsigned roadDeg = 0;
+            for (const auto &edge : p.connections)
+            {
+                if (edge.mode == RouteMode::Road && (edge.from == nIdx || edge.to == nIdx))
+                {
+                    if (++roadDeg >= 2)
+                    {
+                        return false;
+                    }
+                }
             }
         }
     }
@@ -444,8 +483,9 @@ bool Rev5RoundaboutNode(const GeneratedRegion &r, std::int64_t gx, std::int64_t 
         outLanes = 4;
         return true;
     }
-    // Civic plaza gateway roundabout (1-lane, R=13m, island=7m)
-    if (r.definition.tier <= SettlementTier::Town && gx == 1 && gy == 0)
+    // Civic plaza gateway roundabout (1-lane, R=13m, island=7m) — ONLY on 2L x 2L Town crossings
+    // (gx=1, gy=1), never on 4-lane major axes (gy=0).
+    if (r.definition.tier <= SettlementTier::Town && gx == 1 && gy == 1)
     {
         outRadius = 13.0;
         outIsland = 7.0;
@@ -555,20 +595,6 @@ bool ObbOverlap(const PlacedObb &a, const PlacedObb &b, double margin = 1.2)
     const double cb = std::cos(b.yaw), sb = std::sin(b.yaw);
     return !(separated(ca, sa) || separated(-sa, ca) || separated(cb, sb) || separated(-sb, cb));
 }
-bool StoryFrontageBlocked(const CityCore &core, Vector3d point, double clearance)
-{
-    for (const auto &lot : core.lots)
-    {
-        if (core.regionId != "halo_07" ||
-            (lot.id != "building_0" && lot.id != "power" && lot.id != "observatory_lift")) continue;
-        const double dx = point.x-lot.positionMeters.x, dy = point.y-lot.positionMeters.y;
-        const double c = std::cos(lot.yaw), sn = std::sin(lot.yaw);
-        if (std::abs(dx*c+dy*sn) < lot.sizeMeters.x*.5+clearance+5. &&
-            std::abs(-dx*sn+dy*c) < lot.sizeMeters.y*.5+clearance+5.) return true;
-    }
-    return false;
-}
-
 void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d a,
                     Vector3d b, unsigned lanes, StreetKind kind, double startTrim, double endTrim,
                     double startWidthOverride = 0., double startElevOffset = 0., double endElevOffset = 0.)
@@ -586,7 +612,7 @@ void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const Generated
                     return;
                 }
             }
-            else if (!core->lots.empty())
+            else if (!core->lots.empty() && r.definition.id != "halo_07")
             {
                 landmarkCore = core;
             }
@@ -698,7 +724,6 @@ void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const Generated
         if (landmarkCore)
         {
             const double clear = (std::max)(0.5, street.widthMeters * .5 - 1.5);
-            blockedByLandmark = StoryFrontageBlocked(*landmarkCore, localPt, street.widthMeters * .5 + street.sidewalkMeters);
             for (const auto &lot : landmarkCore->lots)
             {
                 if (!lot.solid || lot.sizeMeters.x <= 3.0 || lot.sizeMeters.y <= 3.0)
@@ -721,7 +746,7 @@ void EmitRev5Street(ContentCell &cell, const GeneratedPlanet &p, const Generated
             }
         }
         const bool blockReserved =
-            !(landmarkCore && r.definition.id == "halo_07") && Reserved(p, pt, street.widthMeters * .5);
+            r.definition.id != "halo_07" && Reserved(p, pt, street.widthMeters * .5);
         if (!promoteBridge && !elevatedOrUnderpass &&
             (blockedByLandmark || pt.altitudeMeters < PlanetTerrain::SeaLevelMeters || blockReserved))
         {
@@ -892,8 +917,8 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
         city.approaches.clear();
         auto owner = [&](Vector3d local) {
             auto axis = Rotate(local, -grid.yaw);
-            return std::make_pair(std::int64_t(std::floor(axis.x / grid.width)),
-                                  std::int64_t(std::floor(axis.y / grid.depth)));
+            return std::make_pair(std::int64_t(std::floor((axis.x - grid.offsetX) / grid.width)),
+                                  std::int64_t(std::floor((axis.y - grid.offsetY) / grid.depth)));
         };
         auto cellAt = [&](Vector3d local) -> ContentCell & {
             auto address = owner(local);
@@ -1014,10 +1039,12 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
                 inter.frame = G::Advance(r.frame, info.pos.x, info.pos.y, p.terrain.Planet().radiusMeters);
                 inter.frame.origin = pt;
                 inter.maxLanes = info.maxLanes;
+                inter.lanesX = info.maxLanes;
+                inter.lanesY = info.maxLanes;
                 inter.arms = (std::min)(4u, info.degree);
-                inter.radiusMeters = info.maxLanes * 1.5 + 2.4 + 1.0;
-                inter.control = (info.maxLanes >= 4 && info.degree >= 3) ? IntersectionControl::Signalized
-                                                                         : IntersectionControl::Unsignalized;
+                inter.radiusMeters = info.maxLanes >= 6 ? 14.0 : info.maxLanes >= 4 ? 10.8 : 7.4;
+                inter.control = (info.degree >= 3) ? IntersectionControl::Signalized
+                                                   : IntersectionControl::Unsignalized;
                 inter.mainAxisYaw = grid.yaw;
                 inter.cycleSeconds = (inter.control == IntersectionControl::Signalized) ? 56. : 0.;
                 cellAt(info.pos).intersections.push_back(std::move(inter));
@@ -1058,11 +1085,11 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
             {
                 if (auto it = coreNodes.find(edge.from); it != coreNodes.end() && it->second.degree >= 2)
                 {
-                    trimA = it->second.maxLanes * 1.5 + 2.4 + .8;
+                    trimA = it->second.maxLanes >= 6 ? 14.0 : it->second.maxLanes >= 4 ? 10.8 : 7.4;
                 }
                 if (auto it = coreNodes.find(edge.to); it != coreNodes.end() && it->second.degree >= 2)
                 {
-                    trimB = it->second.maxLanes * 1.5 + 2.4 + .8;
+                    trimB = it->second.maxLanes >= 6 ? 14.0 : it->second.maxLanes >= 4 ? 10.8 : 7.4;
                 }
             }
             road(edge.start, edge.end, edge.lanes, 0., trimA, trimB);
@@ -1087,9 +1114,12 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
                 inter.frame = G::Advance(r.frame, approach.join.x, approach.join.y, p.terrain.Planet().radiusMeters);
                 inter.frame.origin = jp;
                 inter.maxLanes = 2;
+                inter.lanesX = 2;
+                inter.lanesY = 2;
                 inter.arms = 3;
-                inter.radiusMeters = 5.6;
-                inter.control = IntersectionControl::Unsignalized;
+                inter.radiusMeters = 7.4;
+                inter.control = IntersectionControl::Signalized;
+                inter.cycleSeconds = 54.;
                 inter.mainAxisYaw = grid.yaw;
                 cellAt(approach.join).intersections.push_back(std::move(inter));
             }
@@ -1119,6 +1149,129 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
         }
     }
 }
+void CityCorePlan::ResolveLandmarks(const GeneratedPlanet &p)
+{
+    const double radius = p.terrain.Planet().radiusMeters;
+    for (auto &city : cities)
+    {
+        if (city.access.empty() || !city.roads.empty())
+            continue;
+        const auto &region = p.Region(city.regionId);
+        std::vector<SurfaceIntersection> junctions;
+        const auto streets = ContentLayout::NearbyStreets(p, region.center.position, 170., junctions);
+        struct Edge { Vector3d a, b; double width; };
+        std::vector<Edge> edges;
+        for (const auto &street : streets)
+        {
+            if (street.kind == StreetKind::Elevated || street.kind == StreetKind::Underpass)
+                continue;
+            const double width = (std::max)(street.widthMeters, street.startWidthMeters) * .5 + street.sidewalkMeters;
+            for (size_t i = 1; i < street.points.size(); ++i)
+                edges.push_back({G::ToLocal(region.frame, street.points[i - 1], radius),
+                                 G::ToLocal(region.frame, street.points[i], radius), width});
+        }
+        auto paved = [&](Vector3d point, double margin) {
+            for (const auto &edge : edges)
+                if (SegmentDistance(point, edge.a, edge.b) < edge.width + margin)
+                    return true;
+            for (const auto &intersection : junctions)
+                if (Norm(Sub(point, G::ToLocal(region.frame, intersection.center, radius))) <
+                    intersection.radiusMeters + margin)
+                    return true;
+            return false;
+        };
+        auto resolve = [&](Vector3d wanted, double margin, std::string_view ignore, const CoreAccess *current) {
+            for (int ring = 0; ring <= 40; ++ring)
+            {
+                for (int slot = 0; slot < (ring ? 24 : 1); ++slot)
+                {
+                    const double angle = slot * G::Pi / 12;
+                    const auto point = Add(wanted, {2. * ring * std::cos(angle), 2. * ring * std::sin(angle), 0});
+                    if (!Inside(region, point, margin) || paved(point, margin))
+                        continue;
+                    const auto ground = p.terrain.Sample(At(p, region, point));
+                    if (!ground.land || ground.slope > .2)
+                        continue;
+                    bool clear = true;
+                    for (const auto &lot : city.lots)
+                    {
+                        if (lot.id == ignore)
+                            continue;
+                        const auto found = city.resolvedLots.find(lot.id);
+                        const auto center = found == city.resolvedLots.end() ? lot.positionMeters : found->second;
+                        const auto local = Rotate(Sub(point, center), -lot.yaw);
+                        if (std::abs(local.x) < lot.sizeMeters.x * .5 + margin &&
+                            std::abs(local.y) < lot.sizeMeters.y * .5 + margin)
+                        {
+                            clear = false;
+                            break;
+                        }
+                    }
+                    if (current && clear)
+                    {
+                        for (const auto &other : city.access)
+                        {
+                            if (&other == current)
+                            {
+                                break;
+                            }
+                            if (Norm(Sub(other.resolved, point)) < 1.5)
+                            {
+                                clear = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (clear)
+                        return point;
+                }
+            }
+            return wanted;
+        };
+        Grid grid(p, region);
+        for (const auto &lot : city.lots)
+        {
+            const double margin = std::hypot(lot.sizeMeters.x, lot.sizeMeters.y) * .5 + .8;
+            const auto chosen = resolve(lot.positionMeters, margin, lot.id, nullptr);
+            city.resolvedLots.emplace(lot.id, chosen);
+            if (Norm(Sub(chosen, lot.positionMeters)) < .01)
+                continue;
+            const auto key = WorldIdentity::ContentKey(p.terrain.Planet(), city.regionId, "core1." + lot.id);
+            std::optional<SurfaceStructure> moved;
+            for (auto &[cellKey, cell] : city.cells)
+            {
+                const auto it = std::find_if(cell.structures.begin(), cell.structures.end(),
+                                             [&](const auto &item) { return item.id == key; });
+                if (it != cell.structures.end())
+                {
+                    moved = std::move(*it);
+                    cell.structures.erase(it);
+                    break;
+                }
+            }
+            if (!moved)
+                continue;
+            moved->frame = G::Advance(region.frame, chosen.x, chosen.y, radius);
+            moved->frame.origin = At(p, region, chosen);
+            moved->frame.origin.altitudeMeters += lot.positionMeters.z;
+            const auto local = Rotate(chosen, -grid.yaw);
+            const auto x = std::int64_t(std::floor((local.x - grid.offsetX) / grid.width)),
+                       y = std::int64_t(std::floor((local.y - grid.offsetY) / grid.depth));
+            auto &cell = city.cells[{x,y}];
+            cell.key = {size_t(&region - p.regions.data()), x, y};
+            cell.structures.push_back(std::move(*moved));
+        }
+        for (auto &access : city.access)
+        {
+            auto desired = access.authored;
+            if (!access.lot.empty())
+                for (const auto &lot : city.lots)
+                    if (lot.id == access.lot)
+                        desired = Add(desired, Sub(city.resolvedLots.at(lot.id), lot.positionMeters));
+            access.resolved = resolve(desired, .8, {}, &access);
+        }
+    }
+}
 bool CityCorePlan::Reserved(const GeneratedPlanet &, const GeneratedRegion &region, Vector3d point,
                             double clearance) const
 {
@@ -1144,8 +1297,10 @@ bool CityCorePlan::Reserved(const GeneratedPlanet &, const GeneratedRegion &regi
         }
         for (const auto &lot : city->lots)
         {
-            const double dx = point.x - lot.positionMeters.x;
-            const double dy = point.y - lot.positionMeters.y;
+            const auto resolved = city->resolvedLots.find(lot.id);
+            const auto center = resolved == city->resolvedLots.end() ? lot.positionMeters : resolved->second;
+            const double dx = point.x - center.x;
+            const double dy = point.y - center.y;
             const double c = std::cos(lot.yaw), s = std::sin(lot.yaw);
             const double lx = dx * c + dy * s;
             const double ly = -dx * s + dy * c;
@@ -1269,8 +1424,9 @@ bool SurfaceStructure::Contains(const SurfacePoint &point, double radius, double
         return false;
     }
     auto local = Rotate(G::ToLocal(frame, point, radius), -yaw);
-    return std::fabs(local.x) < sizeMeters.x * .5 + clearance &&
-           std::fabs(local.y) < sizeMeters.y * .5 + clearance;
+    const double dx = (std::max)(0., std::abs(local.x) - sizeMeters.x * .5);
+    const double dy = (std::max)(0., std::abs(local.y) - sizeMeters.y * .5);
+    return std::hypot(dx, dy) <= clearance;
 }
 double SurfaceStructure::BaseClearanceMeters() const
 {
@@ -1282,6 +1438,72 @@ double SurfaceStructure::FoundationTopMeters() const
 {
     const double clearance = BaseClearanceMeters();
     return clearance > 0 ? clearance + .02 : 0;
+}
+SettlementGridInfo ContentLayout::SettlementGrid(const GeneratedPlanet &p, const GeneratedRegion &r)
+{
+    SettlementGridInfo info;
+    if (r.definition.kind != RegionKind::Settlement || r.center.space != SpaceKind::Surface)
+    {
+        return info;
+    }
+    Grid grid(p, r);
+    const double boundR = (std::max)(200., r.boundingRadiusMeters);
+    const double avgStep = (std::max)(40., (grid.width + grid.depth) * .5);
+    std::int64_t ringCell = (std::max)(std::int64_t(3), std::int64_t(std::floor(boundR * .68 / avgStep)));
+    while (ringCell > 2)
+    {
+        if (Inside(r, grid.Node(ringCell, 0), 16.) && Inside(r, grid.Node(-ringCell, 0), 16.) &&
+            Inside(r, grid.Node(0, ringCell), 16.) && Inside(r, grid.Node(0, -ringCell), 16.))
+        {
+            break;
+        }
+        --ringCell;
+    }
+    info.ringCell = ringCell;
+    info.cardinalPortals = {
+        grid.Node(ringCell, 0),
+        grid.Node(0, ringCell),
+        grid.Node(-ringCell, 0),
+        grid.Node(0, -ringCell),
+    };
+    info.halfX = double(ringCell) * grid.width + grid.width * grid.warpScale;
+    info.halfY = double(ringCell) * grid.depth + grid.depth * grid.warpScale;
+    return info;
+}
+bool ContentLayout::InsideSettlementGrid(const GeneratedPlanet &p, const GeneratedRegion &r,
+                                         const SurfacePoint &point, double marginMeters)
+{
+    if (r.definition.kind != RegionKind::Settlement || r.center.space != SpaceKind::Surface)
+    {
+        return false;
+    }
+    const double planetR = p.terrain.Planet().radiusMeters;
+    const double boundR = (std::max)(200., r.boundingRadiusMeters);
+    if (G::Distance(planetR, r.center.position, point) > boundR * 1.15 + marginMeters)
+    {
+        return false;
+    }
+    const auto info = SettlementGrid(p, r);
+    const auto local = G::ToLocal(r.frame, point, planetR);
+    // Keep cardinal roundabout portals reachable by carving out small circles around the 4 portals,
+    // while clipping any highway segment that enters the square Ring Road interior or corners.
+    const double pad = marginMeters;
+    if (std::fabs(local.x) <= info.halfX + pad && std::fabs(local.y) <= info.halfY + pad)
+    {
+        return true;
+    }
+    if (p.cityCores)
+    {
+        if (const auto *core = p.cityCores->Find(r.definition.id);
+            core && (!core->lots.empty() || !core->roads.empty()))
+        {
+            if (Norm(local) < core->radiusMeters + 100. + pad)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 std::vector<ContentCellKey> ContentLayout::Near(const GeneratedPlanet &p, const SurfacePoint &point,
                                                 double radius)
@@ -1304,10 +1526,10 @@ std::vector<ContentCellKey> ContentLayout::Near(const GeneratedPlanet &p, const 
         auto frame = r.center.space == SpaceKind::Surface ? r.frame : G::Frame(r.access.position);
         auto local = Rotate(G::ToLocal(frame, point, p.terrain.Planet().radiusMeters), -grid.yaw);
         // One extra cell covers warp, parcel radius, and neighbouring cell-owned street edges.
-        auto x0 = std::int64_t(std::floor((local.x - radius) / grid.width)) - 1;
-        auto x1 = std::int64_t(std::floor((local.x + radius) / grid.width)) + 1;
-        auto y0 = std::int64_t(std::floor((local.y - radius) / grid.depth)) - 1;
-        auto y1 = std::int64_t(std::floor((local.y + radius) / grid.depth)) + 1;
+        auto x0 = std::int64_t(std::floor((local.x - grid.offsetX - radius) / grid.width)) - 1;
+        auto x1 = std::int64_t(std::floor((local.x - grid.offsetX + radius) / grid.width)) + 1;
+        auto y0 = std::int64_t(std::floor((local.y - grid.offsetY - radius) / grid.depth)) - 1;
+        auto y1 = std::int64_t(std::floor((local.y - grid.offsetY + radius) / grid.depth)) + 1;
         if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16384)
         {
             throw std::length_error("Content neighbourhood exceeds the local planning budget");
@@ -1412,21 +1634,25 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
         const unsigned lanesTop = edgeLanes(key.y + 1, (ratioD + ratioC) * .5);
         const unsigned lanesRight = edgeLanes(key.x + 1, (ratioB + ratioC) * .5);
 
-        // Helper: check intersection radius at any grid corner (gx, gy).
+        // Helper: compute exact 1:1 CQ-04B intersection radius & per-axis port trims (trimH along E-W, trimV along N-S).
+        // lx = N-S vertical road lanes, ly = E-W horizontal road lanes.
         auto cornerInfo = [&](std::int64_t gx, std::int64_t gy, Vector3d pos, unsigned lx, unsigned ly,
-                              double &trimOut, IntersectionControl &ctrlOut, double &islandOut,
-                              unsigned &maxLanesOut, bool &elevOut, bool &underOut) {
+                              double &trimHOut, double &trimVOut, double &radiusOut, IntersectionControl &ctrlOut,
+                              double &islandOut, unsigned &maxLanesOut, bool &elevOut, bool &underOut) {
             const double rr = nodeRatio(pos);
-            elevOut = (r.definition.tier >= SettlementTier::Metropolis && gx == 2 && gy == 0);
-            underOut = (r.definition.tier >= SettlementTier::Metropolis && gx == 0 && gy == 0);
+            elevOut = (r.definition.tier >= SettlementTier::Metropolis && gx == 2 && (gy == 0 || gy == 1));
+            underOut = (r.definition.tier >= SettlementTier::Metropolis && (gx == 0 || gx == 1) && gy == 0);
             islandOut = 0.;
             maxLanesOut = (std::max)(lx, ly);
             double rbR = 0., rbIsl = 0.;
             unsigned rbL = 2;
+            auto portForCrossLanes = [](unsigned crossLanes) -> double {
+                return crossLanes >= 6 ? 14.0 : crossLanes >= 4 ? 10.8 : 7.4;
+            };
             if (elevOut || underOut)
             {
                 ctrlOut = IntersectionControl::GradeSeparated;
-                trimOut = ProfileForLanes(maxLanesOut).halfTotalMeters + 1.5;
+                trimHOut = trimVOut = radiusOut = portForCrossLanes(maxLanesOut);
                 return;
             }
             const bool cardinalRingPortal =
@@ -1434,44 +1660,56 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             if (cardinalRingPortal)
             {
                 ctrlOut = IntersectionControl::Roundabout;
-                trimOut = 20.5;
+                radiusOut = 20.5;
+                trimHOut = trimVOut = 26.0; // Exact junc_roundabout_2lane entry arm port (20.5 + 5.5m).
                 islandOut = 11.0;
                 maxLanesOut = (std::max)(maxLanesOut, 4u);
                 return;
             }
             if (Rev5RoundaboutNode(r, gx, gy, rr, rbR, rbIsl, rbL))
             {
-                ctrlOut = IntersectionControl::Roundabout;
-                trimOut = rbR;
-                islandOut = rbIsl;
-                maxLanesOut = (std::max)(maxLanesOut, rbL);
-                return;
+                // Ensure 1-lane roundabouts only spawn on 2L x 2L crossings.
+                if (rbL >= 4 || (lx <= 2 && ly <= 2))
+                {
+                    ctrlOut = IntersectionControl::Roundabout;
+                    radiusOut = rbR;
+                    trimHOut = trimVOut = rbR + 5.5; // Exact junc_roundabout_{1,2}lane entry port.
+                    islandOut = rbIsl;
+                    maxLanesOut = (std::max)(maxLanesOut, rbL);
+                    return;
+                }
             }
-            if (lx >= 4 && ly >= 4)
+            if (lx >= 4 || ly >= 4)
             {
                 ctrlOut = IntersectionControl::Signalized;
-            }
-            else if (lx >= 4 || ly >= 4)
-            {
-                ctrlOut = (maxLanesOut >= 6) ? IntersectionControl::Signalized : IntersectionControl::Yield;
             }
             else
             {
                 ctrlOut = IntersectionControl::Unsignalized;
             }
-            trimOut = ProfileForLanes(maxLanesOut).halfTotalMeters + 1.5;
+            // Exact CQ-04B port distances: a road along H stops at the cross-road (V=lx) boundary,
+            // and a road along V stops at the cross-road (H=ly) boundary.
+            trimHOut = portForCrossLanes(lx);
+            trimVOut = portForCrossLanes(ly);
+            radiusOut = (std::max)(trimHOut, trimVOut);
         };
 
         // Emit explicit intersection at owned corner (key.x, key.y) when inside city boundary.
-        double trimA = 0., trimB = 0., trimD = 0.;
+        double trimHA = 0., trimVA = 0., radA = 0.;
+        double trimHB = 0., trimVB = 0., radB = 0.;
+        double trimHC = 0., trimVC = 0., radC = 0.;
+        double trimHD = 0., trimVD = 0., radD = 0.;
         IntersectionControl ctrlA = IntersectionControl::Unsignalized, ctrlTmp;
         double islandA = 0., islTmp = 0.;
         unsigned maxLA = 2, maxLTmp = 2;
-        bool elevA = false, underA = false, elevTmp = false, underTmp = false;
-        cornerInfo(key.x, key.y, a, lanesLeft, lanesBottom, trimA, ctrlA, islandA, maxLA, elevA, underA);
-        cornerInfo(key.x + 1, key.y, b, lanesRight, lanesBottom, trimB, ctrlTmp, islTmp, maxLTmp, elevTmp,
+        bool elevA = false, underA = false, elevB = false, underB = false, elevD = false, underD = false;
+        bool elevTmp = false, underTmp = false;
+        cornerInfo(key.x, key.y, a, lanesLeft, lanesBottom, trimHA, trimVA, radA, ctrlA, islandA, maxLA, elevA, underA);
+        cornerInfo(key.x + 1, key.y, b, lanesRight, lanesBottom, trimHB, trimVB, radB, ctrlTmp, islTmp, maxLTmp, elevB,
+                   underB);
+        cornerInfo(key.x + 1, key.y + 1, c, lanesRight, lanesTop, trimHC, trimVC, radC, ctrlTmp, islTmp, maxLTmp, elevTmp,
                    underTmp);
-        cornerInfo(key.x, key.y + 1, d, lanesLeft, lanesTop, trimD, ctrlTmp, islTmp, maxLTmp, elevTmp, underTmp);
+        cornerInfo(key.x, key.y + 1, d, lanesLeft, lanesTop, trimHD, trimVD, radD, ctrlTmp, islTmp, maxLTmp, elevD, underD);
 
         const bool inRingA = (std::abs(key.x) <= ringCell && std::abs(key.y) <= ringCell);
         const bool inRingB = (std::abs(key.x + 1) <= ringCell && std::abs(key.y) <= ringCell);
@@ -1510,8 +1748,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
 
         const auto *activeCore = p.cityCores ? p.cityCores->Find(r.definition.id) : nullptr;
         const bool authoredCore = activeCore && !activeCore->roads.empty();
-        const bool homeFrontage = activeCore && StoryFrontageBlocked(*activeCore,a,trimA);
-        if (inRingA && Inside(r, a, 4.) && !homeFrontage && !(authoredCore && Norm(a) < activeCore->radiusMeters + 8.))
+        if (inRingA && Inside(r, a, 4.) && !(authoredCore && Norm(a) < activeCore->radiusMeters + 8.))
         {
             auto ptA = At(p, r, a);
             if (ptA.altitudeMeters >= PlanetTerrain::SeaLevelMeters)
@@ -1525,13 +1762,24 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 inter.frame = G::Advance(r.frame, a.x, a.y, p.terrain.Planet().radiusMeters);
                 inter.frame.origin = ptA;
                 inter.control = ctrlA;
-                inter.radiusMeters = trimA;
+                inter.radiusMeters = radA;
                 inter.islandRadiusMeters = islandA;
                 inter.maxLanes = maxLA;
+                const bool verticalWider = (lanesLeft > lanesBottom);
+                inter.lanesX = verticalWider ? lanesLeft : lanesBottom;
+                inter.lanesY = verticalWider ? lanesBottom : lanesLeft;
                 inter.arms = (omitBottom || omitLeft) ? 3u : 4u;
                 inter.missingArm = omitBottom ? 0 : omitLeft ? 1 : -1;
-                const auto dirH = Sub(b, a);
-                inter.mainAxisYaw = std::atan2(dirH.y, dirH.x);
+                // Compute true mainAxisYaw in inter.frame (accounting for spherical frame transport)
+                // and orient local +X along the wider arterial so asymmetric 4x2 / 6x4 models align 1:1.
+                const auto ptB = At(p, r, b);
+                const auto dirLocal = G::ToLocal(inter.frame, ptB, p.terrain.Planet().radiusMeters);
+                double baseYaw = std::atan2(dirLocal.y, dirLocal.x);
+                if (verticalWider && ctrlA != IntersectionControl::Roundabout && inter.arms == 4u)
+                {
+                    baseYaw += G::Pi * .5;
+                }
+                inter.mainAxisYaw = baseYaw;
                 inter.cycleSeconds = (maxLA >= 6) ? 62. : 54.;
                 // Green Wave offset along primary arterial (~50 km/h = 13.89 m/s).
                 inter.greenWaveOffsetSeconds =
@@ -1551,10 +1799,10 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 (r.definition.tier >= SettlementTier::Metropolis && key.y == 0 && key.x >= -1 && key.x <= 1);
             if (isUnderpassAxis)
             {
-                // Open-cut U-ramps (grade <= 6.8%) into a short -5.4m box culvert under the civic plaza (0, 0).
+                // Open-cut U-ramps (grade <= 6.8%) into a short -5.4m box culvert under the civic crossing (0, 0).
                 if (key.x == -1)
                 {
-                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, trimA, 0., 0., 0., -5.4);
+                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, trimHA, 0., 0., 0., -5.4);
                 }
                 else if (key.x == 0)
                 {
@@ -1562,26 +1810,28 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 }
                 else
                 {
-                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, 0., trimB, 0., -5.4, 0.);
+                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, 0., trimHB, 0., -5.4, 0.);
                 }
             }
             else if (bottomOnRing)
             {
-                EmitRev5Street(result, p, r, a, b, 4, StreetKind::RingRoad, trimA, trimB);
+                EmitRev5Street(result, p, r, a, b, 4, StreetKind::RingRoad, elevA ? 0. : trimHA, elevB ? 0. : trimHB);
             }
             else
             {
                 // Step-down taper when 6-lane arterial approaches the outer ring road (6 -> 4 over segment).
+                const double tA = elevA ? 0. : trimHA;
+                const double tB = elevB ? 0. : trimHB;
                 const unsigned lanesStart = Rev5LanesForCoord(r.definition.tier, key.y, ratioA);
                 const unsigned lanesEnd = Rev5LanesForCoord(r.definition.tier, key.y, ratioB);
                 if (lanesStart != lanesEnd)
                 {
-                    EmitRev5Street(result, p, r, a, b, lanesEnd, StreetKind::Taper, trimA, trimB,
+                    EmitRev5Street(result, p, r, a, b, lanesEnd, StreetKind::Taper, tA, tB,
                                    ProfileForLanes(lanesStart).carriagewayMeters);
                 }
                 else
                 {
-                    EmitRev5Street(result, p, r, a, b, lanesBottom, StreetKind::Surface, trimA, trimB);
+                    EmitRev5Street(result, p, r, a, b, lanesBottom, StreetKind::Surface, tA, tB);
                 }
             }
         }
@@ -1595,7 +1845,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 // +8.4m elevated viaduct (clearance >= 8.0m) with smooth 100m ramps (grade <= 8.4%).
                 if (key.y == -1)
                 {
-                    EmitRev5Street(result, p, r, a, d, 4, StreetKind::ElevatedRamp, trimA, 0., 0., 0., 8.4);
+                    EmitRev5Street(result, p, r, a, d, 4, StreetKind::ElevatedRamp, trimVA, 0., 0., 0., 8.4);
                 }
                 else if (key.y == 0)
                 {
@@ -1603,25 +1853,27 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 }
                 else
                 {
-                    EmitRev5Street(result, p, r, a, d, 4, StreetKind::ElevatedRamp, 0., trimD, 0., 8.4, 0.);
+                    EmitRev5Street(result, p, r, a, d, 4, StreetKind::ElevatedRamp, 0., trimVD, 0., 8.4, 0.);
                 }
             }
             else if (leftOnRing)
             {
-                EmitRev5Street(result, p, r, a, d, 4, StreetKind::RingRoad, trimA, trimD);
+                EmitRev5Street(result, p, r, a, d, 4, StreetKind::RingRoad, underA ? 0. : trimVA, underD ? 0. : trimVD);
             }
             else
             {
+                const double tA = underA ? 0. : trimVA;
+                const double tD = underD ? 0. : trimVD;
                 const unsigned lanesStart = Rev5LanesForCoord(r.definition.tier, key.x, ratioA);
                 const unsigned lanesEnd = Rev5LanesForCoord(r.definition.tier, key.x, ratioD);
                 if (lanesStart != lanesEnd)
                 {
-                    EmitRev5Street(result, p, r, a, d, lanesEnd, StreetKind::Taper, trimA, trimD,
+                    EmitRev5Street(result, p, r, a, d, lanesEnd, StreetKind::Taper, tA, tD,
                                    ProfileForLanes(lanesStart).carriagewayMeters);
                 }
                 else
                 {
-                    EmitRev5Street(result, p, r, a, d, lanesLeft, StreetKind::Surface, trimA, trimD);
+                    EmitRev5Street(result, p, r, a, d, lanesLeft, StreetKind::Surface, tA, tD);
                 }
             }
         }
@@ -1660,9 +1912,18 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             {
                 return false;
             }
-            // Check setback against all 4 incident road edges using true cross-section half-widths.
+            // Check setback against all 4 incident road edges using true max cross-section half-widths
+            // (including Taper widest end so 6->4 taper streets never get clipped by buildings).
             const std::array<std::array<Vector3d, 2>, 4> edges = {{{a, b}, {b, c}, {c, d}, {d, a}}};
-            const std::array<unsigned, 4> edgeLaneArr = {lanesBottom, lanesRight, lanesTop, lanesLeft};
+            const unsigned maxBottom = (std::max)({lanesBottom, Rev5LanesForCoord(r.definition.tier, key.y, ratioA),
+                                                   Rev5LanesForCoord(r.definition.tier, key.y, ratioB)});
+            const unsigned maxRight = (std::max)({lanesRight, Rev5LanesForCoord(r.definition.tier, key.x + 1, ratioB),
+                                                  Rev5LanesForCoord(r.definition.tier, key.x + 1, ratioC)});
+            const unsigned maxTop = (std::max)({lanesTop, Rev5LanesForCoord(r.definition.tier, key.y + 1, ratioD),
+                                                Rev5LanesForCoord(r.definition.tier, key.y + 1, ratioC)});
+            const unsigned maxLeft = (std::max)({lanesLeft, Rev5LanesForCoord(r.definition.tier, key.x, ratioA),
+                                                 Rev5LanesForCoord(r.definition.tier, key.x, ratioD)});
+            const std::array<unsigned, 4> edgeLaneArr = {maxBottom, maxRight, maxTop, maxLeft};
             for (unsigned e = 0; e < 4; ++e)
             {
                 const double roadHalf = ProfileForLanes(edgeLaneArr[e]).halfTotalMeters;
@@ -1682,8 +1943,12 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     return false;
                 }
             }
-            // Avoid roundabout pads at corners.
-            const std::array<std::pair<Vector3d, double>, 3> cornerTrims = {{{a, trimA}, {b, trimB}, {d, trimD}}};
+            // Avoid roundabout pads & entry arms at all 4 corners.
+            const std::array<std::pair<Vector3d, double>, 4> cornerTrims = {
+                {{a, (std::max)(trimHA, trimVA)},
+                 {b, (std::max)(trimHB, trimVB)},
+                 {c, (std::max)(trimHC, trimVC)},
+                 {d, (std::max)(trimHD, trimVD)}}};
             for (const auto &ct : cornerTrims)
             {
                 if (ct.second > 12. && Norm(Sub(local, ct.first)) < ct.second + extent + 1.)
@@ -1703,10 +1968,10 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 }
             }
             auto point = At(p, r, local);
-            if (solid)
+            if (solid || extent >= 4.)
             {
-                // Exact rotated-OBB clearance against already-emitted streets so all 4 block edges
-                // populate cleanly (avoiding false rejections from conservative circular diagonal extent).
+                // Exact rotated-OBB clearance against already-emitted streets (including Taper widest end
+                // and large non-solid pads like spaceport.pad).
                 const double cy = std::cos(yaw), sy = std::sin(yaw);
                 for (const auto &road : result.streets)
                 {
@@ -1714,7 +1979,8 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     {
                         continue;
                     }
-                    const double roadClear = road.widthMeters * .5 + road.sidewalkMeters + .25;
+                    const double roadClear = (std::max)(road.widthMeters, road.startWidthMeters) * .5 +
+                                             road.sidewalkMeters + .25;
                     for (const auto &rpt : road.points)
                     {
                         const auto rl = G::ToLocal(r.frame, rpt, p.terrain.Planet().radiusMeters);
@@ -1960,15 +2226,22 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             }
             else
             {
-                // Landscaped civic plaza pad (vehicle-free) + planters + benches + wayfinding kiosk.
+                // Landscaped civic plaza pad (vehicle-free) strictly clamped inside block setbacks
+                // so plaza tiles never spill into surrounding carriageways or sidewalks.
+                const double clearH =
+                    grid.width - ProfileForLanes((std::max)(lanesLeft, lanesRight)).halfTotalMeters * 2. - 6.;
+                const double clearV =
+                    grid.depth - ProfileForLanes((std::max)(lanesBottom, lanesTop)).halfTotalMeters * 2. - 6.;
+                const double safePlazaSpan = (std::max)(16., (std::min)({(std::min)(grid.width, grid.depth) * .52,
+                                                                         clearH, clearV}));
                 SurfaceStreet plaza;
                 plaza.kind = StreetKind::PedestrianPlaza;
                 plaza.lanes = 0;
-                plaza.widthMeters = (std::min)(grid.width, grid.depth) * .60;
+                plaza.widthMeters = safePlazaSpan;
                 plaza.sidewalkMeters = 0.;
                 const Vector3d dirH = Mul(Sub(b, a), 1. / (std::max)(1., Norm(Sub(b, a))));
-                auto pStart = At(p, r, Sub(cellMid, Mul(dirH, plaza.widthMeters * .5)));
-                auto pEnd = At(p, r, Add(cellMid, Mul(dirH, plaza.widthMeters * .5)));
+                auto pStart = At(p, r, Sub(cellMid, Mul(dirH, safePlazaSpan * .5)));
+                auto pEnd = At(p, r, Add(cellMid, Mul(dirH, safePlazaSpan * .5)));
                 pStart.altitudeMeters += .06;
                 pEnd.altitudeMeters += .06;
                 plaza.points = {pStart, pEnd};
@@ -2444,9 +2717,25 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     }
                     else if (mod == 3)
                     {
-                        structure.form = ContentForm::Reeds;
+                        const unsigned flora = unsigned((random >> 3) % 3);
                         structure.solid = false;
-                        structure.sizeMeters = {5.5, 5.5, 2.8};
+                        if (flora == 0)
+                        {
+                            structure.form = ContentForm::Scenery;
+                            structure.variant = 33u; // SceneryType::SailTree
+                            structure.sizeMeters = {5.5, 5.5, 7.2};
+                        }
+                        else if (flora == 1)
+                        {
+                            structure.form = ContentForm::Scenery;
+                            structure.variant = 32u; // SceneryType::PrismBloom
+                            structure.sizeMeters = {3.8, 3.8, 2.8};
+                        }
+                        else
+                        {
+                            structure.form = ContentForm::Reeds;
+                            structure.sizeMeters = {5.5, 5.5, 2.8};
+                        }
                         structure.yaw += Fraction(random + 7) * G::Pi;
                     }
                     else
@@ -2489,6 +2778,48 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             (p.cityCores && p.cityCores->Reserved(p, r, local, extent + 3)))
         {
             continue;
+        }
+        // Keep non-city structures & wilderness flora clear of neighboring Rev 5 settlement grids and CityCores.
+        if (!city && p.layoutRevision >= 5)
+        {
+            bool encroaches = false;
+            for (const auto &otherReg : p.regions)
+            {
+                if (otherReg.center.space != SpaceKind::Surface)
+                    continue;
+                if (otherReg.definition.kind == RegionKind::Settlement &&
+                    ContentLayout::InsideSettlementGrid(p, otherReg, point, extent + 28.))
+                {
+                    encroaches = true;
+                    break;
+                }
+            }
+            if (!encroaches && p.cityCores)
+            {
+                for (const auto &cc : p.cityCores->cities)
+                {
+                    if (cc.regionId == r.definition.id)
+                        continue;
+                    for (const auto &cr : p.regions)
+                    {
+                        if (cr.definition.id == cc.regionId)
+                        {
+                            if (G::Distance(p.terrain.Planet().radiusMeters, point, cr.center.position) <
+                                cc.radiusMeters + extent + 6.)
+                            {
+                                encroaches = true;
+                            }
+                            break;
+                        }
+                    }
+                    if (encroaches)
+                        break;
+                }
+            }
+            if (encroaches)
+            {
+                continue;
+            }
         }
         double low = point.altitudeMeters, high = low;
         if (p.layoutRevision >= 4)
@@ -2633,7 +2964,9 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
     }
     for (auto &junction : result.intersections)
     {
-        if (junction.id.find("/e/inter.") == std::string::npos ||
+        if ((junction.id.find("/e/inter.") == std::string::npos &&
+             junction.id.find("core.inter.") == std::string::npos &&
+             junction.id.find("core.join.") == std::string::npos) ||
             junction.control == IntersectionControl::GradeSeparated)
             continue;
         const double limit = std::cos((junction.radiusMeters + 6.) / planet.radiusMeters);
@@ -2828,6 +3161,8 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                 pts.push_back(pa);
             }
             pts.push_back(pb);
+            // Every paved block ends at a graph node, including local crossings along long arterials.
+            flush(nx, ny);
         }
         flush(x1, y1);
     };
@@ -2859,8 +3194,8 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
     const double radius = p.terrain.Planet().radiusMeters;
     auto nearestNode = [&](const SurfacePoint &point) {
         const auto local = G::ToLocal(r.frame, point, radius);
-        auto gx = std::int64_t(std::llround(local.x / grid.width));
-        auto gy = std::int64_t(std::llround(local.y / grid.depth));
+        auto gx = std::int64_t(std::llround((local.x - grid.offsetX) / grid.width));
+        auto gy = std::int64_t(std::llround((local.y - grid.offsetY) / grid.depth));
         double best = std::numeric_limits<double>::max();
         std::pair<std::int64_t, std::int64_t> nearest{gx, gy};
         // The 45-degree frame and district offsets may shift the rounded candidate.
@@ -2897,6 +3232,22 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                                   nodeId(from.first,from.second),nodeId(to.first,to.second),std::move(points),street.lanes});
             }
         }
+    std::vector<double> roundabouts(nodeMap.size());
+    for (const auto &[coordinates, index] : nodeMap)
+    {
+        const auto &cell = cellAt(coordinates.first, coordinates.second);
+        for (const auto &inter : cell.intersections)
+            if (inter.control == IntersectionControl::Roundabout)
+            {
+                roundabouts[index] = inter.radiusMeters;
+                break;
+            }
+    }
+    for (auto &route : routes)
+    {
+        route.roundaboutFrom = roundabouts[route.fromNode];
+        route.roundaboutTo = roundabouts[route.toNode];
+    }
     return routes;
 }
 std::vector<SurfaceStreet> ContentLayout::NearbyStreets(const GeneratedPlanet &p, const SurfacePoint &point,
@@ -2953,6 +3304,8 @@ void ContentCollision::BuildRegionCache(const GeneratedPlanet &p)
         meta.width = grid.width;
         meta.depth = grid.depth;
         meta.yaw = grid.yaw;
+        meta.offsetX = grid.offsetX;
+        meta.offsetY = grid.offsetY;
         meta.warpA = Fraction(grid.seed + 3) * 6.;
         meta.warpB = Fraction(grid.seed + 4) * 6.;
         meta.warpScale = grid.warpScale;
@@ -3093,15 +3446,17 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
         }
         const auto regionLocal = G::ToLocal(meta.frame, point, planetRadius);
         const auto local = meta.yaw != 0. ? Rotate(regionLocal, -meta.yaw) : regionLocal;
-        const auto x0 = std::int64_t(std::floor((local.x - clearance) / meta.width)) - 1;
-        const auto x1 = std::int64_t(std::floor((local.x + clearance) / meta.width)) + 1;
-        const auto y0 = std::int64_t(std::floor((local.y - clearance) / meta.depth)) - 1;
-        const auto y1 = std::int64_t(std::floor((local.y + clearance) / meta.depth)) + 1;
+        const auto x0 = std::int64_t(std::floor((local.x - meta.offsetX - clearance) / meta.width)) - 1;
+        const auto x1 = std::int64_t(std::floor((local.x - meta.offsetX + clearance) / meta.width)) + 1;
+        const auto y0 = std::int64_t(std::floor((local.y - meta.offsetY - clearance) / meta.depth)) - 1;
+        const auto y1 = std::int64_t(std::floor((local.y - meta.offsetY + clearance) / meta.depth)) + 1;
         const double maxCellDist = clearance + meta.cellDiag;
         const double maxCellDistSq = maxCellDist * maxCellDist;
         auto node = [&](std::int64_t gx, std::int64_t gy) {
-            Vector3d v{double(gx) * meta.width + meta.width * meta.warpScale * std::sin(double(gy) * .61 + meta.warpA),
-                       double(gy) * meta.depth + meta.depth * meta.warpScale * std::sin(double(gx) * .53 + meta.warpB),
+            Vector3d v{double(gx) * meta.width + meta.offsetX +
+                           meta.width * meta.warpScale * std::sin(double(gy) * .61 + meta.warpA),
+                       double(gy) * meta.depth + meta.offsetY +
+                           meta.depth * meta.warpScale * std::sin(double(gx) * .53 + meta.warpB),
                        0};
             return meta.yaw != 0. ? Rotate(v, meta.yaw) : v;
         };
@@ -3199,7 +3554,7 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
                             }
                             const auto &structure = entry.cell.structures[item.index];
                             if ((!heightAware ||
-                                 (point.altitudeMeters >= structure.frame.origin.altitudeMeters - vertical &&
+                                 (point.altitudeMeters >= structure.frame.origin.altitudeMeters - structure.foundationMeters - vertical &&
                                   point.altitudeMeters <= structure.frame.origin.altitudeMeters +
                                                               structure.sizeMeters.z + vertical)) &&
                                 structure.Contains(point, planetRadius, clearance))
@@ -3216,12 +3571,93 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
             for (const auto &structure : entry.cell.structures)
             {
                 if ((!heightAware ||
-                     (point.altitudeMeters >= structure.frame.origin.altitudeMeters - vertical &&
+                     (point.altitudeMeters >= structure.frame.origin.altitudeMeters - structure.foundationMeters - vertical &&
                       point.altitudeMeters <=
                           structure.frame.origin.altitudeMeters + structure.sizeMeters.z + vertical)) &&
                     structure.Contains(point, planetRadius, clearance))
                 {
                     return true;
+                }
+            }
+        }
+        // Collide with street signal gantry poles, pedestrian signal poles, and roundabout planters
+        // at the exact geometry rendered in Scene.cpp.
+        for (const auto &inter : entry.cell.intersections)
+        {
+            const double distCenter = G::Distance(planetRadius, point, inter.center);
+            if (distCenter > inter.radiusMeters + clearance + 6.)
+            {
+                continue;
+            }
+            if (inter.control == IntersectionControl::Roundabout && inter.islandRadiusMeters > 1.5)
+            {
+                const double planterR = (std::min)(inter.islandRadiusMeters * .55, 2.2);
+                const bool zOk = !heightAware ||
+                                 (point.altitudeMeters >= inter.center.altitudeMeters - 1. - vertical &&
+                                  point.altitudeMeters <= inter.center.altitudeMeters + 2.8 + vertical);
+                if (zOk && distCenter < planterR + clearance)
+                {
+                    return true;
+                }
+                continue;
+            }
+            if (inter.control != IntersectionControl::Signalized || inter.arms < 3)
+            {
+                continue;
+            }
+            const bool zOk = !heightAware ||
+                             (point.altitudeMeters >= inter.center.altitudeMeters - 1. - vertical &&
+                              point.altitudeMeters <= inter.center.altitudeMeters + 5.2 + vertical);
+            if (!zOk)
+            {
+                continue;
+            }
+            const auto loc = G::ToLocal(inter.frame, point, planetRadius);
+            int lanesX = int(inter.lanesX > 0 ? inter.lanesX : 2);
+            int lanesY = int(inter.lanesY > 0 ? inter.lanesY : 2);
+            if (inter.arms == 3)
+            {
+                lanesX = inter.maxLanes >= 4 ? 4 : 2;
+                lanesY = 2;
+            }
+            auto halfM = [](int lanes) { return lanes == 6 ? 9.7 : lanes == 4 ? 6.4 : 3.0; };
+            const int teeRotation = inter.arms == 3 && inter.missingArm >= 0 ? inter.missingArm - 3 : 0;
+            const double baseYaw = inter.mainAxisYaw + teeRotation * G::Pi * .5;
+            for (int arm = 0; arm < 4; ++arm)
+            {
+                if (inter.arms == 3 && arm == 3)
+                {
+                    continue;
+                }
+                const bool alongX = arm % 2 == 0;
+                const double ang = baseYaw + arm * G::Pi * .5;
+                const double dx = std::cos(ang), dy = std::sin(ang);
+                const double nx = -dy, ny = dx;
+                const double approachHalf = halfM(alongX ? lanesX : lanesY);
+                const double radialEnd = std::clamp(halfM(alongX ? lanesY : lanesX) + 4.4, 7.4, 14.0);
+                // Exact 1:1 CQ-04B coordinates (matching Scene.cpp's 1:1 junction rendering).
+                const double outerM = radialEnd;
+                const double laneHalfM = approachHalf;
+                const double crosswalkM = radialEnd - 2.42;
+                const double gantryAlong = outerM + .44;
+                const double gantryAcross = -(laneHalfM + .84);
+                const double poleClear = verticalClearance >= 0 ? (std::min)(clearance, 1.0) : clearance;
+                const double gx = dx * gantryAlong + nx * gantryAcross;
+                const double gy = dy * gantryAlong + ny * gantryAcross;
+                if (std::hypot(loc.x - gx, loc.y - gy) < .38 + poleClear)
+                {
+                    return true;
+                }
+                const double pedAlong = crosswalkM;
+                for (double side : {-1., 1.})
+                {
+                    const double pedAcross = (laneHalfM + .66) * side;
+                    const double px = dx * pedAlong + nx * pedAcross;
+                    const double py = dy * pedAlong + ny * pedAcross;
+                    if (std::hypot(loc.x - px, loc.y - py) < .26 + poleClear)
+                    {
+                        return true;
+                    }
                 }
             }
         }
@@ -3232,6 +3668,10 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
             const auto frame = G::Frame(point);
             for (const auto &street : entry.cell.streets)
             {
+                const bool kindElevated = street.kind == StreetKind::Elevated ||
+                                          street.kind == StreetKind::ElevatedRamp ||
+                                          street.kind == StreetKind::Bridge ||
+                                          street.elevationOffsetMeters > .5;
                 for (size_t i = 1; i < street.points.size(); ++i)
                 {
                     const auto a = G::ToLocal(frame, street.points[i - 1], planetRadius);
@@ -3243,6 +3683,15 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
                     if (std::hypot(a.x + dx * t, a.y + dy * t) < street.widthMeters / 2 + clearance &&
                         std::abs(point.altitudeMeters - altitude) < vertical + .2)
                     {
+                        if (!kindElevated)
+                        {
+                            const double deckGround = p.terrain.Height(street.points[i - 1]) * (1 - t) +
+                                                      p.terrain.Height(street.points[i]) * t;
+                            if (altitude <= deckGround + .8)
+                            {
+                                continue;
+                            }
+                        }
                         return true;
                     }
                 }

@@ -1455,7 +1455,8 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
     {
         auto prepared = std::make_shared<CityCorePlan>(*cityCores);
         prepared->Prepare(result, cancel);
-        result.cityCores = std::move(prepared);
+        result.cityCores = prepared;
+        prepared->ResolveLandmarks(result);
     }
     AddRelays(result, settings, cancel);
     cancelled();
@@ -1828,17 +1829,18 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
                 continue;
             }
             const auto *core = result.cityCores ? result.cityCores->Find(region.definition.id) : nullptr;
+            const auto gridInfo = ContentLayout::SettlementGrid(result, region);
             const unsigned count = (region.definition.tier >= SettlementTier::Town || core) ? 4u : 2u;
-            double ringRadius = (std::max)(180., region.boundingRadiusMeters * .68);
-            if (core)
-            {
-                ringRadius = (std::min)(region.boundingRadiusMeters * .88,
-                                        (std::max)(ringRadius, core->radiusMeters + 120.));
-            }
             for (unsigned k = 0; k < count; ++k)
             {
-                const double angle = k * (2. * G::Pi / double(count));
-                Vector3d local = {std::cos(angle) * ringRadius, std::sin(angle) * ringRadius, 0};
+                const unsigned portalIdx = (count == 4u) ? k : (k * 2u);
+                Vector3d local = gridInfo.cardinalPortals[portalIdx];
+                if (std::hypot(local.x, local.y) < 60.)
+                {
+                    const double angle = k * (2. * G::Pi / double(count));
+                    const double ringRadius = (std::max)(180., region.boundingRadiusMeters * .68);
+                    local = {std::cos(angle) * ringRadius, std::sin(angle) * ringRadius, 0};
+                }
                 auto pt = G::FromLocal(region.frame, local, p.radiusMeters);
                 pt.altitudeMeters = result.terrain.Height(pt);
                 if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 10)

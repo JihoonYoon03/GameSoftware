@@ -117,6 +117,7 @@ struct MineResourceNode
     int richYield = 2;
     unsigned seed = 0;
     int failures = 0;
+    float failedAt = -10.f;
 };
 struct MineResourcePing
 {
@@ -150,6 +151,9 @@ struct Enemy
     std::array<tutorial::Vector2, 3> safeZones{};
     int patternCycle = 0, comboRemaining = 0, absorbedEnergy = 0;
     bool enraged = false;
+    MineAttackPhase previousVisualPhase = MineAttackPhase::Idle;
+    float phaseAge = 0, previousPhaseAge = 0;
+    float awakenedAt = -10.f, enragedAt = -10.f, defeatedAt = -10.f, firedAt = -10.f;
 };
 struct Drop
 {
@@ -169,6 +173,7 @@ struct Bullet
     float elevation =
         0; // Surface civic projectiles only; local mine/frontier adapters keep their own height.
     bool enemyOwned = false;
+    bool guardianVolley = false;
 };
 struct Tracer
 {
@@ -177,6 +182,7 @@ struct Tracer
     float remaining = .12f;
     bool npcOwned = false;
     float elevation = 0;
+    bool guardianVolley = false, impact = false;
 };
 struct MineLight
 {
@@ -524,11 +530,14 @@ struct FrontierThreat
     float yaw = 0;
     bool walking = false;
     float muzzleFlash = 0;
+    float attackedAt = -10.f, damagedAt = -10.f;
 };
 struct RaiderTransport
 {
     tutorial::Vector2 position = {};
     tutorial::Vector2 stopPosition = {};
+    std::vector<tutorial::Vector2> waypoints;
+    size_t waypointIndex = 0;
     float yaw = 0;
     float speed = 0;
     float throttle = 1.f;

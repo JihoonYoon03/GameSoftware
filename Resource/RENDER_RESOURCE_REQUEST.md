@@ -444,12 +444,26 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 | LOD | LOD0 ≤ 4,500, LOD1 ≤ 1,700, LOD2 ≤ 600, ShadowProxy ≤ 450 삼각형. 정면 실루엣과 보행 개구를 각 단계에서 보존 |
 | 게임 배치 | 기존 하차·입장 조건과 접근 앵커를 사용. 실제 지형 개구, 충돌 등록, 실내 구역 전환은 게임 통합에서 확인 |
 
+### 7.9 자연 암석·바이옴 지형 PBR 텍스처 및 건물 외장 재질 보강 요청 (v4 · 2026-12-02)
+
+현재 `prop_rock_erma_v4`, `prop_rock_seira_v4`, `prop_rock_orren_v4` 암석 프롭에 금속 격벽(`Interior_Bulkhead`), 건물 외장재(`Colony_WeatheredCladding`), 커튼월 유리(`Colony_GlassCurtain`)가 잘못 매핑되어 있어 엔진 측에서 `Rock_Mine` 트리플래너로 임시 우회 적용 중이다. 또한 행성 지형·동적 구체 텍스처 블렌딩과 고층 건물 외장의 과도한 그레이팅 타일링 해소를 위해 아래 리소스 제작/보강을 요청한다.
+
+| 분류 | 요청 에셋 / 텍스처 ID | 규격 (BaseColor / Normal / ORM) | 비고 |
+|---|---|---|---|
+| **행성별 자연 암석 PBR (4종)** | `Rock_Erma`, `Rock_Seira`, `Rock_Orren`, `Rock_Cliff` | `1024×1024` 무이음 타일 (sRGB/Linear, 장당 `< 8 MB`) | 현무암/사암/빙하 셰일/협곡 절벽 전용 암반 텍스처 (금속 패널·발광 스트립 제거) |
+| **바이옴 암석 GLB 재매핑 (3종)** | `prop_rock_erma_v4`, `prop_rock_seira_v4`, `prop_rock_orren_v4` | 기존 메시에 위 자연 암석 재질 재매핑 + 균등 1:1 미터 UV | 비균등 UV 왜곡 방지, `LOD0 ≤ 700 tris` 유지 |
+| **추가 바이옴 지형 PBR (4종)** | `Terrain_Coast`, `Terrain_Forest`, `Terrain_Alpine`, `Terrain_Ice` | `1024×1024` 무이음 타일 (sRGB/Linear, 장당 `< 8 MB`) | 기존 `Terrain_AlienGrass / Dunes / Regolith`와 함께 행성 지형·동적 행성 구체 텍스처 블렌딩에 연동 |
+| **고층 건물 외장 타일링 정리** | `Metro_MixedResidence_LOD0`, `Halo_Rowhouse_LOD0`, `Colony_MidRise_Res_A_v4` | `Industrial_GratingTrim` 비율 `≤ 15%`로 축소, UV 반복 `≤ 6×` 이내 | 현재 외벽 45~73%가 과밀 다이아몬드 그레이팅으로 덮여 모아레·비정상 타일링 발생 |
+| **고고도 비행 구름 스프라이트 (추후)** | `Cloud_Cumulus_Soft_Atlas` (2×2 또는 4×2) | `1024×1024` sRGB+Alpha PNG (`< 4 MB`) | 비행체 고고도(42m+ AGL) 구름 레이어의 `DrawGlow` 클러스터를 고품질 반투명 구름 텍스처로 추후 교체용 |
+
 2026-11-29. 편집 원본과 4단계 GLB를 납품했다. 폭 4.0 m × 높이 3.0 m 개구와 바닥 연결을 실제 내보낸 메시에서 확인했다. [워프·광산 납품](Documentation/WARP_AND_MINE_LANDMARKS_ko.md)
 
 
 ### 7.9 광산 수호자·필드 생태/드론 콘텐츠 리소스 요청 (2026-11-29)
 
-**현재 게임 연결:** `Warp_Station_v4`와 `Ordine_Mine_Entrance_v4` LOD0은 현행 팩과 행성 장면에 연결했다. 워프 중앙 보행면·외곽 램프 높이와 콘솔/파일런, 갱구의 양옆 암반·지지대 충돌 후보를 적용한다. 나머지 아래 자산은 **신규 제작 대기**이며, 게임 로직은 기존 생물·비행체·수정·보급 상자 모델로 동작한다. 이 요청은 모델링 원본 제작 완료를 뜻하지 않는다.
+2026-12-01. 수호자 정예·보스, 공명 포식자, 방어 드론, 둥지와 광맥·보급함의 실패 변형을 납품했다. 각 자산에 4단계 메시와 소켓·충돌 후보를 제공한다. [납품 및 검수](Documentation/ENCOUNTER_V4_DELIVERY_ko.md)
+
+**현재 게임 연결:** `Warp_Station_v4`와 `Ordine_Mine_Entrance_v4` LOD0은 현행 팩과 행성 장면에 연결했다. 워프 중앙 보행면·외곽 램프 높이와 콘솔/파일런, 갱구의 양옆 암반·지지대 충돌 후보를 적용한다. 아래 신규 납품물의 게임 배치와 선택은 통합 대기 상태다. 현재 전투와 자원 상태는 기존 생물·비행체·수정·보급 상자 임시 모델로 동작한다.
 
 | 요청 | 콘셉트·임시 표현 | 실측·원점·충돌 계약 | LOD0 / LOD1 / LOD2 / ShadowProxy 삼각형 상한 |
 |---|---|---|---|
@@ -468,6 +482,8 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 ---
 
 ### 7.10 전투와 월드 VFX 제작 요청 (2026-11-30)
+
+2026-12-01. 16종 타일의 공용 알파·발광 아틀라스와 위치·이벤트 계약을 납품했다. [효과 명세](Documentation/encounter_vfx_v4.json) · [타이밍 미리보기](Preview/Encounters/Encounter_VFX_Timing.gif)
 
 현재 광산과 필드에는 판정을 확인할 수 있는 임시 화면 표시가 있다. 아래는 게임에 연결할 제작 항목과 타이밍이다.
 

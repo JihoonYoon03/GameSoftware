@@ -1513,6 +1513,128 @@ void TestStoryMissionCompletionContracts()
     assert(mine.player.credits == credits && mine.player.salvage == salvage);
 }
 
+void TestProceduralCityPatrolsAndAccess()
+{
+    using namespace tutorial;
+    using G = world::SurfaceGeometry;
+    auto &g = Game::Get();
+    assert(g.EnterTestStage(TestStage::SurfaceSurvey) && g.WaitForSurfaceLoaded());
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const auto &halo = plan->Region("halo_07");
+    const auto *core = plan->cityCores->Find("halo_07");
+    assert(core && !core->access.empty());
+    std::vector<world::SurfaceIntersection> intersections;
+    const auto streets = world::ContentLayout::NearbyStreets(*plan, halo.center.position, 150., intersections);
+    assert(!streets.empty());
+    const double radius = g.Surface()->Planet().radiusMeters;
+    for (const auto &access : core->access)
+    {
+        for (const auto &street : streets)
+        {
+            if (street.kind != world::StreetKind::Surface && street.kind != world::StreetKind::RingRoad &&
+                street.kind != world::StreetKind::Taper)
+                continue;
+            for (size_t i = 1; i < street.points.size(); ++i)
+            {
+                const auto a = G::ToLocal(halo.frame, street.points[i - 1], radius);
+                const auto b = G::ToLocal(halo.frame, street.points[i], radius);
+                const double dx = b.x - a.x, dy = b.y - a.y;
+                const double along = std::clamp(((access.resolved.x - a.x)*dx + (access.resolved.y-a.y)*dy) /
+                    (std::max)(.001, dx*dx+dy*dy), 0., 1.);
+                const double lateral = std::hypot(access.resolved.x-a.x-along*dx, access.resolved.y-a.y-along*dy);
+                assert(lateral >= (std::max)(street.widthMeters, street.startWidthMeters) * .5);
+            }
+        }
+    }
+    auto &w = g.GetState();
+    const auto hero = w.playerPosition;
+    auto &resident = w.residents.front();
+    const auto saved = resident;
+    g.SurfaceCities()->Observe(w, *g.Surface(), 0, [&] {
+        resident.position = w.playerPosition;
+        const auto at = w.playerPosition;
+        BodyCollision::UpdateCity(.05f, 0, true, false);
+        assert(Game::Distance(at, w.playerPosition) < .0001);
+    });
+    resident = saved;
+    assert(Game::Distance(hero, w.playerPosition) < .0001);
+    assert(PlanetCommunity::TargetResidents(halo) == 42);
+    assert(g.RelocateSurfaceSurvey(halo.access.position));
+    for (unsigned i = 0; i < 150; ++i)
+        g.SurfaceCommunity()->Update(.05f, true);
+    const auto &sites = g.SurfaceCommunity()->State().sites;
+    const auto site = std::find_if(sites.begin(), sites.end(), [](const auto &s) { return s.regionId == "halo_07"; });
+    assert(site != sites.end());
+    if (site->residents.size() != 42)
+        std::cerr << "Halo procedural population: " << site->residents.size() << "\n";
+    assert(site->residents.size() == 42);
+    const auto &planner = *g.SurfaceTraffic();
+    std::map<unsigned, std::vector<const PlanetTrafficRoute *>> nodes;
+    for (const auto &road : planner.Routes())
+        if (road.id.find("/e/traffic5.") != std::string::npos)
+        {
+            nodes[road.from].push_back(&road);
+            nodes[road.to].push_back(&road);
+        }
+    const PlanetTrafficRoute *approach = nullptr, *exit = nullptr;
+    int direction = 1;
+    world::SurfacePoint center;
+    double nearest = 600.;
+    for (const auto &[node, roads] : nodes)
+    {
+        if (roads.size() != 2 || roads[0]->lengthMeters < 40 || roads[1]->lengthMeters < 40)
+            continue;
+        const bool from = roads[0]->to == node;
+        const auto end = from ? roads[0]->points.back() : roads[0]->points.front();
+        const double distance = G::Distance(radius, end, halo.center.position);
+        if (distance >= nearest || (from ? roads[0]->roundaboutTo : roads[0]->roundaboutFrom) > 0)
+            continue;
+        const auto frame = G::Frame(end);
+        const auto a = G::ToLocal(frame, from ? roads[0]->points.front() : roads[0]->points.back(), radius);
+        const auto b = G::ToLocal(frame, roads[1]->from == node ? roads[1]->points.back() : roads[1]->points.front(), radius);
+        if (std::abs(a.x * b.x + a.y * b.y) > std::hypot(a.x, a.y) * std::hypot(b.x, b.y) * .25)
+            continue;
+        approach = roads[0];
+        exit = roads[1];
+        direction = from ? 1 : -1;
+        center = end;
+        nearest = distance;
+    }
+    assert(approach && exit);
+    const auto frame = G::Frame(center);
+    assert(g.RelocateSurfaceSurvey(G::Advance(frame, 12, 12, radius).origin));
+    w.isBikeMounted = false;
+    w.mapVisible = false;
+    auto savedTraffic = planner.State();
+    auto car = TrafficFixtureActor(planner, *plan, *approach, direction > 0 ? approach->lengthMeters - 16. : 16.);
+    car.direction = direction;
+    car.position = planner.Position(*approach, car.distanceMeters, direction);
+    car.position.altitudeMeters = plan->terrain.Height(car.position);
+    const auto ahead = planner.Position(*approach, car.distanceMeters + direction, direction);
+    const auto basis = G::Frame(car.position);
+    const auto delta = G::ToLocal(basis, ahead, radius);
+    car.heading = G::Unit({basis.right.x * delta.x + basis.forward.x * delta.y,
+                           basis.right.y * delta.x + basis.forward.y * delta.y,
+                           basis.right.z * delta.x + basis.forward.z * delta.y});
+    savedTraffic.actors = {car};
+    savedTraffic.nextId = car.id + 1;
+    PlanetTraffic traffic(std::move(savedTraffic));
+    traffic.Bind(plan);
+    bool turned = false;
+    double distanceFromCenter = 100.;
+    for (int i = 0; i < 210 && !turned; ++i)
+    {
+        const auto heading = traffic.State().actors.front().heading;
+        traffic.Update(w, *g.Surface(), .03f, true);
+        const auto &next = traffic.State().actors.front();
+        assert(next.id == car.id && G::Dot(next.heading, heading) > .96);
+        distanceFromCenter = (std::min)(distanceFromCenter, G::Distance(radius, next.position, center));
+        turned = next.routeId == exit->id;
+    }
+    assert(turned && distanceFromCenter > .8);
+
+    g.Reset();
+}
 void TestOpenWorldParticipation()
 {
     using namespace tutorial;
@@ -4697,6 +4819,7 @@ void TestAimLightingAndWallShots()
     tutorial::Game::Get().GetState().cameraPosition = tutorial::Game::Get().GetState().playerPosition;
     const int salvageBefore = mineState.player.salvage;
     const int kitsBefore = mineState.player.recoveryKits;
+    const int creditsBefore = mineState.player.credits;
     mineState.enemies = {{{23.f, 10.5f}}};
     mineState.pistol.Reset();
     for (int i = 0; i < 3; ++i)
@@ -4707,9 +4830,9 @@ void TestAimLightingAndWallShots()
     }
     assert(mineState.enemies[0].health == 0);
     assert(mineState.kills == 1 && mineState.player.experience == kExperiencePerKill);
-    // Drop is either still on the floor (beyond magnet range) or already magnetically auto-collected.
-    assert(mineState.drops.size() == 1 ||
-           (mineState.drops.empty() &&
+    // Kill awards bounty credits immediately, and optionally spawns/magnet-collects a 30% seeded drop.
+    assert(mineState.player.credits > creditsBefore &&
+           (mineState.drops.size() <= 1 ||
             (mineState.player.salvage > salvageBefore || mineState.player.recoveryKits > kitsBefore)));
 }
 void TestNpcSupport()
@@ -5055,7 +5178,7 @@ void TestNpcCombat()
     npc.combat.cooldown = 0;
     level.Combat().UpdateNpcs(.1f);
     assert(npc.combat.evading && npc.facing.walking && npc.position.x < 15.5f);
-    assert(mineState.enemies.front().health == 32 && npc.combat.pistol.GetRounds() == 12);
+    assert(mineState.enemies.front().health == kEnemyMaxHealth - 8 && npc.combat.pistol.GetRounds() == 12);
     // Downed people stop walking and can recover or receive aid without losing rescue state.
     npc.combat.health = 12;
     npc.combat.hitGrace = 0;
@@ -5635,6 +5758,16 @@ void TestStoryAndReentry()
     tutorial::Game::Get().GetState().playerPosition = kObserverGlyph;
     GameLevels::Mine().Interact();
     ReadDialogue();
+    assert(mineState.bossAwakened && !mineState.bossDefeated);
+    for (size_t i = 0; i < mineState.enemies.size(); ++i)
+    {
+        if (mineState.enemies[i].kind == MineEnemyKind::RuinBoss)
+        {
+            GameLevels::Mine().Combat().DamageEnemy(i, kRuinBossHealth + 1);
+            ReadDialogue();
+        }
+    }
+    assert(mineState.bossDefeated);
     tutorial::Game::Get().GetState().playerPosition = kCoordinateTerminal;
     GameLevels::Mine().Interact();
     ReadDialogue();
@@ -6511,6 +6644,8 @@ void TestFullChapterOneStoryArc()
             w.playerPosition = {e.position.x - 1.f, e.position.y};
             for (int swings = 0; swings < 4 && e.active; ++swings)
             {
+                arc.Update(0.35f);
+                arc.Update(0.35f);
                 arc.TryMelee(w.playerPosition, 0.f);
             }
         }
@@ -7293,6 +7428,12 @@ void TestMineQualityUpdates()
 int main(int argc, char **argv)
 try
 {
+    if (argc > 1 && std::string(argv[1]) == "--procedural-city")
+    {
+        TestProceduralCityPatrolsAndAccess();
+        std::cout << "Procedural city pedestrian density, placement and collision checks passed.\n";
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--checkpoint-compat")
     {
         TestWorldCheckpoints();

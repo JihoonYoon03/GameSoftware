@@ -4,6 +4,7 @@
 #include "Overworld.h"
 #include "Civic.h"
 #include "Level.h"
+#include "StoryArc.h"
 #include "ResourceAssets.h"
 #include "Profiler.h"
 #include "Window.h"
@@ -84,16 +85,20 @@ bool PlayerAircraft::Contains(const world::SurfaceSession &session, const world:
            y >= h.minimum.y * 2 - padding && y <= h.maximum.y * 2 + padding &&
            z >= h.minimum.z * 2 - padding && z <= h.maximum.z * 2 + padding;
 }
-bool PlayerAircraftController::Occupied(const Game &g, const world::SurfacePoint &point)
+bool PlayerAircraftController::Occupied(const Game &g, const world::SurfacePoint &point, bool liftoff)
 {
     profiling::Count(profiling::Counter::AircraftHullQueries);
     const auto &s = *g.surface;
+    const double ground = s.Stream().Contact(point).heightMeters;
+    // During vertical liftoff below 3 m AGL, do not let transient ground-level actors or curbs trap the craft
+    // (solid structures/buildings/roofs are still enforced by SurfaceSession::Fly -> AirClear).
+    const bool relaxGround = liftoff && point.altitudeMeters < ground + 3.;
     // Air traffic and ground vehicles use their real height; no infinite vertical collision columns.
     if (g.surfaceTraffic)
     {
         for (const auto &actor : g.surfaceTraffic->State().actors)
         {
-            if (!actor.collisionReady && !actor.airborne)
+            if ((!actor.collisionReady && !actor.airborne) || (relaxGround && !actor.airborne))
             {
                 continue;
             }
@@ -118,8 +123,7 @@ bool PlayerAircraftController::Occupied(const Game &g, const world::SurfacePoint
             }
         }
     }
-    const double ground = s.Stream().Contact(point).heightMeters;
-    if (point.altitudeMeters < ground + 3)
+    if (!relaxGround && point.altitudeMeters < ground + 3)
     {
         const double clearance = PlayerAircraft::RadiusMeters() + .4;
         if ((g.surfaceParty && g.surfaceParty->Blocked(point, clearance)) ||
@@ -140,18 +144,21 @@ bool PlayerAircraftController::Occupied(const Game &g, const world::SurfacePoint
             }
         }
     }
-    for (unsigned i = 0; i <= 8; ++i)
+    if (!relaxGround)
     {
-        auto p = HullSample(s, point, i);
-        const double ground = s.Stream().Contact(p).heightMeters;
-        if (point.altitudeMeters > ground + 3)
+        for (unsigned i = 0; i <= 8; ++i)
         {
-            continue;
-        }
-        p.altitudeMeters = ground;
-        if (!g.SurfaceLandingClear(p, -1, false, true) || PlanetSecurity::OfficerBlocked(p, .4))
-        {
-            return true;
+            auto p = HullSample(s, point, i);
+            const double sampleGround = s.Stream().Contact(p).heightMeters;
+            if (point.altitudeMeters > sampleGround + 3)
+            {
+                continue;
+            }
+            p.altitudeMeters = sampleGround;
+            if (!g.SurfaceLandingClear(p, -1, false, true) || PlanetSecurity::OfficerBlocked(p, .4))
+            {
+                return true;
+            }
         }
     }
     return false;
@@ -225,38 +232,65 @@ bool PlayerAircraftController::Exit(Game &g)
     {
         return false;
     }
-    for (unsigned i = 0; i < 8; ++i)
+    const auto center = g.surface->Local(*a.position);
+    // Two passes: strict clearance first, then relax transient NPC/officer/traffic checks so a landed
+    // player can never get soft-locked inside the aircraft.
+    for (int pass = 0; pass < 2; ++pass)
     {
-        auto p = G::FromLocal(G::Frame(*a.position),
-                              {(PlayerAircraft::RadiusMeters() + .8) * std::cos(i * G::Pi / 4),
-                               (PlayerAircraft::RadiusMeters() + .8) * std::sin(i * G::Pi / 4), 0},
-                              g.surface->Planet().radiusMeters);
-        p.altitudeMeters = g.surface->Stream().Contact(p).heightMeters;
-        if (std::abs(p.altitudeMeters - a.position->altitudeMeters) > .7 || !g.SurfaceLandingClear(p, -1) ||
-            PlanetSecurity::OfficerBlocked(p, .32))
+        const bool strict = (pass == 0);
+        const double maxElevDiff = strict ? .75 : 1.35;
+        for (double ring : {PlayerAircraft::RadiusMeters() + .85, PlayerAircraft::RadiusMeters() + 1.85})
         {
-            continue;
+            for (unsigned i = 0; i < 16; ++i)
+            {
+                const double ang = i * (G::Pi / 8.);
+                auto p = G::FromLocal(G::Frame(*a.position), {ring * std::cos(ang), ring * std::sin(ang), 0},
+                                      g.surface->Planet().radiusMeters);
+                const auto contact = g.surface->Stream().Contact(p);
+                p.altitudeMeters = contact.heightMeters;
+                if (!contact.land || std::abs(p.altitudeMeters - a.position->altitudeMeters) > maxElevDiff)
+                {
+                    continue;
+                }
+                if (strict)
+                {
+                    if (!g.SurfaceLandingClear(p, -1) || PlanetSecurity::OfficerBlocked(p, .32))
+                    {
+                        continue;
+                    }
+                }
+                else if (g.surface->ContentBlocked(p, .32))
+                {
+                    continue;
+                }
+                const auto local = g.surface->Local(p);
+                bool clear = true;
+                for (unsigned step = 1; step <= 16; ++step)
+                {
+                    const double t = double(step) / 16;
+                    auto probe = g.surface->PointAt(center.x + (local.x - center.x) * t,
+                                                    center.y + (local.y - center.y) * t);
+                    if (strict)
+                    {
+                        clear = clear && g.SurfaceLandingClear(probe, -1, false, true) &&
+                                !PlanetSecurity::OfficerBlocked(probe, .32);
+                    }
+                    else
+                    {
+                        clear = clear && !g.surface->ContentBlocked(probe, .32);
+                    }
+                }
+                if (!clear || !g.surface->RestorePose(G::Frame(p), g.surface->Origin(), false))
+                {
+                    continue;
+                }
+                a.mounted = false;
+                g.state.StopMotion();
+                g.state.playerPosition = {float(local.x / 2), float(local.y / 2)};
+                profiling::Count(profiling::Counter::AircraftExits);
+                return true;
+            }
         }
-        const auto local = g.surface->Local(p);
-        const auto center = g.surface->Local(*a.position);
-        bool clear = true;
-        for (unsigned step = 1; step <= 16; ++step)
-        {
-            const double t = double(step) / 16;
-            auto probe =
-                g.surface->PointAt(center.x + (local.x - center.x) * t, center.y + (local.y - center.y) * t);
-            clear = clear && g.SurfaceLandingClear(probe, -1, false, true) &&
-                    !PlanetSecurity::OfficerBlocked(probe, .32);
-        }
-        if (!clear || !g.surface->RestorePose(G::Frame(p), g.surface->Origin(), false))
-        {
-            continue;
-        }
-        a.mounted = false;
-        g.state.StopMotion();
-        g.state.playerPosition = {float(local.x / 2), float(local.y / 2)};
-        profiling::Count(profiling::Counter::AircraftExits);
-        return true;
     }
     return false;
 }
@@ -267,6 +301,18 @@ void PlayerAircraftController::Interact(Game &g)
     {
         if (!a.grounded)
         {
+            const double groundH = g.surface->Stream().Contact(*a.position).heightMeters;
+            const double agl = (std::max)(0., a.position->altitudeMeters - groundH);
+            if (!a.landingRequested && agl < .35 && std::hypot(a.velocity.x, a.velocity.y) < 1.0)
+            {
+                a.grounded = true;
+                a.Stop();
+                if (!Exit(g))
+                {
+                    g.ShowNotice("기체 주변의 하차 공간이 막혀 있습니다.");
+                }
+                return;
+            }
             if (a.landingRequested)
             {
                 a.landingRequested = false;
@@ -325,6 +371,7 @@ void PlayerAircraftController::Drive(Game &g, float dt)
         return;
     }
     const auto &keys = g.state.pressedKeys;
+    const bool wasGrounded = a.grounded;
     if (a.grounded)
     {
         if (!keys[' '])
@@ -363,7 +410,16 @@ void PlayerAircraftController::Drive(Game &g, float dt)
     double vertical = (double(keys[' ']) - double(keys['c'])) * 16;
     if (a.landingRequested)
     {
-        vertical = landing && std::abs(along) < .5 ? -6 : 0;
+        if (landing && std::abs(along) < 1.5)
+        {
+            // Match manual C descent speed (-16 m/s) and taper gently in the final 6 m for smooth touchdown.
+            const double distToPad = (std::max)(0., a.position->altitudeMeters - *landing);
+            vertical = std::clamp(-(4.5 + distToPad * 1.9), -16., -4.5);
+        }
+        else
+        {
+            vertical = 0;
+        }
     }
     if (agl >= PlayerAircraft::MaxHeightMeters && vertical > 0)
     {
@@ -375,10 +431,18 @@ void PlayerAircraftController::Drive(Game &g, float dt)
         a.velocity.z =
             (std::max)(a.velocity.z, (*landing - a.position->altitudeMeters) / (std::max)(.001f, dt));
     }
+    const bool liftingOff = wasGrounded || (a.velocity.z > 0. && agl < 3.);
     if (!g.surface->Fly({a.velocity.x * dt, a.velocity.y * dt, a.velocity.z * dt},
                         PlayerAircraft::RadiusMeters(), PlayerAircraft::HeightMeters(),
-                        [&](const auto &p) { return Occupied(g, p); }))
+                        [&](const auto &p) { return Occupied(g, p, liftingOff); }))
     {
+        if (wasGrounded && agl < .25)
+        {
+            a.grounded = true;
+            a.Stop();
+            g.ShowNotice("상공 장애물로 이륙할 수 없습니다. E로 하차할 수 있습니다.");
+            return;
+        }
         if (a.landingRequested)
         {
             a.landingRequested = false;
@@ -404,6 +468,13 @@ void PlayerAircraftController::Drive(Game &g, float dt)
     {
         a.grounded = true;
         a.Stop();
+        if (g.surfaceParty)
+        {
+            const auto &m = g.surfaceParty->State().members;
+            g.surfaceParty->Arrive(
+                {m[0].joined && m[0].combat.health > 0 && !story::StoryArc::Get().IsRiaMissing(),
+                 m[1].joined && m[1].combat.health > 0});
+        }
         profiling::Count(profiling::Counter::AircraftLandings);
         g.ShowNotice("착륙했습니다. E로 하차하거나 Space로 이륙하세요.");
     }
@@ -507,11 +578,74 @@ void PlayerAircraftController::Update(Game &g, float dt)
     a.spawnRetry = 1;
     const auto plan = g.surface->Stream().Snapshot()->planet;
     const auto hero = g.surface->Pose().origin;
+    const double planetR = g.surface->Planet().radiusMeters;
+    // 1. Prefer dedicated public aircraft boarding pads (Halo, Frontier, N-0 Outskirts) within 160m.
+    auto findRegion = [&](std::string_view id) -> const world::GeneratedRegion * {
+        for (const auto &reg : plan->regions)
+        {
+            if (reg.definition.id == id)
+            {
+                return &reg;
+            }
+        }
+        return nullptr;
+    };
+    std::vector<world::SurfacePoint> dedicatedPads;
+    if (plan->cityCores)
+    {
+        for (const auto &city : plan->cityCores->cities)
+        {
+            const auto *reg = findRegion(city.regionId);
+            if (!reg || reg->center.space != world::SpaceKind::Surface)
+            {
+                continue;
+            }
+            for (const auto &lot : city.lots)
+            {
+                if (lot.id != "public_helipad")
+                {
+                    continue;
+                }
+                const auto resolved = city.resolvedLots.find(lot.id);
+                const auto local = resolved != city.resolvedLots.end() ? resolved->second : lot.positionMeters;
+                dedicatedPads.push_back(G::FromLocal(reg->frame, local, planetR));
+            }
+        }
+    }
+    if (const auto *n0 = findRegion("n0_outskirts"); n0 && n0->center.space == world::SpaceKind::Surface)
+    {
+        dedicatedPads.push_back(G::FromLocal(G::Frame(n0->access.position), {-15.0, 6.0, 0.0}, planetR));
+    }
+    for (const auto &pad : dedicatedPads)
+    {
+        if (G::Distance(planetR, pad, hero) > 160.)
+        {
+            continue;
+        }
+        // Try pad dead-center first, then slight offsets if the player is standing directly on center.
+        constexpr std::array<std::pair<double, double>, 5> padOffsets = {
+            {{0., 0.}, {3.2, 0.}, {-3.2, 0.}, {0., 3.2}, {0., -3.2}}};
+        for (const auto &[ox, oy] : padOffsets)
+        {
+            auto candidate = G::FromLocal(G::Frame(pad), {ox, oy, 0.}, planetR);
+            if (G::Distance(planetR, candidate, hero) < PlayerAircraft::RadiusMeters() + .8)
+            {
+                continue;
+            }
+            if (auto height = LandingHeight(g, candidate))
+            {
+                candidate.altitudeMeters = *height;
+                a.position = candidate;
+                a.SetYaw(0, g.surface->Origin());
+                return;
+            }
+        }
+    }
     std::optional<world::SurfacePoint> anchor;
     if (g.IsStoryWorld() && g.surfaceCities)
     {
         const auto homeAnchor = g.surfaceCities->Point(*g.surface, 0, kHomeDoor);
-        if (homeAnchor && G::Distance(g.surface->Planet().radiusMeters, *homeAnchor, hero) <= 100)
+        if (homeAnchor && G::Distance(planetR, *homeAnchor, hero) <= 100)
         {
             anchor = homeAnchor;
         }
@@ -522,11 +656,12 @@ void PlayerAircraftController::Update(Game &g, float dt)
         {
             if (reg.center.space != world::SpaceKind::Surface ||
                 (reg.definition.kind != world::RegionKind::Settlement &&
-                 reg.definition.id != "landing_zone"))
+                 reg.definition.id != "landing_zone" && reg.definition.id != "frontier" &&
+                 reg.definition.id != "n0_outskirts"))
             {
                 continue;
             }
-            if (G::Distance(g.surface->Planet().radiusMeters, reg.access.position, hero) <= 110)
+            if (G::Distance(planetR, reg.access.position, hero) <= 135)
             {
                 anchor = reg.access.position;
                 break;
@@ -537,25 +672,68 @@ void PlayerAircraftController::Update(Game &g, float dt)
     {
         return;
     }
-    for (double distance : {12., 20., 28., 36., 44., 52., 60.})
-    {
-        for (unsigned i = 0; i < 8; ++i)
+    // 2. Fallback off-road search: reject roads and intersections on pass 0 so aircraft never parks in traffic.
+    std::vector<world::SurfaceIntersection> nearbyJuncs;
+    const auto nearbyStreets = world::ContentLayout::NearbyStreets(*plan, *anchor, 95., nearbyJuncs);
+    const double hullPad = PlayerAircraft::RadiusMeters() + 1.2;
+    auto onRoad = [&](const world::SurfacePoint &cand) -> bool {
+        const auto cf = G::Frame(cand);
+        for (const auto &inter : nearbyJuncs)
         {
-            auto candidate =
-                G::FromLocal(G::Frame(*anchor),
-                             {distance * std::cos(i * G::Pi / 4), distance * std::sin(i * G::Pi / 4), 0},
-                             g.surface->Planet().radiusMeters);
-            if (G::Distance(g.surface->Planet().radiusMeters, candidate, g.surface->Pose().origin) <
-                PlayerAircraft::RadiusMeters() + 1)
+            if (G::Distance(planetR, cand, inter.center) < inter.radiusMeters + hullPad)
+            {
+                return true;
+            }
+        }
+        for (const auto &street : nearbyStreets)
+        {
+            if (street.points.size() < 2)
             {
                 continue;
             }
-            if (auto height = LandingHeight(g, candidate))
+            const double halfW = (std::max)(street.widthMeters, street.startWidthMeters) * .5 +
+                                 street.sidewalkMeters + hullPad;
+            for (size_t k = 1; k < street.points.size(); ++k)
             {
-                candidate.altitudeMeters = *height;
-                a.position = candidate;
-                a.SetYaw(0, g.surface->Origin());
-                return;
+                const auto aPt = G::ToLocal(cf, street.points[k - 1], planetR);
+                const auto bPt = G::ToLocal(cf, street.points[k], planetR);
+                const double dx = bPt.x - aPt.x, dy = bPt.y - aPt.y;
+                const double len2 = dx * dx + dy * dy;
+                const double t = len2 > 1e-6 ? std::clamp(-(aPt.x * dx + aPt.y * dy) / len2, 0., 1.) : 0.;
+                if (std::hypot(aPt.x + dx * t, aPt.y + dy * t) < halfW)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (double distance : {16., 24., 32., 40., 48., 56., 64.})
+        {
+            // Try diagonal off-road corners first so the aircraft parks beside intersections rather than on roads.
+            for (unsigned i : {1u, 3u, 5u, 7u, 0u, 2u, 4u, 6u})
+            {
+                auto candidate =
+                    G::FromLocal(G::Frame(*anchor),
+                                 {distance * std::cos(i * G::Pi / 4), distance * std::sin(i * G::Pi / 4), 0},
+                                 planetR);
+                if (G::Distance(planetR, candidate, hero) < PlayerAircraft::RadiusMeters() + 1)
+                {
+                    continue;
+                }
+                if (pass == 0 && onRoad(candidate))
+                {
+                    continue;
+                }
+                if (auto height = LandingHeight(g, candidate))
+                {
+                    candidate.altitudeMeters = *height;
+                    a.position = candidate;
+                    a.SetYaw(0, g.surface->Origin());
+                    return;
+                }
             }
         }
     }

@@ -31,7 +31,200 @@ namespace game
 using namespace tutorial;
 namespace
 {
-// Existing creatures/airframes stand in for authored fauna and automated sentries.
+float EffectDepth(Vector2 position, float height)
+{
+    return (position.x + position.y) * 36.f + height * (1296.f / 44.f);
+}
+void EncounterGround(EncounterEffect effect, Vector2 position, float width, float depth, ColorRGBA tint,
+                     float yaw = 0, float elevation = .045f)
+{
+    const Vector2 forward{std::cos(yaw) * width * .5f, std::sin(yaw) * width * .5f};
+    const Vector2 side{-std::sin(yaw) * depth * .5f, std::cos(yaw) * depth * .5f};
+    const Vector2 corners[] = {{position.x-forward.x-side.x, position.y-forward.y-side.y},
+                               {position.x+forward.x-side.x, position.y+forward.y-side.y},
+                               {position.x+forward.x+side.x, position.y+forward.y+side.y},
+                               {position.x-forward.x+side.x, position.y-forward.y+side.y}};
+    std::array<RenderPoint, 4> quad;
+    for (size_t i = 0; i < quad.size(); ++i)
+    {
+        const auto p = Drawing::WorldToScreen(corners[i].x, corners[i].y, elevation * WorldCamera::IsoZScale());
+        quad[i] = {p.x, p.y, EffectDepth(corners[i], elevation)};
+    }
+    GameRenderer::Get().Backend().DrawEncounterEffect(quad, effect, {tint.r,tint.g,tint.b,tint.a});
+}
+void EncounterBillboard(EncounterEffect effect, Vector2 position, float height, float size, ColorRGBA tint)
+{
+    const auto p = Drawing::WorldToScreen(position.x, position.y, height * WorldCamera::IsoZScale());
+    const float z = EffectDepth(position, height), r = size * .5f;
+    GameRenderer::Get().Backend().DrawEncounterEffect(
+        {{{p.x-r,p.y-r,z}, {p.x+r,p.y-r,z}, {p.x+r,p.y+r,z}, {p.x-r,p.y+r,z}}},
+        effect, {tint.r,tint.g,tint.b,tint.a});
+}
+void EncounterTrail(Vector2 start, Vector2 end, float height, ColorRGBA tint)
+{
+    const auto a = Drawing::WorldToScreen(start.x, start.y, height * WorldCamera::IsoZScale());
+    const auto b = Drawing::WorldToScreen(end.x, end.y, height * WorldCamera::IsoZScale());
+    const float length = std::hypot(b.x - a.x, b.y - a.y);
+    if (length <= .01f) return;
+    const Vector2 side{(a.y - b.y) / length * 5.f, (b.x - a.x) / length * 5.f};
+    const float az = EffectDepth(start, height), bz = EffectDepth(end, height);
+    GameRenderer::Get().Backend().DrawEncounterEffect(
+        {{{a.x-side.x,a.y-side.y,az}, {b.x-side.x,b.y-side.y,bz},
+          {b.x+side.x,b.y+side.y,bz}, {a.x+side.x,a.y+side.y,az}}},
+        EncounterEffect::Trail, {tint.r,tint.g,tint.b,tint.a});
+}
+models::CharacterPose EncounterPose(const char *clip, float time, bool loop = false)
+{
+    models::CharacterPose pose{};
+    pose.authoredClip = clip;
+    pose.authoredTime = time;
+    pose.authoredLoop = loop;
+    return pose;
+}
+void DrawEncounterModel(const models::Model &model, Vector2 position, float yaw, float elevation,
+                        const models::CharacterPose &pose, ColorRGBA emission, float scale = 1.f)
+{
+    models::Transform3D transform;
+    transform.yaw = yaw;
+    transform.position.z = elevation;
+    models::Palette palette;
+    palette.emission = {emission.r, emission.g, emission.b, 1.f};
+    Drawing::DrawModel3D(model, Drawing::WorldToScreen(position.x, position.y), {scale,scale,scale}, transform,
+                         EffectDepth(position, 0), palette, &pose);
+}
+void EncounterSocketEffect(const models::Model &model, size_t socket, Vector2 position, float yaw,
+                           float height, EncounterEffect effect, float size, ColorRGBA tint,
+                           const models::CharacterPose &pose, float scale = 1.f)
+{
+    const auto &mesh = models::ResourceAssets::Get(model.resourceId);
+    auto point = mesh.sockets[socket];
+    const auto &bones = mesh.sockets[3];
+    const int bone = int(socket == 0 ? bones.x : socket == 1 ? bones.y : bones.z);
+    if (pose.authoredClip && bone >= 0 && unsigned(bone) < mesh.boneCount)
+    {
+        models::SkinMatrices matrices;
+        models::ResourceAssets::Sample(model.resourceId, &pose, matrices);
+        const float *m = matrices.data() + size_t(bone) * 16;
+        point = {m[0]*point.x + m[4]*point.y + m[8]*point.z + m[12],
+                 m[1]*point.x + m[5]*point.y + m[9]*point.z + m[13],
+                 m[2]*point.x + m[6]*point.y + m[10]*point.z + m[14]};
+    }
+    models::Transform3D transform;
+    transform.yaw = yaw;
+    const auto offset = transform.Apply({point.x * scale,point.y * scale,point.z * scale});
+    EncounterBillboard(effect, {position.x + offset.x, position.y + offset.y}, height + offset.z, size, tint);
+}
+
+bool IsGuardian(const Enemy &enemy)
+{
+    return enemy.kind == MineEnemyKind::RuinElite || enemy.kind == MineEnemyKind::RuinBoss;
+}
+models::CharacterPose GuardianPhasePose(const Enemy &enemy, MineAttackPhase phase, float age)
+{
+    const float tempo = enemy.enraged ? 1.4f : 1.f;
+    switch (phase)
+    {
+    case MineAttackPhase::ChargeWindup: return EncounterPose("Guardian_Charge_Tell", age);
+    case MineAttackPhase::Charge: return EncounterPose("Guardian_Charge_Loop", age * tempo, true);
+    case MineAttackPhase::EnergyWindup: return EncounterPose("Guardian_Energy_Tell", age);
+    case MineAttackPhase::EnergyBurst: return EncounterPose("Guardian_Energy_Release", age);
+    case MineAttackPhase::Absorb: return EncounterPose("Guardian_Absorb_Loop", age, true);
+    case MineAttackPhase::Volley:
+        if (age < .4f / tempo) return EncounterPose("Guardian_Volley_Aim", age * tempo);
+        return EncounterPose("Guardian_Volley_Fire", age * tempo - .4f, true);
+    case MineAttackPhase::Recovery:
+        if (enemy.patternCycle == 2) return EncounterPose("Guardian_Energy_Recover", age * tempo);
+        if (enemy.patternCycle == 3) return EncounterPose("Guardian_Volley_Recover", age * tempo);
+        if (enemy.patternCycle != 4) return EncounterPose("Guardian_Charge_End", age * tempo);
+        return {};
+    default:
+        return enemy.facing.walking ? EncounterPose("Guardian_Charge_Loop", age * .55f, true)
+                                    : models::CharacterPose{};
+    }
+}
+bool DrawGuardian(const Enemy &enemy, float clock)
+{
+    const bool boss = enemy.kind == MineEnemyKind::RuinBoss;
+    const auto *model = models::ModelLibrary::ColonyV4(boss ? "RuinGuardianBoss_v4" : "RuinElite_v4");
+    if (!model) return false;
+    const float yaw = enemy.facing.yaw;
+    const float death = clock - enemy.defeatedAt, awaken = clock - enemy.awakenedAt, rage = clock - enemy.enragedAt;
+    auto pose = GuardianPhasePose(enemy, enemy.phase, enemy.phaseAge);
+    if (enemy.health <= 0)
+        pose = EncounterPose("Guardian_Death", death);
+    else if (enemy.phase == MineAttackPhase::Idle && awaken < 1.5f)
+        pose = EncounterPose("Guardian_Awaken", awaken * (1.9f / 1.5f));
+    else if ((enemy.phase == MineAttackPhase::Idle || enemy.phase == MineAttackPhase::Recovery) && rage < .9f)
+        pose = EncounterPose("Guardian_Enrage", rage);
+    else if (enemy.phaseAge < .14f && enemy.phase != MineAttackPhase::Idle && pose.authoredClip)
+    {
+        const auto previous = GuardianPhasePose(enemy, enemy.previousVisualPhase, enemy.previousPhaseAge);
+        pose.previousAuthoredClip = previous.authoredClip;
+        pose.previousAuthoredTime = previous.authoredTime;
+        pose.previousAuthoredLoop = previous.authoredLoop;
+        pose.authoredBlend = Game::Clamp(enemy.phaseAge / .14f, 0.f, 1.f);
+    }
+    const bool absorbing = enemy.phase == MineAttackPhase::Absorb && enemy.health > 0;
+    const ColorRGBA core = absorbing ? ColorRGBA(.64f,.55f,1.f) : enemy.enraged ? ColorRGBA(1.f,.37f,.18f)
+                                                                                : ColorRGBA(1.f,.67f,.30f);
+    DrawEncounterModel(*model, enemy.position, yaw, 0, pose, core);
+    if (enemy.health <= 0)
+    {
+        const float fade = 1.f - Game::Clamp((death - .65f) / .72f, 0.f, 1.f);
+        if (death >= .65f && fade > 0)
+        {
+            EncounterSocketEffect(*model, 1, enemy.position, yaw, 0, EncounterEffect::Fragments, 84.f,
+                                  {core.r,core.g,core.b,fade}, pose);
+            EncounterGround(EncounterEffect::SettleGlow, enemy.position, 4.f, 4.f, {core.r,core.g,core.b,fade});
+        }
+        return true;
+    }
+    if (absorbing || enemy.enraged)
+        EncounterSocketEffect(*model, 1, enemy.position, yaw, 0,
+                              absorbing ? EncounterEffect::AbsorbInflow : EncounterEffect::EnrageCore,
+                              absorbing ? 132.f : 66.f,
+                              {core.r,core.g,core.b,.76f + .2f * std::sin(clock * 14.f)}, pose);
+    if (rage >= 0.f && rage < .45f)
+        EncounterGround(EncounterEffect::SettleGlow, enemy.position, 4.5f, 4.5f, {1.f,.34f,.16f,1.f-rage/.45f});
+    if (enemy.phase == MineAttackPhase::Charge)
+    {
+        EncounterGround(EncounterEffect::Dust, enemy.position, 3.2f, 2.6f, {.76f,.54f,.39f,.85f}, yaw);
+        EncounterGround(EncounterEffect::SettleGlow, enemy.position, 2.8f, 2.2f, {1.f,.43f,.19f,.74f}, yaw);
+    }
+    const float shot = clock - enemy.firedAt;
+    if (shot >= 0.f && shot < .1f)
+        EncounterSocketEffect(*model, 0, enemy.position, yaw, 0, EncounterEffect::Muzzle, 55.f,
+                              {1.f,.78f,.48f,1.f-shot/.1f}, pose);
+    return true;
+}
+bool DrawResonanceNest(const encounters::EncounterInstance &enc, const encounters::EncounterNode &node,
+                       Vector2 position)
+{
+    if (enc.archetype != encounters::Archetype::NestContainment || node.requiredStage != 2) return false;
+    const auto *nest = models::ModelLibrary::ColonyV4("ResonanceNest_v4");
+    const float clock = Game::Get().GetState().animationTimeSeconds;
+    const float age = clock - node.damagedAt;
+    if (node.completed && (!nest || age < 0.f || age > 1.27f)) return true;
+    if (!nest)
+    {
+        Drawing::DrawProp(models::ModelLibrary::Get().crystal, position, {1.1f,1.1f,1.2f});
+        return true;
+    }
+    const auto pose = node.completed ? EncounterPose("Nest_Collapse", age)
+                      : node.integrity < 80 ? EncounterPose("Nest_Crack", (std::max)(0.f, age))
+                                           : EncounterPose("Nest_Breathe", clock + node.index * .4f, true);
+    const float light = node.completed ? 1.f - Game::Clamp((age - .6f) / .25f, 0.f, 1.f) : 1.f;
+    DrawEncounterModel(*nest, position, 0, 0, pose, {.36f*light,1.f*light,.66f*light});
+    if (age >= 0.f && age < .65f)
+    {
+        EncounterGround(EncounterEffect::NestWave, position, 4.f + age * 5.f, 4.f + age * 5.f,
+                        {.36f,1.f,.66f,1.f-age/.65f});
+        EncounterSocketEffect(*nest, 1, position, 0, 0, node.completed ? EncounterEffect::Fragments : EncounterEffect::SettleGlow,
+                              60.f, {.56f,1.f,.66f,1.f-age/.65f}, pose);
+    }
+    return true;
+}
+
 void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 position, ColorRGBA color)
 {
     if (enemy.kind == encounters::EncounterEnemyKind::Human)
@@ -41,6 +234,41 @@ void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 positio
             true, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly);
         return;
     }
+    const bool drone = enemy.kind == encounters::EncounterEnemyKind::Drone;
+    const float clock = Game::Get().GetState().animationTimeSeconds;
+    const float shot = clock - enemy.attackedAt;
+    const float hit = clock - enemy.damagedAt;
+    if (const auto *model = models::ModelLibrary::ColonyV4(drone ? "SurveyDefenseDrone_v4" : "ResonanceFauna_v4"))
+    {
+        const bool dead = enemy.health <= 0;
+        const float height = drone && !dead ? .7f : drone ? .7f * (1.f - Game::Clamp(hit / .85f, 0.f, 1.f)) : 0.f;
+        const auto pose = dead ? EncounterPose(drone ? "Drone_Crash" : "Fauna_Death", (std::max)(0.f, hit))
+                          : (hit >= 0.f && hit < .36f) ? EncounterPose(drone ? "Drone_Hit" : "Fauna_Hit", hit)
+                          : (shot >= 0.f && shot < (drone ? .267f : .486f)) ? EncounterPose(drone ? "Drone_Fire" : "Fauna_Melee",
+                                                                         drone ? shot : shot + .414f)
+                          : !drone && enemy.alertSeconds > 0 && !enemy.moving && enemy.fireCooldown < .414f
+                              ? EncounterPose("Fauna_Melee", .414f - enemy.fireCooldown)
+                          : drone && enemy.alertSeconds > 0 && enemy.fireCooldown < .53f
+                              ? EncounterPose("Drone_Aim", .53f - enemy.fireCooldown)
+                          : drone ? EncounterPose("Drone_Hover_Idle", clock + enemy.id * .21f, true)
+                          : enemy.moving ? EncounterPose(enemy.alertSeconds > 0 ? "Fauna_Pursuit" : "Fauna_Walk",
+                                                         clock + enemy.id * .21f, true)
+                                         : EncounterPose("Fauna_Alert_Loop", clock + enemy.id * .21f, true);
+        DrawEncounterModel(*model, position, enemy.yaw, height, pose,
+                           drone ? ColorRGBA(1.f,.57f,.22f) : ColorRGBA(.38f,.94f,.76f), enemy.isBoss ? 1.35f : 1.f);
+        if (drone && !dead && shot >= 0.f && shot < .1f)
+            EncounterSocketEffect(*model, 0, position, enemy.yaw, height, EncounterEffect::Muzzle, 30.f,
+                                  {1.f,.72f,.35f,1.f-shot/.1f}, pose, enemy.isBoss ? 1.35f : 1.f);
+        if (drone && hit >= 0.f && hit < .46f)
+        {
+            EncounterBillboard(dead ? EncounterEffect::Dust : EncounterEffect::Spark, position, height + .3f, 36.f,
+                               {1.f,.72f,.34f,1.f-hit/.46f});
+            EncounterBillboard(EncounterEffect::Impact, position, height + .34f, 25.f,
+                               {1.f,.54f,.26f,1.f-hit/.46f});
+        }
+        return;
+    }
+    if (enemy.health <= 0) return;
     models::Transform3D transform;
     transform.yaw = enemy.yaw;
     models::Palette palette;
@@ -1564,7 +1792,10 @@ void CityScene::Draw()
                                   [&enc, &we]() {
                                       for (const auto &n : enc.nodes)
                                       {
-                                          if (!n.revealed || n.completed)
+                                          if (!n.revealed) continue;
+                                          const Vector2 wp = we.ToLegacyWorld(enc, n.offset);
+                                          const bool nest = DrawResonanceNest(enc, n, wp);
+                                          if (n.completed)
                                           {
                                               continue;
                                           }
@@ -1577,10 +1808,9 @@ void CityScene::Draw()
                                           {
                                               continue;
                                           }
-                                          const Vector2 wp = we.ToLegacyWorld(enc, n.offset);
                                           Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 24.f,
                                                             {n.glow.r, n.glow.g, n.glow.b, .35f});
-                                          Drawing::DrawInteractionMarker(wp, n.label + (enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2 ? " [공격]" : " [E]"), n.glow);
+                                          Drawing::DrawInteractionMarker(wp, n.label + (nest ? " [공격]" : " [E]"), n.glow);
                                       }
                                       for (const auto &npc : enc.npcs)
                                       {
@@ -1593,11 +1823,12 @@ void CityScene::Draw()
                                                               npc.gender, npc.hair);
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                                           Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
-                renderqueue::PopMatrix();
                                       }
                                       for (const auto &e : enc.enemies)
                                       {
-                                          if (!e.active || e.health <= 0)
+                                          const float death = Game::Get().GetState().animationTimeSeconds - e.damagedAt;
+                                          if ((!e.active || e.health <= 0) && (e.kind == encounters::EncounterEnemyKind::Human ||
+                                              e.health > 0 || death < 0.f || death > 1.15f))
                                           {
                                               continue;
                                           }
@@ -1606,6 +1837,7 @@ void CityScene::Draw()
                                                                 : e.isBoss       ? ColorRGBA(.86f, .24f, .22f)
                                                                                  : ColorRGBA(.56f, .28f, .26f);
                                           DrawFieldCombatant(e, wp, col);
+                                          if (e.health <= 0) continue;
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
                                           const float ratio =
                                               Game::Clamp(float(e.health) / float((std::max)(1, e.maxHealth)), 0.f, 1.f);
@@ -1876,6 +2108,7 @@ void MineScene::Draw()
 {
     WorldView view;
     auto &scene = *this;
+    const float clock = Game::Get().GetState().animationTimeSeconds;
     {
         rendering::SceneLighting light;
         light.keyDirection = {-.25f, -.30f, .92f};
@@ -2021,20 +2254,36 @@ void MineScene::Draw()
     for (size_t i = 0; i < GameLevels::Mine().GetState().resourceNodes.size(); ++i)
     {
         const auto &node = GameLevels::Mine().GetState().resourceNodes[i];
-        if (node.harvested || GameLevels::Mine().Lighting().At(node.position) < .02f)
+        const bool failed = node.harvested && node.failures >= 3;
+        if ((node.harvested && !failed) || GameLevels::Mine().Lighting().At(node.position) < .02f)
         {
             continue;
         }
         scene.PlaceWorldActor(
             "mine-node/" + std::to_string(i), node.position.x, node.position.y,
             WorldBounds(node.position.x, node.position.y, 0, 0, 48), 1, node.position.x + node.position.y,
-            [this, node]() {
+            [node, clock, failed]() {
                 auto center = Drawing::WorldToScreen(node.position.x, node.position.y);
                 const bool isPrism = node.kind == MineNodeKind::PrismCrystal;
                 const bool isCrate = node.kind == MineNodeKind::SupplyCrate;
                 const ColorRGBA glow = isPrism  ? ColorRGBA(.45f, .92f, 1.f)
                                        : isCrate ? ColorRGBA(1.f, .76f, .28f)
                                                  : ColorRGBA(.86f, .64f, .36f);
+                const float age = clock - node.failedAt;
+                if (age >= 0.f && age < .48f)
+                {
+                    const float fade = 1.f - age / .48f;
+                    EncounterBillboard(EncounterEffect::Spark, node.position, .55f, 54.f, {1.f,.72f,.30f,fade});
+                    EncounterBillboard(EncounterEffect::Fragments, node.position, .40f, 63.f, {1.f,.52f,.26f,fade});
+                    EncounterGround(EncounterEffect::Dust, node.position, 2.4f, 2.4f, {.70f,.52f,.36f,fade});
+                }
+                if (failed)
+                {
+                    if (const auto *remains = models::ModelLibrary::ColonyV4(
+                            isCrate ? "ScorchedSupplyCache_v4" : "CollapsedOreVein_v4"))
+                        Drawing::DrawProp(*remains, node.position);
+                    return;
+                }
                 Drawing::DrawGlow({center.x, center.y - 12.f}, isPrism ? 26.f : 18.f, glow);
                 if (isCrate)
                 {
@@ -2064,56 +2313,28 @@ void MineScene::Draw()
                 }
             });
     }
-    // Ground-space warnings share the exact locked endpoints/radii used for damage.
-    for (const auto &enemy : GameLevels::Mine().GetState().enemies)
-    {
-        if (enemy.health <= 0) continue;
-        if (enemy.phase == MineAttackPhase::ChargeWindup || enemy.phase == MineAttackPhase::Charge)
-        {
-            const float width = enemy.kind == MineEnemyKind::RuinBoss ? 1.9f : 1.4f;
-            const float pulse = .25f + .18f * std::sin(Game::Get().GetState().animationTimeSeconds * 15.f);
-            Drawing::DrawHologramStrip(enemy.patternOrigin, enemy.patternTarget, width, {1.f, .24f, .12f, .38f+pulse}, .025f);
-            Drawing::DrawHologramStrip(enemy.patternOrigin, enemy.patternTarget, .07f, {1.f, .8f, .32f, .9f}, .027f);
-        }
-        if (enemy.phase == MineAttackPhase::EnergyWindup || enemy.phase == MineAttackPhase::EnergyBurst)
-        {
-            for (float y = -7.8f; y <= 7.8f; y += 1.2f)
-                for (float x = -7.8f; x <= 7.8f; x += 1.2f)
-                {
-                    Vector2 p{enemy.position.x+x, enemy.position.y+y};
-                    if (std::hypot(x,y) > 8.f || GameLevels::Mine().Map().IsBlocked(p)) continue;
-                    bool safe = false;
-                    for (auto zone : enemy.safeZones) if (Game::Distance(p, zone) < 1.35f) safe = true;
-                    if (!safe) Drawing::DrawHologramStrip({p.x-.35f,p.y}, {p.x+.35f,p.y}, .7f, {1.f,.24f,.12f,.45f}, .025f);
-                }
-            for (auto zone : enemy.safeZones)
-                for (int i = 0; i < 32; ++i)
-                {
-                    const float a = float(i)*kPi/16.f, b = float(i+1)*kPi/16.f;
-                    Drawing::DrawHologramStrip({zone.x+std::cos(a)*1.25f,zone.y+std::sin(a)*1.25f},
-                                              {zone.x+std::cos(b)*1.25f,zone.y+std::sin(b)*1.25f},
-                                              .09f, {.2f,1.f,.86f,.95f}, .03f);
-                }
-        }
-    }
     for (size_t i = 0; i < GameLevels::Mine().GetState().enemies.size(); ++i)
     {
         auto enemy = GameLevels::Mine().GetState().enemies[i];
-        if (enemy.health <= 0 || (enemy.kind != MineEnemyKind::RuinBoss && GameLevels::Mine().Lighting().At(enemy.position) < .025f))
+        if ((enemy.health <= 0 && (!IsGuardian(enemy) || clock - enemy.defeatedAt > 1.77f)) ||
+            (enemy.kind != MineEnemyKind::RuinBoss && GameLevels::Mine().Lighting().At(enemy.position) < .025f))
         {
             continue;
         }
         scene.PlaceWorldActor(
             "enemy/" + std::to_string(i), enemy.position.x, enemy.position.y,
-            WorldBounds(enemy.position.x, enemy.position.y, 0, 0, 75), 1, enemy.position.x + enemy.position.y,
-            [this, enemy, i]() {
+            WorldBounds(enemy.position.x, enemy.position.y, 0, 0, IsGuardian(enemy) ? 105.f : 75.f),
+            1, enemy.position.x + enemy.position.y,
+            [enemy, i, clock]() {
                 auto screen = Drawing::WorldToScreen(enemy.position.x, enemy.position.y);
+                const bool authored = IsGuardian(enemy) && DrawGuardian(enemy, clock);
+                if (enemy.health <= 0) return;
                 const float scale = enemy.kind == MineEnemyKind::RuinBoss ? 2.05f : enemy.kind == MineEnemyKind::RuinElite      ? 1.38f
                                     : enemy.kind == MineEnemyKind::ArmoredBrute ? 1.20f
                                     : enemy.kind == MineEnemyKind::Spitter      ? 0.92f
                                                                                 : 1.0f;
-                Drawing::DrawSoftShadow(screen, 22.f * scale, 8.f * scale, .6f);
-                if (enemy.kind == MineEnemyKind::RuinElite || enemy.kind == MineEnemyKind::RuinBoss)
+                if (!authored) Drawing::DrawSoftShadow(screen, 22.f * scale, 8.f * scale, .6f);
+                if (!authored && IsGuardian(enemy))
                 {
                     Drawing::DrawGlow({screen.x, screen.y - 20.f}, enemy.kind == MineEnemyKind::RuinBoss ? 48.f : 34.f,
                         enemy.phase == MineAttackPhase::Absorb ? ColorRGBA(.25f,.8f,1.f) : ColorRGBA(1.f,.36f,.24f));
@@ -2139,34 +2360,23 @@ void MineScene::Draw()
                     : enemy.kind == MineEnemyKind::Spitter
                         ? models::Palette{{.22f, .36f, .24f, 1}, {.46f, .86f, .34f, 1}, {.52f, 1.f, .38f, 1}}
                         : models::Palette{{.35f, .27f, .2f, 1}, {.75f, .35f, .2f, 1}, {1, .2f, .08f, 1}};
-                Drawing::DrawModel3D(models::ModelLibrary::Get().creatures[variant], screen,
+                if (!authored) Drawing::DrawModel3D(models::ModelLibrary::Get().creatures[variant], screen,
                                      {scale, scale, scale}, rotation,
                                      (enemy.position.x + enemy.position.y) * 36, pal, &pose);
                 const float showDist = enemy.kind == MineEnemyKind::RuinBoss ? 28.f : enemy.kind == MineEnemyKind::RuinElite ? 9.5f : 5.5f;
-                if (Game::Distance(enemy.position, Game::Get().GetState().playerPosition) < showDist)
+                if (enemy.kind != MineEnemyKind::RuinBoss &&
+                    Game::Distance(enemy.position, Game::Get().GetState().playerPosition) < showDist)
                 {
                     const int maxHp = enemy.maxHealth > 0 ? enemy.maxHealth : kEnemyMaxHealth;
                     const float ratio = Game::Clamp(float(enemy.health) / float(maxHp), 0.f, 1.f);
-                    const float barW = enemy.kind == MineEnemyKind::RuinBoss ? 110.f : enemy.kind == MineEnemyKind::RuinElite ? 54.f : 36.f;
-                    const float barY = screen.y - (enemy.kind == MineEnemyKind::RuinBoss ? 85.f : enemy.kind == MineEnemyKind::RuinElite ? 54.f : 39.f);
+                    const float barW = enemy.kind == MineEnemyKind::RuinElite ? 54.f : 36.f;
+                    const float barY = screen.y - (enemy.kind == MineEnemyKind::RuinElite ? 67.f : 39.f);
                     Drawing::DrawRectangle(screen.x - barW * .5f, barY, barW, 4.f, {.15f, .05f, .04f});
                     Drawing::DrawRectangle(screen.x - barW * .5f, barY, barW * ratio, 4.f,
                                            enemy.kind == MineEnemyKind::RuinElite
                                                ? ColorRGBA(1.f, .72f, .22f)
                                                : ColorRGBA(.9f, .32f, .2f));
-                    if (enemy.kind == MineEnemyKind::RuinBoss)
-                    {
-                        const char *phase = enemy.phase == MineAttackPhase::Absorb ? "흡수 중 · 사격 중지" :
-                                            enemy.phase == MineAttackPhase::EnergyWindup ? "에너지 발산 · 푸른 원으로 대피" :
-                                            enemy.phase == MineAttackPhase::ChargeWindup ? "돌진 준비 · 옆으로 회피" :
-                                            enemy.phase == MineAttackPhase::Volley ? "연속 사격 · 계속 이동" : "고대 공명 수호자";
-                        Drawing::DrawLabel(screen.x - 65.f, barY - 17.f, phase, {1.f,.8f,.34f});
-                        if (enemy.enraged) Drawing::DrawLabel(screen.x - 28.f, barY - 34.f, "광폭화", {1.f,.28f,.15f});
-                        if (enemy.phase == MineAttackPhase::Absorb)
-                            Drawing::DrawRectangle(screen.x-barW*.5f, barY+7.f,
-                                barW*Game::Clamp(float(enemy.absorbedEnergy)/float(kRuinBossHealth/6),0.f,1.f), 3.f, {.4f,.9f,1.f});
-                    }
-                    else if (enemy.kind == MineEnemyKind::RuinElite)
+                    if (enemy.kind == MineEnemyKind::RuinElite)
                     {
                         Drawing::DrawLabel(screen.x - 32.f, barY - 14.f, "유적 수호체", {1.f, .80f, .34f});
                     }
@@ -2224,13 +2434,68 @@ void MineScene::Draw()
     scene.DrawActors();
     // Projectile segments stop at the collision point and are masked with the rest of the world.
     const auto &scan = GameLevels::Mine().GetState();
+    const bool authoredEffects = GameRenderer::Get().Backend().HasEncounterEffects();
+    for (const auto &enemy : scan.enemies)
+    {
+        if (enemy.health <= 0) continue;
+        if (enemy.phase == MineAttackPhase::ChargeWindup)
+        {
+            const auto a = enemy.patternOrigin, b = enemy.patternTarget;
+            const float width = enemy.kind == MineEnemyKind::RuinBoss ? 1.9f : 1.4f;
+            const float length = Game::Distance(a, b);
+            if (authoredEffects && length > .01f)
+                EncounterGround(EncounterEffect::ChargeLane, {(a.x+b.x)*.5f,(a.y+b.y)*.5f}, length / .88f,
+                                width / .91f, {1.f,.46f,.24f,.85f+.15f*std::sin(clock*13.f)},
+                                std::atan2(b.y-a.y,b.x-a.x));
+            else
+                Drawing::DrawHologramStrip(a, b, width, {1.f,.37f,.19f,.9f}, .045f);
+        }
+        if (enemy.phase == MineAttackPhase::EnergyWindup || enemy.phase == MineAttackPhase::EnergyBurst)
+        {
+            const float pulse = enemy.phase == MineAttackPhase::EnergyBurst ? .7f + .3f * enemy.patternSeconds / .35f
+                                                                           : .78f + .18f * std::sin(clock * 9.f);
+            if (authoredEffects)
+            {
+                // Artwork places the ring at 84% of its UV radius.
+                constexpr float diameterScale = 2.f / .84f;
+                EncounterGround(EncounterEffect::EnergyRadius, enemy.position, 8.f*diameterScale, 8.f*diameterScale,
+                                {1.f,.46f,.30f,pulse});
+                for (const auto zone : enemy.safeZones)
+                    EncounterGround(EncounterEffect::SafeRing, zone, 1.25f*diameterScale, 1.25f*diameterScale,
+                                    {.45f,1.f,.94f,1.f}, 0, .052f);
+            }
+            else
+            {
+                for (const auto zone : enemy.safeZones) Drawing::DrawScannerPulse(zone, 1.25f, 1.f);
+            }
+        }
+    }
     if (scan.scannerSeconds > 0)
     {
         Drawing::DrawScannerPulse(scan.scannerOrigin, scan.scannerRadius,
                                   (std::min)(1.f, scan.scannerSeconds / .3f));
     }
-    for (const auto &tracer : GameLevels::Mine().GetState().tracers)
+    constexpr float projectileHeight = .72f;
+    if (authoredEffects)
     {
+        for (const auto &shot : scan.bullets)
+        {
+            if (!shot.guardianVolley) continue;
+            EncounterBillboard(EncounterEffect::Projectile, shot.position, projectileHeight, 28.f,
+                               {1.f,.63f,.34f,.96f});
+            const Vector2 tail{shot.position.x-shot.direction.x*.65f, shot.position.y-shot.direction.y*.65f};
+            EncounterTrail(tail, shot.position, projectileHeight, {1.f,.54f,.22f,.78f});
+        }
+    }
+    for (const auto &tracer : scan.tracers)
+    {
+        if (authoredEffects && tracer.guardianVolley)
+        {
+            if (tracer.impact)
+                EncounterBillboard(EncounterEffect::Impact, tracer.end, projectileHeight, 42.f,
+                                   {1.f,.60f,.32f,tracer.remaining/.18f});
+            continue;
+        }
         auto start =
             Drawing::WorldToScreen(tracer.start.x, tracer.start.y, models::WorldScale::aimHeightPixels);
         auto end = Drawing::WorldToScreen(tracer.end.x, tracer.end.y, models::WorldScale::aimHeightPixels);
@@ -2540,16 +2805,92 @@ void FrontierScene::Draw()
     PlaceWorldActor("player", player.x, player.y, WorldBounds(player.x, player.y, 0, 0, 85, 110), 1,
                     player.x + player.y,
                     [player]() { Drawing::DrawPerson(player, {.67f, .8f, .82f}, true); });
-    for (const auto &point : level.Interactions())
+    auto optionalDone = [&](ChapterAction action) {
+        const char *id = action == ChapterAction::RiaTalk    ? "chapter1/followup/ria"
+                         : action == ChapterAction::KainTalk ? "chapter1/followup/kain"
+                                                             : nullptr;
+        if (!id)
+        {
+            return false;
+        }
+        const auto &scenes = Game::Get().GetState().dialogue.scenes;
+        auto it = scenes.find(id);
+        return it != scenes.end() && it->second.phase == DialoguePhase::Completed;
+    };
+    ChapterInteraction nearestAct{};
+    const bool hasNearestAct = level.NearestInteraction(nearestAct);
+    const auto allPoints = level.Interactions();
+    const ChapterInteraction *primaryMarker = nullptr;
+    int primaryRank = 999;
+    float primaryDist = 1.e9f;
+    for (const auto &point : allPoints)
     {
-        if (point.action == ChapterAction::ConvoySupply)
+        if (point.action == ChapterAction::ConvoySupply || optionalDone(point.action))
         {
             continue;
         }
-        if (point.action == ChapterAction::Exit && Game::Distance(player, point.position) > 9)
+        const float dist = Game::Distance(player, point.position);
+        if (point.action == ChapterAction::Exit && dist > 9)
         {
             continue;
         }
+        const bool isOpt = ChapterOneLevel::IsOptionalConversation(point.action) ||
+                           point.action == ChapterAction::PortableLight ||
+                           point.action == ChapterAction::Vehicle ||
+                           point.action == ChapterAction::DetailLedger;
+        if (isOpt && dist > 6.5f)
+        {
+            continue;
+        }
+        int rank = isOpt ? 40 : 10;
+        if (hasNearestAct && nearestAct.action == point.action &&
+            Game::Distance(nearestAct.position, point.position) < .5f)
+        {
+            rank = 0;
+        }
+        else if (point.action == ChapterAction::CompareRecords)
+        {
+            rank = 5;
+        }
+        else if (point.action == ChapterAction::Generator || point.action == ChapterAction::IsolateLine)
+        {
+            rank = 11;
+        }
+        else if (point.action == ChapterAction::Kain)
+        {
+            rank = 12;
+        }
+        else if (point.action == ChapterAction::Receiver)
+        {
+            rank = state.convoyBriefed ? 13 : 20;
+        }
+        else if (point.action == ChapterAction::SurveyOne || point.action == ChapterAction::SurveyTwo ||
+                 point.action == ChapterAction::SurveyThree || point.action == ChapterAction::Escort)
+        {
+            rank = 14;
+        }
+        else if (point.action == ChapterAction::TradeProof)
+        {
+            rank = 15;
+        }
+        else if (point.action == ChapterAction::Scrappers)
+        {
+            rank = state.tradeProofFound ? 16 : 22;
+        }
+        else if (point.action == ChapterAction::Ledger)
+        {
+            rank = 17;
+        }
+        if (rank < primaryRank || (rank == primaryRank && dist < primaryDist))
+        {
+            primaryRank = rank;
+            primaryDist = dist;
+            primaryMarker = &point;
+        }
+    }
+    if (primaryMarker)
+    {
+        const auto point = *primaryMarker;
         PlaceWorldActor(
             (ChapterOneLevel::IsOptionalConversation(point.action) ? "conversation/" : "objective/") +
                 std::to_string(int(point.action)),
@@ -2672,11 +3013,11 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
     model->ground = true;
     model->space = models::CoordinateSpace::World;
     auto triangle = [&](std::array<models::Point, 3> points, std::array<models::Point, 3> normals,
-                        std::array<float, 4> color) {
+                        std::array<float, 4> color, models::Surface surf = models::Surface::Default) {
         models::Part part;
         part.count = 3;
         part.color = color;
-        part.surface = models::Surface::Default;
+        part.surface = surf;
         for (unsigned i = 0; i < 3; ++i)
         {
             part.points[i] = points[i];
@@ -2685,6 +3026,11 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         model->parts.push_back(part);
     };
     std::vector<models::Point> positions, normals;
+    std::vector<double> origGroundMeters;
+    std::vector<bool> carvedTrench;
+    positions.reserve(chunk.vertices.size());
+    normals.reserve(chunk.vertices.size());
+    origGroundMeters.reserve(chunk.vertices.size());
     for (const auto &vertex : chunk.vertices)
     {
         auto point = vertex.point;
@@ -2696,10 +3042,113 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         normals.push_back({float(world::SurfaceGeometry::Dot(n, chunk.frame.right)),
                            float(world::SurfaceGeometry::Dot(n, chunk.frame.forward)),
                            float(world::SurfaceGeometry::Dot(n, chunk.frame.origin.normal))});
+        origGroundMeters.push_back(v.z);
+    }
+    // Carve terrain vertices along Underpass / UnderpassRamp open-cut corridors so ground terrain never
+    // slices through the -5.4 m sunken roadway or creates floating green sheets above the tunnel.
+    carvedTrench.assign(positions.size(), false);
+    if (!chunk.contactRoads.empty())
+    {
+        for (size_t vi = 0; vi < positions.size(); ++vi)
+        {
+            const double vx = double(positions[vi].x) * 2., vy = double(positions[vi].y) * 2.;
+            const double vz = origGroundMeters[vi];
+            double bestCarve = vz;
+            for (const auto &cr : chunk.contactRoads)
+            {
+                if (!cr.layered)
+                {
+                    continue;
+                }
+                if (cr.a.z >= vz - .15 && cr.b.z >= vz - .15)
+                {
+                    continue;
+                }
+                const double dx = cr.b.x - cr.a.x, dy = cr.b.y - cr.a.y;
+                const double len2 = dx * dx + dy * dy;
+                if (len2 < 1e-4)
+                {
+                    continue;
+                }
+                const double t = std::clamp(((vx - cr.a.x) * dx + (vy - cr.a.y) * dy) / len2, 0., 1.);
+                const double px = cr.a.x + dx * t, py = cr.a.y + dy * t;
+                const double roadZ = cr.a.z + (cr.b.z - cr.a.z) * t;
+                if (roadZ >= vz - .15)
+                {
+                    continue;
+                }
+                const double halfSpan = (std::max)(cr.halfWidth, cr.startHalfWidth) + cr.sidewalk + 1.25;
+                if (std::hypot(vx - px, vy - py) <= halfSpan)
+                {
+                    bestCarve = (std::min)(bestCarve, roadZ - .16);
+                }
+            }
+            if (bestCarve < vz - .15)
+            {
+                positions[vi].z = float(bestCarve * .5);
+                carvedTrench[vi] = true;
+            }
+        }
     }
     auto add = [&](unsigned a, unsigned b, unsigned c) {
-        auto color = TerrainColor(chunk.vertices[a].biome);
-        triangle({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]}, color);
+        const auto ca = TerrainColor(chunk.vertices[a].biome);
+        const auto cb = TerrainColor(chunk.vertices[b].biome);
+        const auto cc = TerrainColor(chunk.vertices[c].biome);
+        std::array<float, 4> color{(ca[0] + cb[0] + cc[0]) / 3.f, (ca[1] + cb[1] + cc[1]) / 3.f,
+                                   (ca[2] + cb[2] + cc[2]) / 3.f, 1.f};
+        const bool ocean = chunk.vertices[a].biome == world::Biome::Ocean &&
+                           chunk.vertices[b].biome == world::Biome::Ocean &&
+                           chunk.vertices[c].biome == world::Biome::Ocean;
+        const bool trenchTri = carvedTrench[a] || carvedTrench[b] || carvedTrench[c];
+        models::Surface triSurf = models::Surface::Default;
+        if (trenchTri)
+        {
+            // Dark recessed concrete/earth trench floor & cut bank under the sunken underpass.
+            color = {.18f, .22f, .25f, 1.f};
+            triSurf = models::Surface::TerrainConcrete;
+        }
+        else if (!ocean)
+        {
+            // Deterministic spatial meadow/soil patchiness + slope rock shading so open plains have
+            // clear visual texture and strong speed/motion sensation during ground and air travel.
+            const auto &pa = chunk.vertices[a].point.normal;
+            const auto &pb = chunk.vertices[b].point.normal;
+            const auto &pc = chunk.vertices[c].point.normal;
+            const double mx = (pa.x + pb.x + pc.x) * 9137.3;
+            const double my = (pa.y + pb.y + pc.y) * 14713.7;
+            const double mz = (pa.z + pb.z + pc.z) * 19231.1;
+            const float coarse = float(std::sin(mx * .17 + my * .23) * std::cos(mz * .19 - mx * .11));
+            const float fine = float(std::sin(mx * 1.13 + my * 1.41 + mz * .87));
+            const float shade = 1.f + coarse * .085f + fine * .038f;
+            const float warm = coarse * .022f;
+            const float avgNz = (normals[a].z + normals[b].z + normals[c].z) / 3.f;
+            const float steep = Game::Clamp((1.f - avgNz) * 3.8f, 0.f, .68f);
+            color[0] = std::clamp(color[0] * shade + warm, 0.f, 1.f);
+            color[1] = std::clamp(color[1] * shade - warm * .35f, 0.f, 1.f);
+            color[2] = std::clamp(color[2] * shade - warm * .5f, 0.f, 1.f);
+            color[0] = color[0] * (1.f - steep) + .40f * steep;
+            color[1] = color[1] * (1.f - steep) + .41f * steep;
+            color[2] = color[2] * (1.f - steep) + .42f * steep;
+            const auto domBiome = chunk.vertices[a].biome;
+            if (steep > .34f)
+            {
+                triSurf = models::Surface::Stone;
+            }
+            else if (domBiome == world::Biome::Desert || domBiome == world::Biome::Coast)
+            {
+                triSurf = models::Surface::TerrainDunes;
+            }
+            else if (domBiome == world::Biome::Rocky || domBiome == world::Biome::Alpine ||
+                     domBiome == world::Biome::Ice)
+            {
+                triSurf = models::Surface::TerrainRegolith;
+            }
+            else
+            {
+                triSurf = models::Surface::TerrainGrass;
+            }
+        }
+        triangle({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]}, color, triSurf);
     };
     for (unsigned y = 0; y < chunk.cells; ++y)
     {
@@ -2770,6 +3219,28 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             dzdy = std::clamp((ux * vz - uz * vx) / det, -.35, .35);
         }
     };
+    // Helper: estimate un-carved surrounding ground height (in chunk.frame meters) for retaining walls & bridge piers.
+    auto groundMetersAt = [&](double mx, double my, double fallbackMeters) -> double {
+        if (chunk.cells == 0 || origGroundMeters.size() != positions.size())
+        {
+            return fallbackMeters;
+        }
+        const double wx = mx * .5, wy = my * .5;
+        double bestDist2 = 1.e30;
+        double bestZ = fallbackMeters;
+        for (size_t i = 0; i < positions.size(); ++i)
+        {
+            const double dx = double(positions[i].x) - wx, dy = double(positions[i].y) - wy;
+            const double d2 = dx * dx + dy * dy;
+            if (d2 < bestDist2)
+            {
+                bestDist2 = d2;
+                bestZ = origGroundMeters[i];
+            }
+        }
+        return bestZ;
+    };
+    const bool hasCq04bViaduct = models::ModelLibrary::Cq04b("elevated_viaduct_4lane_16m") != nullptr;
     for (const auto &road : chunk.roads)
     {
         if (road.points.size() < 2)
@@ -2877,24 +3348,177 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             }
             if (road.sidewalkMeters > 0)
             {
-                taperedStrip(wStart + road.sidewalkMeters * 2, wEnd + road.sidewalkMeters * 2, 0, 0, 0, roadApron);
+                const double deckBias = (isElevated && skirts && hasCq04bViaduct) ? -.03 : 0.;
+                taperedStrip(wStart + road.sidewalkMeters * 2, wEnd + road.sidewalkMeters * 2, 0, 0, deckBias,
+                             roadApron);
             }
-            taperedStrip(wStart, wEnd, 0, 0, .001, roadAsphalt);
+            {
+                const double deckBias = (isElevated && skirts && hasCq04bViaduct) ? -.025 : .001;
+                taperedStrip(wStart, wEnd, 0, 0, deckBias, roadAsphalt);
+            }
             if (skirts && !isElevated && !isBridge && !isUnderpass)
                 continue; // Detailed pavement already owns its authored markings and curbs.
-            if (isElevated || isBridge || isUnderpass)
+            if (isUnderpass)
             {
-                // Side guardrails / retaining walls + underpass cyan guide strip.
-                const double halfA = wStart * .5 + .45, halfB = wEnd * .5 + .45;
-                const std::array<float, 4> railColor =
-                    isUnderpass ? std::array<float, 4>{.24f, .30f, .36f, 1}
-                                : std::array<float, 4>{.48f, .54f, .58f, 1};
-                taperedStrip(.45, .45, halfA, halfB, isUnderpass ? .55 : .35, railColor);
-                taperedStrip(.45, .45, -halfA, -halfB, isUnderpass ? .55 : .35, railColor);
-                if (isUnderpass)
+                // Full-height 3D concrete retaining walls rising from sunken trench floor (-5.4 m)
+                // up to surrounding ground level + parapet coping, making subterranean depth unmistakable.
+                const double gZA = groundMetersAt(a.x, a.y, a.z + 5.4);
+                const double gZB = groundMetersAt(b.x, b.y, b.z + 5.4);
+                const double topZA = (std::max)(a.z + .75, gZA + .48);
+                const double topZB = (std::max)(b.z + .75, gZB + .48);
+                const double nxA = miterX[i - 1], nyA = miterY[i - 1];
+                const double nxB = miterX[i], nyB = miterY[i];
+                const double innerA = (wStart * .5 + road.sidewalkMeters) * miterScale[i - 1];
+                const double innerB = (wEnd * .5 + road.sidewalkMeters) * miterScale[i];
+                const double outerA = innerA + .65 * miterScale[i - 1];
+                const double outerB = innerB + .65 * miterScale[i];
+                auto ptM = [](double x, double y, double z) {
+                    return models::Point{float(x * .5), float(y * .5), float(z * .5)};
+                };
+                for (double side : {-1., 1.})
                 {
-                    taperedStrip(.12, .12, halfA - .32, halfB - .32, .38, {.22f, .86f, .92f, 1});
-                    taperedStrip(.12, .12, -halfA + .32, -halfB + .32, .38, {.22f, .86f, .92f, 1});
+                    const models::Point inN{float(-side * nxA), float(-side * nyA), 0.f};
+                    const models::Point outN{float(side * nxA), float(side * nyA), 0.f};
+                    const models::Point upN{0.f, 0.f, 1.f};
+                    const double ixA = a.x + nxA * (side * innerA), iyA = a.y + nyA * (side * innerA);
+                    const double ixB = b.x + nxB * (side * innerB), iyB = b.y + nyB * (side * innerB);
+                    const double oxA = a.x + nxA * (side * outerA), oyA = a.y + nyA * (side * outerA);
+                    const double oxB = b.x + nxB * (side * outerB), oyB = b.y + nyB * (side * outerB);
+                    // Vertical inner retaining wall (darker lower concrete face + lighter upper band)
+                    const double midZA = a.z + (topZA - a.z) * .55;
+                    const double midZB = b.z + (topZB - b.z) * .55;
+                    const auto wallLowCol =
+                        side > 0 ? std::array<float, 4>{.19f, .23f, .27f, 1} : std::array<float, 4>{.26f, .31f, .36f, 1};
+                    const auto wallHighCol =
+                        side > 0 ? std::array<float, 4>{.28f, .33f, .37f, 1} : std::array<float, 4>{.36f, .42f, .46f, 1};
+                    triangle({ptM(ixA, iyA, a.z), ptM(ixB, iyB, b.z), ptM(ixB, iyB, midZB)}, {inN, inN, inN}, wallLowCol);
+                    triangle({ptM(ixA, iyA, a.z), ptM(ixB, iyB, midZB), ptM(ixA, iyA, midZA)}, {inN, inN, inN}, wallLowCol);
+                    triangle({ptM(ixA, iyA, midZA), ptM(ixB, iyB, midZB), ptM(ixB, iyB, topZB)}, {inN, inN, inN}, wallHighCol);
+                    triangle({ptM(ixA, iyA, midZA), ptM(ixB, iyB, topZB), ptM(ixA, iyA, topZA)}, {inN, inN, inN}, wallHighCol);
+                    // Recessed cyan tunnel guide strip mounted on the inner retaining wall
+                    const double lxA = a.x + nxA * (side * (innerA - .08)), lyA = a.y + nyA * (side * (innerA - .08));
+                    const double lxB = b.x + nxB * (side * (innerB - .08)), lyB = b.y + nyB * (side * (innerB - .08));
+                    const double gLoA = a.z + .85, gHiA = (std::min)(topZA - .15, a.z + 1.08);
+                    const double gLoB = b.z + .85, gHiB = (std::min)(topZB - .15, b.z + 1.08);
+                    if (gHiA > gLoA + .04 && gHiB > gLoB + .04)
+                    {
+                        const std::array<float, 4> glowCol{.20f, .86f, .94f, 1};
+                        triangle({ptM(lxA, lyA, gLoA), ptM(lxB, lyB, gLoB), ptM(lxB, lyB, gHiB)}, {inN, inN, inN}, glowCol);
+                        triangle({ptM(lxA, lyA, gLoA), ptM(lxB, lyB, gHiB), ptM(lxA, lyA, gHiA)}, {inN, inN, inN}, glowCol);
+                    }
+                    // Top concrete parapet coping at ground edge
+                    const std::array<float, 4> copingCol{.48f, .54f, .56f, 1};
+                    triangle({ptM(ixA, iyA, topZA), ptM(oxA, oyA, topZA), ptM(oxB, oyB, topZB)}, {upN, upN, upN}, copingCol);
+                    triangle({ptM(ixA, iyA, topZA), ptM(oxB, oyB, topZB), ptM(ixB, iyB, topZB)}, {upN, upN, upN}, copingCol);
+                    // Outer concrete curb drop back down into surrounding terrain
+                    const std::array<float, 4> outerCol{.32f, .37f, .40f, 1};
+                    triangle({ptM(oxA, oyA, topZA), ptM(oxA, oyA, gZA - .25), ptM(oxB, oyB, gZB - .25)}, {outN, outN, outN}, outerCol);
+                    triangle({ptM(oxA, oyA, topZA), ptM(oxB, oyB, gZB - .25), ptM(oxB, oyB, topZB)}, {outN, outN, outN}, outerCol);
+                }
+            }
+            else if (isElevated || isBridge)
+            {
+                // Thick 3D concrete box-girder underside, side fascia beams, ground cast shadow, and vertical piers
+                // so +8.4 m elevated viaducts have unmistakable height separation over surface streets.
+                const double halfA = (wStart * .5 + road.sidewalkMeters) * miterScale[i - 1];
+                const double halfB = (wEnd * .5 + road.sidewalkMeters) * miterScale[i];
+                const double nxA = miterX[i - 1], nyA = miterY[i - 1];
+                const double nxB = miterX[i], nyB = miterY[i];
+                const double girderDepth = isElevated ? 1.35 : 1.05;
+                const double gZA = groundMetersAt(a.x, a.y, a.z - 8.4);
+                const double gZB = groundMetersAt(b.x, b.y, b.z - 8.4);
+                auto ptM = [](double x, double y, double z) {
+                    return models::Point{float(x * .5), float(y * .5), float(z * .5)};
+                };
+                if (!skirts || !hasCq04bViaduct || isBridge)
+                {
+                    const double railOffA = wStart * .5 + .45, railOffB = wEnd * .5 + .45;
+                    taperedStrip(.45, .45, railOffA, railOffB, .42, {.48f, .54f, .58f, 1});
+                    taperedStrip(.45, .45, -railOffA, -railOffB, .42, {.48f, .54f, .58f, 1});
+                }
+                for (double side : {-1., 1.})
+                {
+                    const models::Point outN{float(side * nxA), float(side * nyA), 0.f};
+                    const double sxA = a.x + nxA * (side * halfA), syA = a.y + nyA * (side * halfA);
+                    const double sxB = b.x + nxB * (side * halfB), syB = b.y + nyB * (side * halfB);
+                    const double botZA = (std::max)(gZA - .15, a.z - girderDepth);
+                    const double botZB = (std::max)(gZB - .15, b.z - girderDepth);
+                    const auto fasciaCol =
+                        side > 0 ? std::array<float, 4>{.34f, .40f, .44f, 1} : std::array<float, 4>{.22f, .26f, .30f, 1};
+                    triangle({ptM(sxA, syA, a.z), ptM(sxB, syB, b.z), ptM(sxB, syB, botZB)}, {outN, outN, outN}, fasciaCol);
+                    triangle({ptM(sxA, syA, a.z), ptM(sxB, syB, botZB), ptM(sxA, syA, botZA)}, {outN, outN, outN}, fasciaCol);
+                }
+                // Ground-level cast shadow strip + vertical concrete support piers when well above ground.
+                const double midClear = ((a.z - gZA) + (b.z - gZB)) * .5;
+                if (midClear > 1.2)
+                {
+                    const models::Point upN{0.f, 0.f, 1.f};
+                    const std::array<float, 4> shadowCol{.09f, .13f, .14f, 1};
+                    const double shA = halfA * .94, shB = halfB * .94;
+                    triangle({ptM(a.x + nxA * shA, a.y + nyA * shA, gZA + .04),
+                              ptM(a.x - nxA * shA, a.y - nyA * shA, gZA + .04),
+                              ptM(b.x + nxB * shB, b.y + nyB * shB, gZB + .04)},
+                             {upN, upN, upN}, shadowCol);
+                    triangle({ptM(b.x + nxB * shB, b.y + nyB * shB, gZB + .04),
+                              ptM(a.x - nxA * shA, a.y - nyA * shA, gZA + .04),
+                              ptM(b.x - nxB * shB, b.y - nyB * shB, gZB + .04)},
+                             {upN, upN, upN}, shadowCol);
+                }
+                if (isElevated && midClear > 2.2 && (i % 2 == 1))
+                {
+                    const double mx = (a.x + b.x) * .5, my = (a.y + b.y) * .5;
+                    const double deckZ = (a.z + b.z) * .5 - girderDepth + .1;
+                    const double footZ = (gZA + gZB) * .5 - .35;
+                    bool nearCrossRoad = false;
+                    const auto &jList =
+                        chunk.contactIntersections.empty() ? chunk.intersections : chunk.contactIntersections;
+                    for (const auto &inter : jList)
+                    {
+                        const auto ic = SurfaceProjection(inter.center, chunk.frame, radius);
+                        if (std::hypot(mx - ic.x, my - ic.y) < inter.radiusMeters + 3.5)
+                        {
+                            nearCrossRoad = true;
+                            break;
+                        }
+                    }
+                    if (!nearCrossRoad && deckZ > footZ + 1.0)
+                    {
+                        // Twin concrete support columns under the viaduct box girder.
+                        const double segDx = b.x - a.x, segDy = b.y - a.y;
+                        const double segL = (std::max)(.1, std::hypot(segDx, segDy));
+                        const double tx = segDx / segL, ty = segDy / segL;
+                        const double pnx = -ty, pny = tx;
+                        const double colHalf = .85;
+                        for (double colOff : {-halfA * .45, halfA * .45})
+                        {
+                            const double cx = mx + pnx * colOff, cy = my + pny * colOff;
+                            const std::array<std::pair<double, double>, 4> cPts = {
+                                {{cx - tx * colHalf - pnx * colHalf, cy - ty * colHalf - pny * colHalf},
+                                 {cx + tx * colHalf - pnx * colHalf, cy + ty * colHalf - pny * colHalf},
+                                 {cx + tx * colHalf + pnx * colHalf, cy + ty * colHalf + pny * colHalf},
+                                 {cx - tx * colHalf + pnx * colHalf, cy - ty * colHalf + pny * colHalf}}};
+                            for (int f = 0; f < 4; ++f)
+                            {
+                                const auto &p0 = cPts[size_t(f)];
+                                const auto &p1 = cPts[size_t((f + 1) % 4)];
+                                const double fx = p1.first - p0.first, fy = p1.second - p0.second;
+                                const double fl = (std::max)(.01, std::hypot(fx, fy));
+                                const models::Point fn{float(fy / fl), float(-fx / fl), 0.f};
+                                const auto colC = (f % 2 == 0) ? std::array<float, 4>{.38f, .44f, .47f, 1}
+                                                               : std::array<float, 4>{.26f, .31f, .35f, 1};
+                                triangle({ptM(p0.first, p0.second, footZ), ptM(p1.first, p1.second, footZ),
+                                          ptM(p1.first, p1.second, deckZ)},
+                                         {fn, fn, fn}, colC);
+                                triangle({ptM(p0.first, p0.second, footZ), ptM(p1.first, p1.second, deckZ),
+                                          ptM(p0.first, p0.second, deckZ)},
+                                         {fn, fn, fn}, colC);
+                            }
+                        }
+                    }
+                }
+                if (skirts && hasCq04bViaduct && isElevated)
+                {
+                    continue; // CQ-04B elevated_viaduct_4lane_16m owns the top asphalt/markings/guardrails.
                 }
             }
             // Draw standard centreline & lane markings on urban streets AND regional intercity highways.
@@ -3010,7 +3634,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     const double ax = a.x * .5, ay = a.y * .5;
                     const double endRadius = std::hypot(ax - cx, ay - cy);
                     const double length = std::hypot(b.x - a.x, b.y - a.y);
-                    if (std::abs(endRadius - rWorld) > 1.25 || length < .1)
+                    if (std::abs(endRadius - rWorld) > 2.2 || length < .1)
                         continue;
                     const double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
                     if (dx * (ax - cx) + dy * (ay - cy) < rWorld * .75)
@@ -3031,7 +3655,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     triangle({q0, q2, q3}, {n, n, n}, asphalt);
                 }
             }
-            if (!hasCq04bJunc)
+            const bool isRuralRoundabout = inter.id.find("hwy.inter.") != std::string::npos;
+            if (!hasCq04bJunc || isRuralRoundabout)
             {
                 disc(islW, rWorld, -.052, 48, {.16f, .2f, .23f, 1});
                 disc(0., islW, -.016, 32, {.24f, .44f, .33f, 1});
@@ -3065,18 +3690,53 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         }
         else if (inter.control == world::IntersectionControl::GradeSeparated && inter.underpassBelow)
         {
-            // Flush square plaza roof slab over the -5.4m underpass (no chamfered octagon gaps).
-            squarePad(rWorld + 0.55, .016, {.46f, .51f, .53f, 1}, inter.mainAxisYaw);
-            squarePad(rWorld + 0.15, .028, {.54f, .59f, .60f, 1}, inter.mainAxisYaw);
+            // Solid 3D concrete bridge box deck spanning over the -5.4 m underpass trench, with thick
+            // fascia girders, dark tunnel portal lintels, and road-deck asphalt aligned into chunk.frame.
+            const auto axis = world::SurfaceGeometry::TransformDirection(
+                {std::cos(inter.mainAxisYaw), std::sin(inter.mainAxisYaw), 0}, inter.frame, chunk.frame);
+            const double chunkYaw = std::atan2(axis.y, axis.x);
+            const double ca = std::cos(chunkYaw), sa = std::sin(chunkYaw);
+            const double halfSpan = rWorld + .55;
+            auto ptB = [&](double lx, double ly, double zOff) -> models::Point {
+                const double wx = cx + lx * ca - ly * sa;
+                const double wy = cy + lx * sa + ly * ca;
+                return {float(wx), float(wy), padZ(wx, wy, zOff)};
+            };
+            // Top bridge deck concrete apron + asphalt roadway
+            squarePad(halfSpan, -.008, {.38f, .44f, .46f, 1}, chunkYaw);
+            squarePad(rWorld + .05, -.003, {.16f, .20f, .23f, 1}, chunkYaw);
+            // 4 thick vertical bridge fascia girders dropping 1.1 m below deck (creating crisp tunnel portal openings)
+            const double soffit = -.56;
+            const std::array<std::pair<double, double>, 4> corners = {
+                {{-halfSpan, -halfSpan}, {halfSpan, -halfSpan}, {halfSpan, halfSpan}, {-halfSpan, halfSpan}}};
+            for (int f = 0; f < 4; ++f)
+            {
+                const auto &c0 = corners[size_t(f)];
+                const auto &c1 = corners[size_t((f + 1) % 4)];
+                const models::Point p0t = ptB(c0.first, c0.second, -.005);
+                const models::Point p1t = ptB(c1.first, c1.second, -.005);
+                const models::Point p0b = ptB(c0.first, c0.second, soffit);
+                const models::Point p1b = ptB(c1.first, c1.second, soffit);
+                const float dx = p1t.x - p0t.x, dy = p1t.y - p0t.y;
+                const float dl = (std::max)(.01f, std::hypot(dx, dy));
+                const models::Point fn{dy / dl, -dx / dl, 0.f};
+                const auto beamCol = (f % 2 == 0) ? std::array<float, 4>{.34f, .40f, .43f, 1}
+                                                  : std::array<float, 4>{.23f, .28f, .32f, 1};
+                triangle({p0t, p1t, p1b}, {fn, fn, fn}, beamCol);
+                triangle({p0t, p1b, p0b}, {fn, fn, fn}, beamCol);
+            }
         }
         else
         {
-            // Flush square sub-base beneath CQ04B 3D junc_cross_*/junc_tee_* modules so approach edges never gap.
+            // Subtle inset sub-base beneath 1:1 CQ04B 3D junc_cross_*/junc_tee_* modules (never peeking past curbs).
+            const auto axis = world::SurfaceGeometry::TransformDirection(
+                {std::cos(inter.mainAxisYaw), std::sin(inter.mainAxisYaw), 0}, inter.frame, chunk.frame);
+            const double chunkYaw = std::atan2(axis.y, axis.x);
             const std::array<float, 4> apronCol =
                 inter.maxLanes >= 4 ? std::array<float, 4>{.38f, .43f, .43f, 1}
                                     : std::array<float, 4>{.33f, .38f, .39f, 1};
-            squarePad(rWorld + 0.60, -.006, apronCol, inter.mainAxisYaw);
-            squarePad(rWorld + 0.10, .002, {.16f, .2f, .23f, 1}, inter.mainAxisYaw);
+            squarePad((std::max)(1.0, rWorld - 0.15), -.012, apronCol, chunkYaw);
+            squarePad((std::max)(0.8, rWorld - 0.35), -.008, {.16f, .2f, .23f, 1}, chunkYaw);
         }
     }
     model->count = std::uint32_t(model->parts.size());
@@ -3339,6 +3999,14 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
     models::Point scale = {float(structure.sizeMeters.x / 2 / (asset.maximum.x - asset.minimum.x)),
                            float(structure.sizeMeters.y / 2 / (asset.maximum.y - asset.minimum.y)),
                            float(structure.sizeMeters.z / 2 / (asset.maximum.z - asset.minimum.z))};
+    if (structure.form == world::ContentForm::Rock)
+    {
+        // Keep natural boulder proportions without extreme non-uniform UV/mesh stretching.
+        const float avgS = (scale.x + scale.y + scale.z) / 3.f;
+        scale.x = std::clamp(scale.x, avgS * 0.72f, avgS * 1.28f);
+        scale.y = std::clamp(scale.y, avgS * 0.72f, avgS * 1.28f);
+        scale.z = std::clamp(scale.z, avgS * 0.65f, avgS * 1.22f);
+    }
     auto x = world::SurfaceGeometry::TransformDirection({std::cos(structure.yaw), std::sin(structure.yaw), 0},
                                                         structure.frame, origin);
     auto y = world::SurfaceGeometry::TransformDirection(
@@ -3370,13 +4038,15 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
     {
         palette.body = {.42f, .65f, .65f, 1};
     }
+    const bool isLandingPad = structure.form == world::ContentForm::Scenery &&
+                              structure.variant == unsigned(models::SceneryType::LandingPad);
     float width = float((structure.sizeMeters.x + structure.sizeMeters.y) * 9);
     auto occludes = [&](Vector2 focus) {
         return screen.y > focus.y - 12 && focus.y > screen.y - float(structure.sizeMeters.z * 22) - 20 &&
                std::fabs(screen.x - focus.x) < width;
     };
-    bool shouldFade = occludes(playerScreen);
-    if (!shouldFade && structure.regionId == "frontier")
+    bool shouldFade = !isLandingPad && occludes(playerScreen);
+    if (!shouldFade && !isLandingPad && structure.regionId == "frontier")
     {
         const auto &ch = GameLevels::Chapter();
         const auto &cs = ch.GetState();
@@ -3389,7 +4059,7 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
             }
         }
     }
-    if (!shouldFade)
+    if (!shouldFade && !isLandingPad)
     {
         if (const auto *party = Game::Get().SurfaceParty())
         {
@@ -3427,6 +4097,28 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
                              foundation, (px + py) * 36, palette, nullptr, float(p.z / 2));
     }
     Drawing::DrawModel3D(model, baseScreen, scale, transform, (px + py) * 36, palette, nullptr, float(p.z / 2));
+    if (isLandingPad)
+    {
+        const float half = float((std::max)(structure.sizeMeters.x, structure.sizeMeters.y) * .225);
+        const float c = std::cos(transform.yaw), s = std::sin(transform.yaw);
+        const auto &beacon = models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon);
+        for (float sx : {-1.f, 1.f})
+        {
+            for (float sy : {-1.f, 1.f})
+            {
+                const Vector2 corner{px + c * (sx * half) - s * (sy * half),
+                                     py + s * (sx * half) + c * (sy * half)};
+                Drawing::DrawProp(beacon, corner, {.85f, .85f, .85f}, {}, transform.yaw, float(p.z / 2));
+            }
+        }
+        Drawing::AddPointLight({px, py}, float(p.z / 2) + 1.4f, 7.5f, {.28f, .88f, 1.f}, .95f);
+        if (!Game::Get().GetState().aircraft.mounted &&
+            world::SurfaceGeometry::Distance(session.Planet().radiusMeters, session.Pose().origin,
+                                             structure.frame.origin) < 28.)
+        {
+            Drawing::DrawInteractionMarker({px, py}, "공용 비행체 탑승 구역", {.32f, .92f, 1.f});
+        }
+    }
 }
 void DrawPlanetTraffic(const world::SurfaceSession &session)
 {
@@ -3437,6 +4129,27 @@ void DrawPlanetTraffic(const world::SurfaceSession &session)
     }
     const auto frustum = ScreenFrustum::Current();
     const auto &state = Game::Get().GetState();
+    struct TrafficAltTrack
+    {
+        double alt = 0.;
+        double lastTime = -10.;
+    };
+    static std::unordered_map<std::uint64_t, TrafficAltTrack> smoothedGroundAlt;
+    const double nowTime = double(state.animationTimeSeconds);
+    if (smoothedGroundAlt.size() > 256)
+    {
+        for (auto it = smoothedGroundAlt.begin(); it != smoothedGroundAlt.end();)
+        {
+            if (std::abs(nowTime - it->second.lastTime) > 2.0)
+            {
+                it = smoothedGroundAlt.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
     for (const auto &actor : traffic->State().actors)
     {
         if (actor.city >= 0 || traffic->Outside(actor, state, session, 80))
@@ -3447,7 +4160,20 @@ void DrawPlanetTraffic(const world::SurfaceSession &session)
         ground.altitudeMeters -= actor.altitudeMeters;
         if (!actor.airborne)
         {
-            ground.altitudeMeters = session.Stream().Contact(ground).heightMeters;
+            const double targetAlt = session.Stream().Contact(ground).heightMeters;
+            auto &entry = smoothedGroundAlt[actor.id];
+            const double dtAlt = (entry.lastTime >= 0.) ? std::clamp(nowTime - entry.lastTime, 0., 0.1) : 0.;
+            if (entry.lastTime < 0. || std::abs(entry.alt - targetAlt) > 2.5)
+            {
+                entry.alt = targetAlt;
+            }
+            else if (dtAlt > 0.)
+            {
+                const double alpha = 1. - std::exp(-14. * dtAlt);
+                entry.alt += (targetAlt - entry.alt) * alpha;
+            }
+            entry.lastTime = nowTime;
+            ground.altitudeMeters = entry.alt;
         }
         const auto local = session.Local(ground);
         const float height = float(local.z / 2);
@@ -3480,7 +4206,7 @@ void DrawPlanetTraffic(const world::SurfaceSession &session)
             {
                 palette = VehicleWreck::Appearance(VehicleWreck::Opacity(actor.wreckSeconds, true));
             }
-            Drawing::DrawWorldVehicle(position, 3.3f, 1, models::VehicleType(actor.id % 4), palette,
+            Drawing::DrawWorldVehicle(position, 0.f, 1, models::VehicleType(actor.id % 4), palette,
                                       float(actor.speedMeters / 20), yaw, actor.health <= 0);
         }
         renderqueue::PopMatrix();
@@ -3563,6 +4289,39 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
         terminal(site.contact, site.task == 2 ? "현장 기록 제출" : "선택 의뢰",
                  site.task != 1 && site.task != 3);
         terminal(site.target, PlanetCommunity::ZoneTaskName(site, planetPtr), site.task == 1);
+    }
+    for (const auto &drv : community->TransientDrivers())
+    {
+        if (!withinDrawRange(drv.position) || (drv.health <= 0 && drv.corpseSeconds >= 25.f))
+        {
+            continue;
+        }
+        const auto p = session.Local(drv.position);
+        const Vector2 position{float(p.x / 2), float(p.y / 2)};
+        const float height = float(p.z / 2);
+        if (!frustum.Visible(Drawing::WorldToScreen(position.x, position.y, height * WorldCamera::IsoZScale()), 160,
+                             160, 200, 140))
+        {
+            continue;
+        }
+        const float yaw =
+            float(std::atan2(world::SurfaceGeometry::Dot(drv.heading, session.Origin().forward),
+                             world::SurfaceGeometry::Dot(drv.heading, session.Origin().right)));
+        renderqueue::PushMatrix();
+        renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
+        const bool armed = drv.reaction == EjectedDriver::Reaction::ArmedRetaliate;
+        const bool melee = drv.reaction == EjectedDriver::Reaction::MeleeRetaliate;
+        const ColorRGBA coat = drv.hitFlash > 0.f ? ColorRGBA(1.f, .3f, .25f)
+                               : armed            ? ColorRGBA(.78f, .30f, .20f)
+                               : melee            ? ColorRGBA(.78f, .52f, .22f)
+                                                  : ColorRGBA(.36f + float(drv.appearance % 4) * .08f, .52f, .64f);
+        Drawing::DrawPerson(position, coat, false,
+                            armed ? models::CharacterType::HeavyCombat : types[size_t(drv.appearance % 4)],
+                            drv.speed > .1f, yaw, models::Gender(drv.appearance % 2),
+                            models::HairStyle((drv.appearance >> 8) % size_t(models::HairStyle::Count)), armed,
+                            drv.muzzleFlash, drv.health <= 0, drv.speed / 2.f, -1.f, &drv.motion, nullptr,
+                            drv.meleeSeconds);
+        renderqueue::PopMatrix();
     }
     // CQ-04 C2: Render visible doorway markers and color-coded facility signs on all nearby enterable
     // urban facilities (within 46m) so players can identify Market / Clinic / Workshop / CivicHall at a glance.
@@ -3699,7 +4458,8 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
     person(0, kMaraPosition, {.48f, .4f, .64f}, models::CharacterType::Medic, false, .7854f,
            models::Gender::Female, models::HairStyle::Bun, CivicJustice::State().landmarkHealth[1] <= 0,
            "마라");
-    if (GameLevels::Chapter().GetState().kainJoined && !Game::Get().SurfaceParty())
+    if (GameLevels::Chapter().GetState().kainJoined &&
+        (!Game::Get().SurfaceParty() || !Game::Get().SurfaceParty()->Joined(CompanionId::Kain)))
     {
         person(0, kCityKainPosition, {.38f, .53f, .66f}, models::CharacterType::Guard, false, .7854f,
                models::Gender::Male, models::HairStyle::Buzz, CivicJustice::State().landmarkHealth[2] <= 0,
@@ -3867,14 +4627,28 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
                           cities->Yaw(session, city, module.yaw), module.altitude);
         renderqueue::PopMatrix();
     };
-    for (const auto &module : FacilityApproaches::Get().modules)
+    const auto cityUsesLegacyRoads = [&](int city) {
+        if (!planetPtr || !planetPtr->cityCores || city < 0 || city >= Overworld::kCityCount)
+        {
+            return true;
+        }
+        const auto *core = planetPtr->cityCores->Find(Overworld::Cities()[size_t(city)].id);
+        return !(core && core->roads.empty());
+    };
+    if (cityUsesLegacyRoads(0))
     {
-        drawWalkway(module, 0);
+        for (const auto &module : FacilityApproaches::Get().modules)
+        {
+            drawWalkway(module, 0);
+        }
     }
     const auto &infrastructure = CityInfrastructure::Get();
     for (size_t i = 0; i < infrastructure.modules.size(); ++i)
     {
-        drawWalkway(infrastructure.modules[i], infrastructure.moduleCities[i]);
+        if (cityUsesLegacyRoads(infrastructure.moduleCities[i]))
+        {
+            drawWalkway(infrastructure.modules[i], infrastructure.moduleCities[i]);
+        }
     }
     const CityInfrastructureSite *nearestInfrastructure = nullptr;
     size_t infrastructureRole = 0;
@@ -3882,7 +4656,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
     for (size_t i = 0; i < infrastructure.sites.size(); ++i)
     {
         const auto &site = infrastructure.sites[i];
-        if (site.access != InfrastructureAccess::Connected)
+        if (site.access != InfrastructureAccess::Connected || !cityUsesLegacyRoads(site.city))
         {
             continue;
         }
@@ -3942,10 +4716,19 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         if (facility.hasInterior)
         {
-            if (const auto pad = place(0, CityFacilities::StandingPoint(facility)))
+            if (cityUsesLegacyRoads(0))
             {
-                Drawing::DrawHologramStrip({float(pad->x / 2), float(pad->y / 2)}, local, .3f,
-                                           {.3f, .8f, .85f}, .07f);
+                if (const auto pad = place(0, CityFacilities::StandingPoint(facility)))
+                {
+                    Drawing::DrawHologramStrip({float(pad->x / 2), float(pad->y / 2)}, local, .3f,
+                                               {.3f, .8f, .85f}, .07f);
+                }
+            }
+            else
+            {
+                const float yaw = cities->Yaw(session, 0, std::atan2(facility.outward.y, facility.outward.x));
+                const Vector2 padLocal{local.x + std::cos(yaw) * .75f, local.y + std::sin(yaw) * .75f};
+                Drawing::DrawHologramStrip(padLocal, local, .3f, {.3f, .8f, .85f}, .07f);
             }
         }
         if (!Game::Get().IsQuestInteraction(facility.target))
@@ -4002,11 +4785,37 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
 void DrawPlanetParty(const world::SurfaceSession &session)
 {
     const auto *party = Game::Get().SurfaceParty();
-    if (!party || Game::Get().GetState().car.mounted)
+    if (!party || Game::Get().GetState().car.mounted || Game::Get().GetState().aircraft.mounted)
     {
         return;
     }
     const auto &members = party->State().members;
+    // Deduplicate quest markers across Ria & Kain so only the single closest eligible companion shows one tooltip.
+    int primaryQuestMember = -1;
+    float bestQuestDist = 28.f;
+    if (!GameLevels::Chapter().IsActive())
+    {
+        for (size_t i = 0; i < members.size(); ++i)
+        {
+            const auto &m = members[i];
+            if (!m.joined || m.place != CompanionPlace::Surface || m.combat.health <= 0)
+            {
+                continue;
+            }
+            if (!Game::Get().IsQuestInteraction(i == 0 ? InteractionTarget::Lia : InteractionTarget::Kain))
+            {
+                continue;
+            }
+            auto local = session.Local(m.position);
+            const float d = Game::Distance({float(local.x / 2), float(local.y / 2)},
+                                           Game::Get().GetState().playerPosition);
+            if (d < bestQuestDist)
+            {
+                bestQuestDist = d;
+                primaryQuestMember = int(i);
+            }
+        }
+    }
     for (size_t i = 0; i < members.size(); ++i)
     {
         const auto &m = members[i];
@@ -4018,31 +4827,30 @@ void DrawPlanetParty(const world::SurfaceSession &session)
         }
         auto local = session.Local(m.position);
         Vector2 position{float(local.x / 2), float(local.y / 2)};
-        float yaw = float(std::atan2(world::SurfaceGeometry::Dot(m.heading, session.Origin().forward),
-                                     world::SurfaceGeometry::Dot(m.heading, session.Origin().right)));
+        const float headingYaw = float(std::atan2(world::SurfaceGeometry::Dot(m.heading, session.Origin().forward),
+                                                  world::SurfaceGeometry::Dot(m.heading, session.Origin().right)));
+        const bool armed = m.combat.engaged && m.combat.health > 0;
+        const float yaw = armed ? m.combat.aimYaw : headingYaw;
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -float(local.z / 2) * WorldCamera::IsoZScale(), float(local.z / 2) * (1296.f / 44));
         Drawing::DrawPerson(position, i == 0 ? ColorRGBA(.9f, .58f, .3f) : ColorRGBA(.38f, .53f, .66f), false,
                             i == 0 ? models::CharacterType::Engineer : models::CharacterType::Guard,
                             m.walking, yaw, i == 0 ? models::Gender::Female : models::Gender::Male,
                             i == 0 ? models::HairStyle::Ponytail : models::HairStyle::Buzz,
-                            m.combat.engaged && m.combat.health > 0, m.combat.muzzleFlash,
+                            armed, m.combat.muzzleFlash,
                             m.combat.health <= 0, 0, -1, &m.motion, &m.combat.support);
         const float playerDist = Game::Distance(position, Game::Get().GetState().playerPosition);
         const bool frontierCompare = m.combat.health > 0 && Game::Get().CanCompleteMission(MissionId::Frontier);
-        const bool isQuest =
-            m.combat.health > 0 &&
-            Game::Get().IsQuestInteraction(i == 0 ? InteractionTarget::Lia : InteractionTarget::Kain);
         if (playerDist < 4)
         {
             auto at = Drawing::WorldToScreen(position.x, position.y, 62);
             Drawing::DrawLabel(at.x - 20, at.y, i == 0 ? "리아" : "카인");
         }
-        if (isQuest && playerDist < 28)
+        if (int(i) == primaryQuestMember)
         {
             const char *markerLabel = frontierCompare ? (i == 0 ? "리아 / 세 현장 기록 대조 [E]"
                                                                 : "카인 / 세 현장 기록 대조 [E]")
-                                                      : (i == 0 ? "리아" : "카인");
+                                                      : (i == 0 ? "리아 [E]" : "카인 [E]");
             Drawing::DrawInteractionMarker(
                 position, markerLabel, frontierCompare ? ColorRGBA(1.f, .84f, .34f) : ColorRGBA(.4f, .9f, .85f));
         }
@@ -4281,6 +5089,10 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
     }
     for (size_t i = 0; i < state.survivors.size(); ++i)
     {
+        const auto survivorType = i % 3 ? models::CharacterType::Engineer : models::CharacterType::Explorer;
+        const auto survivorGender = i % 2 ? models::Gender::Female : models::Gender::Male;
+        const auto survivorHair = models::HairStyle(i % 6);
+        const ColorRGBA survivorCoat{.65f, .69f, .51f};
         const bool barricadeInjured = !state.escortStarted && !state.convoyRescued && (i == 0 || i == 1);
         const bool pocketTrapped =
             !state.escortStarted && !state.convoyRescued && i >= 2 && state.surveyMarkers <= int(i - 2);
@@ -4298,9 +5110,9 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                     Drawing::DrawEllipse(ringScr.x, ringScr.y, 28.f * pulse, 14.f * pulse, {1.f, .32f, .24f, .30f});
                     Drawing::DrawGlow(ringScr, 20.f * pulse, {1.f, .46f, .22f, .48f});
                 }
-                Drawing::DrawPerson(*point, {.68f, .52f, .44f}, false, models::CharacterType::Explorer, false,
+                Drawing::DrawPerson(*point, survivorCoat, false, survivorType, false,
                                     surface.Yaw(state.survivors[i].facing.yaw),
-                                    i % 2 ? models::Gender::Female : models::Gender::Male, models::HairStyle(i % 6),
+                                    survivorGender, survivorHair,
                                     false, 0.f, true);
                 const auto at = Drawing::WorldToScreen(point->x, point->y, 46.f);
                 Drawing::DrawLabel(at.x - 40.f, at.y,
@@ -4311,9 +5123,8 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         }
         else
         {
-            person(state.survivors[i], i % 3 ? models::CharacterType::Engineer : models::CharacterType::Explorer,
-                   i % 2 ? models::Gender::Female : models::Gender::Male, models::HairStyle(i % 6),
-                   {.65f, .69f, .51f}, i == 0 ? "운송대 생존자" : "", false);
+            person(state.survivors[i], survivorType, survivorGender, survivorHair,
+                   survivorCoat, i == 0 ? "운송대 생존자" : "", false);
         }
     }
     for (size_t i = 0; i < state.scrappers.size(); ++i)
@@ -4339,7 +5150,9 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
     // Render open-world Frontier threats (rogue generator drones, convoy raiders, escort ambushers).
     for (const auto &threat : state.frontierThreats)
     {
-        if (!threat.active || threat.health <= 0)
+        const bool drone = threat.kind == FrontierThreatKind::RogueDrone;
+        const float age = Game::Get().GetState().animationTimeSeconds - threat.damagedAt;
+        if ((!threat.active || threat.health <= 0) && (!drone || threat.health > 0 || age > 1.1f))
         {
             continue;
         }
@@ -4351,18 +5164,22 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         const float z = height(threat.position);
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44));
-        if (threat.kind == FrontierThreatKind::RogueDrone)
+        if (drone)
         {
-            const float hover = 16.f + std::sin(threat.patrolPhase * 2.f) * 4.f;
-            const auto groundScr = Drawing::WorldToScreen(p->x, p->y, 0.f);
-            Drawing::DrawSoftShadow(groundScr, 16.f, 7.f, .45f);
-            models::Transform3D droneTransform;
-            droneTransform.position.z = hover / WorldCamera::IsoZScale();
-            droneTransform.yaw = surface.Yaw(threat.yaw);
-            Drawing::DrawModel3D(models::ModelLibrary::Aircraft(models::AircraftType::Survey), groundScr,
-                                 {.23f, .23f, .23f},
-                                 droneTransform, (p->x + p->y) * 36.f,
-                                 {{.22f, .26f, .30f, 1}, {.46f, .52f, .58f, 1}, {1.f, .58f, .18f, 1}});
+            encounters::EncounterEnemy appearance;
+            appearance.kind = encounters::EncounterEnemyKind::Drone;
+            appearance.yaw = surface.Yaw(threat.yaw);
+            appearance.health = threat.health;
+            appearance.attackedAt = threat.attackedAt;
+            appearance.damagedAt = threat.damagedAt;
+            appearance.fireCooldown = threat.fireCooldown;
+            appearance.alertSeconds = threat.walking ? 0.f : 1.f;
+            DrawFieldCombatant(appearance, *p, {.76f,.64f,.46f});
+            if (threat.health <= 0)
+            {
+                renderqueue::PopMatrix();
+                continue;
+            }
             const auto lbl = Drawing::WorldToScreen(p->x, p->y, 78.f);
             Drawing::DrawLabel(lbl.x - 42.f, lbl.y, "오작동 정비 드론", {1.f, .76f, .36f});
         }
@@ -4458,7 +5275,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                                      (wp->x + wp->y) * 36.f, {});
             }
         }
-        if (const auto *gorgeRock = models::ModelLibrary::ColonyV4("prop_rock_arid_v4"))
+        if (const auto *gorgeRock = models::ModelLibrary::ColonyV4("prop_rock_erma_v4"))
         {
             constexpr struct
             {
@@ -4583,19 +5400,98 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         glow({9.5f, 13.5f}, 35, 18, {1, .82f, .5f});
         glow({24.5f, 21.6f}, 37, 26, {1, .82f, .5f});
     }
-    for (const auto &clue : level.Interactions())
+    // Show tooltips cleanly in linear quest order without overlapping piles; hide completed optional
+    // conversation tooltips while keeping E interaction available.
+    auto optionalDone = [&](ChapterAction action) {
+        const char *id = action == ChapterAction::RiaTalk    ? "chapter1/followup/ria"
+                         : action == ChapterAction::KainTalk ? "chapter1/followup/kain"
+                                                             : nullptr;
+        if (!id)
+        {
+            return false;
+        }
+        const auto &scenes = Game::Get().GetState().dialogue.scenes;
+        auto it = scenes.find(id);
+        return it != scenes.end() && it->second.phase == DialoguePhase::Completed;
+    };
+    const auto playerLocal = surface.Local(Game::Get().GetState().playerPosition);
+    ChapterInteraction nearestAct{};
+    const bool hasNearestAct = level.NearestInteraction(nearestAct);
+    const auto clues = level.Interactions();
+    const ChapterInteraction *chosen = nullptr;
+    int chosenRank = 999;
+    float chosenDist = 1.e9f;
+    for (const auto &clue : clues)
     {
-        if (clue.action == ChapterAction::Exit || clue.action == ChapterAction::ConvoySupply)
+        if (clue.action == ChapterAction::Exit || clue.action == ChapterAction::ConvoySupply ||
+            optionalDone(clue.action))
         {
             continue;
         }
-        if (auto p = surface.Project(clue.position))
+        const float dist = Game::Distance(playerLocal, clue.position);
+        const bool isOpt = ChapterOneLevel::IsOptionalConversation(clue.action) ||
+                           clue.action == ChapterAction::PortableLight ||
+                           clue.action == ChapterAction::Vehicle ||
+                           clue.action == ChapterAction::DetailLedger;
+        if (isOpt && dist > 6.5f)
         {
-            float z = height(clue.position);
+            continue;
+        }
+        int rank = isOpt ? 40 : 10;
+        if (hasNearestAct && nearestAct.action == clue.action &&
+            Game::Distance(nearestAct.position, clue.position) < .5f)
+        {
+            rank = 0;
+        }
+        else if (clue.action == ChapterAction::CompareRecords)
+        {
+            rank = 5;
+        }
+        else if (clue.action == ChapterAction::Generator || clue.action == ChapterAction::IsolateLine)
+        {
+            rank = 11;
+        }
+        else if (clue.action == ChapterAction::Kain)
+        {
+            rank = 12;
+        }
+        else if (clue.action == ChapterAction::Receiver)
+        {
+            rank = state.convoyBriefed ? 13 : 20;
+        }
+        else if (clue.action == ChapterAction::SurveyOne || clue.action == ChapterAction::SurveyTwo ||
+                 clue.action == ChapterAction::SurveyThree || clue.action == ChapterAction::Escort)
+        {
+            rank = 14;
+        }
+        else if (clue.action == ChapterAction::TradeProof)
+        {
+            rank = 15;
+        }
+        else if (clue.action == ChapterAction::Scrappers)
+        {
+            rank = state.tradeProofFound ? 16 : 22;
+        }
+        else if (clue.action == ChapterAction::Ledger)
+        {
+            rank = 17;
+        }
+        if (rank < chosenRank || (rank == chosenRank && dist < chosenDist))
+        {
+            chosenRank = rank;
+            chosenDist = dist;
+            chosen = &clue;
+        }
+    }
+    if (chosen)
+    {
+        if (auto p = surface.Project(chosen->position))
+        {
+            float z = height(chosen->position);
             renderqueue::PushMatrix();
             renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44));
-            Drawing::DrawInteractionMarker(*p, clue.label,
-                                           ChapterOneLevel::IsOptionalConversation(clue.action)
+            Drawing::DrawInteractionMarker(*p, chosen->label,
+                                           ChapterOneLevel::IsOptionalConversation(chosen->action)
                                                ? ColorRGBA(.4f, .85f, .8f)
                                                : ColorRGBA(.9f, .78f, .4f));
             renderqueue::PopMatrix();
@@ -4762,10 +5658,11 @@ void PlanetScene::Draw()
     }
     unsigned uploads = 0;
     // Small, bounded safety patch is always available while CPU chunks or GPU uploads catch up.
+    const double fallbackRecenter = (std::max)(48., terrainView.radiusMeters * .30);
     if (!d.fallback ||
         world::SurfaceGeometry::Distance(session->Planet().radiusMeters, d.fallbackFrame.origin,
-                                         terrainView.center) > 16 ||
-        std::abs(d.fallbackRadius - terrainView.radiusMeters) > 1)
+                                         terrainView.center) > fallbackRecenter ||
+        std::abs(d.fallbackRadius - terrainView.radiusMeters) > (std::max)(2., terrainView.radiusMeters * .08))
     {
         world::SurfaceChunk coarse;
         coarse.frame = world::SurfaceGeometry::Frame(terrainView.center);
@@ -4814,7 +5711,7 @@ void PlanetScene::Draw()
                                float(session->Local(session->Pose().origin).z / 2) * WorldCamera::IsoZScale());
     auto &backend = GameRenderer::Get().Backend();
     backend.BeginModels();
-    DrawSurfaceModel(*d.fallback, d.fallbackFrame, *session, -.08f);
+    DrawSurfaceModel(*d.fallback, d.fallbackFrame, *session, -3.4f);
     for (const auto &chunk : visible)
     {
         auto it = d.meshes.find(chunk->key);
@@ -4922,6 +5819,12 @@ void PlanetScene::Draw()
                 {
                     continue;
                 }
+                if (road.kind == world::StreetKind::Underpass || road.kind == world::StreetKind::UnderpassRamp)
+                {
+                    // SurfaceModel owns the full 3D sunken concrete box-culvert, retaining walls, and dark tunnel
+                    // asphalt for underpasses; skip duplicate surface road modules so there is zero Z-fighting.
+                    continue;
+                }
                 const models::Model *roadMod = nullptr;
                 if (road.kind == world::StreetKind::PedestrianPlaza)
                 {
@@ -4976,7 +5879,7 @@ void PlanetScene::Draw()
                     const float bx = float(pb.x * .5), by = float(pb.y * .5), bz = float(pb.z * .5);
                     const float mx = (ax + bx) * .5f, my = (ay + by) * .5f, mz = (az + bz) * .5f;
                     const float segLenW = std::hypot(bx - ax, by - ay);
-                    if (segLenW < 0.35f || std::fabs(bz - az) > segLenW * 0.45f)
+                    if (segLenW < 0.10f || std::fabs(bz - az) > segLenW * 0.85f)
                     {
                         continue;
                     }
@@ -4992,8 +5895,11 @@ void PlanetScene::Draw()
                     const float nx = -dy, ny = dx;
                     const float targetW = float((road.widthMeters + road.sidewalkMeters * 2.) * .5);
                     const float scaleY = targetW / spanY;
-                    // Overlap endpoints slightly (0.30 world units) and pitch along slope so bends & junctions never gap.
-                    const float padEnd = (i == 1 || i + 1 == road.points.size()) ? 0.40f : 0.12f;
+                    // Keep road endpoint pad minimal (0.04 world units = 8cm; 0 for plazas) so 1:1 junction
+                    // ports and guardrails mate flush without poking into crosswalks or roundabouts.
+                    const float padEnd = road.kind == world::StreetKind::PedestrianPlaza
+                                             ? 0.f
+                                             : ((i == 1 || i + 1 == road.points.size()) ? 0.04f : 0.06f);
                     const float totalLen = segLenW + padEnd * 2.f;
                     const int tiles = (std::max)(1, int(std::round(totalLen / spanX)));
                     const float stepW = totalLen / float(tiles);
@@ -5064,24 +5970,34 @@ void PlanetScene::Draw()
                 }
                 if (inter.control == world::IntersectionControl::Roundabout)
                 {
-                    const auto *rb = (inter.radiusMeters >= 15. && mRound2) ? mRound2 : mRound1;
-                    if (rb && rb->resourceId)
+                    using G = world::SurfaceGeometry;
+                    const auto rbAxis = G::TransformDirection(
+                        {std::cos(inter.mainAxisYaw), std::sin(inter.mainAxisYaw), 0}, inter.frame, session->Origin());
+                    const float rbYaw = float(std::atan2(rbAxis.y, rbAxis.x));
+                    const bool isRuralRoundabout = inter.id.find("hwy.inter.") != std::string::npos;
+                    if (!isRuralRoundabout)
                     {
-                        const auto &rbRes = models::ResourceAssets::Get(rb->resourceId);
-                        const float rbSpan = (std::max)(1.f, rbRes.maximum.x - rbRes.minimum.x);
-                        const float s = (rW * 2.f) / rbSpan;
-                        Drawing::DrawProp(*rb, {px, py}, {s, s, 1.f}, {}, float(inter.mainAxisYaw), pz + 0.002f);
+                        // Draw urban CQ-04B roundabout modules at exact 1:1 scale so 2-lane (26.0m port, 12.8m road)
+                        // and 1-lane (18.5m port, 6.0m road) entry arms mate flush with connecting roads.
+                        // Built-in central island lighting pole is part of the model (no duplicate mPlanter).
+                        const auto *rb = (inter.radiusMeters >= 15. && mRound2) ? mRound2 : mRound1;
+                        if (rb && rb->resourceId)
+                        {
+                            Drawing::DrawProp(*rb, {px, py}, {1.f, 1.f, 1.f}, {}, rbYaw, pz + 0.002f);
+                        }
                     }
-                    if (mPlanter && inter.islandRadiusMeters > 1.5)
+                    else if (mPlanter && inter.islandRadiusMeters > 1.5)
                     {
-                        Drawing::DrawProp(*mPlanter, {px, py}, {1.f, 1.f, 1.f}, {}, float(inter.mainAxisYaw), pz + 0.04f);
+                        // Rural armless circular roundabout: clean central planter on procedural circular island.
+                        Drawing::DrawProp(*mPlanter, {px, py}, {1.f, 1.f, 1.f}, {}, rbYaw, pz + 0.04f);
                     }
-                    if (mYield)
+                    if (mYield && !isRuralRoundabout)
                     {
+                        const float yieldDist = (inter.radiusMeters >= 15.f ? 26.0f : 18.5f) * .5f;
                         for (int arm = 0; arm < 4; arm += 2)
                         {
-                            const float ang = float(inter.mainAxisYaw) + float(arm) * (kPi * .5f);
-                            const Vector2 yp{px + std::cos(ang) * (rW * 1.08f), py + std::sin(ang) * (rW * 1.08f)};
+                            const float ang = rbYaw + float(arm) * (kPi * .5f);
+                            const Vector2 yp{px + std::cos(ang) * yieldDist, py + std::sin(ang) * yieldDist};
                             Drawing::DrawProp(*mYield, yp, {1.f, 1.f, 1.f}, {}, ang + kPi, pz + 0.04f);
                         }
                     }
@@ -5090,51 +6006,42 @@ void PlanetScene::Draw()
                 {
                     const double distToPlayer =
                         world::SurfaceGeometry::Distance(planetRadius, playerWorld, inter.center);
-                    if (distToPlayer < inter.radiusMeters + 18.)
+                    if (inter.underpassBelow && distToPlayer < inter.radiusMeters + 24.)
                     {
-                        renderqueue::PushMatrix();
-                        renderqueue::Translate(0, -pz * WorldCamera::IsoZScale(), pz * (1296.f / 44.f));
-                        const float ang = float(inter.mainAxisYaw);
-                        const Vector2 d{std::cos(ang), std::sin(ang)};
-                        const Vector2 n{-d.y, d.x};
-                        const ColorRGBA guideCol = inter.underpassBelow ? ColorRGBA(.22f, .92f, 1.f, .85f)
-                                                                        : ColorRGBA(.95f, .82f, .28f, .85f);
-                        for (float side : {-1.f, 1.f})
-                        {
-                            const Vector2 a{px - d.x * rW + n.x * (rW * .55f * side),
-                                            py - d.y * rW + n.y * (rW * .55f * side)};
-                            const Vector2 b{px + d.x * rW + n.x * (rW * .55f * side),
-                                            py + d.y * rW + n.y * (rW * .55f * side)};
-                            Drawing::DrawHologramStrip(a, b, .14f, guideCol, .14f);
-                        }
-                        renderqueue::PopMatrix();
+                        // Subtle recessed portal illumination beneath the bridge overhang (no floating hologram lines on top of surface road).
+                        Drawing::AddPointLight({px, py}, pz - 1.6f, rW * 1.4f, {.30f, .86f, .96f}, .95f);
                     }
                 }
                 else
                 {
                     const models::Model *juncMod = nullptr;
-                    int lanesX = 2, lanesY = 2;
+                    int lanesX = int(inter.lanesX > 0 ? inter.lanesX : 2);
+                    int lanesY = int(inter.lanesY > 0 ? inter.lanesY : 2);
                     if (inter.arms < 3)
                         continue;
                     if (inter.arms == 3)
                     {
                         lanesX = inter.maxLanes >= 4 && mTee4x2 ? 4 : 2;
+                        lanesY = 2;
                         juncMod = lanesX == 4 ? mTee4x2 : mTee2x2;
                     }
-                    else if (inter.maxLanes >= 6)
+                    else if (lanesX >= 6 || inter.maxLanes >= 6)
                     {
                         lanesX = 6;
-                        lanesY = inter.radiusMeters >= 13.0 && mCross6x6 ? 6 : 4;
+                        lanesY = (lanesY >= 6 && mCross6x6) ? 6 : 4;
                         juncMod = lanesY == 6 ? mCross6x6 : mCross6x4;
                     }
-                    else if (inter.maxLanes >= 4)
+                    else if (lanesX >= 4 || inter.maxLanes >= 4)
                     {
                         lanesX = 4;
-                        lanesY = inter.radiusMeters >= 9.5 && mCross4x4 ? 4 : 2;
+                        lanesY = (lanesY >= 4 && mCross4x4) ? 4 : 2;
                         juncMod = lanesY == 4 ? mCross4x4 : mCross4x2;
                     }
                     else
+                    {
+                        lanesX = lanesY = 2;
                         juncMod = mCross2x2;
+                    }
                     if (!juncMod || !juncMod->resourceId)
                         continue;
                     using G = world::SurfaceGeometry;
@@ -5143,18 +6050,50 @@ void PlanetScene::Draw()
                     const auto axis = G::TransformDirection({std::cos(localYaw), std::sin(localYaw), 0},
                                                             inter.frame, session->Origin());
                     const float yaw = float(std::atan2(axis.y, axis.x));
-                    const auto &jRes = models::ResourceAssets::Get(juncMod->resourceId);
-                    const float sx = (rW * 2.f) / (std::max)(1.f, jRes.maximum.x - jRes.minimum.x);
-                    const float sy = (rW * 2.f) / (std::max)(1.f, jRes.maximum.y - jRes.minimum.y);
+                    // Draw CQ-04B intersection modules at exact 1:1 scale (zero asymmetric stretching/shrinking).
+                    constexpr float sx = 1.f, sy = 1.f;
                     Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, yaw, pz + .002f);
-                    if (inter.control != world::IntersectionControl::Signalized)
-                        continue;
-                    const auto sig = IntersectionSignalController::Evaluate(
-                        inter, double(w.animationTimeSeconds), true, true, true, urgentAxis);
                     const auto half = [](int lanes) { return lanes == 6 ? 9.7f : lanes == 4 ? 6.4f : 3.f; };
                     auto place = [&](Vector2 d, Vector2 n, float along, float across) {
-                        return Vector2{px + d.x * along + n.x * across, py + d.y * along + n.y * across};
+                        return Vector2{px + d.x * along + n.x * across, py + d.y * along + n.x * 0.f + n.y * across};
                     };
+                    if (inter.control != world::IntersectionControl::Signalized)
+                    {
+                        // Place physical yield/stop signage and amber caution stop-line strips on unsignalized 2x2
+                        // residential crosswalk intersections so no intersection ever appears bare or uncontrolled.
+                        const ColorRGBA cautionCol =
+                            flashPhase ? ColorRGBA(1.f, .76f, .20f, .88f) : ColorRGBA(.92f, .52f, .14f, .55f);
+                        for (int arm = 0; arm < 4; ++arm)
+                        {
+                            if (inter.arms == 3 && arm == 3)
+                            {
+                                continue;
+                            }
+                            const bool alongX = arm % 2 == 0;
+                            const float ang = yaw + arm * kPi * .5f;
+                            const Vector2 d{std::cos(ang), std::sin(ang)}, n{-d.y, d.x};
+                            const float alongScale = (alongX ? sx : sy) * .5f;
+                            const float acrossScale = (alongX ? sy : sx) * .5f;
+                            const float approachHalf = half(alongX ? lanesX : lanesY);
+                            const float radialEnd = std::clamp(half(alongX ? lanesY : lanesX) + 4.4f, 6.9f, 14.f);
+                            const float outer = radialEnd * alongScale;
+                            const float laneHalf = approachHalf * acrossScale;
+                            const float stop = (radialEnd - .70f) * alongScale;
+                            renderqueue::PushMatrix();
+                            renderqueue::Translate(0, -pz * WorldCamera::IsoZScale(), pz * (1296.f / 44.f));
+                            Drawing::DrawHologramStrip(place(d, n, stop, -laneHalf * .96f),
+                                                       place(d, n, stop, -laneHalf * .02f), .075f, cautionCol, .024f);
+                            renderqueue::PopMatrix();
+                            if (mYield)
+                            {
+                                const Vector2 signPos = place(d, n, outer + .18f, -laneHalf - .38f);
+                                Drawing::DrawProp(*mYield, signPos, {1.f, 1.f, 1.f}, {}, ang + kPi, pz + .075f);
+                            }
+                        }
+                        continue;
+                    }
+                    const auto sig = IntersectionSignalController::Evaluate(
+                        inter, double(w.animationTimeSeconds), true, true, true, urgentAxis);
                     for (int arm = 0; arm < 4; ++arm)
                     {
                         if (inter.arms == 3 && arm == 3)
@@ -5172,8 +6111,10 @@ void PlanetScene::Draw()
                         const float crosswalkEdge = (std::floor(approachHalf / .87f) * .87f + .195f) * acrossScale;
                         const float laneHalf = approachHalf * acrossScale;
                         const float stop = (radialEnd - .70f) * alongScale;
-                        const bool walk = isMain ? sig.mainWalkGreen : sig.sideWalkGreen;
-                        const bool flash = isMain ? sig.mainWalkFlashing : sig.sideWalkFlashing;
+                        // Crosswalk on arm runs across that arm's roadway (parallel to the perpendicular axis),
+                        // so walk green must pair with the perpendicular vehicle straight phase (!isMain).
+                        const bool walk = !isMain ? sig.mainWalkGreen : sig.sideWalkGreen;
+                        const bool flash = !isMain ? sig.mainWalkFlashing : sig.sideWalkFlashing;
                         const bool flashOff = flash && !flashPhase;
                         const ColorRGBA walkCol = !walk ? ColorRGBA(.95f, .21f, .28f)
                                                   : flashOff ? ColorRGBA(1, .74f, .18f)
@@ -5303,7 +6244,7 @@ void PlanetScene::Draw()
             Drawing::AddPointLight(basePos, 1.2f, 7.f, {1.f, .78f, .36f}, .95f);
             for (const auto &n : enc.nodes)
             {
-                if (!n.revealed || n.completed)
+                if (!n.revealed)
                 {
                     continue;
                 }
@@ -5311,25 +6252,24 @@ void PlanetScene::Draw()
                     (n.requiredStage == 0 &&
                      (enc.phase == encounters::Phase::Dormant || enc.phase == encounters::Phase::Stage4)) ||
                     (n.requiredStage == int(enc.phase));
-                if (!usable)
+                const bool nest = enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2;
+                if ((!usable || n.completed) && !nest)
                 {
                     continue;
                 }
                 const Vector2 wp = toWorld(n.offset);
                 onGround(n.offset);
-                if (enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2)
-                {
-                    models::Palette palette;
-                    palette.body = {.18f,.38f,.22f,1};
-                    palette.emission = {.4f,1.f,.65f,1};
-                    Drawing::DrawProp(models::ModelLibrary::Get().crystal, wp, {1.1f,1.1f,1.2f}, palette);
-                }
+                if (nest)
+                    DrawResonanceNest(enc, n, wp);
                 else if (enc.archetype == encounters::Archetype::RuinsResonance)
                     Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), wp);
                 else
                     Drawing::DrawProp(models::ModelLibrary::Get().console, wp, {.75f, .75f, .75f});
-                Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 26.f, {n.glow.r, n.glow.g, n.glow.b, .38f});
-                Drawing::DrawInteractionMarker(wp, n.label + " [E]", n.glow);
+                if (usable && !n.completed)
+                {
+                    Drawing::DrawGlow(Drawing::WorldToScreen(wp.x, wp.y), 26.f, {n.glow.r, n.glow.g, n.glow.b, .38f});
+                    Drawing::DrawInteractionMarker(wp, n.label + (nest ? " [공격]" : " [E]"), n.glow);
+                }
                 renderqueue::PopMatrix();
             }
             for (const auto &npc : enc.npcs)
@@ -5343,10 +6283,13 @@ void PlanetScene::Draw()
                 Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair);
                 const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                 Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
+                renderqueue::PopMatrix();
             }
             for (const auto &e : enc.enemies)
             {
-                if (!e.active || e.health <= 0)
+                const float death = w.animationTimeSeconds - e.damagedAt;
+                if ((!e.active || e.health <= 0) && (e.kind == encounters::EncounterEnemyKind::Human ||
+                    e.health > 0 || death < 0.f || death > 1.15f))
                 {
                     continue;
                 }
@@ -5356,11 +6299,15 @@ void PlanetScene::Draw()
                                       : e.isBoss       ? ColorRGBA(.88f, .24f, .22f)
                                                        : ColorRGBA(.58f, .28f, .26f);
                 DrawFieldCombatant(e, wp, col);
-                const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
-                const float ratio = Game::Clamp(float(e.health) / float((std::max)(1, e.maxHealth)), 0.f, 1.f);
-                Drawing::DrawRectangle(sp.x - 22.f, sp.y, 44.f, 5.f, {.05f, .08f, .10f, .85f});
-                Drawing::DrawRectangle(sp.x - 21.f, sp.y + 1.f, 42.f * ratio, 3.f,
-                                       e.isBoss ? ColorRGBA(1.f, .64f, .22f) : ColorRGBA(.96f, .32f, .30f));
+                if (e.health > 0)
+                {
+                    const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
+                    const float ratio = Game::Clamp(float(e.health) / float((std::max)(1, e.maxHealth)), 0.f, 1.f);
+                    Drawing::DrawRectangle(sp.x - 22.f, sp.y, 44.f, 5.f, {.05f, .08f, .10f, .85f});
+                    Drawing::DrawRectangle(sp.x - 21.f, sp.y + 1.f, 42.f * ratio, 3.f,
+                                           e.isBoss ? ColorRGBA(1.f, .64f, .22f) : ColorRGBA(.96f, .32f, .30f));
+                }
+                renderqueue::PopMatrix();
             }
             for (const auto &tr : enc.tracers)
             {
@@ -5399,6 +6346,20 @@ void PlanetScene::Draw()
         }
         auto center = Drawing::WorldToScreen(position.x, position.y, 10);
         auto color = registered ? ColorRGBA(.25f, 1, .85f, .75f) : ColorRGBA(.5f, .7f, .85f, .7f);
+        const float fxAge = w.animationTimeSeconds - w.relayFxStarted;
+        if (w.relayPreparing && relay.id == w.relaySource)
+        {
+            const float size = 4.5f + .45f * std::sin(w.relayElapsed * 8.f);
+            EncounterGround(EncounterEffect::WarpRing, position, size, size, {.28f,1.f,.90f,.9f},
+                            w.relayElapsed * .65f, .12f);
+        }
+        else if (relay.id == w.relayFxStation && fxAge >= 0.f && fxAge < (w.relayFxArrival ? .65f : .22f))
+        {
+            const float span = w.relayFxArrival ? .65f : .22f;
+            const float size = 4.1f + fxAge * 5.f;
+            EncounterGround(w.relayFxArrival ? EncounterEffect::WarpArrival : EncounterEffect::WarpRing,
+                            position, size, size, {.30f,1.f,.90f,1.f-fxAge/span}, fxAge * 1.8f, .12f);
+        }
         Drawing::DrawGlow(center, 24, color);
         Drawing::DrawEllipse(center.x, center.y, 20, 10, color);
         if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
@@ -5429,20 +6390,122 @@ void PlanetScene::Draw()
                                            "오르딘 광산 / 하차 후 E 입장", {.4f, .9f, 1});
             renderqueue::PopMatrix();
         }
-        if (story::StoryArc::Get().IsActTwoUnlocked() && !story::StoryArc::Get().State().sectorLossTriggered)
+        const world::GeneratedRegion *n0Reg = nullptr;
+        for (const auto &reg : snapshot->planet->regions)
         {
-            const auto &n0Portal = snapshot->planet->Region("n0_outskirts").access.position;
-            if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
-                                                 n0Portal) < 140)
+            if (reg.definition.id == "n0_outskirts")
             {
-                auto local = session->Local(n0Portal);
-                const Vector2 p{float(local.x / 2), float(local.y / 2)};
-                renderqueue::PushMatrix();
-                renderqueue::Translate(0, -float(local.z / 2) * WorldCamera::IsoZScale(),
-                                       float(local.z / 2) * (1296.f / 44));
-                Drawing::AddPointLight(p, 1.4f, 6.5f, {.34f, .92f, 1.f}, 1.15f);
-                Drawing::DrawInteractionMarker(p, "N-0 외곽 작전 구역 / E 진입", {.34f, .92f, 1.f});
-                renderqueue::PopMatrix();
+                n0Reg = &reg;
+                break;
+            }
+        }
+        if (n0Reg)
+        {
+            const auto &n0Portal = n0Reg->access.position;
+            if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
+                                                 n0Portal) < 160)
+            {
+                const double planetR = session->Planet().radiusMeters;
+                const auto frame = world::SurfaceGeometry::Frame(n0Portal);
+                const float yaw = float(std::atan2(world::SurfaceGeometry::Dot(frame.right, session->Origin().forward),
+                                                   world::SurfaceGeometry::Dot(frame.right, session->Origin().right)));
+                // Per-prop terrain contact helper prevents planet-curvature height drift and terrain Z-fighting.
+                auto propLocal = [&](float ox, float oy) -> world::Vector3d {
+                    auto pt = world::SurfaceGeometry::FromLocal(frame, {double(ox) * 2., double(oy) * 2., 0.}, planetR);
+                    pt.altitudeMeters = session->Stream().Contact(pt).heightMeters;
+                    return SurfaceProjection(pt, session->Origin(), planetR);
+                };
+                auto drawN0Prop = [&](const models::Model &m, float ox, float oy, models::Point scale,
+                                      float localYaw, float extraLift = 0.f) {
+                    const auto lp = propLocal(ox, oy);
+                    const float groundZ = float(lp.z * .5);
+                    renderqueue::PushMatrix();
+                    renderqueue::Translate(0, -groundZ * WorldCamera::IsoZScale(), groundZ * (1296.f / 44.f));
+                    Drawing::DrawProp(m, {float(lp.x * .5), float(lp.y * .5)}, scale, {}, localYaw, extraLift);
+                    renderqueue::PopMatrix();
+                };
+                // Dedicated N-0 Outskirts public aircraft boarding pad: sample max terrain height across
+                // pad center + 4 corners and lift by -asset.minimum.z + 0.04 so deck sits cleanly above terrain (zero Z-fighting).
+                const auto &padModel = models::ModelLibrary::Scenery(models::SceneryType::LandingPad);
+                const auto &padAsset = models::ResourceAssets::Get(padModel.resourceId);
+                const auto padCenter = propLocal(-7.5f, 3.0f);
+                double padMaxZ = padCenter.z;
+                for (float sx : {-4.2f, 4.2f})
+                {
+                    for (float sy : {-4.2f, 4.2f})
+                    {
+                        padMaxZ = (std::max)(padMaxZ, propLocal(-7.5f + sx, 3.0f + sy).z);
+                    }
+                }
+                const float padBaseZ = float(padMaxZ * .5);
+                const float padLift = (padAsset.minimum.z < 0.f ? -padAsset.minimum.z : 0.f) + 0.045f;
+                const Vector2 padPos{float(padCenter.x * .5), float(padCenter.y * .5)};
+                {
+                    renderqueue::PushMatrix();
+                    renderqueue::Translate(0, -padBaseZ * WorldCamera::IsoZScale(), padBaseZ * (1296.f / 44.f));
+                    Drawing::DrawProp(padModel, padPos, {1.15f, 1.15f, 1.f}, {}, yaw, padLift);
+                    renderqueue::PopMatrix();
+                }
+                for (float sx : {-3.6f, 3.6f})
+                {
+                    for (float sy : {-3.6f, 3.6f})
+                    {
+                        const auto bp = propLocal(-7.5f + sx, 3.0f + sy);
+                        renderqueue::PushMatrix();
+                        renderqueue::Translate(0, -padBaseZ * WorldCamera::IsoZScale(), padBaseZ * (1296.f / 44.f));
+                        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon),
+                                          {float(bp.x * .5), float(bp.y * .5)}, {.85f, .85f, .85f}, {}, yaw,
+                                          padLift + 0.01f);
+                        renderqueue::PopMatrix();
+                    }
+                }
+                Drawing::AddPointLight(padPos, padBaseZ + 1.5f, 7.5f, {.28f, .88f, 1.f}, .95f);
+                if (story::StoryArc::Get().IsActTwoUnlocked() && !story::StoryArc::Get().State().sectorLossTriggered)
+                {
+                    // Authored 3D N-0 Outskirts Staging & Waterway Culvert Complex (zero bare ground arrival!).
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FracturedArch),
+                               0.f, -2.6f, {1.35f, 1.35f, 1.35f}, yaw);
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
+                               -3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw + .25f);
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
+                               3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw - .25f);
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FieldShelter),
+                               6.2f, 2.5f, {1.f, 1.f, 1.f}, yaw - kPi * .5f);
+                    if (const auto *relayTower = models::ModelLibrary::ColonyV4("Frontier_RelayTower_v4"))
+                    {
+                        drawN0Prop(*relayTower, 6.8f, -3.4f, {1.f, 1.f, 1.f}, yaw);
+                    }
+                    else
+                    {
+                        drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::CommRelay),
+                                   6.8f, -3.4f, {1.f, 1.f, 1.f}, yaw);
+                    }
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::SurveyTripod),
+                               -3.2f, 2.2f, {1.f, 1.f, 1.f}, yaw + .6f);
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier),
+                               -3.2f, 5.2f, {1.f, 1.f, 1.f}, yaw);
+                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier),
+                               3.2f, 5.2f, {1.f, 1.f, 1.f}, yaw);
+                    const auto portalLoc = propLocal(0.f, 0.f);
+                    const Vector2 p{float(portalLoc.x * .5), float(portalLoc.y * .5)};
+                    const float pZ = float(portalLoc.z * .5);
+                    renderqueue::PushMatrix();
+                    renderqueue::Translate(0, -pZ * WorldCamera::IsoZScale(), pZ * (1296.f / 44.f));
+                    const float pulse = .75f + .25f * std::sin(w.animationTimeSeconds * 3.5f);
+                    const auto portalScr = Drawing::WorldToScreen(p.x, p.y, 12.f);
+                    Drawing::DrawEllipse(portalScr.x, portalScr.y, 34.f * pulse, 17.f * pulse, {.22f, .86f, 1.f, .28f});
+                    Drawing::DrawGlow(portalScr, 28.f * pulse, {.34f, .92f, 1.f, .55f});
+                    Drawing::AddPointLight(p, 1.6f, 8.5f, {.34f, .92f, 1.f}, 1.35f);
+                    const auto &st = story::StoryArc::Get().State();
+                    const char *portalLabel =
+                        st.allSurvivorsReceived ? "N-0 외곽 · 관문 핵심부 진입 [E]"
+                        : st.gateEntryReached   ? "N-0 외곽 · 관문 내부 진입 [E]"
+                        : st.haloEvacuationComplete ? "N-0 외곽 · 외부 제어소 진입 [E]"
+                        : st.chapter2Reported   ? "N-0 외곽 · 차단 설비 진입 [E]"
+                                                : "N-0 외곽 · 외곽 수로 진입 [E]";
+                    Drawing::DrawInteractionMarker(p, portalLabel, {.34f, .92f, 1.f});
+                    renderqueue::PopMatrix();
+                }
             }
         }
         const auto &arc = story::StoryArc::Get().State();
@@ -5467,6 +6530,17 @@ void PlanetScene::Draw()
                     const Vector2 d = Drawing::WorldToScreen(float(pD->x / 2), float(pD->y / 2));
                     Drawing::DrawPolygon({a, b, c, d}, {.03f, .05f, .08f, .92f});
                     Drawing::DrawLine(a, b, {.96f, .44f, .34f, .90f}, 2.5f);
+                    for (float sy = 3.5f; sy <= 11.f; sy += 2.5f)
+                    {
+                        if (auto bp = haloLocal({24.5f, sy}))
+                        {
+                            const Vector2 bpos{float(bp->x / 2), float(bp->y / 2)};
+                            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier),
+                                              bpos, {.85f, .85f, .85f}, {}, kPi * .5f);
+                            Drawing::DrawGlow(Drawing::WorldToScreen(bpos.x, bpos.y, 18.f), 14.f,
+                                              {.98f, .42f, .30f, .45f});
+                        }
+                    }
                     renderqueue::PopMatrix();
                 }
                 if (!arc.chapter4Complete)
@@ -5490,6 +6564,8 @@ void PlanetScene::Draw()
                     const Vector2 base{float(cp->x / 2), float(cp->y / 2)};
                     renderqueue::PushMatrix();
                     renderqueue::Translate(0, -h * WorldCamera::IsoZScale(), h * (1296.f / 44));
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::FieldShelter),
+                                      {base.x - 1.6f, base.y - 1.4f}, {.85f, .85f, .85f}, {}, .4f);
                     Drawing::DrawPerson({base.x - .6f, base.y}, {.36f, .76f, .72f}, false,
                                         models::CharacterType::Researcher, false, .6f, models::Gender::Female,
                                         models::HairStyle::Ponytail);
@@ -5511,8 +6587,25 @@ void PlanetScene::Draw()
                     const Vector2 base{float(wp->x / 2), float(wp->y / 2)};
                     renderqueue::PushMatrix();
                     renderqueue::Translate(0, -h * WorldCamera::IsoZScale(), h * (1296.f / 44));
-                    Drawing::DrawPerson(base, {.38f, .53f, .66f}, false, models::CharacterType::Guard, false, .7854f,
-                                        models::Gender::Male, models::HairStyle::Buzz);
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::CargoContainer),
+                                      {base.x + 1.8f, base.y - 1.2f}, {.72f, .72f, .72f}, {}, .2f);
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::SurveyTripod),
+                                      {base.x - 1.1f, base.y - .7f}, {.9f, .9f, .9f}, {}, .9f);
+                    bool kainAlreadyNearby = false;
+                    if (const auto *party = Game::Get().SurfaceParty())
+                    {
+                        const auto &km = party->State().members[1];
+                        if (km.joined && km.place == CompanionPlace::Surface)
+                        {
+                            const auto kl = session->Local(km.position);
+                            kainAlreadyNearby = Game::Distance(base, {float(kl.x / 2), float(kl.y / 2)}) < 14.f;
+                        }
+                    }
+                    if (!kainAlreadyNearby)
+                    {
+                        Drawing::DrawPerson(base, {.38f, .53f, .66f}, false, models::CharacterType::Guard, false, .7854f,
+                                            models::Gender::Male, models::HairStyle::Buzz);
+                    }
                     if (!arc.epilogueWorkshopVisited)
                     {
                         Drawing::DrawInteractionMarker(base, "정비소 · 카인 · 복구팀 [E]", {1.f, .78f, .36f});
@@ -5527,9 +6620,13 @@ void PlanetScene::Draw()
                         const Vector2 base{float(lp->x / 2), float(lp->y / 2)};
                         renderqueue::PushMatrix();
                         renderqueue::Translate(0, -h * WorldCamera::IsoZScale(), h * (1296.f / 44));
+                        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ChargePost),
+                                          base, {.7f, .7f, .7f}, {}, 0.f);
                         if (arc.shelterLampOn)
                         {
                             Drawing::AddPointLight(base, 0.9f, 4.5f, {1.f, .86f, .46f}, 1.15f);
+                            Drawing::DrawGlow(Drawing::WorldToScreen(base.x, base.y, 24.f), 18.f,
+                                              {1.f, .88f, .46f, .62f});
                         }
                         Drawing::DrawInteractionMarker(
                             base, arc.shelterLampOn ? "대피소 휴대 조명 (켜짐) [E]" : "대피소 휴대 조명 (꺼짐) [E]",
@@ -5750,6 +6847,106 @@ void PlanetScene::Draw()
                 return s - std::floor(s);
             };
             const int streakCount = 4 + int(windStrength * 8.f);
+            // High-altitude dual-layer volumetric cloud wisps (above 42 m AGL):
+            // 1) World-anchored to spherical lon/lat tangent coordinates transformed into session->Origin()
+            //    and projected with the exact WorldToScreen isometric basis so clouds scroll strictly opposite
+            //    to aircraft travel in ALL directions (N/S/E/W + diagonals) with gentle crosswind drift.
+            // 2) Wide 7x7 cell window + smooth radial screen-perimeter fade + smooth altitude fade so clouds
+            //    enter and exit smoothly with zero popping. (Ready to swap DrawGlow puffs for cloud texture later.)
+            if (aircraftAglMeters > 42.f)
+            {
+                auto smooth01 = [](float t) {
+                    t = Game::Clamp(t, 0.f, 1.f);
+                    return t * t * (3.f - 2.f * t);
+                };
+                const float altIn = smooth01((aircraftAglMeters - 42.f) / 48.f);
+                const float altHighSoften = 1.f - 0.25f * smooth01((aircraftAglMeters - 200.f) / 80.f);
+                const float baseAlpha = altIn * altHighSoften * 0.145f;
+                const auto camPos = session->Pose().origin;
+                const auto camFrame = world::SurfaceGeometry::Frame(camPos);
+                const auto &originFrame = session->Origin();
+                const double pRadius = session->Planet().radiusMeters;
+                const double lat = std::asin(std::clamp(camPos.normal.z, -1., 1.));
+                const double lon = std::atan2(camPos.normal.y, camPos.normal.x);
+                const double cosLat = (std::max)(0.15, std::cos(lat));
+                const double eastBase = lon * cosLat * pRadius;
+                const double northBase = lat * pRadius;
+                const float viewHalfW = WorldCamera::LogicalWidth() * 0.56f * invZoom;
+                const float viewHalfH = (float(kCanvasHeight) * 0.58f) * invZoom;
+                const float fadeStart = (std::max)(viewHalfW, viewHalfH) * 0.72f;
+                const float fadeEnd = (std::max)(viewHalfW, viewHalfH) * 1.18f;
+                struct CloudLayerSpec
+                {
+                    float cellMeters;
+                    float parallax;
+                    float windE;
+                    float windN;
+                    float alphaScale;
+                    float sizeScale;
+                    float seedOffset;
+                };
+                // Layer 0: lower mist bank (slower parallax below cruise altitude); Layer 1: upper cumulus deck.
+                constexpr CloudLayerSpec kLayers[2] = {
+                    {190.f, 0.68f, 3.2f, 1.4f, 0.62f, 0.92f, 0.0f},
+                    {155.f, 1.12f, 5.4f, 2.2f, 0.95f, 1.15f, 37.7f}};
+                for (const auto &layer : kLayers)
+                {
+                    const double driftE = eastBase - double(clock * layer.windE);
+                    const double driftN = northBase - double(clock * layer.windN);
+                    const double baseCellE = std::floor(driftE / double(layer.cellMeters));
+                    const double baseCellN = std::floor(driftN / double(layer.cellMeters));
+                    for (int ci = -3; ci <= 3; ++ci)
+                    {
+                        for (int cj = -3; cj <= 3; ++cj)
+                        {
+                            const double cellE = baseCellE + double(ci);
+                            const double cellN = baseCellN + double(cj);
+                            const float hKeyA = float(cellE) + layer.seedOffset;
+                            const float hKeyB = float(cellN) - layer.seedOffset * 0.5f;
+                            // Skip ~35% of cells so clouds form natural drifting clusters rather than a grid.
+                            if (hash01(hKeyA * 1.73f, hKeyB * 2.41f) < 0.36f)
+                            {
+                                continue;
+                            }
+                            const double jE = (double(hash01(hKeyA, hKeyB)) - 0.5) * 0.68;
+                            const double jN = (double(hash01(hKeyB + 7.3f, hKeyA - 3.1f)) - 0.5) * 0.68;
+                            const double dE = (cellE + 0.5 + jE) * double(layer.cellMeters) - driftE;
+                            const double dN = (cellN + 0.5 + jN) * double(layer.cellMeters) - driftN;
+                            // Transform geo-(East, North) offset into session->Origin() and project via WorldToScreen basis.
+                            const auto localM = world::SurfaceGeometry::TransformDirection({dE, dN, 0.}, camFrame,
+                                                                                           originFrame);
+                            const float wx = float(localM.x * 0.5) * layer.parallax;
+                            const float wy = float(localM.y * 0.5) * layer.parallax;
+                            const float offX = (wx - wy) * 36.f;
+                            const float offY = (wx + wy) * isoY;
+                            const float scrDist = std::hypot(offX, offY * 1.35f);
+                            const float edgeFade = 1.f - smooth01((scrDist - fadeStart) / (std::max)(1.f, fadeEnd - fadeStart));
+                            if (edgeFade <= 0.01f)
+                            {
+                                continue;
+                            }
+                            const float breath = 0.78f + 0.22f * std::sin(clock * 0.28f + hash01(hKeyA * 3.1f, hKeyB) * 6.283f);
+                            const float alpha = baseAlpha * layer.alphaScale * edgeFade * breath;
+                            if (alpha <= 0.003f)
+                            {
+                                continue;
+                            }
+                            const Vector2 cScr{aircraftScreenCenter.x + offX, aircraftScreenCenter.y + offY};
+                            const float rBase = (62.f + hash01(hKeyA * 2.1f, hKeyB * 1.3f) * 52.f) * layer.sizeScale * invZoom;
+                            // Multi-puff organic cloud cluster: cool underside shadow + sunlit warm-white crown.
+                            Drawing::DrawGlow({cScr.x + rBase * 0.14f, cScr.y + rBase * 0.14f}, rBase * 1.15f,
+                                              {.66f, .78f, .88f, alpha * 0.65f});
+                            Drawing::DrawGlow(cScr, rBase * 1.10f, {.90f, .96f, 1.f, alpha});
+                            Drawing::DrawGlow({cScr.x - rBase * 0.42f, cScr.y + rBase * 0.06f}, rBase * 0.78f,
+                                              {.88f, .95f, 1.f, alpha * 0.85f});
+                            Drawing::DrawGlow({cScr.x + rBase * 0.44f, cScr.y - rBase * 0.05f}, rBase * 0.82f,
+                                              {.92f, .97f, 1.f, alpha * 0.88f});
+                            Drawing::DrawGlow({cScr.x - rBase * 0.12f, cScr.y - rBase * 0.16f}, rBase * 0.72f,
+                                              {.97f, .99f, 1.f, alpha * 0.78f});
+                        }
+                    }
+                }
+            }
             for (int i = 0; i < streakCount; ++i)
             {
                 const float fi = float(i + 1);
@@ -5808,56 +7005,60 @@ void StoryOperationScene::Draw()
     const auto &arc = story::StoryArc::Get().State();
     auto &backend = GameRenderer::Get().Backend();
 
-    // Zone-specific atmospheric R5 lighting
+    // Zone-specific atmospheric R5 lighting & palette
     rendering::SceneLighting light{};
-    ColorRGBA groundA{.20f, .24f, .26f, 1.f};
-    ColorRGBA groundB{.17f, .21f, .24f, 1.f};
-    ColorRGBA gridCol{.28f, .38f, .42f, .35f};
+    ColorRGBA groundBase{.22f, .27f, .26f, 1.f};
+    ColorRGBA pathCol{.30f, .34f, .35f, 1.f};
+    ColorRGBA accentCol{.30f, .58f, .62f, .45f};
     switch (arc.activeZone)
     {
     case story::OperationZone::Waterway:
-        light.keyColor = {.86f, .94f, 1.02f};
-        light.skyColor = {.52f, .68f, .78f};
-        groundA = {.18f, .24f, .26f, 1.f};
-        groundB = {.15f, .20f, .23f, 1.f};
-        gridCol = {.30f, .52f, .56f, .32f};
+        light.keyColor = {.88f, .96f, 1.04f};
+        light.skyColor = {.50f, .68f, .76f};
+        light.groundColor = {.24f, .34f, .30f};
+        groundBase = {.25f, .33f, .27f, 1.f};
+        pathCol = {.34f, .37f, .35f, 1.f};
+        accentCol = {.24f, .62f, .72f, .55f};
         break;
     case story::OperationZone::CutoffFacility:
-        light.keyColor = {1.06f, .76f, .58f};
-        light.skyColor = {.56f, .46f, .52f};
-        groundA = {.19f, .20f, .23f, 1.f};
-        groundB = {.16f, .17f, .20f, 1.f};
-        gridCol = {.62f, .38f, .26f, .35f};
+        light.keyColor = {1.06f, .78f, .60f};
+        light.skyColor = {.54f, .46f, .50f};
+        light.groundColor = {.26f, .24f, .24f};
+        groundBase = {.22f, .23f, .25f, 1.f};
+        pathCol = {.28f, .29f, .31f, 1.f};
+        accentCol = {.92f, .56f, .24f, .60f};
         break;
     case story::OperationZone::HaloEvacuation:
-        light.keyColor = {1.04f, .72f, .62f};
+        light.keyColor = {1.04f, .74f, .64f};
         light.skyColor = {.54f, .42f, .66f};
-        groundA = {.21f, .21f, .25f, 1.f};
-        groundB = {.17f, .18f, .22f, 1.f};
-        gridCol = {.56f, .34f, .40f, .34f};
+        light.groundColor = {.28f, .26f, .30f};
+        groundBase = {.26f, .28f, .31f, 1.f};
+        pathCol = {.19f, .22f, .26f, 1.f};
+        accentCol = {.88f, .36f, .42f, .52f};
         break;
     case story::OperationZone::OuterControl:
         light.keyColor = {.92f, 1.00f, 1.04f};
         light.skyColor = {.58f, .74f, .84f};
-        groundA = {.20f, .25f, .28f, 1.f};
-        groundB = {.18f, .22f, .25f, 1.f};
-        gridCol = {.34f, .64f, .70f, .36f};
+        light.groundColor = {.26f, .32f, .34f};
+        groundBase = {.25f, .30f, .30f, 1.f};
+        pathCol = {.30f, .34f, .37f, 1.f};
+        accentCol = {.34f, .78f, .86f, .55f};
         break;
     case story::OperationZone::GateInterior:
         light.keyColor = {.78f, .86f, 1.12f};
-        light.skyColor = {.42f, .48f, .78f};
-        light.groundColor = {.24f, .26f, .42f};
-        groundA = {.12f, .14f, .22f, 1.f};
-        groundB = {.10f, .12f, .19f, 1.f};
-        gridCol = {.34f, .54f, .88f, .38f};
+        light.skyColor = {.40f, .46f, .78f};
+        light.groundColor = {.22f, .24f, .40f};
+        groundBase = {.11f, .13f, .21f, 1.f};
+        pathCol = {.20f, .23f, .34f, 1.f};
+        accentCol = {.38f, .62f, .96f, .62f};
         break;
     case story::OperationZone::GateCore:
         light.keyColor = {1.08f, .74f, .68f};
         light.skyColor = {.52f, .40f, .66f};
-        light.groundColor = {.28f, .22f, .32f};
-        groundA = {.13f, .13f, .19f, 1.f};
-        groundB = {.10f, .11f, .16f, 1.f};
-        gridCol = {.74f, .34f, .40f, .40f};
+        light.groundColor = {.26f, .20f, .30f};
+        groundBase = {.12f, .12f, .18f, 1.f};
+        pathCol = {.22f, .20f, .28f, 1.f};
+        accentCol = {.92f, .36f, .40f, .65f};
         break;
     default:
         break;
@@ -5867,56 +7068,139 @@ void StoryOperationScene::Draw()
     {
         if (n.visible)
         {
-            Drawing::AddPointLight(n.position, 1.0f, 5.2f, n.completed ? ColorRGBA(.34f, .92f, .68f) : n.glow,
-                                   n.completed ? .55f : 1.05f);
+            Drawing::AddPointLight(n.position, 1.2f, 6.2f, n.completed ? ColorRGBA(.34f, .92f, .68f) : n.glow,
+                                   n.completed ? .60f : 1.15f);
         }
     }
 
     auto toScreen = [](Vector2 p, float h = 0.f) { return Drawing::WorldToScreen(p.x, p.y, h); };
+    auto drawQuad = [&](float x0, float y0, float x1, float y1, ColorRGBA col) {
+        Drawing::DrawPolygon({toScreen({x0, y0}), toScreen({x1, y0}), toScreen({x1, y1}), toScreen({x0, y1})}, col);
+    };
 
-    // 1) Tactical isometric ground grid
-    const int maxX = int(arc.worldSize.x);
-    const int maxY = int(arc.worldSize.y);
-    for (int y = 0; y < maxY; y += 2)
-    {
-        for (int x = 0; x < maxX; x += 2)
-        {
-            const Vector2 p0 = toScreen({float(x), float(y)});
-            const Vector2 p1 = toScreen({float(x + 2), float(y)});
-            const Vector2 p2 = toScreen({float(x + 2), float(y + 2)});
-            const Vector2 p3 = toScreen({float(x), float(y + 2)});
-            Drawing::DrawPolygon({p0, p1, p2, p3}, ((x + y) / 2) % 2 == 0 ? groundA : groundB);
-        }
-    }
-    for (int x = 0; x <= maxX; x += 4)
-    {
-        Drawing::DrawLine(toScreen({float(x), 0.f}), toScreen({float(x), float(maxY)}), gridCol, 1.f);
-    }
-    for (int y = 0; y <= maxY; y += 4)
-    {
-        Drawing::DrawLine(toScreen({0.f, float(y)}), toScreen({float(maxX), float(y)}), gridCol, 1.f);
-    }
+    // 1) Zone-authentic organic terrain / concrete deck / causeway (replaces bare debug checkerboard!)
+    const float maxX = arc.worldSize.x;
+    const float maxY = arc.worldSize.y;
+    const float animT = w.animationTimeSeconds;
+    drawQuad(-12.f, -12.f, maxX + 12.f, maxY + 12.f,
+             {groundBase.r * .62f, groundBase.g * .62f, groundBase.b * .68f, 1.f});
+    drawQuad(0.f, 0.f, maxX, maxY, groundBase);
 
-    // Green Return Line beacons in GateCore (always legible during combat!)
-    if (arc.activeZone == story::OperationZone::GateCore)
+    // Subtle organic surface patches (no jarring checkerboard grid!)
+    for (int y = 0; y < int(maxY); y += 4)
     {
-        const ColorRGBA lineCol = arc.coreStopped ? ColorRGBA(.34f, 1.f, .64f, .95f) : ColorRGBA(.24f, .86f, .54f, .65f);
-        Drawing::DrawLine(toScreen({7.5f, 22.f}), toScreen({29.f, 22.f}), lineCol, 3.2f);
-        for (float x = 10.f; x <= 28.f; x += 4.5f)
+        for (int x = 0; x < int(maxX); x += 4)
         {
-            Drawing::DrawGlow(toScreen({x, 22.f}), 18.f, lineCol);
+            const float n = std::sin(float(x) * .47f + float(y) * .31f) * std::cos(float(x) * .23f - float(y) * .53f);
+            const float tint = 1.f + n * .075f;
+            drawQuad(float(x), float(y), (std::min)(maxX, float(x + 4)), (std::min)(maxY, float(y + 4)),
+                     {std::clamp(groundBase.r * tint, 0.f, 1.f), std::clamp(groundBase.g * tint, 0.f, 1.f),
+                      std::clamp(groundBase.b * tint, 0.f, 1.f), 1.f});
         }
     }
 
-    // 2) Anomalies (distortion shimmer rings / Observer Monoliths)
+    if (arc.activeZone == story::OperationZone::Waterway)
+    {
+        // Sunken old canal basin + shimmering water stream + broken stone embankment & central ford path.
+        drawQuad(14.f, 2.f, 44.f, maxY - 2.f, {.16f, .24f, .24f, 1.f});
+        const float wave = .02f * std::sin(animT * 2.4f);
+        drawQuad(17.f, 2.f, 22.5f, 17.5f, {.10f + wave, .32f + wave, .40f + wave, .94f});
+        drawQuad(17.f, 26.5f, 22.5f, maxY - 2.f, {.10f + wave, .32f + wave, .40f + wave, .94f});
+        drawQuad(34.f, 2.f, 39.5f, 17.5f, {.10f + wave, .32f + wave, .40f + wave, .94f});
+        drawQuad(34.f, 26.5f, 39.5f, maxY - 2.f, {.10f + wave, .32f + wave, .40f + wave, .94f});
+        // Stone culvert causeway & north/south inspection trails
+        drawQuad(2.f, 19.f, maxX - 3.f, 25.f, pathCol);
+        drawQuad(24.f, 6.f, 31.f, maxY - 6.f, {.31f, .35f, .33f, 1.f});
+        Drawing::DrawLine(toScreen({2.f, 19.f}), toScreen({maxX - 3.f, 19.f}), {.48f, .54f, .50f, .65f}, 2.f);
+        Drawing::DrawLine(toScreen({2.f, 25.f}), toScreen({maxX - 3.f, 25.f}), {.48f, .54f, .50f, .65f}, 2.f);
+    }
+    else if (arc.activeZone == story::OperationZone::CutoffFacility)
+    {
+        // Substation concrete apron, service roadway, and glowing power busbars from 3 actuators -> main breaker
+        drawQuad(2.f, 18.f, maxX - 4.f, 26.f, pathCol);
+        drawQuad(10.f, 6.f, maxX - 6.f, maxY - 6.f, {.20f, .21f, .24f, .65f});
+        const Vector2 breakerPos{42.f, 22.f};
+        for (const auto &n : arc.nodes)
+        {
+            if (n.kind == story::OpNodeKind::CutoffActuator)
+            {
+                const ColorRGBA busCol = n.completed ? ColorRGBA(.28f, .86f, .64f, .55f)
+                                                     : ColorRGBA(1.f, .54f, .22f, .85f);
+                Drawing::DrawLine(toScreen(n.position), toScreen({n.position.x, 22.f}), busCol, 3.2f);
+                Drawing::DrawLine(toScreen({n.position.x, 22.f}), toScreen(breakerPos), busCol, 3.2f);
+            }
+        }
+    }
+    else if (arc.activeZone == story::OperationZone::HaloEvacuation)
+    {
+        // Halo 07 evacuation plaza + avenues + spatial rift distortion scars
+        drawQuad(3.f, 14.f, 18.f, 29.f, {.32f, .35f, .38f, 1.f}); // Central evacuation plaza
+        drawQuad(18.f, 18.5f, maxX - 3.f, 25.5f, pathCol);        // Main east evacuation road
+        drawQuad(22.f, 4.f, 29.f, maxY - 4.f, pathCol);           // Cross street
+        Drawing::DrawLine(toScreen({18.f, 22.f}), toScreen({maxX - 4.f, 22.f}), {.92f, .80f, .30f, .55f}, 1.8f);
+    }
+    else if (arc.activeZone == story::OperationZone::OuterControl)
+    {
+        // Forward ops landing tarmac + armored approach deck to N-0 Gate threshold
+        drawQuad(4.f, 12.f, 20.f, 32.f, {.23f, .27f, .30f, 1.f});
+        drawQuad(20.f, 17.f, maxX - 4.f, 27.f, pathCol);
+        Drawing::DrawLine(toScreen({20.f, 22.f}), toScreen({maxX - 6.f, 22.f}), accentCol, 2.6f);
+    }
+    else if (arc.activeZone == story::OperationZone::GateInterior ||
+             arc.activeZone == story::OperationZone::GateCore)
+    {
+        // Obsidian void causeway slabs + geometric astral conduits
+        drawQuad(3.f, 16.f, maxX - 4.f, 28.f, pathCol);
+        drawQuad(18.f, 6.f, 38.f, maxY - 6.f, {.16f, .18f, .28f, .88f});
+        Drawing::DrawLine(toScreen({3.f, 16.f}), toScreen({maxX - 4.f, 16.f}), accentCol, 2.f);
+        Drawing::DrawLine(toScreen({3.f, 28.f}), toScreen({maxX - 4.f, 28.f}), accentCol, 2.f);
+        if (arc.activeZone == story::OperationZone::GateCore)
+        {
+            // Shield tether beams from Control Points A & B to each live CoreCoupling
+            for (const auto &cp : arc.nodes)
+            {
+                if (cp.kind != story::OpNodeKind::CoreControlPoint || cp.completed)
+                {
+                    continue;
+                }
+                for (const auto &e : arc.enemies)
+                {
+                    if (e.active && e.health > 0 && e.kind == story::OpEnemyKind::CoreCoupling)
+                    {
+                        Drawing::DrawLine(toScreen(cp.position, 28.f), toScreen(e.position, 44.f),
+                                          {.42f, .82f, 1.f, .55f}, 2.4f);
+                    }
+                }
+            }
+            // High-visibility Green Return Line beacons
+            const ColorRGBA lineCol =
+                arc.coreStopped ? ColorRGBA(.34f, 1.f, .64f, .95f) : ColorRGBA(.24f, .86f, .54f, .68f);
+            Drawing::DrawLine(toScreen({7.5f, 22.f}), toScreen({29.f, 22.f}), lineCol, 3.6f);
+            for (float x = 10.f; x <= 28.f; x += 4.5f)
+            {
+                Drawing::DrawGlow(toScreen({x, 22.f}), 20.f, lineCol);
+            }
+        }
+    }
+
+    // Perimeter framing border
+    Drawing::DrawLine(toScreen({0.f, 0.f}), toScreen({maxX, 0.f}), accentCol, 2.f);
+    Drawing::DrawLine(toScreen({maxX, 0.f}), toScreen({maxX, maxY}), accentCol, 2.f);
+    Drawing::DrawLine(toScreen({maxX, maxY}), toScreen({0.f, maxY}), accentCol, 2.f);
+    Drawing::DrawLine(toScreen({0.f, maxY}), toScreen({0.f, 0.f}), accentCol, 2.f);
+
+    // 2) Anomalies (distortion shimmer rings)
     for (const auto &a : arc.anomalies)
     {
         const Vector2 sp = toScreen(a.position);
         if (!a.monolith)
         {
+            const float pulse = .82f + .18f * std::sin(animT * 3.8f + a.position.x);
             const ColorRGBA col =
-                a.stabilized ? ColorRGBA(.32f, .92f, .76f, .35f) : ColorRGBA(.58f, .38f, 1.f, .52f);
-            Drawing::DrawGlow(sp, a.radius * 18.f, col);
+                a.stabilized ? ColorRGBA(.32f, .92f, .76f, .35f) : ColorRGBA(.62f, .36f, 1.f, .58f);
+            Drawing::DrawEllipse(sp.x, sp.y, a.radius * 22.f * pulse, a.radius * 11.f * pulse,
+                                 {col.r, col.g, col.b, .24f});
+            Drawing::DrawGlow(sp, a.radius * 20.f * pulse, col);
         }
     }
 
@@ -5959,17 +7243,135 @@ void StoryOperationScene::Draw()
         }
         const Vector2 sp = toScreen(n.position);
         const ColorRGBA col = n.completed ? ColorRGBA(.38f, .86f, .64f, .75f) : n.glow;
-        Drawing::DrawGlow(sp, n.completed ? 18.f : 32.f, {col.r, col.g, col.b, .34f});
+        Drawing::DrawGlow(sp, n.completed ? 16.f : 30.f, {col.r, col.g, col.b, .36f});
     }
 
-    // 4) 3D Obstacles, Monoliths, Enemies, NPCs, Player
+    // 4) 3D Obstacles (with corrected 44px/unit height + themed 3D architectural props), Nodes, Monoliths, Enemies, NPCs, Player
     renderqueue::Flush();
     backend.BeginModels();
-    for (const auto &obs : arc.obstacles)
+    for (size_t oi = 0; oi < arc.obstacles.size(); ++oi)
     {
+        const auto &obs = arc.obstacles[oi];
         const float sx = obs.max.x - obs.min.x;
         const float sy = obs.max.y - obs.min.y;
-        Drawing::DrawBox(obs.min.x, obs.min.y, sx, sy, obs.height, obs.color);
+        const Vector2 center{(obs.min.x + obs.max.x) * .5f, (obs.min.y + obs.max.y) * .5f};
+        // Fix 44x height-unit bug: Drawing::DrawBox expects height in pixels (44 px = 1 world unit = 2m).
+        Drawing::DrawBox(obs.min.x, obs.min.y, sx, sy, obs.height * 44.f, obs.color);
+        // Crown major structural footprints with zone-authentic 3D props for rich depth & silhouette.
+        if (arc.activeZone == story::OperationZone::Waterway)
+        {
+            if (oi % 3 == 0)
+            {
+                Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::FracturedArch), center,
+                                  {.85f, .85f, .85f}, {}, oi % 2 ? 0.f : kPi * .5f, obs.height * .45f);
+            }
+            else if (oi % 3 == 1)
+            {
+                Drawing::DrawProp(models::ModelLibrary::Get().rock, center, {.95f, .95f, .95f}, {}, float(oi));
+            }
+        }
+        else if (arc.activeZone == story::OperationZone::CutoffFacility)
+        {
+            Drawing::DrawProp(
+                models::ModelLibrary::Scenery(oi % 2 == 0 ? models::SceneryType::Transformer
+                                                          : models::SceneryType::PipeRack),
+                center, {.85f, .85f, .85f}, {}, oi % 2 ? 0.f : kPi * .5f, obs.height * .35f);
+        }
+        else if (arc.activeZone == story::OperationZone::HaloEvacuation)
+        {
+            if (sx >= 3.f && sy >= 3.f)
+            {
+                Drawing::DrawProp(
+                    models::ModelLibrary::Scenery(oi % 2 == 0 ? models::SceneryType::CargoContainer
+                                                              : models::SceneryType::TransitShelter),
+                    center, {.9f, .9f, .9f}, {}, 0.f, obs.height * .3f);
+            }
+        }
+        else if (arc.activeZone == story::OperationZone::OuterControl)
+        {
+            Drawing::DrawProp(
+                models::ModelLibrary::Scenery(oi % 2 == 0 ? models::SceneryType::FieldShelter
+                                                          : models::SceneryType::SolarArray),
+                center, {.85f, .85f, .85f}, {}, 0.f, obs.height * .3f);
+        }
+        else
+        {
+            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), center,
+                              {.85f, .85f, 1.05f}, {}, float(oi) * .7f, obs.height * .35f);
+        }
+    }
+    // Perimeter environmental set-dressing props (trees/rocks in Waterway, streetlights in HaloEvacuation, monoliths in Gate)
+    if (arc.activeZone == story::OperationZone::Waterway)
+    {
+        for (const Vector2 tp : {Vector2{6.f, 7.f}, Vector2{12.f, 36.f}, Vector2{46.f, 8.f}, Vector2{48.f, 34.f}})
+        {
+            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::SailTree), tp, {1.f, 1.f, 1.f}, {},
+                              tp.x);
+        }
+        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::FieldShelter), {24.5f, 36.5f},
+                          {1.f, 1.f, 1.f}, {}, 0.f);
+        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::CommRelay), {26.5f, 7.5f},
+                          {1.f, 1.f, 1.f}, {}, 0.f);
+    }
+    else if (arc.activeZone == story::OperationZone::HaloEvacuation)
+    {
+        for (const Vector2 lp : {Vector2{14.f, 14.f}, Vector2{14.f, 29.f}, Vector2{32.f, 18.f}, Vector2{32.f, 26.f}})
+        {
+            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::Streetlight), lp, {1.f, 1.f, 1.f}, {},
+                              0.f);
+        }
+    }
+    else if (arc.activeZone == story::OperationZone::OuterControl)
+    {
+        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::LandingPad), {10.f, 22.f},
+                          {1.2f, 1.2f, 1.f}, {}, 0.f, 0.14f);
+    }
+    // 3D prop models for every interactive OpNode so objectives are physical world objects!
+    for (const auto &n : arc.nodes)
+    {
+        if (!n.visible)
+        {
+            continue;
+        }
+        models::SceneryType nodeProp = models::SceneryType::SurveyTripod;
+        switch (n.kind)
+        {
+        case story::OpNodeKind::ReturnGate:
+        case story::OpNodeKind::GateThresholdPortal:
+        case story::OpNodeKind::AdvanceToCore:
+            nodeProp = models::SceneryType::FracturedArch;
+            break;
+        case story::OpNodeKind::DistortionPylon:
+        case story::OpNodeKind::CoreControlPoint:
+            nodeProp = models::SceneryType::ObserverMonolith;
+            break;
+        case story::OpNodeKind::SurveyTerminal:
+        case story::OpNodeKind::VeilVaultTerminal:
+        case story::OpNodeKind::BackupPowerConsole:
+        case story::OpNodeKind::OuterControlPrep:
+        case story::OpNodeKind::BoundaryTestConsole:
+            nodeProp = models::SceneryType::CommRelay;
+            break;
+        case story::OpNodeKind::RelaySwitch:
+        case story::OpNodeKind::CutoffActuator:
+        case story::OpNodeKind::MainPowerBreaker:
+            nodeProp = models::SceneryType::Transformer;
+            break;
+        case story::OpNodeKind::EvacDebrisBarricade:
+            nodeProp = models::SceneryType::CrashBarrier;
+            break;
+        case story::OpNodeKind::WaterwayBeacon:
+        case story::OpNodeKind::CoreReturnLine:
+            nodeProp = models::SceneryType::AirfieldBeacon;
+            break;
+        default:
+            nodeProp = models::SceneryType::SurveyTripod;
+            break;
+        }
+        models::Palette npal;
+        const ColorRGBA ec = n.completed ? ColorRGBA(.34f, .92f, .68f, 1.f) : n.glow;
+        npal.emission = {ec.r, ec.g, ec.b, ec.a};
+        Drawing::DrawProp(models::ModelLibrary::Scenery(nodeProp), n.position, {.72f, .72f, .72f}, npal, 0.f);
     }
     for (const auto &a : arc.anomalies)
     {
@@ -5986,7 +7388,12 @@ void StoryOperationScene::Draw()
     }
     for (const auto &e : arc.enemies)
     {
-        if (!e.active || e.health <= 0)
+        const bool dyingCreature = e.health <= 0 &&
+                                   (e.kind == story::OpEnemyKind::ObservatoryDrone ||
+                                    e.kind == story::OpEnemyKind::RuinStalker ||
+                                    e.kind == story::OpEnemyKind::VoidSentinel) &&
+                                   (animT - e.damagedAt) >= 0.f && (animT - e.damagedAt) < 1.15f;
+        if ((!e.active || e.health <= 0) && !dyingCreature)
         {
             continue;
         }
@@ -5996,19 +7403,42 @@ void StoryOperationScene::Draw()
             const ColorRGBA body = e.hitFlash > .1f ? ColorRGBA(1.f, .92f, .72f)
                                    : unlocked       ? ColorRGBA(.96f, .40f, .28f)
                                                     : ColorRGBA(.42f, .46f, .54f);
-            Drawing::DrawBox(e.position.x - .62f, e.position.y - .62f, 1.24f, 1.24f, 2.4f, body);
+            Drawing::DrawBox(e.position.x - .62f, e.position.y - .62f, 1.24f, 1.24f, 2.4f * 44.f, body);
+            models::Palette cpal;
+            cpal.emission = unlocked ? std::array<float, 4>{1.f, .44f, .22f, 1.f}
+                                     : std::array<float, 4>{.34f, .78f, 1.f, 1.f};
+            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), e.position,
+                              {.65f, .65f, .85f}, cpal, animT * .6f, 1.6f);
+        }
+        else if (e.kind == story::OpEnemyKind::ObservatoryDrone ||
+                 e.kind == story::OpEnemyKind::RuinStalker ||
+                 e.kind == story::OpEnemyKind::VoidSentinel)
+        {
+            encounters::EncounterEnemy vis;
+            vis.id = e.id;
+            vis.kind = e.kind == story::OpEnemyKind::ObservatoryDrone ? encounters::EncounterEnemyKind::Drone
+                                                                      : encounters::EncounterEnemyKind::Alien;
+            vis.isBoss = e.kind == story::OpEnemyKind::VoidSentinel;
+            vis.meleeOnly = e.kind == story::OpEnemyKind::RuinStalker;
+            vis.wave = e.kind == story::OpEnemyKind::VoidSentinel ? 2 : 1;
+            vis.yaw = e.yaw;
+            vis.health = e.health;
+            vis.moving = e.walking;
+            vis.alertSeconds = e.alertSeconds;
+            vis.fireCooldown = e.fireCooldown;
+            vis.attackedAt = e.attackedAt;
+            vis.damagedAt = e.damagedAt;
+            const ColorRGBA tint = e.hitFlash > .1f                             ? ColorRGBA(1.f, .94f, .80f)
+                                   : e.kind == story::OpEnemyKind::VoidSentinel ? ColorRGBA(.56f, .40f, .88f)
+                                   : e.kind == story::OpEnemyKind::RuinStalker  ? ColorRGBA(.78f, .34f, .28f)
+                                                                                : ColorRGBA(.42f, .66f, .84f);
+            DrawFieldCombatant(vis, e.position, tint);
         }
         else
         {
-            const ColorRGBA col = e.hitFlash > .1f                             ? ColorRGBA(1.f, .94f, .80f)
-                                  : e.kind == story::OpEnemyKind::VoidSentinel ? ColorRGBA(.48f, .36f, .78f)
-                                  : e.kind == story::OpEnemyKind::RuinStalker  ? ColorRGBA(.68f, .32f, .28f)
-                                                                               : ColorRGBA(.30f, .46f, .64f);
-            const models::CharacterType ct = e.kind == story::OpEnemyKind::ObservatoryGuard
-                                                 ? models::CharacterType::HeavyCombat
-                                                 : models::CharacterType::Guard;
-            Drawing::DrawPerson(e.position, col, false, ct, true, e.yaw, models::Gender::Male,
-                                models::HairStyle::Buzz, true, 0.f, false);
+            const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
+            Drawing::DrawPerson(e.position, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw,
+                                models::Gender::Male, models::HairStyle::Buzz, true, 0.f, false);
         }
     }
     for (const auto &npc : arc.npcs)
@@ -6017,17 +7447,41 @@ void StoryOperationScene::Draw()
         {
             continue;
         }
-        Drawing::DrawPerson(npc.position, npc.coat, false, npc.type, npc.escorting || npc.isCompanion, npc.yaw,
+        Drawing::DrawPerson(npc.position, npc.coat, false, npc.type, npc.walking, npc.yaw,
                             npc.gender, npc.hair, npc.isCompanion, 0.f, false);
     }
     Drawing::DrawPerson(w.playerPosition, {.32f, .62f, .76f}, true, models::CharacterType::Explorer,
                         w.movementSpeed > .1f, w.facingYaw, w.playerGender, w.playerHair);
     backend.EndModels();
 
-    // Floating interaction markers rendered cleanly above 3D obstacles
+    // Floating interaction markers: show closest active node and nearby incomplete objectives cleanly without piling up
+    const story::OpNode *nearestNode = nullptr;
+    float nearestNodeDist = 1.e9f;
+    for (const auto &n : arc.nodes)
+    {
+        if (!n.visible || n.completed)
+        {
+            continue;
+        }
+        const float d = Game::Distance(w.playerPosition, n.position);
+        if (d < nearestNodeDist)
+        {
+            nearestNodeDist = d;
+            nearestNode = &n;
+        }
+    }
     for (const auto &n : arc.nodes)
     {
         if (!n.visible)
+        {
+            continue;
+        }
+        const float d = Game::Distance(w.playerPosition, n.position);
+        if (n.completed && d > 3.2f)
+        {
+            continue;
+        }
+        if (!n.completed && &n != nearestNode && d > 11.f)
         {
             continue;
         }
@@ -6064,10 +7518,8 @@ void StoryOperationScene::Draw()
         Vector2 b = toScreen(tr.to);
         a.y -= models::WorldScale::aimHeightPixels;
         b.y -= models::WorldScale::aimHeightPixels;
-        const float fade = Game::Clamp(tr.life / .12f, 0.f, 1.f);
-        Drawing::DrawLine(a, b, {tr.color.r, tr.color.g, tr.color.b, fade * .45f}, 6.f);
-        Drawing::DrawLine(a, b, {1.f, .96f, .76f, fade}, 2.f);
-        Drawing::DrawGlow(b, 8.f, {tr.color.r, tr.color.g, tr.color.b, fade * .85f});
+        const float fade = Game::Clamp(tr.life / .08f, 0.f, 1.f);
+        Drawing::DrawLine(a, b, {tr.color.r, tr.color.g, tr.color.b, fade}, 2.f);
     }
 }
 

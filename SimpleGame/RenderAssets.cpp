@@ -5,6 +5,7 @@
 #include "Dependencies/glew/include/GL/glew.h"
 #include <windows.h>
 #include "RenderAssets.h"
+#include "WorldGeneration.h"
 #include "AssetCache.h"
 #include <algorithm>
 #include <cmath>
@@ -696,8 +697,9 @@ struct RenderAssets::Data
     GLuint pbrDetailBaseArray = 0, pbrDetailNormalArray = 0, pbrDetailOrmArray = 0;
     GLuint assetAlbedoArray = 0, assetNormalArray = 0, assetOrmArray = 0;
     GLuint damageMaskTex = 0;
-    GLuint effectMasksTex = 0, waterFlowTex = 0;
+    GLuint effectMasksTex = 0, waterFlowTex = 0, encounterEffectsTex = 0;
     std::unordered_map<std::string, GLuint> planetAlbedoTex;
+    std::unordered_map<std::string, GLuint> generatedPlanetAlbedoTex;
     std::unordered_map<std::string, GLuint> planetCloudTex;
     std::unordered_map<std::string, GLuint> planetRingTex;
     GLuint spaceNebulaTex = 0;
@@ -760,6 +762,10 @@ struct RenderAssets::Data
         {
             glDeleteTextures(1, &effectMasksTex);
         }
+        if (encounterEffectsTex)
+        {
+            glDeleteTextures(1, &encounterEffectsTex);
+        }
         if (waterFlowTex)
         {
             glDeleteTextures(1, &waterFlowTex);
@@ -769,6 +775,10 @@ struct RenderAssets::Data
             glDeleteTextures(1, &spaceNebulaTex);
         }
         for (const auto &entry : planetAlbedoTex)
+        {
+            glDeleteTextures(1, &entry.second);
+        }
+        for (const auto &entry : generatedPlanetAlbedoTex)
         {
             glDeleteTextures(1, &entry.second);
         }
@@ -1145,6 +1155,37 @@ RenderAssets::RenderAssets() : m_data(new Data())
             };
             m_data->effectMasksTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Effects_Masks.png", 512);
             m_data->waterFlowTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Water_Flow.png", 512);
+            const auto sharedEffects = texturesDir / "SharedEffects";
+            const auto opacityPath = sharedEffects / "Encounter_Opacity.png";
+            const auto emissivePath = sharedEffects / "Encounter_Emissive.png";
+            if (fs::is_regular_file(opacityPath) && fs::is_regular_file(emissivePath))
+            {
+                constexpr int size = 1024;
+                auto pixels = DecodePng(factory.Get(), opacityPath, size, size);
+                const auto light = DecodePng(factory.Get(), emissivePath, size, size);
+                if (!pixels.empty() && light.size() == pixels.size())
+                {
+                    // Merge colour and coverage for one depth-tested draw per sprite.
+                    for (size_t i = 0; i < pixels.size(); i += 4)
+                    {
+                        for (size_t c = 0; c < 3; ++c)
+                        {
+                            const int merged = int(std::lround(152.f + float(light[i + c]) * .48f));
+                            pixels[i + c] = static_cast<BYTE>(std::clamp(merged, 0, 255));
+                        }
+                    }
+                    glGenTextures(1, &m_data->encounterEffectsTex);
+                    glBindTexture(GL_TEXTURE_2D, m_data->encounterEffectsTex);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                    glBindTexture(GL_TEXTURE_2D, 0);
+                    m_data->pbrBudget.residentBytes += pixels.size();
+                    profiling::Count(profiling::Counter::TextureUploadBytes, pixels.size());
+                }
+            }
             // ColonyV4 planetary globe & space starfield textures (capped <= 2048x1024 for fast upload & < 100 MB).
             const fs::path colonyV4Dir = texturesDir / "ColonyV4";
             auto loadPlanetary2d = [&](const fs::path &texPath, int maxW, int maxH, bool wrapRepeatS) -> GLuint {
@@ -1726,6 +1767,10 @@ unsigned int RenderAssets::EffectMasksTexture() const
 {
     return m_data->effectMasksTex;
 }
+unsigned int RenderAssets::EncounterEffectsTexture() const
+{
+    return m_data->encounterEffectsTex;
+}
 unsigned int RenderAssets::WaterFlowTexture() const
 {
     return m_data->waterFlowTex;
@@ -1734,6 +1779,188 @@ unsigned int RenderAssets::PlanetAlbedoTexture(const std::string &planetId) cons
 {
     auto it = m_data->planetAlbedoTex.find(planetId);
     return it != m_data->planetAlbedoTex.end() ? it->second : 0u;
+}
+unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const
+{
+    const auto &def = planet.terrain.Planet();
+    const std::string key =
+        def.id + ":" + std::to_string(def.seed) + ":" + std::to_string(def.generatorVersion);
+    if (auto it = m_data->generatedPlanetAlbedoTex.find(key); it != m_data->generatedPlanetAlbedoTex.end())
+    {
+        return it->second;
+    }
+    constexpr int kW = 1024;
+    constexpr int kH = 512;
+    constexpr double kPi = 3.14159265358979323846;
+    std::vector<float> elev(size_t(kW) * kH, 0.f);
+    std::vector<double> cosLat(size_t(kH), 1.);
+    std::vector<double> sinLat(size_t(kH), 0.);
+    std::vector<double> cosLon(size_t(kW), 1.);
+    std::vector<double> sinLon(size_t(kW), 0.);
+    for (int y = 0; y < kH; ++y)
+    {
+        const double v = (double(y) + 0.5) / double(kH);
+        const double lat = (0.5 - v) * kPi;
+        cosLat[size_t(y)] = std::cos(lat);
+        sinLat[size_t(y)] = std::sin(lat);
+    }
+    for (int x = 0; x < kW; ++x)
+    {
+        const double u = (double(x) + 0.5) / double(kW);
+        const double lon = (u - 0.5) * 2. * kPi;
+        cosLon[size_t(x)] = std::cos(lon);
+        sinLon[size_t(x)] = std::sin(lon);
+    }
+    // Pass 1: evaluate true procedural elevation once per texel matching Hud::DrawTexturedSpherePass UV convention.
+    for (int y = 0; y < kH; ++y)
+    {
+        const double cl = cosLat[size_t(y)];
+        const double sl = sinLat[size_t(y)];
+        for (int x = 0; x < kW; ++x)
+        {
+            const world::SurfacePoint pt{{cl * cosLon[size_t(x)], cl * sinLon[size_t(x)], sl}, 0.};
+            elev[size_t(y) * kW + size_t(x)] = float(planet.terrain.Height(pt));
+        }
+    }
+    // Pass 2: blend biome colors, bathymetry, hillshade relief, and fine procedural grain directly from world terrain.
+    std::vector<std::uint8_t> rgba(size_t(kW) * kH * 4u, 255u);
+    const double sea = world::PlanetTerrain::SeaLevelMeters;
+    const double dLatMeters = (std::max)(1.0, (kPi / double(kH)) * def.radiusMeters);
+    const bool isSeira = def.id == "seira";
+    const bool isOrren = def.id == "orren";
+    for (int y = 0; y < kH; ++y)
+    {
+        const double cl = cosLat[size_t(y)];
+        const double sl = sinLat[size_t(y)];
+        const double dLonMeters = (std::max)(1.0, (2. * kPi / double(kW)) * def.radiusMeters * (std::max)(0.08, cl));
+        const int yPrev = (std::max)(0, y - 1);
+        const int yNext = (std::min)(kH - 1, y + 1);
+        for (int x = 0; x < kW; ++x)
+        {
+            const int xPrev = (x + kW - 1) % kW;
+            const int xNext = (x + 1) % kW;
+            const double h = double(elev[size_t(y) * kW + size_t(x)]);
+            const double hL = double(elev[size_t(y) * kW + size_t(xPrev)]);
+            const double hR = double(elev[size_t(y) * kW + size_t(xNext)]);
+            const double hU = double(elev[size_t(yPrev) * kW + size_t(x)]);
+            const double hD = double(elev[size_t(yNext) * kW + size_t(x)]);
+            const double dE = (hR - hL) / (2. * dLonMeters);
+            const double dN = (hU - hD) / (2. * dLatMeters);
+            const double slope = std::hypot(dE, dN);
+            const world::Vector3d normal{cl * cosLon[size_t(x)], cl * sinLon[size_t(x)], sl};
+            const double grain =
+                std::sin(normal.x * 163. + normal.y * 211. + normal.z * 137.) *
+                std::cos(normal.y * 191. - normal.z * 173. + normal.x * 97.);
+            float r = 0.f, g = 0.f, b = 0.f;
+            if (h < sea)
+            {
+                const float depth = float(std::clamp((sea - h) / 760., 0., 1.));
+                const float shelf = float(std::clamp((sea - h) / 95., 0., 1.));
+                if (isSeira)
+                {
+                    r = 0.08f + (1.f - depth) * 0.14f;
+                    g = 0.18f + (1.f - depth) * 0.22f;
+                    b = 0.24f + (1.f - depth) * 0.22f;
+                }
+                else if (isOrren)
+                {
+                    r = 0.05f + (1.f - depth) * 0.11f;
+                    g = 0.13f + (1.f - depth) * 0.24f;
+                    b = 0.24f + (1.f - depth) * 0.30f;
+                }
+                else
+                {
+                    // Rich shallow coastal turquoise -> deep ocean abyssal blue.
+                    r = 0.025f + (1.f - shelf) * 0.11f + (1.f - depth) * 0.05f;
+                    g = 0.095f + (1.f - shelf) * 0.26f + (1.f - depth) * 0.14f;
+                    b = 0.175f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.18f;
+                }
+                const float wave = 1.f + float(grain) * 0.045f;
+                r *= wave;
+                g *= wave;
+                b *= wave;
+            }
+            else
+            {
+                const auto env = planet.terrain.Environment({normal, h}, h, slope);
+                switch (env.biome)
+                {
+                case world::Biome::Coast:
+                    r = .54f; g = .60f; b = .47f;
+                    break;
+                case world::Biome::Grassland:
+                    r = .28f; g = .53f; b = .37f;
+                    break;
+                case world::Biome::Forest:
+                    r = .16f; g = .41f; b = .29f;
+                    break;
+                case world::Biome::Desert:
+                    r = .71f; g = .57f; b = .37f;
+                    break;
+                case world::Biome::Rocky:
+                    r = .45f; g = .47f; b = .46f;
+                    break;
+                case world::Biome::Alpine:
+                    r = .56f; g = .60f; b = .61f;
+                    break;
+                case world::Biome::Ice:
+                    r = .78f; g = .87f; b = .91f;
+                    break;
+                default:
+                    r = .34f; g = .50f; b = .40f;
+                    break;
+                }
+                if (isSeira)
+                {
+                    r = std::clamp(r * 1.18f + 0.08f, 0.f, 1.f);
+                    g = std::clamp(g * 0.90f, 0.f, 1.f);
+                    b = std::clamp(b * 0.74f, 0.f, 1.f);
+                }
+                else if (isOrren)
+                {
+                    r = std::clamp(r * 0.86f + 0.04f, 0.f, 1.f);
+                    g = std::clamp(g * 0.96f + 0.04f, 0.f, 1.f);
+                    b = std::clamp(b * 1.16f + 0.06f, 0.f, 1.f);
+                }
+                // Warm moisture/temperature blending + crisp mountain hillshade relief.
+                const float moist = float(std::clamp(env.moisture, 0., 1.));
+                r *= (1.06f - moist * 0.12f);
+                g *= (0.94f + moist * 0.12f);
+                const float coastBand = float(std::clamp(1. - (h - sea) / 48., 0., 1.));
+                r = r * (1.f - coastBand * 0.32f) + 0.62f * (coastBand * 0.32f);
+                g = g * (1.f - coastBand * 0.32f) + 0.64f * (coastBand * 0.32f);
+                b = b * (1.f - coastBand * 0.32f) + 0.49f * (coastBand * 0.32f);
+                // Exaggerate macro relief slightly so mountain chains pop cleanly on the 3D planet sphere.
+                const double reliefScale = 3.2;
+                const double nx = -dE * reliefScale, ny = -dN * reliefScale, nz = 1.0;
+                const double nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
+                const double sunDot = (-0.52 * nx + 0.56 * ny + 0.64 * nz) / nLen;
+                const float hillshade = float(std::clamp(0.56 + 0.68 * sunDot, 0.42, 1.24));
+                const float texMod = hillshade * (1.f + float(grain) * 0.065f);
+                r *= texMod;
+                g *= texMod;
+                b *= texMod;
+            }
+            const size_t outIdx = (size_t(y) * kW + size_t(x)) * 4u;
+            rgba[outIdx + 0] = std::uint8_t(std::clamp(int(r * 255.f + 0.5f), 0, 255));
+            rgba[outIdx + 1] = std::uint8_t(std::clamp(int(g * 255.f + 0.5f), 0, 255));
+            rgba[outIdx + 2] = std::uint8_t(std::clamp(int(b * 255.f + 0.5f), 0, 255));
+            rgba[outIdx + 3] = 255u;
+        }
+    }
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kW, kH, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    profiling::Count(profiling::Counter::TextureUploadBytes, rgba.size());
+    m_data->generatedPlanetAlbedoTex.emplace(key, tex);
+    return tex;
 }
 unsigned int RenderAssets::PlanetCloudTexture(const std::string &planetId) const
 {

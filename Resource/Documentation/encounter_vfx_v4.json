@@ -1,0 +1,411 @@
+{
+  "schema": "erma.encounter-vfx.v4",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "padding_per_tile_px": 12,
+  "opacity": "linear alpha, white straight RGB",
+  "emission": "linear RGB, runtime tint",
+  "paths": [
+    "Export/Textures/SharedEffects/Encounter_Opacity.png",
+    "Export/Textures/SharedEffects/Encounter_Emissive.png"
+  ],
+  "tiles": {
+    "charge_lane": {
+      "rect_xywh": [
+        12,
+        12,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.125,
+        0.125
+      ]
+    },
+    "energy_radius": {
+      "rect_xywh": [
+        268,
+        12,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.375,
+        0.125
+      ]
+    },
+    "safe_ring": {
+      "rect_xywh": [
+        524,
+        12,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.625,
+        0.125
+      ]
+    },
+    "muzzle": {
+      "rect_xywh": [
+        780,
+        12,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.875,
+        0.125
+      ]
+    },
+    "projectile": {
+      "rect_xywh": [
+        12,
+        268,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.125,
+        0.375
+      ]
+    },
+    "trail": {
+      "rect_xywh": [
+        268,
+        268,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.375,
+        0.375
+      ]
+    },
+    "impact": {
+      "rect_xywh": [
+        524,
+        268,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.625,
+        0.375
+      ]
+    },
+    "absorb_inflow": {
+      "rect_xywh": [
+        780,
+        268,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.875,
+        0.375
+      ]
+    },
+    "enrage_core": {
+      "rect_xywh": [
+        12,
+        524,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.125,
+        0.625
+      ]
+    },
+    "settle_glow": {
+      "rect_xywh": [
+        268,
+        524,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.375,
+        0.625
+      ]
+    },
+    "dust": {
+      "rect_xywh": [
+        524,
+        524,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.625,
+        0.625
+      ]
+    },
+    "fragments": {
+      "rect_xywh": [
+        780,
+        524,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.875,
+        0.625
+      ]
+    },
+    "spark": {
+      "rect_xywh": [
+        12,
+        780,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.125,
+        0.875
+      ]
+    },
+    "nest_wave": {
+      "rect_xywh": [
+        268,
+        780,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.375,
+        0.875
+      ]
+    },
+    "warp_ring": {
+      "rect_xywh": [
+        524,
+        780,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.625,
+        0.875
+      ]
+    },
+    "warp_arrival": {
+      "rect_xywh": [
+        780,
+        780,
+        232,
+        232
+      ],
+      "center_uv": [
+        0.875,
+        0.875
+      ]
+    }
+  },
+  "effects": {
+    "charge_warning": {
+      "state": "ChargeWindup",
+      "sprites": [
+        "charge_lane"
+      ],
+      "seconds": 1.0,
+      "anchor": "patternOrigin \u2192 patternTarget",
+      "instance_cap": 1,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "tell_start",
+      "stop": "attack_commit",
+      "placement": "ground, endpoints and half-width supplied each charge",
+      "half_width_world": {
+        "elite": 0.7,
+        "boss": 0.95
+      },
+      "tint": "#ff8a50"
+    },
+    "charge_motion": {
+      "state": "Charge",
+      "sprites": [
+        "dust",
+        "settle_glow"
+      ],
+      "seconds": 0.31,
+      "anchor": "planted foot / body",
+      "instance_cap": 16,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "attack_commit",
+      "stop": "charge phase exit",
+      "far_cap": 4
+    },
+    "energy_warning": {
+      "state": "EnergyWindup",
+      "sprites": [
+        "energy_radius",
+        "safe_ring"
+      ],
+      "seconds": 2.0,
+      "anchor": "enemy centre / safeZones[3]",
+      "instance_cap": 4,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "tell_start",
+      "stop": "release",
+      "danger_radius_world": 8.0,
+      "safe_radius_world": 1.25,
+      "safe_ring_count": 3,
+      "safe_tint": "#71F7EE",
+      "danger_tint": "#ff754d"
+    },
+    "energy_release": {
+      "state": "EnergyBurst",
+      "sprites": [
+        "energy_radius",
+        "safe_ring"
+      ],
+      "seconds": 0.35,
+      "anchor": "same anchors as energy_warning",
+      "instance_cap": 4,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "release",
+      "stop": "recover",
+      "preserve_safe_outline": true
+    },
+    "volley": {
+      "state": "Volley",
+      "sprites": [
+        "muzzle",
+        "projectile",
+        "trail",
+        "impact"
+      ],
+      "seconds": 0.18,
+      "anchor": "muzzle / projectile position and velocity / contact",
+      "instance_cap": 48,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "actual shot spawn",
+      "stop": "actual contact or projectile removal",
+      "shot_interval_seconds": 0.15,
+      "lifetime_by_sprite": {
+        "muzzle": 0.1,
+        "impact": 0.18,
+        "projectile": "actual entity lifetime",
+        "trail": "follow projectile velocity"
+      },
+      "far_cap": 16,
+      "emission_gain": 0.48
+    },
+    "absorb": {
+      "state": "Absorb",
+      "sprites": [
+        "absorb_inflow",
+        "enrage_core"
+      ],
+      "seconds": 4.0,
+      "anchor": "hit point \u2192 resonance_core",
+      "instance_cap": 12,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "tell_start and received hit",
+      "stop": "recover or death",
+      "far_cap": 4,
+      "core_tint": "#A48CFF",
+      "shell_seam_tint": "#7566E1"
+    },
+    "enrage": {
+      "state": "enemy.enraged",
+      "sprites": [
+        "enrage_core",
+        "settle_glow"
+      ],
+      "seconds": 0.45,
+      "anchor": "resonance_core",
+      "instance_cap": 2,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "threshold edge",
+      "stop": "death_settle",
+      "continuous_core": true,
+      "core_tint": "#FF8B55",
+      "shell_seam_tint": "#FF6233"
+    },
+    "defeat": {
+      "state": "health == 0",
+      "sprites": [
+        "settle_glow",
+        "fragments"
+      ],
+      "seconds": 0.72,
+      "anchor": "resonance_core",
+      "instance_cap": 12,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "death_settle"
+    },
+    "resource_fail": {
+      "state": "failed extraction or lock timing",
+      "sprites": [
+        "spark",
+        "fragments",
+        "dust"
+      ],
+      "seconds": 0.48,
+      "anchor": "resource node",
+      "instance_cap": 14,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "failed attempt",
+      "final_attempt": "swap failed vein or charred cache; no damage-radius decal",
+      "far_cap": 4
+    },
+    "nest": {
+      "state": "damage / destroyed / wave spawn",
+      "sprites": [
+        "nest_wave",
+        "fragments",
+        "settle_glow"
+      ],
+      "seconds": 0.65,
+      "anchor": "core / actual hatch direction",
+      "instance_cap": 14,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "damage / death_settle / actual wave emission",
+      "far_cap": 4
+    },
+    "drone": {
+      "state": "hit / crash / settled",
+      "sprites": [
+        "spark",
+        "impact",
+        "dust"
+      ],
+      "seconds": 0.46,
+      "anchor": "impact point / actual ground contact",
+      "instance_cap": 12,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "damage or crash",
+      "far_cap": 4
+    },
+    "warp": {
+      "state": "prepare / transmit / cancel / arrival",
+      "sprites": [
+        "warp_ring",
+        "warp_arrival"
+      ],
+      "seconds": 0.65,
+      "anchor": "Warp_Station_v4 origin",
+      "instance_cap": 3,
+      "depth_test": true,
+      "depth_write": false,
+      "trigger": "phase entered",
+      "stop": "cancel or phase exit",
+      "keep_camera_and_prompt_clear": true
+    }
+  }
+}

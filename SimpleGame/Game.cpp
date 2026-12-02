@@ -1614,15 +1614,50 @@ void Game::UpdatePlayerMovement(float deltaSeconds)
     }
     state.movementAmount = Game::Clamp(state.movementSpeed / kMovementSpeed, 0, 1);
 }
+void Game::FocusCamera(const world::SurfacePoint &surfacePoint, float seconds)
+{
+    state.cameraFocusSurface = surfacePoint;
+    state.hasCameraFocusLocal = false;
+    state.cameraFocusSeconds = (std::max)(state.cameraFocusSeconds, seconds);
+}
+void Game::FocusCameraLocal(Vector2 localPos, float seconds)
+{
+    state.cameraFocusSurface.reset();
+    state.cameraFocusLocal = localPos;
+    state.hasCameraFocusLocal = true;
+    state.cameraFocusSeconds = (std::max)(state.cameraFocusSeconds, seconds);
+}
 void Game::UpdateCamera(float deltaSeconds)
 {
     WorldCamera::Update(deltaSeconds, state.surfaceExploration && state.aircraft.mounted);
     Vector2 target = state.IsInsideAny() ? Vector2{0, 0} : state.playerPosition;
-    if (state.dialogue.active && state.dialogue.hasSpeakerAnchor && !state.IsInsideAny())
+    bool usingFocus = false;
+    if (state.cameraFocusSeconds > 0.f && !state.IsInsideAny() && !state.aircraft.mounted)
+    {
+        state.cameraFocusSeconds = (std::max)(0.f, state.cameraFocusSeconds - deltaSeconds);
+        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+            surface && surface->Ready() && state.cameraFocusSurface)
+        {
+            const auto loc = surface->Local(*state.cameraFocusSurface);
+            target = {float(loc.x * 0.5), float(loc.y * 0.5)};
+            usingFocus = true;
+        }
+        else if (state.hasCameraFocusLocal)
+        {
+            target = state.cameraFocusLocal;
+            usingFocus = true;
+        }
+        if (state.cameraFocusSeconds <= 0.f)
+        {
+            state.cameraFocusSurface.reset();
+            state.hasCameraFocusLocal = false;
+        }
+    }
+    if (!usingFocus && state.dialogue.active && state.dialogue.hasSpeakerAnchor && !state.IsInsideAny())
     {
         Vector2 speaker = state.dialogue.speakerLocalPosition;
-        if (state.surfaceExploration && !IsSurfaceMine() && surface && surface->Ready() &&
-            state.dialogue.speakerSurfacePosition)
+        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+            surface && surface->Ready() && state.dialogue.speakerSurfacePosition)
         {
             const auto loc = surface->Local(*state.dialogue.speakerSurfacePosition);
             speaker = {float(loc.x * 0.5), float(loc.y * 0.5)};
@@ -1630,25 +1665,19 @@ void Game::UpdateCamera(float deltaSeconds)
         target = {state.playerPosition.x * 0.55f + speaker.x * 0.45f,
                   state.playerPosition.y * 0.55f + speaker.y * 0.45f};
     }
-    const float followRate = state.aircraft.mounted                       ? 28.0f
-                             : (state.car.mounted || state.isBikeMounted) ? 10.0f
-                                                                          : kCameraFollowRate;
-    const float followAmount = 1.f - std::exp(-followRate * deltaSeconds);
-    state.cameraPosition.x += (target.x - state.cameraPosition.x) * followAmount;
-    state.cameraPosition.y += (target.y - state.cameraPosition.y) * followAmount;
-    // Clamp maximum trailing lag during high-speed flight (up to 140 m/s = 70 u/s) so the aircraft never outruns the viewport.
     if (state.aircraft.mounted && !state.IsInsideAny())
     {
-        const float dx = target.x - state.cameraPosition.x;
-        const float dy = target.y - state.cameraPosition.y;
-        const float dist = std::hypot(dx, dy);
-        constexpr float kMaxAircraftCameraLag = 1.6f;
-        if (dist > kMaxAircraftCameraLag)
-        {
-            const float keep = kMaxAircraftCameraLag / dist;
-            state.cameraPosition.x = target.x - dx * keep;
-            state.cameraPosition.y = target.y - dy * keep;
-        }
+        // Lock camera directly to the aircraft without a hard lag clamp so variable frame deltas
+        // never cause high-speed horizontal jitter/oscillation.
+        state.cameraPosition = target;
+    }
+    else
+    {
+        const float followRate = usingFocus ? 3.4f
+                                            : (state.car.mounted || state.isBikeMounted) ? 10.0f : kCameraFollowRate;
+        const float followAmount = 1.f - std::exp(-followRate * deltaSeconds);
+        state.cameraPosition.x += (target.x - state.cameraPosition.x) * followAmount;
+        state.cameraPosition.y += (target.y - state.cameraPosition.y) * followAmount;
     }
 }
 world::SurfaceView Game::SurfaceTerrainView() const
@@ -1954,11 +1983,6 @@ bool Game::EnterTestStage(TestStage stage)
     else if (stage == TestStage::ActTwoWaterway || stage == TestStage::ActThreeCrisis ||
              stage == TestStage::ActFourGateCore)
     {
-        if (surface && surface->Ready())
-        {
-            const auto &n0Access = surface->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
-            RelocateSurfaceSurvey(n0Access);
-        }
         if (stage == TestStage::ActTwoWaterway)
         {
             story::StoryArc::Get().PrepareActTwoEntry();
@@ -1970,6 +1994,23 @@ bool Game::EnterTestStage(TestStage stage)
         else
         {
             story::StoryArc::Get().PrepareActFourEntry();
+        }
+        // Position the underlying surface session at n0_outskirts without clobbering StoryOperation's
+        // interior playerPosition/cameraPosition!
+        if (surface && surface->Ready())
+        {
+            const Vector2 savedPos = state.playerPosition;
+            const float savedYaw = state.facingYaw;
+            const auto &n0Access = surface->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+            RelocateSurfaceSurvey(n0Access);
+            if (surfaceParty)
+            {
+                surfaceParty->Update(0);
+            }
+            state.playerPosition = savedPos;
+            state.cameraPosition = savedPos;
+            state.surfaceCameraHeight = 0.f;
+            state.facingYaw = savedYaw;
         }
     }
     else if (stage == TestStage::EpilogueRecovery)
@@ -1987,7 +2028,7 @@ bool Game::EnterTestStage(TestStage stage)
             }
         }
     }
-    if (surface && surface->Ready() && !IsSurfaceMine() && !state.IsInsideAny())
+    if (surface && surface->Ready() && !IsSurfaceMine() && !state.IsInsideAny() && !story::StoryArc::Get().IsActive())
     {
         WaitForSurfaceLoaded();
     }
@@ -2196,8 +2237,8 @@ void Game::KeyDown(unsigned char key, int, int)
         }
         return;
     }
-    if (state.surfaceExploration && !IsSurfaceMine() && !Dialogue::Active() && !state.journalVisible &&
-        !state.dialogueHistoryVisible && key != 'j' && key != 'h')
+    if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+        !Dialogue::Active() && !state.journalVisible && !state.dialogueHistoryVisible && key != 'j' && key != 'h')
     {
         if (key == 'm')
         {
@@ -2707,7 +2748,8 @@ models::CharacterPose Game::PlayerPose(float recoil) const
     auto pose = models::ModelRig::Pose(state.animationTimeSeconds * 10, state.movementAmount > 0, armed,
                                        recoil, state.isBikeMounted, state.playerGender);
     pose.locomotionSpeed = state.movementSpeed;
-    pose.meleeSeconds = game::GameLevels::Mine().IsActive() ? game::GameLevels::Mine().GetState().meleeSeconds
+    pose.meleeSeconds = story::StoryArc::Get().IsActive() ? story::StoryArc::Get().State().meleeSeconds
+                        : game::GameLevels::Mine().IsActive() ? game::GameLevels::Mine().GetState().meleeSeconds
                         : game::GameLevels::Chapter().IsActive()
                             ? game::GameLevels::Chapter().GetState().meleeSeconds
                         : CivicJustice::IsExterior() ? CivicJustice::State().meleeSeconds
@@ -2725,7 +2767,7 @@ models::CharacterPose Game::PlayerPose(float recoil) const
             pose.motionSideLean += (-direction.x * sy + direction.y * cy) * .12f;
         }
     }
-    const auto &gun = game::GameLevels::Mine().GetState().pistol;
+    const auto &gun = ActiveFirearm();
     pose.reloadProgress = armed && gun.IsReloading() ? gun.GetReloadProgress() : -1;
     if (!armed)
     {
@@ -2750,6 +2792,8 @@ void Game::MouseEntry(int pointerState)
             WeaponWheel::Close();
         }
         state.ui.pressed = -1;
+        state.mapDragging = false;
+        state.ui.wardrobeDragging = false;
         state.mouseFiring = state.mouseAiming = false;
     }
 }
@@ -2803,15 +2847,23 @@ void Game::Update(float deltaSeconds)
                                                          (state.playerPosition.y - previous.y) / deltaSeconds, 0}
                                          : models::Point{};
             state.playerAnimation.Update(deltaSeconds, velocity, state.facingYaw, IsAiming(), false);
-            if (Loadout().IsFirearmEquipped())
+            auto &mineWeapons = game::GameLevels::Mine().GetState();
+            mineWeapons.pistol.Update(deltaSeconds);
+            mineWeapons.carbine.Update(deltaSeconds);
+            if (state.mouseFiring)
             {
-                ActiveFirearm().Update(deltaSeconds);
-            }
-            if (state.mouseFiring && Loadout().IsFirearmEquipped())
-            {
-                const Vector2 aimDir = game::MineLevel::GetAimDirection(game::GameLevels::AimAngle());
-                story::StoryArc::Get().TryAttack(
-                    state.playerPosition, {state.playerPosition.x + aimDir.x * 12.f, state.playerPosition.y + aimDir.y * 12.f});
+                if (Loadout().IsFirearmEquipped())
+                {
+                    const Vector2 aimDir = game::MineLevel::GetAimDirection(game::GameLevels::FireAngle());
+                    story::StoryArc::Get().TryAttack(
+                        state.playerPosition,
+                        {state.playerPosition.x + aimDir.x * 12.f, state.playerPosition.y + aimDir.y * 12.f});
+                }
+                else
+                {
+                    story::StoryArc::Get().TryMelee(state.playerPosition, state.facingYaw);
+                    state.mouseFiring = false;
+                }
             }
             story::StoryArc::Get().Update(deltaSeconds);
             HospitalRecovery::Update(0);
@@ -2908,6 +2960,7 @@ void Game::StopSurface()
     state.relayPreparing = false;
     state.relaySource.clear();
     state.relayTarget.clear();
+    state.relayFxStation.clear();
     if (state.surfaceExploration)
     {
         game::GameLevels::Chapter().GetState().active = false;
@@ -3048,7 +3101,7 @@ bool Game::RecoverSurfaceAt(int city, Vector2 position)
         const auto *nearest = world::RelayNetwork::Nearest(
             *plan, surface->Pose().origin, world::SurfaceGeometry::Pi * surface->Planet().radiusMeters);
         const auto point =
-            nearest ? nearest->location.position : plan->Region("landing_zone").access.position;
+            nearest ? nearest->Position() : plan->Region("landing_zone").access.position;
         return LandOnSurface(point);
     }
     if (!state.surfaceExploration || !ReturnToSurface(position, city))
@@ -3298,16 +3351,6 @@ void Game::UpdateGroundVehicleLifecycle(float dt)
             auto candidate = G::FromLocal(frame, {meters * std::cos(angle), meters * std::sin(angle), 0},
                                           surface->Planet().radiusMeters);
             const auto local = surface->Local(candidate);
-            if (IsStoryWorld() && region.definition.id == "halo_07")
-            {
-                const auto city = G::ToLocal(region.frame, candidate, surface->Planet().radiusMeters);
-                const auto center = Overworld::Cities()[0].center;
-                if (Overworld::IsRoad(int(std::floor(center.x + city.x / 2)),
-                                      int(std::floor(center.y + city.y / 2))))
-                {
-                    continue;
-                }
-            }
             if (Distance({float(local.x / 2), float(local.y / 2)}, state.playerPosition) < 1.8f ||
                 GroundVehicleBlocked({float(local.x / 2), float(local.y / 2)}, yaw, true))
             {
@@ -3450,13 +3493,14 @@ void Game::InteractGroundVehicle()
                                          *car.position) < 4.6;
     bool commandeered = false;
     bool commandeeredOccupied = false;
+    std::uint64_t commandeeredActorId = 0;
     if (!nearOwnedCar && IsGroundVehicleUnlocked() && surfaceTraffic)
     {
         world::SurfacePoint pos{};
         world::Vector3d heading{};
         int hp = GroundVehicle::MaxHealth;
         if (surfaceTraffic->CommandeerNearest(surface->Pose().origin, 4.8, pos, heading, hp,
-                                              commandeeredOccupied))
+                                              commandeeredOccupied, &commandeeredActorId))
         {
             car = {};
             car.position = pos;
@@ -3484,6 +3528,7 @@ void Game::InteractGroundVehicle()
         ShowNotice("차량 주변이 막혀 탑승할 수 없습니다.");
         return;
     }
+    std::optional<EjectedDriver::Reaction> ejectedReaction;
     if (commandeered)
     {
         if (!surface->RestorePose(world::SurfaceGeometry::Frame(*car.position), surface->Origin(), false))
@@ -3494,6 +3539,45 @@ void Game::InteractGroundVehicle()
         if (commandeeredOccupied)
         {
             PlanetSecurity::Report(Offense::Assault, *car.position);
+            if (surfaceCommunity)
+            {
+                const double planetR = surface->Planet().radiusMeters;
+                const auto carFrame = world::SurfaceGeometry::Frame(*car.position);
+                const float cYaw = car.Yaw(carFrame);
+                const double fx = std::cos(cYaw), fy = std::sin(cYaw);
+                const double lx = -fy, ly = fx;
+                world::SurfacePoint spawnPos = *car.position;
+                world::Vector3d spawnHeading = car.heading;
+                constexpr std::array<std::pair<double, double>, 8> doorOffsets = {
+                    {{0., 2.1}, {0., -2.1}, {-2.6, 1.8}, {-2.6, -1.8}, {2.6, 1.8}, {2.6, -1.8}, {0., 3.0}, {0., -3.0}}};
+                for (const auto &[fwdOff, sideOff] : doorOffsets)
+                {
+                    const double ox = fx * fwdOff + lx * sideOff;
+                    const double oy = fy * fwdOff + ly * sideOff;
+                    auto cand = world::SurfaceGeometry::FromLocal(carFrame, {ox, oy, 0.}, planetR);
+                    const auto contact = surface->Stream().Contact(cand);
+                    cand.altitudeMeters = contact.heightMeters;
+                    if (contact.land && !surface->ContentBlocked(cand, .34))
+                    {
+                        spawnPos = cand;
+                        const double n = std::hypot(ox, oy);
+                        if (n > 1e-4)
+                        {
+                            const double dx = ox / n, dy = oy / n;
+                            spawnHeading = {carFrame.right.x * dx + carFrame.forward.x * dy,
+                                            carFrame.right.y * dx + carFrame.forward.y * dy,
+                                            carFrame.right.z * dx + carFrame.forward.z * dy};
+                        }
+                        break;
+                    }
+                }
+                const unsigned roll = unsigned((commandeeredActorId * 2654435761ULL) >> 24) % 100u;
+                const auto reaction = roll < 50u   ? EjectedDriver::Reaction::Flee
+                                      : roll < 75u ? EjectedDriver::Reaction::MeleeRetaliate
+                                                   : EjectedDriver::Reaction::ArmedRetaliate;
+                surfaceCommunity->SpawnEjectedDriver(spawnPos, spawnHeading, commandeeredActorId, reaction);
+                ejectedReaction = reaction;
+            }
         }
     }
     const auto syncedLocal = surface->Local(surface->Pose().origin);
@@ -3503,7 +3587,22 @@ void Game::InteractGroundVehicle()
     state.facingYaw = yaw;
     if (commandeered)
     {
-        ShowNotice("차량 탈취 탑승 · W 가속 · S 제동/후진 · A/D 조향 · 정차 후 E 하차");
+        if (ejectedReaction == EjectedDriver::Reaction::ArmedRetaliate)
+        {
+            ShowNotice("차량 탈취 탑승 (무장 운전자 사격 반격!) · W 가속 · S 제동/후진 · A/D 조향 · 정차 후 E 하차");
+        }
+        else if (ejectedReaction == EjectedDriver::Reaction::MeleeRetaliate)
+        {
+            ShowNotice("차량 탈취 탑승 (운전자 격투 반격!) · W 가속 · S 제동/후진 · A/D 조향 · 정차 후 E 하차");
+        }
+        else if (ejectedReaction == EjectedDriver::Reaction::Flee)
+        {
+            ShowNotice("차량 탈취 탑승 (운전자 도주) · W 가속 · S 제동/후진 · A/D 조향 · 정차 후 E 하차");
+        }
+        else
+        {
+            ShowNotice("차량 탈취 탑승 · W 가속 · S 제동/후진 · A/D 조향 · 정차 후 E 하차");
+        }
     }
     else
     {
@@ -3557,6 +3656,55 @@ bool Game::ReturnToSurface(Vector2 door, int city)
 {
     if (city == 0 && surface && surface->Ready() && surfaceCities)
     {
+        const auto plan = surface->Stream().Snapshot()->planet;
+        const auto *core = plan->cityCores ? plan->cityCores->Find("halo_07") : nullptr;
+        auto blockedByLegacyResident = [&](Vector2 local) {
+            return std::any_of(state.residents.begin(), state.residents.end(), [&](const Resident &r) {
+                return r.cityIndex == city && r.health > 0 && Distance(local, r.position) < .36f;
+            });
+        };
+        if (core && core->roads.empty() &&
+            (Distance(door, kHomeDoor) < .01f || Distance(door, kBeaconPosition) < .01f))
+        {
+            std::optional<world::SurfacePoint> landingPoint;
+            const auto tryCandidate = [&](Vector2 local) -> bool {
+                if (blockedByLegacyResident(local))
+                {
+                    return false;
+                }
+                const auto candidate = surfaceCities->Point(*surface, city, local);
+                if (!candidate || !SurfaceLandingClear(*candidate, city))
+                {
+                    return false;
+                }
+                landingPoint = candidate;
+                return true;
+            };
+            if (!tryCandidate(door))
+            {
+                for (float r = .5f; r <= 3.5f && !landingPoint; r += .5f)
+                {
+                    for (float dy = 0.f; dy <= r && !landingPoint; dy += .5f)
+                    {
+                        for (float sx : {-1.f, 1.f})
+                        {
+                            const float dx = sx * r;
+                            if (std::hypot(dx, dy) <= 4.f && tryCandidate({door.x + dx, door.y + dy}))
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!landingPoint)
+            {
+                profiling::Count(profiling::Counter::FacilityExitFailures);
+                ShowNotice("출입구 앞 보행 공간이 막혀 있습니다. 잠시 후 다시 나가세요.");
+                return false;
+            }
+            return LandOnSurface(*landingPoint, city, 0);
+        }
         if (const auto *facility = CityFacilities::ExitAt(door))
         {
             profiling::Scope accessTimer(profiling::Timer::FacilityExitSearch);
@@ -3986,7 +4134,7 @@ void Game::UpdateSurface(float dt)
         }
         auto cameraPoint = surface->PointAt(state.cameraPosition.x * 2, state.cameraPosition.y * 2);
         cameraPoint.altitudeMeters = surface->Origin().origin.altitudeMeters + state.surfaceCameraHeight * 2;
-        auto old = surface->Rebase();
+        auto old = surface->Rebase(state.aircraft.mounted);
         if (old)
         {
             auto camera = surface->Local(cameraPoint);
@@ -4081,10 +4229,19 @@ void Game::UpdateSurface(float dt)
             ShowNotice("피해 / 체력 -" + std::to_string(healthBefore - healthAfter));
         }
         UpdateCamera(dt);
-        const float targetHeight = float(surface->Local(surface->Pose().origin).z / 2);
-        const float heightFollowRate = state.aircraft.mounted ? 18.0f : kCameraFollowRate;
-        state.surfaceCameraHeight +=
-            (targetHeight - state.surfaceCameraHeight) * (1.f - std::exp(-heightFollowRate * dt));
+        const auto &camAnchor = (state.cameraFocusSeconds > 0.f && state.cameraFocusSurface)
+                                    ? *state.cameraFocusSurface
+                                    : surface->Pose().origin;
+        const float targetHeight = float(surface->Local(camAnchor).z / 2);
+        if (state.aircraft.mounted && !state.IsInsideAny())
+        {
+            state.surfaceCameraHeight = targetHeight;
+        }
+        else
+        {
+            state.surfaceCameraHeight +=
+                (targetHeight - state.surfaceCameraHeight) * (1.f - std::exp(-kCameraFollowRate * dt));
+        }
         game::SceneManager::Update(dt);
     }
 }
@@ -4343,8 +4500,8 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
         if (!isRemote)
         {
             auto &game = Game::Get();
-            if (world.surfaceExploration && !game.IsSurfaceMine() && !world.IsInsideAny() && game.Surface() &&
-                game.Surface()->Ready())
+            if (world.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+                !world.IsInsideAny() && game.Surface() && game.Surface()->Ready())
             {
                 const auto *session = game.Surface();
                 const double R = session->Planet().radiusMeters;
@@ -4397,14 +4554,6 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
                         considerSurface(chapter.Surface().Point(s.position), "생존자");
                     }
                 }
-                for (const auto &res : world.residents)
-                {
-                    if (res.health > 0)
-                    {
-                        considerSurface(session->PointAt(res.position.x * 2.0, res.position.y * 2.0),
-                                        res.name.c_str());
-                    }
-                }
                 if (const auto *comm = game.SurfaceCommunity())
                 {
                     for (const auto &site : comm->State().sites)
@@ -4443,7 +4592,17 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
                         found = true;
                     }
                 };
-                if (game::GameLevels::Mine().IsActive())
+                if (story::StoryArc::Get().IsActive())
+                {
+                    for (const auto &npc : story::StoryArc::Get().State().npcs)
+                    {
+                        if (npc.visible)
+                        {
+                            consider2D(npc.position, npc.name.c_str());
+                        }
+                    }
+                }
+                else if (game::GameLevels::Mine().IsActive())
                 {
                     const auto &ms = game::GameLevels::Mine().GetState();
                     consider2D(ms.riaPosition, "리아");
@@ -4623,8 +4782,8 @@ void Dialogue::UpdateCameraAndProximity(float deltaSeconds)
                                               w.pressedKeys['s'] || w.pressedKeys['d']);
     if (walkingAway && deltaSeconds > 0.f)
     {
-        if (w.surfaceExploration && !game.IsSurfaceMine() && !w.IsInsideAny() && game.surface &&
-            game.surface->Ready())
+        if (w.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+            !w.IsInsideAny() && game.surface && game.surface->Ready())
         {
             const auto before = w.playerPosition;
             game.UpdatePlayerMovement(deltaSeconds);
@@ -4649,8 +4808,8 @@ void Dialogue::UpdateCameraAndProximity(float deltaSeconds)
     }
     constexpr double kBreakMeters = 10.5;
     constexpr float kBreakUnits = 5.25f;
-    if (w.surfaceExploration && !game.IsSurfaceMine() && !w.IsInsideAny() && game.surface &&
-        game.surface->Ready() && d.speakerSurfacePosition)
+    if (w.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+        !w.IsInsideAny() && game.surface && game.surface->Ready() && d.speakerSurfacePosition)
     {
         const double dist = world::SurfaceGeometry::Distance(
             game.surface->Planet().radiusMeters, game.surface->Pose().origin, *d.speakerSurfacePosition);
@@ -5462,9 +5621,28 @@ void Game::InteractWithNearbyTarget()
     }
     if (target == InteractionTarget::StoryOperationPortal)
     {
-        if (!story::StoryArc::Get().InteractHaloReceiver())
+        auto &arc = story::StoryArc::Get();
+        const auto &st = arc.State();
+        if (st.allSurvivorsReceived && !st.sectorLossTriggered)
         {
-            story::StoryArc::Get().EnterZone(story::OperationZone::Waterway);
+            arc.EnterZone(story::OperationZone::GateCore);
+        }
+        else if (st.gateEntryReached && !st.allSurvivorsReceived)
+        {
+            arc.EnterZone(story::OperationZone::GateInterior);
+        }
+        else if (st.haloEvacuationComplete && !st.gateEntryReached)
+        {
+            arc.EnterZone(story::OperationZone::OuterControl);
+        }
+        else if (st.chapter2Reported && !st.cutoffEchoTriggered)
+        {
+            arc.State().chapter3Committed = true;
+            arc.EnterZone(story::OperationZone::CutoffFacility);
+        }
+        else
+        {
+            arc.EnterZone(story::OperationZone::Waterway);
         }
         return;
     }
@@ -6411,6 +6589,9 @@ void RelayTravel::Cancel(const std::string &reason)
     }
     s.relayPreparing = false;
     s.relayStatus = reason;
+    s.relayFxStation = s.relaySource;
+    s.relayFxStarted = s.animationTimeSeconds;
+    s.relayFxArrival = false;
     s.relaySource.clear();
     s.relayTarget.clear();
     s.relayElapsed = 0;
@@ -6511,6 +6692,9 @@ void RelayTravel::Update(float dt)
             party->Arrive(remaining);
         }
     }
+    s.relayFxStation = s.relayTarget;
+    s.relayFxStarted = s.animationTimeSeconds;
+    s.relayFxArrival = true;
     s.relayPreparing = false;
     s.relaySource.clear();
     s.relayTarget.clear();

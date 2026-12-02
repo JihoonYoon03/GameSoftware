@@ -609,7 +609,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         }
         for (const auto &rel : planet.relays)
         {
-            if (world::SurfaceGeometry::Distance(R, pt, rel.location.position) < 55.0)
+            if (world::SurfaceGeometry::Distance(R, pt, rel.Position()) < 55.0)
             {
                 return false;
             }
@@ -683,20 +683,26 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
                     return false;
                 }
             }
+            const auto ptFrame = world::SurfaceGeometry::Frame(pt);
             for (const auto &st : cell.streets)
             {
-                const double clearDist = st.widthMeters * 0.5 + st.sidewalkMeters + 20.0;
-                for (const auto &sp : st.points)
+                const double clearDist = (std::max)(st.widthMeters, st.startWidthMeters) * 0.5 + st.sidewalkMeters + 20.0;
+                for (size_t si = 1; si < st.points.size(); ++si)
                 {
-                    if (world::SurfaceGeometry::Distance(R, pt, sp) < clearDist)
+                    const auto a = world::SurfaceGeometry::ToLocal(ptFrame, st.points[si - 1], R);
+                    const auto b = world::SurfaceGeometry::ToLocal(ptFrame, st.points[si], R);
+                    const double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+                    const double t = len2 > 1e-4 ? std::clamp(-(a.x * dx + a.y * dy) / len2, 0., 1.) : 0.;
+                    if (std::hypot(a.x + dx * t, a.y + dy * t) < clearDist)
                     {
                         return false;
                     }
                 }
             }
         }
-        // Reject intercity highways.
-        routeIndex.QueryInto(pt, 52.0, nearbyRoutes);
+        // Reject intercity highways using true point-to-segment distance (not sparse vertices).
+        routeIndex.QueryInto(pt, 56.0, nearbyRoutes);
+        const auto hwyFrame = world::SurfaceGeometry::Frame(pt);
         for (const auto idx : nearbyRoutes)
         {
             const auto &edge = planet.connections[idx];
@@ -704,9 +710,13 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
             {
                 continue;
             }
-            for (const auto &ep : edge.points)
+            for (size_t ei = 1; ei < edge.points.size(); ++ei)
             {
-                if (world::SurfaceGeometry::Distance(R, pt, ep) < 24.0)
+                const auto a = world::SurfaceGeometry::ToLocal(hwyFrame, edge.points[ei - 1], R);
+                const auto b = world::SurfaceGeometry::ToLocal(hwyFrame, edge.points[ei], R);
+                const double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+                const double t = len2 > 1e-4 ? std::clamp(-(a.x * dx + a.y * dy) / len2, 0., 1.) : 0.;
+                if (std::hypot(a.x + dx * t, a.y + dy * t) < 26.0)
                 {
                     return false;
                 }
@@ -1011,6 +1021,7 @@ void WorldEncounters::Update(float dt)
         }
 
         // Enemy AI (combat against player, and against beacon during RelayDefenseHold)
+        const bool playerInAircraft = w.aircraft.mounted;
         const float unitScale = enc.surfaceSpace ? 2.f : 1.f;
         for (auto &e : enc.enemies)
         {
@@ -1020,7 +1031,7 @@ void WorldEncounters::Update(float dt)
             }
             e.hitFlash = (std::max)(0.f, e.hitFlash - dt * 4.f);
             const float dPlayer = Game::Distance(e.offset, pOff);
-            if (dPlayer < 20.f * unitScale)
+            if (!playerInAircraft && dPlayer < 20.f * unitScale)
             {
                 e.alertSeconds = 8.f;
             }
@@ -1028,19 +1039,28 @@ void WorldEncounters::Update(float dt)
             {
                 e.alertSeconds = (std::max)(0.f, e.alertSeconds - dt);
             }
-            if (e.alertSeconds <= 0.f)
+            const bool beaconHoldActive = enc.archetype == Archetype::RelayDefenseHold && enc.phase == Phase::Stage3;
+            if (e.alertSeconds <= 0.f && !beaconHoldActive)
             {
+                e.moving = false;
                 continue;
             }
-            const bool attackBeacon = enc.archetype == Archetype::RelayDefenseHold && enc.phase == Phase::Stage3 &&
-                                      std::hypot(e.offset.x, e.offset.y) < dPlayer;
+            if (playerInAircraft && !beaconHoldActive)
+            {
+                // Ground encounter enemies cannot target, chase, or strike a pilot inside an aircraft.
+                e.moving = false;
+                continue;
+            }
+            const bool attackBeacon = beaconHoldActive &&
+                                      (playerInAircraft || std::hypot(e.offset.x, e.offset.y) < dPlayer);
             const Vector2 targetPos = attackBeacon ? Vector2{0.f, 0.f} : pOff;
             const float dist = Game::Distance(e.offset, targetPos);
             const float aim = std::atan2(targetPos.y - e.offset.y, targetPos.x - e.offset.x);
             e.yaw = aim;
             const float desired = (e.meleeOnly ? 1.1f : 6.2f) * unitScale;
             const float speed = (e.meleeOnly ? 3.1f : 2.3f) * unitScale;
-            if (dist > desired)
+            e.moving = dist > desired;
+            if (e.moving)
             {
                 e.offset.x += std::cos(aim) * speed * dt;
                 e.offset.y += std::sin(aim) * speed * dt;
@@ -1051,6 +1071,7 @@ void WorldEncounters::Update(float dt)
                 if (dist <= 1.45f * unitScale && e.fireCooldown <= 0.f)
                 {
                     e.fireCooldown = 1.1f;
+                    e.attackedAt = Game::Get().GetState().animationTimeSeconds;
                     if (attackBeacon)
                     {
                         enc.beaconHealth = (std::max)(10, enc.beaconHealth - 6);
@@ -1064,6 +1085,7 @@ void WorldEncounters::Update(float dt)
             else if (dist <= 15.f * unitScale && e.fireCooldown <= 0.f)
             {
                 e.fireCooldown = e.isBoss ? 0.95f : 1.35f;
+                e.attackedAt = Game::Get().GetState().animationTimeSeconds;
                 if (attackBeacon)
                 {
                     enc.beaconHealth = (std::max)(10, enc.beaconHealth - 4);
@@ -1126,7 +1148,7 @@ void WorldEncounters::Update(float dt)
             b.life -= dt;
             b.offset.x += b.velocity.x * dt;
             b.offset.y += b.velocity.y * dt;
-            if (!b.playerOwned && Game::Distance(b.offset, pOff) <= .55f * unitScale &&
+            if (!b.playerOwned && !playerInAircraft && Game::Distance(b.offset, pOff) <= .55f * unitScale &&
                 !w.playerMotion.mobility.Dodging())
             {
                 DamagePlayer(b.damage);
@@ -1148,7 +1170,7 @@ void WorldEncounters::Update(float dt)
 
 void WorldEncounters::DamagePlayer(int amount)
 {
-    if (HospitalRecovery::Active())
+    if (HospitalRecovery::Active() || Game::Get().GetState().aircraft.mounted)
     {
         return;
     }
@@ -1169,6 +1191,7 @@ void WorldEncounters::DamageEnemy(EncounterInstance &enc, EncounterEnemy &enemy,
     }
     enemy.health = (std::max)(0, enemy.health - damage);
     enemy.hitFlash = 1.f;
+    enemy.damagedAt = Game::Get().GetState().animationTimeSeconds;
     enemy.alertSeconds = 12.f;
     if (enemy.health <= 0)
     {
@@ -1227,6 +1250,7 @@ bool WorldEncounters::DamageNode(EncounterInstance &enc, Vector2 point, int dama
     {
         if (node.requiredStage != 2 || node.completed || Game::Distance(point, node.offset) > (enc.surfaceSpace ? 2.2f : 1.1f)) continue;
         node.integrity = (std::max)(0, node.integrity-damage);
+        node.damagedAt = Game::Get().GetState().animationTimeSeconds;
         if (node.integrity == 0)
         {
             node.completed = true;

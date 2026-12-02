@@ -245,7 +245,7 @@ class SaveArchive
         c.flights = Overworld::Flights();
         if (g.surfaceTraffic)
         {
-            c.transit = g.surfaceTraffic->State();
+            c.transit = g.surfaceTraffic->CaptureState();
             c.trafficLinks = g.surfaceTraffic->Links();
         }
         if (g.surfaceParty)
@@ -2893,7 +2893,7 @@ void SaveSystem::Update()
         g.state.StopMotion();
         g.state.cameraPosition = g.state.playerPosition;
         g.state.surfaceCameraHeight =
-            (!g.IsSurfaceMine() && !g.state.IsInsideAny())
+            (!g.IsSurfaceMine() && !g.state.IsInsideAny() && !story::StoryArc::Get().IsActive())
                 ? float(g.surface->Local(g.surface->Pose().origin).z / 2)
                 : 0;
         g.state.bikeSafePoseValid = false;

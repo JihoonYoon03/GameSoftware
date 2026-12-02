@@ -2,7 +2,9 @@
 #include "StoryArc.h"
 #include "Civic.h"
 #include "Level.h"
+#include "ModelLibrary.h"
 #include "Overworld.h"
+#include "PlayerCombat.h"
 #include "Weapon.h"
 #include <algorithm>
 #include <cmath>
@@ -368,9 +370,12 @@ bool StoryArc::EnterZone(OperationZone zone)
 
     state.activeZone = zone;
     state.resumeZone = zone;
+    state.muzzleFlash = 0.f;
+    state.meleeSeconds = 0.f;
     RebuildActiveZone();
     w.playerPosition = state.playerStart;
     w.cameraPosition = state.playerStart;
+    w.surfaceCameraHeight = 0.f;
     w.facingYaw = 0.f;
     return true;
 }
@@ -763,7 +768,11 @@ void StoryArc::RefreshNodeStates()
             n.completed = state.returnBeaconPlaced;
             break;
         case OpNodeKind::DistortionPylon:
-            n.completed = state.stabilizedPylons > n.index;
+            n.completed = n.completed || state.stabilizedPylons >= 2 ||
+                          (state.stabilizedPylons > n.index &&
+                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
+                               return o.kind == OpNodeKind::DistortionPylon && o.completed;
+                           }));
             break;
         case OpNodeKind::SurveyTerminal:
             n.completed = state.surveyStationInvestigated;
@@ -772,13 +781,21 @@ void StoryArc::RefreshNodeStates()
             n.completed = state.oldCampInvestigated && state.kainRetreatRevealed;
             break;
         case OpNodeKind::RelaySwitch:
-            n.completed = state.relaySwitchesRestored > n.index;
+            n.completed = n.completed || state.relaySwitchesRestored >= 2 ||
+                          (state.relaySwitchesRestored > n.index &&
+                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
+                               return o.kind == OpNodeKind::RelaySwitch && o.completed;
+                           }));
             break;
         case OpNodeKind::VeilVaultTerminal:
             n.completed = state.veilHypothesisFound && state.observatoryDocsFound;
             break;
         case OpNodeKind::CutoffActuator:
-            n.completed = state.cutoffRelaysDisabled > n.index;
+            n.completed = n.completed || state.cutoffRelaysDisabled >= 3 ||
+                          (state.cutoffRelaysDisabled > n.index &&
+                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
+                               return o.kind == OpNodeKind::CutoffActuator && o.completed;
+                           }));
             break;
         case OpNodeKind::MainPowerBreaker:
             n.completed = state.cutoffEchoTriggered;
@@ -790,7 +807,11 @@ void StoryArc::RefreshNodeStates()
             n.completed = state.evacSideRescueDone;
             break;
         case OpNodeKind::BackupWarehouseClue:
-            n.completed = state.warehouseCluesFound > n.index;
+            n.completed = n.completed || state.warehouseCluesFound >= 2 ||
+                          (state.warehouseCluesFound > n.index &&
+                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
+                               return o.kind == OpNodeKind::BackupWarehouseClue && o.completed;
+                           }));
             break;
         case OpNodeKind::BackupPowerConsole:
             n.completed = state.evacCommsConnected;
@@ -851,6 +872,8 @@ void StoryArc::Update(float dt)
         return;
     }
     state.invulnerability = (std::max)(0.f, state.invulnerability - dt);
+    state.muzzleFlash = (std::max)(0.f, state.muzzleFlash - dt);
+    state.meleeSeconds = (std::max)(0.f, state.meleeSeconds - dt);
     state.scannerCooldown = (std::max)(0.f, state.scannerCooldown - dt);
     if (state.scannerPulseRadius > 0.f)
     {
@@ -875,7 +898,7 @@ void StoryArc::Update(float dt)
             state.pulseWaveRadius += dt * 9.5f;
             const auto &w = Game::Get().GetState();
             const float dist = Game::Distance(w.playerPosition, {34.f, 22.f});
-            if (dist >= prevR - .45f && dist <= state.pulseWaveRadius + .45f && !w.playerMotion.mobility.Dodging())
+            if (dist >= prevR - .45f && dist <= state.pulseWaveRadius + .45f && !w.playerMotion.mobility.Invulnerable())
             {
                 DamagePlayer(10);
             }
@@ -947,6 +970,7 @@ void StoryArc::UpdateEnemies(float dt)
         {
             e.alertSeconds = (std::max)(0.f, e.alertSeconds - dt);
         }
+        e.walking = false;
         if (e.alertSeconds <= 0.f)
         {
             continue;
@@ -958,9 +982,11 @@ void StoryArc::UpdateEnemies(float dt)
         const float moveSpeed = meleeOnly ? 2.8f : (e.kind == OpEnemyKind::VoidSentinel ? 2.1f : 2.3f);
         if (dist > desiredDist)
         {
+            const Vector2 before = e.position;
             const Vector2 step{e.position.x + std::cos(aim) * moveSpeed * dt,
                                e.position.y + std::sin(aim) * moveSpeed * dt};
             e.position = ResolveMovement(e.position, step, e.radius);
+            e.walking = Game::Distance(before, e.position) > 1e-4f;
         }
         e.fireCooldown -= dt;
         if (meleeOnly)
@@ -968,12 +994,14 @@ void StoryArc::UpdateEnemies(float dt)
             if (dist < 1.25f && e.fireCooldown <= 0.f)
             {
                 e.fireCooldown = 1.15f;
+                e.attackedAt = w.animationTimeSeconds;
                 DamagePlayer(12);
             }
         }
         else if (sees && dist < 12.f && e.fireCooldown <= 0.f)
         {
             e.fireCooldown = e.kind == OpEnemyKind::VoidSentinel ? 1.15f : 1.35f;
+            e.attackedAt = w.animationTimeSeconds;
             const float speed = 13.f;
             state.bullets.push_back(
                 {e.position, {std::cos(aim) * speed, std::sin(aim) * speed}, 1.3f, 9, false});
@@ -990,6 +1018,7 @@ void StoryArc::UpdateNpcs(float dt)
         {
             continue;
         }
+        npc.walking = false;
         if (npc.isCompanion)
         {
             const float side = npc.id == "ria" ? -1.4f : 1.4f;
@@ -998,35 +1027,41 @@ void StoryArc::UpdateNpcs(float dt)
             const float d = Game::Distance(npc.position, follow);
             if (d > 1.2f)
             {
+                const Vector2 before = npc.position;
                 const float ang = std::atan2(follow.y - npc.position.y, follow.x - npc.position.x);
                 const float spd = (std::min)(4.2f, 1.8f + d * 0.9f);
                 npc.position = ResolveMovement(
                     npc.position, {npc.position.x + std::cos(ang) * spd * dt, npc.position.y + std::sin(ang) * spd * dt},
                     .34f);
-                npc.yaw = ang;
+                if (Game::Distance(before, npc.position) > 1e-4f)
+                {
+                    npc.walking = true;
+                    npc.yaw = ang;
+                }
+            }
+            // Continuously track nearest visible enemy so body facing matches shooting direction even during cooldown.
+            OpEnemy *best = nullptr;
+            float bestD = 12.f;
+            for (auto &e : state.enemies)
+            {
+                if (!e.active || e.health <= 0 || e.kind == OpEnemyKind::CoreCoupling)
+                {
+                    continue;
+                }
+                const float ed = Game::Distance(npc.position, e.position);
+                if (ed < bestD && HasLineOfSight(npc.position, e.position))
+                {
+                    best = &e;
+                    bestD = ed;
+                }
             }
             npc.fireCooldown = (std::max)(0.f, npc.fireCooldown - dt);
-            if (npc.fireCooldown <= 0.f)
+            if (best)
             {
-                OpEnemy *best = nullptr;
-                float bestD = 12.f;
-                for (auto &e : state.enemies)
-                {
-                    if (!e.active || e.health <= 0 || e.kind == OpEnemyKind::CoreCoupling)
-                    {
-                        continue;
-                    }
-                    const float ed = Game::Distance(npc.position, e.position);
-                    if (ed < bestD && HasLineOfSight(npc.position, e.position))
-                    {
-                        best = &e;
-                        bestD = ed;
-                    }
-                }
-                if (best)
+                npc.yaw = std::atan2(best->position.y - npc.position.y, best->position.x - npc.position.x);
+                if (npc.fireCooldown <= 0.f)
                 {
                     npc.fireCooldown = npc.id == "kain" ? .95f : 1.25f;
-                    npc.yaw = std::atan2(best->position.y - npc.position.y, best->position.x - npc.position.x);
                     DamageEnemy(*best, npc.id == "kain" ? 14 : 10, npc.position);
                     state.tracers.push_back({npc.position, best->position, {.45f, .92f, 1.f, .9f}, .14f});
                 }
@@ -1037,11 +1072,19 @@ void StoryArc::UpdateNpcs(float dt)
             const float d = Game::Distance(npc.position, npc.target);
             if (d > .6f)
             {
+                const Vector2 before = npc.position;
                 const float ang = std::atan2(npc.target.y - npc.position.y, npc.target.x - npc.position.x);
                 npc.yaw = ang;
                 npc.position = ResolveMovement(
                     npc.position,
                     {npc.position.x + std::cos(ang) * 2.5f * dt, npc.position.y + std::sin(ang) * 2.5f * dt}, .32f);
+                npc.walking = Game::Distance(before, npc.position) > 1e-4f;
+            }
+            else if (npc.id == "trapped_0" || npc.id == "trapped_1")
+            {
+                npc.escorting = false;
+                npc.walking = false;
+                Game::Get().ShowNotice("측면 통로 거주자가 안전하게 광장 집결지에 도착했습니다.");
             }
             else if (npc.survivorIndex >= 0 && npc.survivorIndex < 3 &&
                      state.survivors[size_t(npc.survivorIndex)] == SurvivorStatus::Crossing)
@@ -1075,6 +1118,13 @@ void StoryArc::UpdateNpcs(float dt)
 void StoryArc::UpdateBullets(float dt)
 {
     const auto &w = Game::Get().GetState();
+    auto pushTracer = [&](Vector2 from, Vector2 to, ColorRGBA color, float life) {
+        if (state.tracers.size() >= 160)
+        {
+            state.tracers.erase(state.tracers.begin());
+        }
+        state.tracers.push_back({from, to, color, life});
+    };
     for (auto &b : state.bullets)
     {
         if (b.life <= 0.f)
@@ -1082,41 +1132,50 @@ void StoryArc::UpdateBullets(float dt)
             continue;
         }
         b.life -= dt;
-        const Vector2 prev = b.position;
-        const Vector2 next{b.position.x + b.velocity.x * dt, b.position.y + b.velocity.y * dt};
-        if (IsPositionBlocked(next, .08f))
+        const Vector2 start = b.position;
+        const Vector2 stepVec{b.velocity.x * dt, b.velocity.y * dt};
+        const float dist = std::hypot(stepVec.x, stepVec.y);
+        const int substeps = (std::max)(1, int(std::ceil(dist / .22f)));
+        const ColorRGBA col = b.playerOwned ? ColorRGBA{1.f, .86f, .52f, 1.f} : ColorRGBA{1.f, .42f, .34f, 1.f};
+        bool hit = false;
+        for (int s = 1; s <= substeps && !hit; ++s)
         {
-            state.tracers.push_back({prev, next,
-                                     b.playerOwned ? ColorRGBA{1.f, .72f, .28f, 1.f} : ColorRGBA{1.f, .38f, .30f, 1.f},
-                                     .12f});
-            b.life = 0.f;
-            continue;
-        }
-        b.position = next;
-        state.tracers.push_back({prev, next,
-                                 b.playerOwned ? ColorRGBA{1.f, .72f, .28f, 1.f} : ColorRGBA{1.f, .38f, .30f, 1.f},
-                                 .12f});
-        if (b.playerOwned)
-        {
-            for (auto &e : state.enemies)
+            const float t = float(s) / float(substeps);
+            const Vector2 next{start.x + stepVec.x * t, start.y + stepVec.y * t};
+            if (IsPositionBlocked(next, .08f))
             {
-                if (!e.active || e.health <= 0)
+                b.position = next;
+                b.life = 0.f;
+                hit = true;
+                break;
+            }
+            b.position = next;
+            if (b.playerOwned)
+            {
+                for (auto &e : state.enemies)
                 {
-                    continue;
-                }
-                if (Game::Distance(b.position, e.position) <= e.radius + .28f)
-                {
-                    DamageEnemy(e, b.damage, b.position);
-                    b.life = 0.f;
-                    break;
+                    if (!e.active || e.health <= 0)
+                    {
+                        continue;
+                    }
+                    if (Game::Distance(b.position, e.position) <= e.radius + .28f)
+                    {
+                        DamageEnemy(e, b.damage, b.position);
+                        b.life = 0.f;
+                        hit = true;
+                        break;
+                    }
                 }
             }
+            else if (Game::Distance(b.position, w.playerPosition) <= .46f && !w.playerMotion.mobility.Invulnerable())
+            {
+                DamagePlayer(b.damage);
+                b.life = 0.f;
+                hit = true;
+                break;
+            }
         }
-        else if (Game::Distance(b.position, w.playerPosition) <= .46f && !w.playerMotion.mobility.Dodging())
-        {
-            DamagePlayer(b.damage);
-            b.life = 0.f;
-        }
+        pushTracer(start, b.position, col, .08f);
     }
     state.bullets.erase(std::remove_if(state.bullets.begin(), state.bullets.end(),
                                        [](const OpBullet &b) { return b.life <= 0.f; }),
@@ -1132,6 +1191,7 @@ void StoryArc::DamagePlayer(int amount)
     auto &player = Game::Get().Player();
     const int reduced = (std::max)(1, amount - player.defense / 3);
     player.health = (std::max)(0, player.health - reduced);
+    Game::Get().GetState().InterruptDodge();
     state.invulnerability = .45f;
     if (player.health <= 0)
     {
@@ -1154,6 +1214,7 @@ void StoryArc::DamageEnemy(OpEnemy &enemy, int damage, Vector2 from)
     }
     enemy.health = (std::max)(0, enemy.health - damage);
     enemy.hitFlash = 1.f;
+    enemy.damagedAt = Game::Get().GetState().animationTimeSeconds;
     enemy.alertSeconds = 8.f;
     (void)from;
     if (enemy.health <= 0)
@@ -1167,9 +1228,9 @@ void StoryArc::DamageEnemy(OpEnemy &enemy, int damage, Vector2 from)
         }
         else
         {
+            game::GameLevels::Mine().AddExperience(18);
             auto &player = Game::Get().Player();
-            player.experience += 18;
-            player.credits += 12;
+            player.credits = (std::min)(game::PlayerStats::kMaximumCredits, player.credits + 12);
         }
     }
 }
@@ -1182,10 +1243,12 @@ void StoryArc::CheckCouplingShutdown()
     }
     state.coreStopped = true;
     state.pulseWaveRadius = 0.f;
+    const float now = Game::Get().GetState().animationTimeSeconds;
     for (auto &e : state.enemies)
     {
         e.active = false;
         e.health = 0;
+        e.damagedAt = now;
     }
     Dialogue::Start(
         "MQ04B/core-stopped",
@@ -1199,32 +1262,59 @@ bool StoryArc::TryAttack(Vector2 origin, Vector2 target)
     {
         return false;
     }
-    auto &loadout = Game::Get().Loadout();
+    auto &game = Game::Get();
+    auto &loadout = game.Loadout();
     if (!loadout.IsFirearmEquipped())
     {
-        return false;
+        return TryMelee(origin, game.GetState().facingYaw);
     }
-    auto &gun = Game::Get().ActiveFirearm();
-    const float angle = std::atan2(target.y - origin.y, target.x - origin.x);
-    combat::Shot shot;
-    if (!gun.TryFire(angle, shot))
+    if (!combat::PlayerCombat::Allow(combat::CombatAction::Fire, combat::CombatArea::StoryOperation))
     {
         return false;
     }
-    const int dmg = loadout.Selected() == combat::WeaponSlot::Primary ? 28 : 22;
-    const float speed = 22.f;
-    const float shotAngle = shot.angle;
-    state.bullets.push_back(
-        {origin, {std::cos(shotAngle) * speed, std::sin(shotAngle) * speed}, 1.1f, dmg, true});
+    auto &gun = game.ActiveFirearm();
+    const float fireAngle = game::GameLevels::FireAngle();
+    combat::Shot shot;
+    if (!gun.TryFire(fireAngle, shot))
+    {
+        return false;
+    }
+    const bool focused = game.GetState().playerMotion.mobility.ConsumeFocus();
+    if (focused)
+    {
+        shot.angle = fireAngle + (shot.angle - fireAngle) * .45f;
+    }
+    const auto &player = game.Player();
+    const int dmg = int((shot.damage + (player.level - 1) * 4) * (focused ? 1.3f : 1.f));
+    const Vector2 dir = game::MineLevel::GetAimDirection(shot.angle);
+    const float speed = (std::max)(22.f, shot.speed);
+    const float life = (std::max)(.45f, shot.range / speed);
+    game.GetState().playerAnimation.Fire();
+    const auto muzzle = models::ModelRig::Muzzle(game.PlayerPose(1));
+    const float muzzleDist = std::hypot(muzzle.x, muzzle.y) * models::WorldScale::characterScale;
+    Vector2 spawn = origin;
+    const Vector2 probe{origin.x + dir.x * muzzleDist, origin.y + dir.y * muzzleDist};
+    if (!IsPositionBlocked(probe, .08f))
+    {
+        spawn = probe;
+    }
+    (void)target;
+    state.bullets.push_back({spawn, {dir.x * speed, dir.y * speed}, life, dmg, true});
+    state.muzzleFlash = .055f;
     return true;
 }
 
 bool StoryArc::TryMelee(Vector2 origin, float yaw)
 {
-    if (!IsActive())
+    if (!IsActive() || !combat::PlayerCombat::Allow(combat::CombatAction::Melee, combat::CombatArea::StoryOperation))
     {
         return false;
     }
+    state.meleeSeconds = .65f;
+    auto &game = Game::Get();
+    const bool focused = game.GetState().playerMotion.mobility.ConsumeFocus();
+    const auto &player = game.Player();
+    const int meleeDmg = int((30 + (player.level - 1) * 4) * (focused ? 1.3f : 1.f));
     bool hit = false;
     for (auto &e : state.enemies)
     {
@@ -1238,7 +1328,7 @@ bool StoryArc::TryMelee(Vector2 origin, float yaw)
             const float ang = std::atan2(e.position.y - origin.y, e.position.x - origin.x);
             if (std::fabs(WrapAngle(ang - yaw)) <= 1.35f)
             {
-                DamageEnemy(e, 34, origin);
+                DamageEnemy(e, meleeDmg, origin);
                 hit = true;
             }
         }
@@ -1388,7 +1478,16 @@ void StoryArc::OpenS25CommitChoice()
             }
             else
             {
-                Game::Get().ShowNotice("헤일로에서 정비를 마친 뒤 리아나 카인에게 말을 걸어 다시 출발할 수 있습니다.");
+                auto &g = Game::Get();
+                auto &w = g.GetState();
+                if (w.surfaceExploration && g.Surface() && g.Surface()->Ready())
+                {
+                    w.planetDestination =
+                        g.Surface()->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+                    ActivityJournal::TriggerGuidance();
+                }
+                g.ShowNotice(
+                    "헤일로에서 정비를 마친 뒤 공용 비행체로 N-0 외곽 차단 설비로 비행하거나 리아·카인과 대화해 출발하세요.");
             }
         },
         true);
@@ -1448,7 +1547,7 @@ bool StoryArc::Interact()
         return false;
     }
     const auto &w = Game::Get().GetState();
-    const auto *node = NearbyNode(w.playerPosition, 2.7f);
+    auto *node = const_cast<OpNode *>(NearbyNode(w.playerPosition, 2.7f));
     if (!node)
     {
         return false;
@@ -1490,9 +1589,10 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::DistortionPylon:
-        if (state.stabilizedPylons <= idx)
+        if (!node->completed && state.stabilizedPylons < 2)
         {
-            state.stabilizedPylons = idx + 1;
+            node->completed = true;
+            state.stabilizedPylons = (std::min)(2, state.stabilizedPylons + 1);
             for (size_t i = 0; i < state.anomalies.size(); ++i)
             {
                 if (int(i) <= state.stabilizedPylons)
@@ -1538,9 +1638,10 @@ bool StoryArc::Interact()
             Game::Get().ShowNotice("폐측량소 조사와 옛 야영지 카인의 기록을 먼저 확인하세요.");
             return true;
         }
-        if (state.relaySwitchesRestored <= idx)
+        if (!node->completed && state.relaySwitchesRestored < 2)
         {
-            state.relaySwitchesRestored = idx + 1;
+            node->completed = true;
+            state.relaySwitchesRestored = (std::min)(2, state.relaySwitchesRestored + 1);
             Game::Get().ShowNotice("중계실 보조 전원 복구 (" + std::to_string(state.relaySwitchesRestored) + "/2)");
             RefreshNodeStates();
         }
@@ -1566,9 +1667,10 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::CutoffActuator:
-        if (state.cutoffRelaysDisabled <= idx)
+        if (!node->completed && state.cutoffRelaysDisabled < 3)
         {
-            state.cutoffRelaysDisabled = idx + 1;
+            node->completed = true;
+            state.cutoffRelaysDisabled = (std::min)(3, state.cutoffRelaysDisabled + 1);
             Game::Get().ShowNotice("기동기 전력 선로 차단 (" + std::to_string(state.cutoffRelaysDisabled) + "/3)");
             RefreshNodeStates();
         }
@@ -1657,9 +1759,10 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::BackupWarehouseClue:
-        if (state.warehouseCluesFound <= idx)
+        if (!node->completed && state.warehouseCluesFound < 2)
         {
-            state.warehouseCluesFound = idx + 1;
+            node->completed = true;
+            state.warehouseCluesFound = (std::min)(2, state.warehouseCluesFound + 1);
             if (state.warehouseCluesFound >= 2)
             {
                 state.backupWarehouseRevealed = true;
@@ -1925,11 +2028,13 @@ bool StoryArc::InteractHaloReceiver()
     }
     Dialogue::Start(
         "MQ02A/depart-waterway",
-        {{"s20_hub", "헤일로 수신망", "외곽 수로 경로",
-          "1장 기록 대조로 열린 외곽 수로 진입 경로가 활성화되어 있습니다. 어디로 이동하시겠습니까?",
-          {{"waterway", "2장 · 외곽 수로 조사 출발"},
-           {"revisit", "1장 현장 재방문"},
-           {"stay", "지금은 기록만 확인한다"}}}},
+        {{"s20_hub", "리아 · 카인", "2장 출발 브리핑",
+          "N-0 외곽 옛 수로는 협곡 너머 약 4 km 떨어져 있어 걸어가기엔 멀어. 공용 비행체(Courier)가 해금되어 "
+          "근처 착륙 구역에 대기 중이니 비행체를 타고 직접 N-0 외곽으로 날아가거나, 여기서 바로 진입 경로로 합류하자! "
+          "(E 탑승 · Space 이륙 · Shift+W 고속 비행 · C/E 착륙)",
+          {{"waterway", "2장 · 외곽 수로 진입로로 바로 이동"},
+           {"revisit", "1장 빛나는 개척지 재방문"},
+           {"stay", "공용 비행체로 직접 N-0 외곽까지 이동 (목적지·경로 표시)"}}}},
         [this](const std::string &choice) {
             if (choice == "waterway")
             {
@@ -1948,9 +2053,23 @@ bool StoryArc::InteractHaloReceiver()
                     if (g.Surface() && g.Surface()->Ready())
                     {
                         w.planetDestination = g.Surface()->Stream().Snapshot()->planet->Region("frontier").access.position;
+                        ActivityJournal::TriggerGuidance();
                     }
-                    g.ShowNotice("1장 빛나는 개척지 좌표를 지도에 표시했습니다. 바이크·차량·비행체로 이동하세요.");
+                    g.ShowNotice("1장 빛나는 개척지 좌표를 지도에 표시했습니다. 공용 비행체나 차량으로 이동하세요.");
                 }
+            }
+            else
+            {
+                auto &g = Game::Get();
+                auto &w = g.GetState();
+                if (w.surfaceExploration && g.Surface() && g.Surface()->Ready())
+                {
+                    w.planetDestination =
+                        g.Surface()->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+                    ActivityJournal::TriggerGuidance();
+                }
+                g.ShowNotice(
+                    "공용 비행체(E 탑승 · Space 이륙 · Shift+W 가속)로 N-0 외곽 작전 구역까지 비행해 진입하세요! (V 경로 안내)");
             }
         },
         true);
@@ -2340,7 +2459,7 @@ std::string StoryArc::CurrentObjectiveAction() const
     {
         if (state.activeZone != OperationZone::Waterway)
         {
-            return "리아·카인 대화 또는 N-0 외곽으로 이동해 2장 시작";
+            return "공용 비행체(E 탑승 · Space 이륙)로 N-0 외곽 작전 구역 이동 (V 경로)";
         }
         if (!state.returnBeaconPlaced)
         {
@@ -2372,6 +2491,10 @@ std::string StoryArc::CurrentObjectiveLocation() const
     if (state.cityPhase == CityPhase::Evacuation)
     {
         return "헤일로 · 대피 구역";
+    }
+    if (IsActTwoUnlocked() && !state.veilHypothesisFound)
+    {
+        return "N-0 외곽 · 공용 비행체 이동";
     }
     return "헤일로 · 중앙 광장";
 }

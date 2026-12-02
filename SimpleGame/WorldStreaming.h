@@ -65,6 +65,7 @@ struct SurfaceChunk
     };
     std::vector<Vector3d> traversalPads;
     std::vector<RoadContactSegment> contactRoads; // Prepared once on the streaming worker.
+    std::vector<SurfaceIntersection> contactIntersections; // Includes border-overlapping neighbor junctions.
     std::vector<SurfaceStructure> structures;
     double radiusMeters = 0, planetRadiusMeters = 0;
     std::size_t Bytes() const;
@@ -173,12 +174,13 @@ class SurfaceSession
     bool Relocate(const SurfacePoint &point, double clearanceMeters = .65, double searchRadiusMeters = 32);
     // Remote landing checks do not project through the player's tangent plane or change the live pose.
     bool LandingClear(const SurfacePoint &point, double clearanceMeters = .65) const;
+    bool ContentBlocked(const SurfacePoint &point, double clearanceMeters = .65) const;
     bool LandingClearIsolated(const SurfacePoint &point, double clearanceMeters,
                               ContentCollision &isolatedCache) const;
     bool ShotBlocked(const SurfacePoint &point, double clearanceMeters = .04) const;
     // Restore transported axes and the floating origin without losing the saved local coordinate system.
     bool RestorePose(const TangentFrame &savedPose, const TangentFrame &savedOrigin, bool hovering);
-    std::optional<TangentFrame> Rebase();
+    std::optional<TangentFrame> Rebase(bool airborne = false);
     WorldLocation Location() const;
     std::size_t CollisionCells() const
     {
