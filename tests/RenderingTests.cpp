@@ -2082,14 +2082,92 @@ void CaptureStage3Visuals(const std::filesystem::path &output)
         snapAtStreet(*underpassRampSt, 0.55, 14.0, "stage3-underpass-portal.bmp");
     }
 
-    // 3) Act 2 Waterway mounted live on N-0 open world
+    // 2b) Underpass interior cutaway + zoom-in when player is underground (-5.4m)
+    for (const auto &reg : plan->regions)
+    {
+        if (reg.definition.kind != world::RegionKind::Settlement)
+        {
+            continue;
+        }
+        std::optional<world::SurfaceStreet> buriedSt;
+        for (const auto &key : world::ContentLayout::Near(*plan, reg.center.position, 680.))
+        {
+            if (plan->regions[key.region].definition.id != reg.definition.id)
+            {
+                continue;
+            }
+            for (const auto &st : world::ContentLayout::Generate(*plan, key).streets)
+            {
+                if (st.points.size() >= 2 && st.kind == world::StreetKind::Underpass)
+                {
+                    buriedSt = st;
+                    break;
+                }
+            }
+            if (buriedSt)
+            {
+                break;
+            }
+        }
+        if (buriedSt)
+        {
+            const auto &a = buriedSt->points.front();
+            const auto &b = buriedSt->points.back();
+            const auto f = G::Frame(a);
+            const auto loc = G::ToLocal(f, b, radius);
+            auto mid = G::FromLocal(f, {loc.x * 0.5, loc.y * 0.5, 0.}, radius);
+            mid.altitudeMeters = plan->terrain.Sample(mid).elevationMeters - 5.4;
+            assert(g.RelocateSurfaceSurvey(mid));
+            waitDetailed(mid);
+            for (int i = 0; i < 30; ++i)
+            {
+                g.Update(0.05f);
+            }
+            for (int warm = 0; warm < 8; ++warm)
+            {
+                Begin();
+                game::SceneManager::Get(game::SceneKind::Planet).Draw();
+                GameRenderer::Get().Backend().EndScene(2.5f);
+            }
+            snap("stage3-underpass-interior.bmp");
+            // Restore surface pose
+            auto surf = mid;
+            surf.altitudeMeters = plan->terrain.Sample(mid).elevationMeters;
+            assert(g.RelocateSurfaceSurvey(surf));
+            for (int i = 0; i < 35; ++i)
+            {
+                g.Update(0.05f);
+            }
+            break;
+        }
+    }
+
+    // 3) Act 2 Waterway mounted live on N-0 open world (entry + canal footbridge)
     assert(g.EnterTestStage(TestStage::ActTwoWaterway));
     waitReady();
     waitDetailed(g.Surface()->Pose().origin);
     g.Update(0.05f);
     snap("stage3-outdoor-waterway.bmp");
+    if (const auto bridgePt = story::StoryArc::Get().SurfacePointFor({20.f, 22.f}))
+    {
+        assert(g.RelocateSurfaceSurvey(*bridgePt));
+        waitDetailed(*bridgePt);
+        g.Update(0.05f);
+        snap("stage3-waterway-canal.bmp");
+    }
 
-    // 4) Post-Act-4 Halo East Loss Zone ("소실 구역")
+    // 4) Post-Act-4 Halo East Loss Zone ("소실 구역") + Minimap Clipping & 3D Globe Scaling / North Pole N
+    auto snapWithHud = [&](const std::string &name) {
+        auto &w = g.GetState();
+        w.cameraPosition = {};
+        w.animationTimeSeconds = 2.5f;
+        Begin();
+        game::SceneManager::Get(game::SceneKind::Planet).Draw();
+        GameRenderer::Get().Backend().EndScene(2.5f);
+        Hud::Render();
+        assert(glGetError() == GL_NO_ERROR);
+        Save(output / name);
+    };
     assert(g.EnterTestStage(TestStage::EpilogueRecovery));
     waitReady();
     const auto epPlan = g.Surface()->Stream().Snapshot()->planet;
@@ -2098,7 +2176,33 @@ void CaptureStage3Visuals(const std::filesystem::path &output)
     assert(g.RelocateSurfaceSurvey(lossRim));
     waitDetailed(lossRim);
     g.Update(0.05f);
-    snap("stage3-loss-zone.bmp");
+    snapWithHud("stage3-loss-zone.bmp");
+
+    // 4b) Full 3D Globe zoomed in on Halo East Loss Zone (actual area polygon)
+    {
+        auto &w = g.GetState();
+        w.mapVisible = true;
+        w.planetMapSurface = true;
+        w.mapSpaceMode = false;
+        MapHud::OnMapOpened();
+        w.planetMapRange = 850.f;
+        snapWithHud("stage3-globe-loss-area.bmp");
+    }
+    // 4c) Full 3D Globe rotated to North Pole {0, 0, 1} showing N directly on the pole!
+    {
+        auto &w = g.GetState();
+        w.mapVisible = true;
+        w.planetMapSurface = true;
+        w.mapSpaceMode = false;
+        w.planetMapRange = float(world::SurfaceAtlas::MaximumRange(g.Surface()->Planet().radiusMeters));
+        w.planetGlobeCenter = {{0., 0., 1.}, 0.};
+        w.planetGlobeEast = {1., 0., 0.};
+        w.planetGlobeNorth = {0., -1., 0.};
+        w.planetGlobeInitialized = true;
+        MapHud::Pan({0.f, 32.f}); // Slight tilt so North Pole sits clearly on front hemisphere
+        snapWithHud("stage3-globe-northpole.bmp");
+        w.mapVisible = false;
+    }
 
     g.Reset();
 }

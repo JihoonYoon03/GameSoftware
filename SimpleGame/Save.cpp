@@ -2381,9 +2381,7 @@ void Prepare(PendingLoad &load)
         generator = generator.WithCityCores(PlanetCities::Describe(c.game));
     }
     load.session = std::make_unique<world::SurfaceSession>(c.planet, c.pose.origin);
-    load.session->SetExclusionZone([](const world::GeneratedPlanet &pm, const world::SurfacePoint &pt, double margin) {
-        return story::StoryArc::Get().PointInLossZone(pm, pt, margin);
-    });
+    Game::BindSurfaceDynamicRules(*load.session);
     load.session->Start(std::move(generator));
 }
 void CarryTraveler(const Checkpoint &source, Checkpoint &target)

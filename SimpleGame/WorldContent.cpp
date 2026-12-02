@@ -2224,15 +2224,17 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     }
                 }
             }
-            else
+            else if (!(r.definition.tier >= SettlementTier::Metropolis &&
+                       (((key.y == 0 || key.y == -1) && key.x >= -1 && key.x <= 1) ||
+                        ((key.x == 0 || key.x == -1) && key.y >= -1 && key.y <= 1))))
             {
                 // Landscaped civic plaza pad (vehicle-free) strictly clamped inside block setbacks
-                // so plaza tiles never spill into surrounding carriageways or sidewalks.
+                // and kept clear of grade-separated underpass/elevated axes.
                 const double clearH =
-                    grid.width - ProfileForLanes((std::max)(lanesLeft, lanesRight)).halfTotalMeters * 2. - 6.;
+                    grid.width - ProfileForLanes((std::max)(lanesLeft, lanesRight)).halfTotalMeters * 2. - 8.;
                 const double clearV =
-                    grid.depth - ProfileForLanes((std::max)(lanesBottom, lanesTop)).halfTotalMeters * 2. - 6.;
-                const double safePlazaSpan = (std::max)(16., (std::min)({(std::min)(grid.width, grid.depth) * .52,
+                    grid.depth - ProfileForLanes((std::max)(lanesBottom, lanesTop)).halfTotalMeters * 2. - 8.;
+                const double safePlazaSpan = (std::max)(16., (std::min)({(std::min)(grid.width, grid.depth) * .48,
                                                                          clearH, clearV}));
                 SurfaceStreet plaza;
                 plaza.kind = StreetKind::PedestrianPlaza;
@@ -3330,7 +3332,7 @@ void ContentCollision::BuildCellGrid(const GeneratedPlanet &p, Entry &entry) con
     for (std::size_t i = 0; i < entry.cell.structures.size(); ++i)
     {
         const auto &s = entry.cell.structures[i];
-        if (!s.solid)
+        if (!s.solid || (structureFilter && !structureFilter(p, s)))
         {
             continue;
         }
@@ -3553,6 +3555,10 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
                                 continue;
                             }
                             const auto &structure = entry.cell.structures[item.index];
+                            if (structureFilter && !structureFilter(p, structure))
+                            {
+                                continue;
+                            }
                             if ((!heightAware ||
                                  (point.altitudeMeters >= structure.frame.origin.altitudeMeters - structure.foundationMeters - vertical &&
                                   point.altitudeMeters <= structure.frame.origin.altitudeMeters +
@@ -3570,6 +3576,10 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
         {
             for (const auto &structure : entry.cell.structures)
             {
+                if (structureFilter && !structureFilter(p, structure))
+                {
+                    continue;
+                }
                 if ((!heightAware ||
                      (point.altitudeMeters >= structure.frame.origin.altitudeMeters - structure.foundationMeters - vertical &&
                       point.altitudeMeters <=

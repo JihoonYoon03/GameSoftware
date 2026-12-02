@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "WorldGeneration.h"
+#include <functional>
 #include <map>
 #include <unordered_map>
 
@@ -271,6 +272,12 @@ class ContentCollision
 {
   public:
     static constexpr std::size_t MaximumCells = 64;
+    using StructureFilter = std::function<bool(const GeneratedPlanet &, const SurfaceStructure &)>;
+    void SetStructureFilter(StructureFilter filter)
+    {
+        structureFilter = std::move(filter);
+        Clear();
+    }
     bool Blocked(const GeneratedPlanet &planet, const SurfacePoint &point, double clearance,
                  bool heightAware = false, double verticalClearance = -1);
     void Clear();
@@ -324,5 +331,6 @@ class ContentCollision
     std::optional<PlanetDefinition> owner;
     const GeneratedPlanet *ownerPlan = nullptr;
     std::uint64_t clock = 0;
+    StructureFilter structureFilter;
 };
 } // namespace world

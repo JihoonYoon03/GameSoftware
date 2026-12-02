@@ -1011,7 +1011,8 @@ void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::Aircra
 }
 void Drawing::DrawWorldBike(Vector2 position, float yaw, float throttle, bool mounted)
 {
-    const float altitude = 4.4f + 44.f * Game::Get().GetState().bikeElevation;
+    const float isoZ = WorldCamera::IsoZScale();
+    const float altitude = 5.4f + isoZ * Game::Get().GetState().bikeElevation;
     DrawWorldVehicle(position, altitude, 1, models::VehicleType::JetBike, Overworld::BikePalette(),
                      mounted ? throttle : 0, yaw);
     if (!mounted)
@@ -1021,7 +1022,7 @@ void Drawing::DrawWorldBike(Vector2 position, float yaw, float throttle, bool mo
     const auto &vehicle = models::ModelLibrary::Get().vehicles[size_t(models::VehicleType::JetBike)];
     const auto &world = Game::Get().GetState();
     auto screen = WorldToScreen(position.x, position.y, altitude);
-    float depth = (position.x + position.y) * 36 + altitude * (1296.f / 1936);
+    float depth = (position.x + position.y) * 36 + altitude * (1296.f / (44.f * (std::max)(1.f, isoZ)));
     constexpr float bodyScale = models::WorldScale::characterScale;
     models::Transform3D rotation;
     rotation.yaw = yaw;

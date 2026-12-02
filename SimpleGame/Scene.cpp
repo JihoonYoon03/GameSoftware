@@ -3007,7 +3007,8 @@ std::array<float, 4> TerrainColor(world::Biome biome)
         return {.31f, .43f, .31f, 1};
     }
 }
-std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, double radius, bool skirts)
+std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, double radius, bool skirts,
+                                            bool cutawayUnderpass = false)
 {
     auto model = std::make_unique<models::Model>();
     model->ground = true;
@@ -3074,11 +3075,12 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             const double px = cr.a.x + dx * t, py = cr.a.y + dy * t;
             const double roadZ = cr.a.z + (cr.b.z - cr.a.z) * t;
             const double depth = vz - roadZ;
-            if (depth <= .02 || depth >= 3.35)
+            if (depth <= .02 || (!cutawayUnderpass && depth >= 3.35))
             {
                 continue;
             }
-            const double halfSpan = (std::max)(cr.halfWidth, cr.startHalfWidth) + cr.sidewalk + .55;
+            const double halfSpan =
+                (std::max)(cr.halfWidth, cr.startHalfWidth) + cr.sidewalk + (cutawayUnderpass ? 1.85 : .55);
             if (std::hypot(vx - px, vy - py) <= halfSpan)
             {
                 return true;
@@ -3384,9 +3386,10 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 const double gZA = groundMetersAt(a.x, a.y, a.z + 5.4);
                 const double gZB = groundMetersAt(b.x, b.y, b.z + 5.4);
                 const double depthA = gZA - a.z, depthB = gZB - b.z;
-                const bool coveredA = depthA >= 3.35, coveredB = depthB >= 3.35;
-                const double topZA = (std::max)(a.z + .75, gZA + (coveredA ? .02 : .46));
-                const double topZB = (std::max)(b.z + .75, gZB + (coveredB ? .02 : .46));
+                const bool coveredA = !cutawayUnderpass && depthA >= 3.35;
+                const bool coveredB = !cutawayUnderpass && depthB >= 3.35;
+                const double topZA = cutawayUnderpass ? (a.z + 1.55) : (std::max)(a.z + .75, gZA + (coveredA ? .02 : .46));
+                const double topZB = cutawayUnderpass ? (b.z + 1.55) : (std::max)(b.z + .75, gZB + (coveredB ? .02 : .46));
                 const double nxA = miterX[i - 1], nyA = miterY[i - 1];
                 const double nxB = miterX[i], nyB = miterY[i];
                 const double innerA = (wStart * .5 + road.sidewalkMeters) * miterScale[i - 1];
@@ -4159,6 +4162,20 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
     const bool isLandingPad = structure.form == world::ContentForm::Scenery &&
                               structure.variant == unsigned(models::SceneryType::LandingPad);
     float width = float((structure.sizeMeters.x + structure.sizeMeters.y) * 9);
+    if (Game::Get().GetState().underpassBlend > .08f &&
+        structure.frame.origin.altitudeMeters > session.Pose().origin.altitudeMeters + 1.8)
+    {
+        const double halfDiag = std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .5;
+        const double distM = world::SurfaceGeometry::Distance(session.Planet().radiusMeters, session.Pose().origin,
+                                                              structure.frame.origin);
+        const bool inCutawayCorridor =
+            distM < 30.0 + halfDiag ||
+            (screen.y > playerScreen.y - 80.f && std::fabs(screen.x - playerScreen.x) < width * 1.6f + 160.f);
+        if (inCutawayCorridor)
+        {
+            return;
+        }
+    }
     auto occludes = [&](Vector2 focus) {
         return screen.y > focus.y - 12 && focus.y > screen.y - float(structure.sizeMeters.z * 22) - 20 &&
                std::fabs(screen.x - focus.x) < width;
@@ -5639,6 +5656,7 @@ struct PlanetScene::Data
     {
         std::shared_ptr<const world::SurfaceChunk> chunk;
         std::unique_ptr<models::Model> model;
+        std::unique_ptr<models::Model> cutawayModel;
     };
     std::map<world::ChunkKey, Entry> meshes;
     std::unique_ptr<models::Model> fallback;
@@ -5656,6 +5674,10 @@ void PlanetScene::ResetResources()
     for (const auto &entry : data->meshes)
     {
         GameRenderer::Get().Backend().ReleaseModel(*entry.second.model);
+        if (entry.second.cutawayModel)
+        {
+            GameRenderer::Get().Backend().ReleaseModel(*entry.second.cutawayModel);
+        }
     }
     data->meshes.clear();
     if (data->frontierGround)
@@ -5767,6 +5789,10 @@ void PlanetScene::Draw()
         if (!keep)
         {
             GameRenderer::Get().Backend().ReleaseModel(*it->second.model);
+            if (it->second.cutawayModel)
+            {
+                GameRenderer::Get().Backend().ReleaseModel(*it->second.cutawayModel);
+            }
             it = d.meshes.erase(it);
         }
         else
@@ -5824,12 +5850,13 @@ void PlanetScene::Draw()
     }
     const auto frustum = ScreenFrustum::Current();
     const auto &w = Game::Get().GetState();
+    const bool underpassCutaway = w.underpassBlend > .08f;
     const auto playerScreen =
         Drawing::WorldToScreen(w.playerPosition.x, w.playerPosition.y,
                                float(session->Local(session->Pose().origin).z / 2) * WorldCamera::IsoZScale());
     auto &backend = GameRenderer::Get().Backend();
     backend.BeginModels();
-    DrawSurfaceModel(*d.fallback, d.fallbackFrame, *session, -3.4f);
+    DrawSurfaceModel(*d.fallback, d.fallbackFrame, *session, underpassCutaway ? -3.8f : -3.4f);
     for (const auto &chunk : visible)
     {
         auto it = d.meshes.find(chunk->key);
@@ -5844,7 +5871,25 @@ void PlanetScene::Draw()
         const float cpadV = float(chunk->radiusMeters) * WorldCamera::IsoYScale() + 480.f;
         if (frustum.Visible(cscr, cpadH, cpadH, cpadV, cpadV))
         {
-            DrawSurfaceModel(*it->second.model, it->second.chunk->frame, *session);
+            const models::Model *drawMod = it->second.model.get();
+            if (underpassCutaway)
+            {
+                const bool hasUnderpass = std::any_of(
+                    chunk->contactRoads.begin(), chunk->contactRoads.end(), [](const auto &cr) {
+                        return cr.layered &&
+                               (cr.kind == world::StreetKind::Underpass || cr.kind == world::StreetKind::UnderpassRamp);
+                    });
+                if (hasUnderpass)
+                {
+                    if (!it->second.cutawayModel)
+                    {
+                        it->second.cutawayModel =
+                            SurfaceModel(*chunk, session->Planet().radiusMeters, true, true);
+                    }
+                    drawMod = it->second.cutawayModel.get();
+                }
+            }
+            DrawSurfaceModel(*drawMod, it->second.chunk->frame, *session);
         }
     }
     // CQ-04B: Render delivered v4 3D road segments, intersection roundabouts, 4-aspect signal gantries,
@@ -5985,6 +6030,8 @@ void PlanetScene::Draw()
                 const auto &rRes = models::ResourceAssets::Get(roadMod->resourceId);
                 const float spanX = (std::max)(0.5f, rRes.maximum.x - rRes.minimum.x);
                 const float spanY = (std::max)(0.5f, rRes.maximum.y - rRes.minimum.y);
+                const float localMinX = rRes.minimum.x;
+                const float localMidY = (rRes.minimum.y + rRes.maximum.y) * .5f;
                 const bool gradeSep = road.kind == world::StreetKind::Elevated ||
                                       road.kind == world::StreetKind::ElevatedRamp ||
                                       road.kind == world::StreetKind::Underpass ||
@@ -5993,31 +6040,43 @@ void PlanetScene::Draw()
                     road.sidewalkMeters > 0. && road.kind != world::StreetKind::PedestrianPlaza && !gradeSep;
                 for (size_t i = 1; i < road.points.size(); ++i)
                 {
+                    const auto &pA = road.points[i - 1];
+                    const auto &pB = road.points[i];
+                    const double midAlt = (pA.altitudeMeters + pB.altitudeMeters) * .5;
+                    if (underpassCutaway && !gradeSep && midAlt > playerWorld.altitudeMeters + 1.8)
+                    {
+                        const world::SurfacePoint midPt{
+                            world::SurfaceGeometry::Unit({pA.normal.x + pB.normal.x, pA.normal.y + pB.normal.y,
+                                                          pA.normal.z + pB.normal.z}),
+                            midAlt};
+                        if (world::SurfaceGeometry::Distance(planetRadius, playerWorld, midPt) < 38.0)
+                        {
+                            continue;
+                        }
+                    }
                     if (story::StoryArc::Get().HasActiveLossZone())
                     {
-                        const auto &pA = road.points[i - 1];
-                        const auto &pB = road.points[i];
                         world::SurfacePoint mid{
                             world::SurfaceGeometry::Unit({pA.normal.x + pB.normal.x, pA.normal.y + pB.normal.y,
                                                           pA.normal.z + pB.normal.z}),
-                            (pA.altitudeMeters + pB.altitudeMeters) * .5};
+                            midAlt};
                         if (story::StoryArc::Get().PointInLossZone(*snapshot->planet, mid, 2.0))
                         {
                             continue;
                         }
                     }
-                    const auto pa = SurfaceProjection(road.points[i - 1], session->Origin(), planetRadius);
-                    const auto pb = SurfaceProjection(road.points[i], session->Origin(), planetRadius);
+                    const auto pa = SurfaceProjection(pA, session->Origin(), planetRadius);
+                    const auto pb = SurfaceProjection(pB, session->Origin(), planetRadius);
                     const float ax = float(pa.x * .5), ay = float(pa.y * .5), az = float(pa.z * .5);
                     const float bx = float(pb.x * .5), by = float(pb.y * .5), bz = float(pb.z * .5);
                     const float mx = (ax + bx) * .5f, my = (ay + by) * .5f, mz = (az + bz) * .5f;
                     const float segLenW = std::hypot(bx - ax, by - ay);
-                    if (segLenW < 0.10f || std::fabs(bz - az) > segLenW * 0.85f)
+                    if (segLenW < 0.02f || std::fabs(bz - az) > segLenW * 1.15f)
                     {
                         continue;
                     }
                     const auto mScr = Drawing::WorldToScreen(mx, my, mz * WorldCamera::IsoZScale());
-                    if (!frustum.Visible(mScr, 360.f, 360.f, 280.f, 280.f))
+                    if (!frustum.Visible(mScr, 540.f, 540.f, 420.f, 420.f))
                     {
                         continue;
                     }
@@ -6027,12 +6086,42 @@ void PlanetScene::Draw()
                     const float dy = (by - ay) / segLenW;
                     const float nx = -dy, ny = dx;
                     const float targetW = float((road.widthMeters + road.sidewalkMeters * 2.) * .5);
+                    if (road.kind == world::StreetKind::PedestrianPlaza)
+                    {
+                        // Tile plaza_tile_8m cleanly in a centered 2D grid (compensating for its off-center Y bounds)
+                        // so plaza slabs never stretch 4x or spill sideways over adjacent carriageways/underpasses!
+                        const int tilesX = (std::max)(1, int(std::round(segLenW / spanX)));
+                        const int tilesY = (std::max)(1, int(std::round(targetW / spanY)));
+                        const float stepX = segLenW / float(tilesX);
+                        const float stepY = targetW / float(tilesY);
+                        const float sX = stepX / (spanX * std::cos(pitch));
+                        const float sY = stepY / spanY;
+                        for (int tx = 0; tx < tilesX; ++tx)
+                        {
+                            const float dStart = float(tx) * stepX;
+                            const float frac = dStart / segLenW;
+                            const float zStart = az + (bz - az) * frac + 0.002f;
+                            for (int ty = 0; ty < tilesY; ++ty)
+                            {
+                                const float latCenter = -targetW * .5f + (float(ty) + .5f) * stepY;
+                                const float shiftX = -localMinX * sX;
+                                const float shiftY = latCenter - localMidY * sY;
+                                const Vector2 pos{ax + dx * (dStart + shiftX) + nx * shiftY,
+                                                  ay + dy * (dStart + shiftX) + ny * shiftY};
+                                models::Transform3D tr;
+                                tr.yaw = yaw;
+                                tr.pitch = pitch;
+                                tr.position.z = zStart;
+                                Drawing::DrawModel3D(*roadMod, Drawing::WorldToScreen(pos.x, pos.y), {sX, sY, 1.f},
+                                                     tr, (pos.x + pos.y) * 36.f, {});
+                            }
+                        }
+                        continue;
+                    }
                     const float scaleY = targetW / spanY;
-                    // Keep road endpoint pad minimal (0.04 world units = 8cm; 0 for plazas) so 1:1 junction
+                    // Keep road endpoint pad minimal (0.04 world units = 8cm) so 1:1 junction
                     // ports and guardrails mate flush without poking into crosswalks or roundabouts.
-                    const float padEnd = road.kind == world::StreetKind::PedestrianPlaza
-                                             ? 0.f
-                                             : ((i == 1 || i + 1 == road.points.size()) ? 0.04f : 0.06f);
+                    const float padEnd = (i == 1 || i + 1 == road.points.size()) ? 0.04f : 0.06f;
                     const float totalLen = segLenW + padEnd * 2.f;
                     const int tiles = (std::max)(1, int(std::round(totalLen / spanX)));
                     const float stepW = totalLen / float(tiles);
@@ -6042,7 +6131,10 @@ void PlanetScene::Draw()
                         const float dStart = -padEnd + float(t) * stepW;
                         const float frac = dStart / segLenW;
                         const float zStart = az + (bz - az) * frac + 0.002f;
-                        const Vector2 pos{ax + dx * dStart, ay + dy * dStart};
+                        const float shiftX = -localMinX * scaleX;
+                        const float shiftY = -localMidY * scaleY;
+                        const Vector2 pos{ax + dx * (dStart + shiftX) + nx * shiftY,
+                                          ay + dy * (dStart + shiftX) + ny * shiftY};
                         models::Transform3D tr;
                         tr.yaw = yaw;
                         tr.pitch = pitch;
@@ -6100,6 +6192,11 @@ void PlanetScene::Draw()
                     continue;
                 }
                 const auto &pi = projInters[interIdx];
+                if (underpassCutaway && inter.center.altitudeMeters > playerWorld.altitudeMeters + 1.8 &&
+                    world::SurfaceGeometry::Distance(planetRadius, playerWorld, inter.center) < 38.0)
+                {
+                    continue;
+                }
                 const float px = pi.x, py = pi.y, pz = pi.z, rW = pi.rW;
                 const auto scr = Drawing::WorldToScreen(px, py, pz * WorldCamera::IsoZScale());
                 if (!frustum.Visible(scr, 280, 280, 240, 240))
@@ -6309,10 +6406,7 @@ void PlanetScene::Draw()
             {
                 return;
             }
-            if (story::StoryArc::Get().HasActiveLossZone() &&
-                story::StoryArc::Get().PointInLossZone(
-                    *snapshot->planet, structure.frame.origin,
-                    std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .42))
+            if (!Game::ShouldRenderAndCollideStructure(*snapshot->planet, structure))
             {
                 return;
             }
@@ -6390,29 +6484,88 @@ void PlanetScene::Draw()
                 }
                 return Drawing::WorldToScreen(xy.x, xy.y, z * WorldCamera::IsoZScale() + liftPx);
             };
-            // Zone-specific outdoor environmental dressing (canal water, power busbars, evacuation markers)
+            // Zone-specific outdoor environmental dressing (architectural sunken waterway, concrete bridges, busbars)
+            auto drawZoneQuad = [&](Vector2 a, Vector2 b, Vector2 c, Vector2 d, ColorRGBA col, float liftPx = 1.f) {
+                std::vector<Vector2> poly;
+                poly.reserve(4);
+                for (Vector2 corner : {a, b, c, d})
+                {
+                    if (auto sp = toScrZ(corner, liftPx))
+                    {
+                        poly.push_back(*sp);
+                    }
+                }
+                if (poly.size() == 4)
+                {
+                    Drawing::DrawPolygon(poly, col);
+                }
+            };
             if (arc.activeZone == story::OperationZone::Waterway)
             {
                 const float wave = .02f * std::sin(animT * 2.4f);
-                const std::array<std::array<Vector2, 4>, 4> waterStrips = {{
-                    {{{17.f, 4.f}, {22.5f, 4.f}, {22.5f, 17.5f}, {17.f, 17.5f}}},
-                    {{{17.f, 26.5f}, {22.5f, 26.5f}, {22.5f, 40.f}, {17.f, 40.f}}},
-                    {{{34.f, 4.f}, {39.5f, 4.f}, {39.5f, 17.5f}, {34.f, 17.5f}}},
-                    {{{34.f, 26.5f}, {39.5f, 26.5f}, {39.5f, 40.f}, {34.f, 40.f}}},
+                // Central concrete maintenance causeway & paved vault courtyard connecting both bridges
+                drawZoneQuad({4.5f, 18.0f}, {48.5f, 18.0f}, {48.5f, 26.0f}, {4.5f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                drawZoneQuad({23.0f, 6.2f}, {33.5f, 6.2f}, {33.5f, 36.2f}, {23.0f, 36.2f}, {.26f, .31f, .34f, .82f}, .5f);
+                drawZoneQuad({39.8f, 16.0f}, {47.2f, 16.0f}, {47.2f, 28.0f}, {39.8f, 28.0f}, {.23f, .28f, .32f, .88f}, .7f);
+                // Sunken concrete aqueduct canal basins + raised concrete curbs + flowing water + ripple streaks
+                const std::array<std::array<float, 4>, 4> waterRects = {{
+                    {17.0f, 4.0f, 22.5f, 17.5f},
+                    {17.0f, 26.5f, 22.5f, 40.0f},
+                    {34.0f, 4.0f, 39.5f, 17.5f},
+                    {34.0f, 26.5f, 39.5f, 40.0f},
                 }};
-                for (const auto &ws : waterStrips)
+                for (const auto &wr : waterRects)
                 {
-                    std::vector<Vector2> poly;
-                    for (const auto &c : ws)
+                    const float x0 = wr[0], y0 = wr[1], x1 = wr[2], y1 = wr[3];
+                    // Concrete embankment coping rim
+                    drawZoneQuad({x0 - .65f, y0 - .45f}, {x1 + .65f, y0 - .45f}, {x1 + .65f, y1 + .45f},
+                                 {x0 - .65f, y1 + .45f}, {.42f, .47f, .50f, .96f}, 1.2f);
+                    // Recessed dark concrete inner channel walls
+                    drawZoneQuad({x0 - .15f, y0 - .10f}, {x1 + .15f, y0 - .10f}, {x1 + .15f, y1 + .10f},
+                                 {x0 - .15f, y1 + .10f}, {.16f, .21f, .25f, .98f}, 1.4f);
+                    // Deep canal water body + inner turquoise current channel
+                    drawZoneQuad({x0 + .18f, y0 + .15f}, {x1 - .18f, y0 + .15f}, {x1 - .18f, y1 - .15f},
+                                 {x0 + .18f, y1 - .15f}, {.06f + wave, .25f + wave, .35f + wave, .94f}, 1.6f);
+                    drawZoneQuad({x0 + 1.0f, y0 + .35f}, {x1 - 1.0f, y0 + .35f}, {x1 - 1.0f, y1 - .35f},
+                                 {x0 + 1.0f, y1 - .35f}, {.10f + wave, .36f + wave, .48f + wave, .72f}, 1.8f);
+                    // Animated water flow ripples moving downstream along the canal
+                    const float flowOff = std::fmod(animT * 1.4f, 3.0f);
+                    for (float ry = y0 + 1.0f + flowOff; ry < y1 - .8f; ry += 3.0f)
                     {
-                        if (auto sp = toScrZ(c, 1.5f))
+                        auto rA = toScrZ({x0 + 1.2f, ry}, 2.2f);
+                        auto rB = toScrZ({x1 - 1.2f, ry + .55f}, 2.2f);
+                        if (rA && rB)
                         {
-                            poly.push_back(*sp);
+                            Drawing::DrawLine(*rA, *rB, {.56f, .88f, .96f, .42f}, 1.5f);
                         }
                     }
-                    if (poly.size() == 4)
+                    // Crisp bright edge-curb highlight lines along both canal banks
+                    for (float bx : {x0 - .65f, x1 + .65f})
                     {
-                        Drawing::DrawPolygon(poly, {.08f + wave, .32f + wave, .42f + wave, .86f});
+                        auto bA = toScrZ({bx, y0 - .45f}, 2.4f);
+                        auto bB = toScrZ({bx, y1 + .45f}, 2.4f);
+                        if (bA && bB)
+                        {
+                            Drawing::DrawLine(*bA, *bB, {.64f, .72f, .76f, .82f}, 2.0f);
+                        }
+                    }
+                }
+                // Two solid concrete footbridges spanning both canals along the central causeway (y = 17.4..26.6)
+                for (float bx0 : {16.4f, 33.4f})
+                {
+                    const float bx1 = bx0 + 6.7f;
+                    drawZoneQuad({bx0, 17.4f}, {bx1, 17.4f}, {bx1, 26.6f}, {bx0, 26.6f}, {.48f, .54f, .57f, .98f}, 2.4f);
+                    drawZoneQuad({bx0 + .4f, 18.0f}, {bx1 - .4f, 18.0f}, {bx1 - .4f, 26.0f}, {bx0 + .4f, 26.0f},
+                                 {.34f, .39f, .42f, .98f}, 2.8f);
+                    // Bridge side safety curbs & cyan guide strips
+                    for (float by : {17.55f, 26.45f})
+                    {
+                        auto pA = toScrZ({bx0, by}, 3.6f);
+                        auto pB = toScrZ({bx1, by}, 3.6f);
+                        if (pA && pB)
+                        {
+                            Drawing::DrawLine(*pA, *pB, {.26f, .88f, .96f, .85f}, 2.5f);
+                        }
                     }
                 }
             }
@@ -6467,32 +6620,48 @@ void PlanetScene::Draw()
                     }
                 }
             }
-            // 3D Tactical cover props & obstacles
+            // 3D Tactical cover props & obstacles — aligned 1:1 with each obstacle's collision AABB & orientation!
             for (size_t oi = 0; oi < arc.obstacles.size(); ++oi)
             {
                 const auto &obs = arc.obstacles[oi];
-                const Vector2 center{(obs.min.x + obs.max.x) * .5f, (obs.min.y + obs.max.y) * .5f};
-                Vector2 xy;
-                float z = 0.f;
-                if (!zoneProj(center, xy, z))
-                {
-                    continue;
-                }
+                const float ow = obs.max.x - obs.min.x;
+                const float od = obs.max.y - obs.min.y;
+                const bool longX = ow >= od;
+                const float major = longX ? ow : od;
+                const float minor = longX ? od : ow;
+                const float yaw = longX ? 0.f : (kPi * .5f);
+                const bool tall = obs.height >= 2.2f;
                 const models::SceneryType st =
                     arc.activeZone == story::OperationZone::Waterway
-                        ? (oi % 3 == 0 ? models::SceneryType::FracturedArch
-                           : oi % 3 == 1 ? models::SceneryType::CrashBarrier
-                                         : models::SceneryType::FieldShelter)
+                        ? (major >= 6.f ? models::SceneryType::CargoContainer
+                           : tall       ? models::SceneryType::FracturedArch
+                           : (oi % 2)   ? models::SceneryType::CrashBarrier
+                                        : models::SceneryType::FieldShelter)
                     : arc.activeZone == story::OperationZone::CutoffFacility
-                        ? (oi % 2 == 0 ? models::SceneryType::Transformer : models::SceneryType::PipeRack)
+                        ? (major >= 5.f ? models::SceneryType::PipeRack : models::SceneryType::Transformer)
                     : arc.activeZone == story::OperationZone::HaloEvacuation
-                        ? (oi % 2 == 0 ? models::SceneryType::CrashBarrier : models::SceneryType::CargoContainer)
-                        : (oi % 2 == 0 ? models::SceneryType::FieldShelter : models::SceneryType::SolarArray);
-                renderqueue::PushMatrix();
-                renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
-                Drawing::DrawProp(models::ModelLibrary::Scenery(st), xy, {1.f, 1.f, 1.f}, {},
-                                  oi % 2 ? 0.f : kPi * .5f);
-                renderqueue::PopMatrix();
+                        ? (major >= 4.5f ? models::SceneryType::CargoContainer : models::SceneryType::CrashBarrier)
+                        : (tall ? models::SceneryType::FieldShelter : models::SceneryType::SolarArray);
+                const int reps = major >= 6.5f ? (std::min)(3, int(std::round(major / 3.6f))) : 1;
+                const float spanPerRep = major / float(reps);
+                for (int r = 0; r < reps; ++r)
+                {
+                    const float frac = (float(r) + .5f) / float(reps);
+                    const Vector2 samplePt{longX ? (obs.min.x + ow * frac) : ((obs.min.x + obs.max.x) * .5f),
+                                           longX ? ((obs.min.y + obs.max.y) * .5f) : (obs.min.y + od * frac)};
+                    Vector2 xy;
+                    float z = 0.f;
+                    if (!zoneProj(samplePt, xy, z))
+                    {
+                        continue;
+                    }
+                    const float sx = Game::Clamp(spanPerRep / 3.4f, .72f, 1.35f);
+                    const float sy = Game::Clamp(minor / 2.2f, .72f, 1.25f);
+                    renderqueue::PushMatrix();
+                    renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(st), xy, {sx, sy, tall ? 1.05f : .88f}, {}, yaw);
+                    renderqueue::PopMatrix();
+                }
             }
             // Interactive objective nodes + floating markers
             for (const auto &n : arc.nodes)

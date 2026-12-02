@@ -194,9 +194,23 @@ class SurfaceSession
         return contentCollision.Structures();
     }
     using ExclusionPredicate = std::function<bool(const GeneratedPlanet &, const SurfacePoint &, double)>;
+    using DynamicObstacleCheck = std::function<bool(const SurfacePoint &, double, bool)>;
     void SetExclusionZone(ExclusionPredicate predicate)
     {
         exclusionZone = std::move(predicate);
+        contentCollision.Clear();
+    }
+    void SetStructureFilter(ContentCollision::StructureFilter filter)
+    {
+        contentCollision.SetStructureFilter(std::move(filter));
+    }
+    void SetDynamicObstacleCheck(DynamicObstacleCheck check)
+    {
+        dynamicObstacle = std::move(check);
+    }
+    void RefreshCollision()
+    {
+        contentCollision.Clear();
     }
 
   private:
@@ -205,5 +219,6 @@ class SurfaceSession
     TerrainStream stream;
     mutable ContentCollision contentCollision;
     ExclusionPredicate exclusionZone;
+    DynamicObstacleCheck dynamicObstacle;
 };
 } // namespace world

@@ -843,6 +843,50 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         }
     }
     ApplySavedRecords();
+    Game::Get().RefreshSurfaceCollision();
+}
+
+bool WorldEncounters::OverlapsQuestSite(const world::GeneratedPlanet &planet, const world::SurfacePoint &point,
+                                        double marginMeters) const
+{
+    if (state.live.empty())
+    {
+        return false;
+    }
+    const double R = planet.terrain.Planet().radiusMeters;
+    const double quickLimit = marginMeters + 24.0;
+    for (const auto &enc : state.live)
+    {
+        if (!enc.surfaceSpace)
+        {
+            continue;
+        }
+        if (world::SurfaceGeometry::Distance(R, point, enc.surfaceAnchor) > quickLimit)
+        {
+            continue;
+        }
+        if (world::SurfaceGeometry::Distance(R, point, enc.surfaceAnchor) < marginMeters)
+        {
+            return true;
+        }
+        const auto frame = world::SurfaceGeometry::Frame(enc.surfaceAnchor);
+        const auto loc = world::SurfaceGeometry::ToLocal(frame, point, R);
+        for (const auto &node : enc.nodes)
+        {
+            if (std::hypot(loc.x - double(node.offset.x), loc.y - double(node.offset.y)) < marginMeters)
+            {
+                return true;
+            }
+        }
+        for (const auto &npc : enc.npcs)
+        {
+            if (std::hypot(loc.x - double(npc.offset.x), loc.y - double(npc.offset.y)) < marginMeters)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void WorldEncounters::PopulateForCurrentWorld()

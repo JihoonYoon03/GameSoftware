@@ -1051,6 +1051,22 @@ world::SurfacePoint CurrentGlobeCenter(const world::SurfaceSession &session)
     return w.planetGlobeInitialized ? w.planetGlobeCenter : session.Pose().origin;
 }
 
+void ResetGlobeOrientation(GameState &w, const world::SurfacePoint &center)
+{
+    const auto forward = world::SurfaceGeometry::Unit(center.normal);
+    const world::Vector3d upRef =
+        std::fabs(forward.z) < 0.995 ? world::Vector3d{0, 0, 1} : world::Vector3d{0, 1, 0};
+    const auto geoEast = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(upRef, forward));
+    const auto geoNorth = world::SurfaceGeometry::Cross(forward, geoEast);
+    constexpr double kInvSqrt2 = 0.7071067811865475244;
+    w.planetGlobeCenter = {forward, center.altitudeMeters};
+    w.planetGlobeEast = world::SurfaceGeometry::Unit({(geoEast.x - geoNorth.x) * kInvSqrt2,
+                                                      (geoEast.y - geoNorth.y) * kInvSqrt2,
+                                                      (geoEast.z - geoNorth.z) * kInvSqrt2});
+    w.planetGlobeNorth = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(w.planetGlobeEast, forward));
+    w.planetGlobeInitialized = true;
+}
+
 struct GlobeView
 {
     Vector2 center = kGlobeCenter;
@@ -1060,7 +1076,7 @@ struct GlobeView
     double sinHalf = 1.0;
     world::Vector3d east = {0, 1, 0};     // Screen-aligned RIGHT axis (matches D key).
     world::Vector3d north = {0, 0, 1};    // Screen-aligned UP axis (matches W key).
-    world::Vector3d geoNorth = {0, 0, 1}; // True geographic North for synchronized compass N.
+    world::Vector3d geoNorth = {0, 0, 1}; // True geographic North tangent at center.
     world::Vector3d forward = {1, 0, 0};
 
     static GlobeView Build(const world::SurfaceSession &session)
@@ -1071,18 +1087,40 @@ struct GlobeView
         const auto focus = CurrentGlobeCenter(session);
         g.forward = world::SurfaceGeometry::Unit(focus.normal);
         const world::Vector3d upRef =
-            std::fabs(g.forward.z) < 0.995 ? world::Vector3d{0, 0, 1} : world::Vector3d{0, 1, 0};
+            std::fabs(g.forward.z) < 0.9995 ? world::Vector3d{0, 0, 1} : world::Vector3d{0, 1, 0};
         const auto geoEast = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(upRef, g.forward));
         g.geoNorth = world::SurfaceGeometry::Cross(g.forward, geoEast);
-        // Align 3D Globe to gameplay screen direction (W = Screen UP, D = Screen RIGHT)
-        // matching the isometric WorldToScreen handedness & orientation 1:1 with the minimap.
-        constexpr double kInvSqrt2 = 0.7071067811865475244;
-        g.east = {(geoEast.x - g.geoNorth.x) * kInvSqrt2,
-                  (geoEast.y - g.geoNorth.y) * kInvSqrt2,
-                  (geoEast.z - g.geoNorth.z) * kInvSqrt2};
-        g.north = {(-geoEast.x - g.geoNorth.x) * kInvSqrt2,
-                   (-geoEast.y - g.geoNorth.y) * kInvSqrt2,
-                   (-geoEast.z - g.geoNorth.z) * kInvSqrt2};
+        const double eastLenSq = world::SurfaceGeometry::Dot(w.planetGlobeEast, w.planetGlobeEast);
+        if (w.planetGlobeInitialized && eastLenSq > 0.25)
+        {
+            const double proj = world::SurfaceGeometry::Dot(w.planetGlobeEast, g.forward);
+            world::Vector3d orthoEast{w.planetGlobeEast.x - g.forward.x * proj,
+                                      w.planetGlobeEast.y - g.forward.y * proj,
+                                      w.planetGlobeEast.z - g.forward.z * proj};
+            if (world::SurfaceGeometry::Dot(orthoEast, orthoEast) > 1e-8)
+            {
+                g.east = world::SurfaceGeometry::Unit(orthoEast);
+                g.north = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(g.east, g.forward));
+            }
+            else
+            {
+                constexpr double kInvSqrt2 = 0.7071067811865475244;
+                g.east = world::SurfaceGeometry::Unit({(geoEast.x - g.geoNorth.x) * kInvSqrt2,
+                                                       (geoEast.y - g.geoNorth.y) * kInvSqrt2,
+                                                       (geoEast.z - g.geoNorth.z) * kInvSqrt2});
+                g.north = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(g.east, g.forward));
+            }
+        }
+        else
+        {
+            // Align 3D Globe to gameplay screen direction (W = Screen UP, D = Screen RIGHT)
+            // matching the isometric WorldToScreen handedness & orientation 1:1 with the minimap.
+            constexpr double kInvSqrt2 = 0.7071067811865475244;
+            g.east = world::SurfaceGeometry::Unit({(geoEast.x - g.geoNorth.x) * kInvSqrt2,
+                                                   (geoEast.y - g.geoNorth.y) * kInvSqrt2,
+                                                   (geoEast.z - g.geoNorth.z) * kInvSqrt2});
+            g.north = world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(g.east, g.forward));
+        }
         g.halfAngle = Game::Clamp(double(w.planetMapRange) / g.planetRadius, 64.0 / g.planetRadius,
                                   world::SurfaceGeometry::Pi * 0.5);
         g.sinHalf = std::sin(g.halfAngle);
@@ -1128,16 +1166,41 @@ struct GlobeView
         return world::SurfacePoint{dir, 0.0};
     }
 
-    world::SurfacePoint RotateByPixels(Vector2 deltaPx) const
+    // Gimbal-lock-free SO(3) rotation of the camera basis (forward, east, north) in the (forward, tangent) plane.
+    void ApplyAngularStep(GameState &w, double u, double v) const
     {
-        // Rotation speed scales naturally with current zoom angular half-span.
+        const double theta = std::hypot(u, v);
+        if (theta < 1e-12)
+        {
+            return;
+        }
+        const double invT = 1.0 / theta;
+        const world::Vector3d t{(east.x * u + north.x * v) * invT,
+                                (east.y * u + north.y * v) * invT,
+                                (east.z * u + north.z * v) * invT};
+        const double c = std::cos(theta);
+        const double s = std::sin(theta);
+        const world::Vector3d newForward = world::SurfaceGeometry::Unit(
+            {forward.x * c + t.x * s, forward.y * c + t.y * s, forward.z * c + t.z * s});
+        const double et = world::SurfaceGeometry::Dot(east, t);
+        world::Vector3d rawEast{east.x + et * ((c - 1.0) * t.x - s * forward.x),
+                                east.y + et * ((c - 1.0) * t.y - s * forward.y),
+                                east.z + et * ((c - 1.0) * t.z - s * forward.z)};
+        const double proj = world::SurfaceGeometry::Dot(rawEast, newForward);
+        const world::Vector3d newEast = world::SurfaceGeometry::Unit(
+            {rawEast.x - newForward.x * proj, rawEast.y - newForward.y * proj, rawEast.z - newForward.z * proj});
+        const world::Vector3d newNorth =
+            world::SurfaceGeometry::Unit(world::SurfaceGeometry::Cross(newEast, newForward));
+        w.planetGlobeCenter = {newForward, 0.0};
+        w.planetGlobeEast = newEast;
+        w.planetGlobeNorth = newNorth;
+        w.planetGlobeInitialized = true;
+    }
+
+    void ApplyDragPixels(GameState &w, Vector2 deltaPx) const
+    {
         const double dAng = (halfAngle / double(radius)) * 1.15;
-        const double dx = -double(deltaPx.x) * dAng;
-        const double dy = double(deltaPx.y) * dAng;
-        const world::Vector3d dir = world::SurfaceGeometry::Unit(
-            {forward.x + east.x * dx + north.x * dy, forward.y + east.y * dx + north.y * dy,
-             forward.z + east.z * dx + north.z * dy});
-        return world::SurfacePoint{dir, 0.0};
+        ApplyAngularStep(w, -double(deltaPx.x) * dAng, double(deltaPx.y) * dAng);
     }
 
     bool Contains(Vector2 canvas, float inset = 0.f) const
@@ -1683,8 +1746,7 @@ void MapHud::OnMapOpened()
     w.mapSpaceMode = false;
     if (const auto *session = Game::Get().Surface(); session && session->Ready())
     {
-        w.planetGlobeCenter = session->Pose().origin;
-        w.planetGlobeInitialized = true;
+        ResetGlobeOrientation(w, session->Pose().origin);
         if (w.mapSelectedPlanetId.empty())
         {
             w.mapSelectedPlanetId = session->Planet().id;
@@ -1723,8 +1785,7 @@ bool MapHud::Zoom(int steps, Vector2 pivot)
         const auto *session = Game::Get().Surface();
         if (!state.planetGlobeInitialized)
         {
-            state.planetGlobeCenter = session->Pose().origin;
-            state.planetGlobeInitialized = true;
+            ResetGlobeOrientation(state, session->Pose().origin);
         }
         const auto beforePt = GlobeView::Build(*session).Unproject(pivot);
         state.planetMapRange = Game::Clamp(
@@ -1748,13 +1809,7 @@ bool MapHud::Zoom(int steps, Vector2 pivot)
                     break;
                 }
                 const double step = afterGlobe.sinHalf / double(afterGlobe.radius);
-                const double dx = -errX * step;
-                const double dy = errY * step;
-                state.planetGlobeCenter = {world::SurfaceGeometry::Unit(
-                                               {afterGlobe.forward.x + afterGlobe.east.x * dx + afterGlobe.north.x * dy,
-                                                afterGlobe.forward.y + afterGlobe.east.y * dx + afterGlobe.north.y * dy,
-                                                afterGlobe.forward.z + afterGlobe.east.z * dx + afterGlobe.north.z * dy}),
-                                           0.0};
+                afterGlobe.ApplyAngularStep(state, -errX * step, errY * step);
             }
         }
         return true;
@@ -1791,12 +1846,11 @@ void MapHud::Pan(Vector2 delta)
         }
         if (!state.planetGlobeInitialized)
         {
-            state.planetGlobeCenter = session->Pose().origin;
-            state.planetGlobeInitialized = true;
+            ResetGlobeOrientation(state, session->Pose().origin);
         }
         if (std::fabs(delta.x) > 1e-4f || std::fabs(delta.y) > 1e-4f)
         {
-            state.planetGlobeCenter = GlobeView::Build(*session).RotateByPixels({-delta.x, -delta.y});
+            GlobeView::Build(*session).ApplyDragPixels(state, {-delta.x, -delta.y});
         }
         return;
     }
@@ -1816,8 +1870,7 @@ void MapHud::ResetView(bool playerOnly)
         state.planetMapPan = {};
         if (const auto *session = Game::Get().Surface(); session && session->Ready())
         {
-            state.planetGlobeCenter = session->Pose().origin;
-            state.planetGlobeInitialized = true;
+            ResetGlobeOrientation(state, session->Pose().origin);
         }
         if (!playerOnly)
         {
@@ -1864,8 +1917,7 @@ bool MapHud::FocusTrackedObjective()
     }
     else if (goal.surfaceTarget)
     {
-        w.planetGlobeCenter = *goal.surfaceTarget;
-        w.planetGlobeInitialized = true;
+        ResetGlobeOrientation(w, *goal.surfaceTarget);
         w.planetMapPan = {};
         w.planetMapRange = (std::min)(w.planetMapRange, 1000.f);
         w.mapVisible = true;
@@ -1917,8 +1969,7 @@ bool MapHud::HandleMapKey(unsigned char key)
             w.planetMapRange =
                 float(world::SurfaceAtlas::MaximumRange(Game::Get().Surface()->Planet().radiusMeters));
             w.planetMapPan = {};
-            w.planetGlobeCenter = Game::Get().Surface()->Pose().origin;
-            w.planetGlobeInitialized = true;
+            ResetGlobeOrientation(w, Game::Get().Surface()->Pose().origin);
             return true;
         }
         if (key == 'l')
@@ -1981,10 +2032,9 @@ void MapHud::HandleMotion(Vector2 canvasPoint)
     }
     if (!w.planetGlobeInitialized)
     {
-        w.planetGlobeCenter = session->Pose().origin;
-        w.planetGlobeInitialized = true;
+        ResetGlobeOrientation(w, session->Pose().origin);
     }
-    w.planetGlobeCenter = GlobeView::Build(*session).RotateByPixels(delta);
+    GlobeView::Build(*session).ApplyDragPixels(w, delta);
 }
 bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
 {
@@ -2163,8 +2213,7 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
                     w.selectedRelay = relay->id;
                     w.relayStatus.clear();
                     w.planetDestination = relay->Position();
-                    w.planetGlobeCenter = relay->Position();
-                    w.planetGlobeInitialized = true;
+                    ResetGlobeOrientation(w, relay->Position());
                 }
                 return true;
             }
@@ -6068,20 +6117,26 @@ void PlanetHud::DrawMap(bool full)
         std::size_t visitedCount = 0, collisionCells = 0;
         double originX = 0, originY = 0, originZ = 0;
         double focusX = 0, focusY = 0, focusZ = 0;
+        double eastX = 0, eastY = 0, eastZ = 0;
         float range = 0;
         Vector2 worldCenter = {};
         std::uint64_t version = 0;
         bool dragging = false;
+        bool lossZoneActive = false;
         bool valid = false;
     };
     static StaticMapCacheKey staticCache[2];
     auto &cache = staticCache[full ? 1 : 0];
     const bool dragFast = full && w.mapDragging;
+    const bool lossZoneNow = story::StoryArc::Get().HasActiveLossZone();
     const double moveThreshold =
         full ? (std::max)(.5f, range * (dragFast ? .012f : .0015f)) : (w.aircraft.mounted ? 6.f : 1.5f);
     const bool originMoved = std::fabs(originFrame.origin.normal.x - cache.originX) > 1.e-11 ||
                              std::fabs(originFrame.origin.normal.y - cache.originY) > 1.e-11 ||
                              std::fabs(originFrame.origin.normal.z - cache.originZ) > 1.e-11;
+    const bool eastRotated =
+        full && (std::fabs(globe.east.x - cache.eastX) > 1.e-4 || std::fabs(globe.east.y - cache.eastY) > 1.e-4 ||
+                 std::fabs(globe.east.z - cache.eastZ) > 1.e-4);
     const double focusDelta =
         std::hypot(std::hypot(focus.normal.x - cache.focusX, focus.normal.y - cache.focusY),
                    focus.normal.z - cache.focusZ) *
@@ -6091,8 +6146,8 @@ void PlanetHud::DrawMap(bool full)
                               cache.revision != snapshot->statistics.revision ||
                               cache.visitedCount != w.relayNetwork.VisitedRegions().size() ||
                               cache.collisionCells != session->CollisionCells() ||
-                              cache.dragging != dragFast ||
-                              std::fabs(cache.range - range) > .01f || originMoved ||
+                              cache.dragging != dragFast || cache.lossZoneActive != lossZoneNow ||
+                              std::fabs(cache.range - range) > .01f || originMoved || eastRotated ||
                               (full ? focusDelta > moveThreshold
                                     : Game::Distance(view.worldCenter, cache.worldCenter) > moveThreshold);
     if (needsRebuild)
@@ -6108,9 +6163,13 @@ void PlanetHud::DrawMap(bool full)
         cache.focusX = focus.normal.x;
         cache.focusY = focus.normal.y;
         cache.focusZ = focus.normal.z;
+        cache.eastX = globe.east.x;
+        cache.eastY = globe.east.y;
+        cache.eastZ = globe.east.z;
         cache.range = range;
         cache.worldCenter = view.worldCenter;
         cache.dragging = dragFast;
+        cache.lossZoneActive = lossZoneNow;
         cache.valid = true;
         ++cache.version;
         profiling::Count(profiling::Counter::MinimapRebuilds);
@@ -6350,6 +6409,10 @@ void PlanetHud::DrawMap(bool full)
         } clearDrawnStructures{drawnStructures};
         drawnStructures.clear();
         auto structure = [&](const world::SurfaceStructure &item) {
+            if (!Game::ShouldRenderAndCollideStructure(*snapshot->planet, item))
+            {
+                return;
+            }
             // Declutter minimap & globe: skip flora, boulders, street furniture, and small decorative props.
             const bool isLandingPad =
                 item.form == world::ContentForm::Scenery &&
@@ -6674,6 +6737,72 @@ void PlanetHud::DrawMap(bool full)
     }
     if (story::StoryArc::Get().HasActiveLossZone())
     {
+        auto drawLossZone = [&](const world::SurfacePoint &voidCenter,
+                                const std::vector<world::SurfacePoint> &boundaryPts, double approxRadiusMeters,
+                                ColorRGBA fillCol, ColorRGBA edgeCol, ColorRGBA pinCol, const char *label) {
+            if (!full)
+            {
+                // Circular minimap: draw strictly clipped polygon + outline ONLY (no text label / pin).
+                if (world::SurfaceGeometry::Distance(planetRadius, focus, voidCenter) <
+                    double(range) + approxRadiusMeters + 80.)
+                {
+                    std::vector<Vector2> screenPts;
+                    screenPts.reserve(boundaryPts.size());
+                    for (const auto &pt : boundaryPts)
+                    {
+                        screenPts.push_back(toScreen(pt));
+                    }
+                    if (screenPts.size() >= 3)
+                    {
+                        MapPolygonData(clipView, screenPts.data(), screenPts.size(), fillCol);
+                        for (size_t k = 0; k < screenPts.size(); ++k)
+                        {
+                            drawScreenLine(screenPts[k], screenPts[(k + 1) % screenPts.size()], edgeCol, 2.f);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // 3D Planet Map zoom-responsive scaling:
+            //   projR >= 10 px : actual projected loss-zone area polygon + border + label
+            //   2.0 <= projR < 10 px : point marker + label
+            //   projR < 2.0 px : hidden at planetary/continental zoom
+            const float projR = float(approxRadiusMeters) * pxPerMeter;
+            if (projR < 2.0f)
+            {
+                return;
+            }
+            if (projR < 10.0f)
+            {
+                drawSurfacePin(voidCenter, pinCol, label, true, 6.f);
+                return;
+            }
+            std::vector<Vector2> screenPts;
+            screenPts.reserve(boundaryPts.size());
+            bool allFront = true;
+            for (const auto &pt : boundaryPts)
+            {
+                bool front = false;
+                screenPts.push_back(globe.Project(pt, &front));
+                allFront = allFront && front;
+            }
+            if (allFront && screenPts.size() >= 3)
+            {
+                MapPolygonData(clipView, screenPts.data(), screenPts.size(), fillCol);
+                for (size_t k = 0; k < screenPts.size(); ++k)
+                {
+                    drawScreenLine(screenPts[k], screenPts[(k + 1) % screenPts.size()], edgeCol, 2.f);
+                }
+            }
+            bool centerFront = false;
+            const Vector2 ctrScr = globe.Project(voidCenter, &centerFront);
+            if (centerFront && insideDisc(ctrScr, 14.f) && label && *label)
+            {
+                MapLabel(ctrScr, label, edgeCol, true);
+            }
+        };
+
         for (const auto &reg : snapshot->planet->regions)
         {
             if (reg.center.space != world::SpaceKind::Surface)
@@ -6684,42 +6813,29 @@ void PlanetHud::DrawMap(bool full)
             {
                 const auto voidCenter =
                     world::SurfaceGeometry::FromLocal(reg.frame, {104.0, 12.0, 0.}, planetRadius);
-                drawSurfacePin(voidCenter, {.96f, .30f, .44f}, "헤일로 동부 소실 구역", true, full ? 7.f : 5.5f);
-                if (!full && world::SurfaceGeometry::Distance(planetRadius, focus, voidCenter) < range + 140.)
-                {
-                    const auto c0 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {50., -44., 0.}, planetRadius));
-                    const auto c1 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {158., -44., 0.}, planetRadius));
-                    const auto c2 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {158., 68., 0.}, planetRadius));
-                    const auto c3 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {50., 68., 0.}, planetRadius));
-                    Drawing::DrawPolygon({c0, c1, c2, c3}, {.18f, .04f, .12f, .62f});
-                    Drawing::DrawLine(c0, c1, {.98f, .30f, .44f, .92f}, 2.f);
-                    Drawing::DrawLine(c1, c2, {.98f, .30f, .44f, .92f}, 2.f);
-                    Drawing::DrawLine(c2, c3, {.98f, .30f, .44f, .92f}, 2.f);
-                    Drawing::DrawLine(c3, c0, {.98f, .30f, .44f, .92f}, 2.f);
-                }
+                const std::vector<world::SurfacePoint> poly = {
+                    world::SurfaceGeometry::FromLocal(reg.frame, {50., -44., 0.}, planetRadius),
+                    world::SurfaceGeometry::FromLocal(reg.frame, {158., -44., 0.}, planetRadius),
+                    world::SurfaceGeometry::FromLocal(reg.frame, {158., 68., 0.}, planetRadius),
+                    world::SurfaceGeometry::FromLocal(reg.frame, {50., 68., 0.}, planetRadius)};
+                drawLossZone(voidCenter, poly, 56.0, {.18f, .04f, .12f, .62f}, {.98f, .30f, .44f, .92f},
+                             {.96f, .30f, .44f}, "헤일로 동부 소실 구역");
             }
             else if (reg.definition.id == "n0_outskirts")
             {
                 const auto n0Frame = world::SurfaceGeometry::Frame(reg.access.position);
                 const auto voidCenter =
                     world::SurfaceGeometry::FromLocal(n0Frame, {66.0, 0.0, 0.}, planetRadius);
-                drawSurfacePin(voidCenter, {.92f, .28f, .64f}, "N-0 소실 구역", true, full ? 7.f : 5.5f);
-                if (!full && world::SurfaceGeometry::Distance(planetRadius, focus, voidCenter) < range + 120.)
+                std::vector<world::SurfacePoint> rim;
+                rim.reserve(16);
+                for (int k = 0; k < 16; ++k)
                 {
-                    std::vector<Vector2> rim;
-                    rim.reserve(16);
-                    for (int k = 0; k < 16; ++k)
-                    {
-                        const double ang = double(k) * (2. * 3.14159265 / 16.);
-                        rim.push_back(toScreen(world::SurfaceGeometry::FromLocal(
-                            n0Frame, {66. + std::cos(ang) * 62., std::sin(ang) * 62., 0.}, planetRadius)));
-                    }
-                    Drawing::DrawPolygon(rim, {.18f, .04f, .16f, .62f});
-                    for (size_t k = 0; k < rim.size(); ++k)
-                    {
-                        Drawing::DrawLine(rim[k], rim[(k + 1) % rim.size()], {.96f, .30f, .62f, .92f}, 2.f);
-                    }
+                    const double ang = double(k) * (2. * 3.14159265 / 16.);
+                    rim.push_back(world::SurfaceGeometry::FromLocal(
+                        n0Frame, {66. + std::cos(ang) * 62., std::sin(ang) * 62., 0.}, planetRadius));
                 }
+                drawLossZone(voidCenter, rim, 62.0, {.18f, .04f, .16f, .62f}, {.96f, .30f, .62f, .92f},
+                             {.92f, .28f, .64f}, "N-0 소실 구역");
             }
         }
     }
@@ -6929,14 +7045,16 @@ void PlanetHud::DrawMap(bool full)
         std::snprintf(distance, sizeof(distance), meters >= 1000 ? "%.1f km" : "%.0f m",
                       meters >= 1000 ? meters / 1000 : meters);
         UiText(700, 712, distance, 14, {.80f, .92f, .90f});
-        // Synchronized geographic North badge (12 o'clock = Screen UP / W; N sits at true geographic North).
-        const double gnx = world::SurfaceGeometry::Dot(globe.geoNorth, globe.east);
-        const double gny = world::SurfaceGeometry::Dot(globe.geoNorth, globe.north);
-        const float globeNorthAngle = float(std::atan2(-gny, gnx));
-        const Vector2 globeNorth{center.x + std::cos(globeNorthAngle) * (radius - 14.f),
-                                 center.y + std::sin(globeNorthAngle) * (radius - 14.f)};
-        Drawing::DrawEllipse(globeNorth.x, globeNorth.y, 10.f, 10.f, {.03f, .07f, .09f, .92f});
-        UiText(globeNorth.x - 4.5f, globeNorth.y + 4.5f, "N", 12, {.52f, .96f, .90f}, true);
+        // Display "N" directly on the 3D North Pole {0, 0, 1} whenever it is visible on the front hemisphere.
+        bool northPoleFront = false;
+        const Vector2 northPoleScr = globe.Project(world::SurfacePoint{{0., 0., 1.}, 0.}, &northPoleFront);
+        if (northPoleFront && insideDisc(northPoleScr, 8.f))
+        {
+            Drawing::DrawGlow(northPoleScr, 16.f, {.42f, .96f, .92f, .42f});
+            Drawing::DrawEllipse(northPoleScr.x, northPoleScr.y, 12.f, 12.f, {.42f, .96f, .92f, .92f});
+            Drawing::DrawEllipse(northPoleScr.x, northPoleScr.y, 10.f, 10.f, {.03f, .07f, .09f, .95f});
+            UiText(northPoleScr.x - 4.5f, northPoleScr.y + 4.5f, "N", 12, {.66f, 1.f, .96f}, true);
+        }
     }
     else
     {

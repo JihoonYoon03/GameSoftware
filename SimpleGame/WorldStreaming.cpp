@@ -159,8 +159,8 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
     if (!contactRoads.empty())
     {
         const auto local = G::ToLocal(frame, point, planetRadiusMeters);
-        double bestLayeredDiff = std::numeric_limits<double>::max();
-        double bestSurfaceLat = std::numeric_limits<double>::max();
+        double bestLayeredScore = std::numeric_limits<double>::max();
+        double bestSurfaceScore = std::numeric_limits<double>::max();
         double layeredHeight = terrainZ, layeredSlope = result.slope;
         bool hasLayered = false;
         double surfaceHeight = terrainZ, surfaceSlope = result.slope;
@@ -171,7 +171,15 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
             const double length2 = dx * dx + dy * dy;
             if (length2 < .01)
                 continue;
-            const double t = std::clamp(((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / length2, 0., 1.);
+            const double len = std::sqrt(length2);
+            const double rawT = ((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / length2;
+            // Reject points beyond a tiny 28cm joint margin so sloped ramp segments never project a
+            // flat 7.6m-wide shelf past their endpoints (which previously caused ramp stair-stepping and sinking!).
+            const double alongMargin = .28 / len;
+            if (rawT < -alongMargin || rawT > 1. + alongMargin)
+                continue;
+            const double t = std::clamp(rawT, 0., 1.);
+            const double overhang = (rawT < 0. ? -rawT : (rawT > 1. ? rawT - 1. : 0.)) * len;
             const double ox = local.x - road.a.x - dx * t, oy = local.y - road.a.y - dy * t;
             const double lateral = std::hypot(ox, oy);
             const double width = road.startHalfWidth + (road.halfWidth - road.startHalfWidth) * t;
@@ -182,7 +190,7 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                 planetRadiusMeters);
             const double floor =
                 floorPoint.altitudeMeters + .004 + (road.sidewalk > 1.2 && lateral > width + .15 ? .145 : 0.);
-            const double roadSlope = std::abs(road.b.z - road.a.z) / std::sqrt(length2);
+            const double roadSlope = std::abs(road.b.z - road.a.z) / len;
             if (road.layered)
             {
                 const double layerDiff = std::abs(point.altitudeMeters - floor);
@@ -190,23 +198,29 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                     std::abs(floor - terrainZ) <= .75 && std::abs(point.altitudeMeters - terrainZ) <= 1.35;
                 if (layerDiff > 1.55 && !nearRampMouth)
                     continue;
-                if (layerDiff < bestLayeredDiff)
+                // Strongly prefer exact in-span segments (overhang == 0) over joint overlaps so altitude
+                // tracks ramps continuously with zero flat-shelf pinning or stair-stepping.
+                const double score = overhang * 8.0 + layerDiff * .35 + lateral * .02;
+                if (score < bestLayeredScore)
                 {
-                    bestLayeredDiff = layerDiff;
+                    bestLayeredScore = score;
                     layeredHeight = floor;
                     layeredSlope = roadSlope;
                     hasLayered = true;
                 }
             }
-            else if (lateral < bestSurfaceLat &&
-                     (floor >= terrainZ || std::abs(floor - terrainZ) <= .35))
+            else if (floor >= terrainZ || std::abs(floor - terrainZ) <= .35)
             {
-                // Keep paved surface road deck authoritative so minor terrain triangle poke-through
-                // never creates invisible vertical bumps/steps ("단차") along straight roads.
-                surfaceHeight = floor;
-                surfaceSlope = (std::min)(roadSlope, .25);
-                bestSurfaceLat = lateral;
-                hasSurface = true;
+                const double score = overhang * 8.0 + lateral;
+                if (score < bestSurfaceScore)
+                {
+                    // Keep paved surface road deck authoritative so minor terrain triangle poke-through
+                    // never creates invisible vertical bumps/steps ("단차") along straight roads.
+                    surfaceHeight = floor;
+                    surfaceSlope = (std::min)(roadSlope, .25);
+                    bestSurfaceScore = score;
+                    hasSurface = true;
+                }
             }
         }
         if (hasSurface)
@@ -216,10 +230,11 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
         }
         if (hasLayered)
         {
+            const double layeredDiff = std::abs(point.altitudeMeters - layeredHeight);
             const double surfaceDiff = std::abs(point.altitudeMeters - result.heightMeters);
             const bool rampMouthEntry =
                 std::abs(layeredHeight - terrainZ) <= .65 && std::abs(point.altitudeMeters - terrainZ) <= 1.2;
-            if (bestLayeredDiff <= surfaceDiff + .45 || rampMouthEntry)
+            if (layeredDiff <= surfaceDiff + .45 || rampMouthEntry)
             {
                 result.heightMeters = layeredHeight;
                 result.slope = layeredSlope;
@@ -303,8 +318,10 @@ bool SurfaceChunk::RoadWallBlocked(const SurfacePoint &point, double radius) con
         {
             continue;
         }
+        const double len = std::sqrt(length2);
+        const double endCap = (.35 + radius) / len;
         const double rawT = ((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / length2;
-        if (rawT < -.05 || rawT > 1.05)
+        if (rawT < -endCap || rawT > 1. + endCap)
         {
             continue;
         }
@@ -324,11 +341,17 @@ bool SurfaceChunk::RoadWallBlocked(const SurfacePoint &point, double radius) con
         if (road.kind == StreetKind::Underpass || road.kind == StreetKind::UnderpassRamp)
         {
             const double depth = terrainZ - roadZ;
+            const double wallOuter = innerHalf + .72;
             if (depth <= .40)
             {
-                continue; // Flush ramp mouth: free entry/exit onto surface street.
+                // Even at the shallow ramp mouth, the side concrete parapet coping walls & end-posts are solid;
+                // only the carriageway center (lateral <= innerHalf - radius) stays open for entry/exit!
+                if (lateral > innerHalf - radius && lateral < wallOuter + radius)
+                {
+                    return true;
+                }
+                continue;
             }
-            const double wallOuter = innerHalf + .72;
             const bool onSurfaceAbove = point.altitudeMeters > roadZ + (std::min)(1.25, depth * .5);
             if (onSurfaceAbove)
             {
@@ -352,12 +375,17 @@ bool SurfaceChunk::RoadWallBlocked(const SurfacePoint &point, double radius) con
                  road.kind == StreetKind::Bridge)
         {
             const double heightAboveGround = roadZ - terrainZ;
-            if (heightAboveGround <= .45)
-            {
-                continue; // Flush ramp foot at surface intersection.
-            }
             const double railInner = (std::max)(width, innerHalf - .42);
             const double outerFace = innerHalf + .45;
+            if (heightAboveGround <= .45)
+            {
+                // Keep concrete parapet tips solid when rising (> 0.15m) while leaving carriageway entry open.
+                if (heightAboveGround > .15 && lateral > railInner - radius && lateral < outerFace + radius)
+                {
+                    return true;
+                }
+                continue;
+            }
             const bool onDeck = point.altitudeMeters >= roadZ - (std::min)(1.35, heightAboveGround * .45);
             if (onDeck)
             {
@@ -905,10 +933,25 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
             for (const auto &reg : plan.regions)
             {
-                if (reg.center.space == SpaceKind::Surface &&
-                    Distance(p, pt, reg.access.position) < 34.)
+                if (reg.center.space != SpaceKind::Surface)
+                {
+                    continue;
+                }
+                if (Distance(p, pt, reg.access.position) < 34.)
                 {
                     return false;
+                }
+                // Keep the N-0 Outskirts outdoor StoryArc operational basin (Waterway, Cutoff, OuterControl)
+                // completely clear of random wilderness boulders, trees, and glowing flora!
+                if (reg.definition.id == "n0_outskirts" &&
+                    Distance(p, pt, reg.access.position) < 145.)
+                {
+                    const auto n0f = G::Frame(reg.access.position);
+                    const auto n0Loc = G::ToLocal(n0f, pt, p.radiusMeters);
+                    if (n0Loc.x >= -18. && n0Loc.x <= 132. && n0Loc.y >= -52. && n0Loc.y <= 52.)
+                    {
+                        return false;
+                    }
                 }
             }
             for (const auto &relay : plan.relays)
@@ -1783,6 +1826,10 @@ bool SurfaceSession::Blocked(double x, double y, bool hovering) const
     {
         return true;
     }
+    if (dynamicObstacle && dynamicObstacle(point, radius, hovering))
+    {
+        return true;
+    }
     if (stream.RoadWallBlocked(*snapshot, point, radius))
     {
         return true;
@@ -1896,6 +1943,10 @@ void SurfaceSession::Move(double x, double y, bool hovering)
         auto next = G::Advance(pose, x / steps, y / steps, planet.radiusMeters);
         next.origin.altitudeMeters = pose.origin.altitudeMeters;
         if (exclusionZone && exclusionZone(*snapshot->planet, next.origin, radius + 1.0))
+        {
+            break;
+        }
+        if (dynamicObstacle && dynamicObstacle(next.origin, radius, hovering))
         {
             break;
         }

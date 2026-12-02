@@ -1842,6 +1842,78 @@ void Game::Reset()
     ShowNotice("리아 · 수신 메시지 / 좋은 아침. 전망대 측정을 좀 도와줄래? 집 단말에 내용을 보냈어. 밖에서 "
                "기다릴게.");
 }
+bool Game::ShouldRenderAndCollideStructure(const world::GeneratedPlanet &planet,
+                                           const world::SurfaceStructure &structure)
+{
+    const double pad = std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .42;
+    if (story::StoryArc::Get().HasActiveLossZone() &&
+        story::StoryArc::Get().PointInLossZone(planet, structure.frame.origin, pad))
+    {
+        return false;
+    }
+    // Keep natural & decorative props (wild boulders, rocks, reeds, flora, crystals, salvage) from ever
+    // overlapping active quest/encounter NPCs, community sensors, or outdoor StoryArc operation zones!
+    const bool isNaturalOrProp =
+        structure.form == world::ContentForm::Rock || structure.form == world::ContentForm::Reeds ||
+        structure.form == world::ContentForm::Salvage ||
+        (structure.form == world::ContentForm::Scenery &&
+         structure.variant != unsigned(models::SceneryType::LandingPad));
+    if (isNaturalOrProp)
+    {
+        const double propClear = (std::max)(6.5, pad + 3.2);
+        if (encounters::WorldEncounters::Get().OverlapsQuestSite(planet, structure.frame.origin, propClear))
+        {
+            return false;
+        }
+        if (const auto *comm = Game::Get().SurfaceCommunity())
+        {
+            const double R = planet.terrain.Planet().radiusMeters;
+            for (const auto &site : comm->State().sites)
+            {
+                if (world::SurfaceGeometry::Distance(R, structure.frame.origin, site.contact) < propClear ||
+                    world::SurfaceGeometry::Distance(R, structure.frame.origin, site.target) < propClear)
+                {
+                    return false;
+                }
+            }
+        }
+        if (story::StoryArc::Get().IsOutdoorSurfaceActive())
+        {
+            const auto zone = story::StoryArc::Get().State().activeZone;
+            if (auto zp = story::StoryArc::Get().SurfaceLocalFrom(structure.frame.origin, zone))
+            {
+                const auto ws = story::StoryArc::Get().State().worldSize;
+                if (zp->x >= -4.f && zp->x <= ws.x + 4.f && zp->y >= -4.f && zp->y <= ws.y + 4.f)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+void Game::BindSurfaceDynamicRules(world::SurfaceSession &session)
+{
+    session.SetExclusionZone([](const world::GeneratedPlanet &plan, const world::SurfacePoint &pt, double pad) {
+        return story::StoryArc::Get().PointInLossZone(plan, pt, pad);
+    });
+    session.SetStructureFilter([](const world::GeneratedPlanet &plan, const world::SurfaceStructure &s) {
+        return Game::ShouldRenderAndCollideStructure(plan, s);
+    });
+    session.SetDynamicObstacleCheck([](const world::SurfacePoint &pt, double /*radius*/, bool hovering) {
+        if (!story::StoryArc::Get().IsOutdoorSurfaceActive())
+        {
+            return false;
+        }
+        const auto *surf = Game::Get().Surface();
+        if (!surf || !surf->Ready())
+        {
+            return false;
+        }
+        const auto loc = surf->Local(pt);
+        return story::StoryArc::Get().SurfaceBlocked({float(loc.x * .5), float(loc.y * .5)}, hovering);
+    });
+}
 void Game::StartSurface(bool insideHome)
 {
     const auto planet = world::WorldCatalog::Erma();
@@ -1855,9 +1927,7 @@ void Game::StartSurface(bool insideHome)
     state.playerPosition = insideHome ? Vector2{2, 2} : Vector2{};
     state.cameraPosition = {};
     surface = std::make_unique<world::SurfaceSession>(planet, spawn);
-    surface->SetExclusionZone([](const world::GeneratedPlanet &plan, const world::SurfacePoint &pt, double pad) {
-        return story::StoryArc::Get().PointInLossZone(plan, pt, pad);
-    });
+    BindSurfaceDynamicRules(*surface);
     surfaceBike = world::LegacyWorldAdapter::ErmaExterior()
                       .Locate("halo_07", {kJetBikePosition.x, kJetBikePosition.y, 0})
                       .position;
@@ -2091,6 +2161,10 @@ bool Game::EnterTestStage(TestStage stage)
         !story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         WaitForSurfaceLoaded();
+    }
+    if (surface && surface->Ready())
+    {
+        surface->RefreshCollision();
     }
     state.cameraPosition = state.playerPosition;
     ShowNotice(std::string("오픈월드 챕터 진입 / ") + StageName(stage) + " · 이전 필수 진행 완료");
@@ -4241,13 +4315,20 @@ void Game::UpdateSurface(float dt)
         if (surfaceBike && world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, *surfaceBike,
                                                             surface->Pose().origin) < 1000)
         {
+            if (state.isBikeMounted)
+            {
+                surfaceBike = surface->Pose().origin;
+            }
             auto bike = surface->Local(*surfaceBike);
             state.bikePosition = {float(bike.x / 2), float(bike.y / 2)};
-            auto ground = surface->ContactAt(bike.x, bike.y);
-            surfaceBike->altitudeMeters =
-                (std::max)(world::PlanetTerrain::SeaLevelMeters, ground.heightMeters);
-            state.bikeElevation =
-                float((surfaceBike->altitudeMeters - surface->Origin().origin.altitudeMeters) / 2);
+            if (!state.isBikeMounted)
+            {
+                auto ground = surface->ContactAt(bike.x, bike.y);
+                surfaceBike->altitudeMeters =
+                    (std::max)(world::PlanetTerrain::SeaLevelMeters, ground.heightMeters);
+                bike = surface->Local(*surfaceBike);
+            }
+            state.bikeElevation = float(bike.z / 2);
         }
         else
         {
@@ -4313,13 +4394,50 @@ void Game::UpdateSurface(float dt)
             ShowNotice("피해 / 체력 -" + std::to_string(healthBefore - healthAfter));
         }
         UpdateCamera(dt);
+        // Underpass interior camera zoom & cutaway blend: when descending into a buried underpass tunnel
+        // (depth >= 1.65 m below surrounding terrain), smoothly zoom in to fit the underground corridor
+        // and open the overhead cutaway view; restore the previous zoom cleanly upon exiting.
+        {
+            bool inUnderpass = false;
+            if (!state.aircraft.mounted && !state.IsInsideAny())
+            {
+                if (const auto snap = surface->Stream().Snapshot(); snap && snap->planet)
+                {
+                    const double groundAlt = snap->planet->terrain.Sample(surface->Pose().origin).elevationMeters;
+                    inUnderpass = (groundAlt - surface->Pose().origin.altitudeMeters) >= 1.65;
+                }
+            }
+            const float targetBlend = inUnderpass ? 1.f : 0.f;
+            state.underpassBlend += (targetBlend - state.underpassBlend) * (1.f - std::exp(-7.5f * dt));
+            if (std::fabs(targetBlend - state.underpassBlend) < .002f)
+            {
+                state.underpassBlend = targetBlend;
+            }
+            if (inUnderpass && !state.underpassZoomActive && !Dialogue::Active())
+            {
+                state.preUnderpassZoom = WorldCamera::targetZoom;
+                state.underpassZoomActive = true;
+                WorldCamera::SetZoom((std::max)(WorldCamera::targetZoom, 1.85f));
+            }
+            else if (!inUnderpass && state.underpassZoomActive)
+            {
+                if (!Dialogue::Active())
+                {
+                    WorldCamera::SetZoom(state.preUnderpassZoom > 0.f ? state.preUnderpassZoom
+                                                                      : WorldCamera::kDefaultZoom);
+                }
+                state.underpassZoomActive = false;
+            }
+        }
         const auto &camAnchor = (state.cameraFocusSeconds > 0.f && state.cameraFocusSurface)
                                     ? *state.cameraFocusSurface
                                     : surface->Pose().origin;
         const float targetHeight = float(surface->Local(camAnchor).z / 2);
-        if (state.aircraft.mounted && !state.IsInsideAny())
+        if ((state.aircraft.mounted || state.isBikeMounted || state.car.mounted) && !state.IsInsideAny())
         {
-            state.surfaceCameraHeight = targetHeight;
+            const float hRate = state.aircraft.mounted ? 60.f : 18.f;
+            state.surfaceCameraHeight +=
+                (targetHeight - state.surfaceCameraHeight) * (1.f - std::exp(-hRate * dt));
         }
         else
         {

@@ -453,6 +453,42 @@ bool StoryArc::SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering) const
             return true;
         }
     }
+    if (state.activeZone == OperationZone::Waterway)
+    {
+        // Deep concrete canal troughs block ground traversal; players and NPCs cross over the concrete footbridges
+        // along the central causeway (y = 17.5..26.5) or outer banks.
+        static constexpr std::array<std::array<float, 4>, 4> kCanalTroughs = {{
+            {17.15f, 4.1f, 22.35f, 17.25f},
+            {17.15f, 26.75f, 22.35f, 39.9f},
+            {34.15f, 4.1f, 39.35f, 17.25f},
+            {34.15f, 26.75f, 39.35f, 39.9f},
+        }};
+        for (const auto &trough : kCanalTroughs)
+        {
+            if (CircleIntersectsRect(*zonePos, radius, {trough[0], trough[1]}, {trough[2], trough[3]}))
+            {
+                return true;
+            }
+        }
+    }
+    // Solid small pedestal footprint on structural story nodes so actors walk around pillars/consoles cleanly.
+    for (const auto &n : state.nodes)
+    {
+        if (!n.visible)
+        {
+            continue;
+        }
+        if (n.kind == OpNodeKind::DistortionPylon || n.kind == OpNodeKind::SurveyTerminal ||
+            n.kind == OpNodeKind::VeilVaultTerminal || n.kind == OpNodeKind::RelaySwitch ||
+            n.kind == OpNodeKind::CutoffActuator || n.kind == OpNodeKind::MainPowerBreaker ||
+            n.kind == OpNodeKind::EvacDebrisBarricade)
+        {
+            if (!n.completed && Game::Distance(*zonePos, n.position) < radius + .48f)
+            {
+                return true;
+            }
+        }
+    }
     return false;
 }
 
@@ -864,6 +900,7 @@ bool StoryArc::EnterZone(OperationZone zone)
                 g.RelocateSurfaceSurvey(*spawn);
             }
         }
+        g.RefreshSurfaceCollision();
         return true;
     }
 
@@ -898,6 +935,7 @@ void StoryArc::LeaveZoneToHalo(bool preserveResume)
     w.StopMotion();
     if (w.surfaceExploration && g.Surface())
     {
+        g.RefreshSurfaceCollision();
         if (g.Surface()->Ready())
         {
             if (!g.ReturnToSurface({16.f, 7.f}, 0) && !g.ReturnToSurface(kHomeDoor, 0))
@@ -963,9 +1001,9 @@ void StoryArc::BuildWaterwayZone()
     state.nodes.push_back({OpNodeKind::ReturnGate, 0, {3.8f, 22.f}, 2.2f, "헤일로 복귀", {.44f, .92f, .78f, 1.f}, false, true});
     state.nodes.push_back({OpNodeKind::WaterwayBeacon, 0, {10.5f, 22.f}, 2.2f, "수로 입구에 귀환 표식 설치",
                            {1.f, .86f, .38f, 1.f}, state.returnBeaconPlaced, true});
-    state.nodes.push_back({OpNodeKind::DistortionPylon, 0, {18.5f, 17.5f}, 2.2f, "북쪽 왜곡 보정 표식 정렬",
+    state.nodes.push_back({OpNodeKind::DistortionPylon, 0, {19.75f, 18.4f}, 2.3f, "북쪽 왜곡 보정 표식 정렬",
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 1, true});
-    state.nodes.push_back({OpNodeKind::DistortionPylon, 1, {18.5f, 26.5f}, 2.2f, "남쪽 왜곡 보정 표식 정렬",
+    state.nodes.push_back({OpNodeKind::DistortionPylon, 1, {19.75f, 25.6f}, 2.3f, "남쪽 왜곡 보정 표식 정렬",
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 2, true});
     state.nodes.push_back({OpNodeKind::SurveyTerminal, 0, {28.5f, 9.5f}, 2.4f, "폐측량소 점검 단말 · 배전 대조",
                            {1.f, .74f, .36f, 1.f}, state.surveyStationInvestigated, true});

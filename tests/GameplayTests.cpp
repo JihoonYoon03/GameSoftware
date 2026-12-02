@@ -7698,6 +7698,185 @@ void TestStage3Verification()
         // Safe perimeter point outside Halo East Loss Zone is allowed
         const auto safePt = G::FromLocal(epHalo.frame, {24., 7., 0.}, epR);
         assert(!arc.PointInLossZone(*epPlan, safePt, 0.));
+
+        // 4) Dynamic collision sync: structures inside Loss Zone must be filtered out for both render & collision
+        world::SurfaceStructure lossProp{};
+        lossProp.id = "test_loss_bldg";
+        lossProp.form = world::ContentForm::Building;
+        lossProp.solid = true;
+        lossProp.sizeMeters = {10., 10., 8.};
+        lossProp.frame = G::Frame(haloVoid);
+        assert(!Game::ShouldRenderAndCollideStructure(*epPlan, lossProp));
+
+        // 5) Prop / quest site non-overlap: wilderness scenery on a live encounter anchor is suppressed
+        const auto &liveEncounters = encounters::WorldEncounters::Get().State().live;
+        bool testedEncounterOverlap = false;
+        for (const auto &enc : liveEncounters)
+        {
+            if (enc.surfaceSpace)
+            {
+                world::SurfaceStructure boulder{};
+                boulder.id = "test_overlap_rock";
+                boulder.form = world::ContentForm::Rock;
+                boulder.solid = true;
+                boulder.sizeMeters = {3., 3., 2.};
+                boulder.frame = G::Frame(enc.surfaceAnchor);
+                assert(!Game::ShouldRenderAndCollideStructure(*epPlan, boulder));
+                testedEncounterOverlap = true;
+                break;
+            }
+        }
+        assert(testedEncounterOverlap);
+    }
+
+    // 6) Ramp smoothness (no stair-stepping / no sinking) + Underpass parapet-tip collision + Underpass camera zoom
+    {
+        assert(g.EnterTestStage(TestStage::SurfaceSurvey));
+        waitSurfaceReady();
+        const auto snapPlan = g.Surface()->Stream().Snapshot()->planet;
+        const double rM = g.Surface()->Planet().radiusMeters;
+        // 6a) Smooth height ramp walk along ElevatedRamp & UnderpassRamp
+        auto verifyRampSmoothness = [&](const world::SurfaceStreet &ramp, bool ascending) {
+            const auto startPt = streetMid(ramp, 0.02);
+            assert(g.RelocateSurfaceSurvey(startPt));
+            waitDetailedAt(startPt);
+            waitDetailedAt(streetMid(ramp, 0.5));
+            waitDetailedAt(streetMid(ramp, 0.98));
+            const auto snap = g.Surface()->Stream().Snapshot();
+            const double len = G::Distance(rM, ramp.points.front(), ramp.points.back());
+            const int steps = (std::max)(8, int(len / 0.5));
+            double prevAlt = ramp.points.front().altitudeMeters;
+            double maxJump = 0.;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const double f = double(i) / double(steps);
+                auto probe = streetMid(ramp, f);
+                probe.altitudeMeters = prevAlt;
+                const auto c = g.Surface()->Stream().Contact(*snap, probe);
+                if (i > 0)
+                {
+                    maxJump = (std::max)(maxJump, std::fabs(c.heightMeters - prevAlt));
+                }
+                prevAlt = c.heightMeters;
+            }
+            assert(maxJump < 0.45);
+            const double expectedEnd = ramp.points.back().altitudeMeters;
+            assert(std::fabs(prevAlt - expectedEnd) < 0.75);
+            (void)ascending;
+        };
+        verifyRampSmoothness(*foundElevatedRamp, true);
+        verifyRampSmoothness(*foundUnderpassRamp, false);
+
+        // 6b) Shallow UnderpassRamp mouth: carriageway center open, side parapet tip blocked!
+        {
+            const auto rampMid = streetMid(*foundUnderpassRamp, 0.15);
+            assert(g.RelocateSurfaceSurvey(rampMid));
+            waitDetailedAt(rampMid);
+            const auto snap = g.Surface()->Stream().Snapshot();
+            bool testedTip = false;
+            for (double frac = 0.03; frac <= 0.97; frac += 0.03)
+            {
+                const auto pt = streetMid(*foundUnderpassRamp, frac);
+                const double depth = snapPlan->terrain.Sample(pt).elevationMeters - pt.altitudeMeters;
+                if (depth > 0.12 && depth < 0.42)
+                {
+                    auto centerPt = pt;
+                    centerPt.altitudeMeters = snapPlan->terrain.Sample(pt).elevationMeters;
+                    assert(!g.Surface()->Stream().RoadWallBlocked(*snap, centerPt, 0.45));
+                    auto tipPt = streetSide(*foundUnderpassRamp, frac,
+                                            foundUnderpassRamp->widthMeters * 0.5 + foundUnderpassRamp->sidewalkMeters + 0.32);
+                    tipPt.altitudeMeters = snapPlan->terrain.Sample(tipPt).elevationMeters;
+                    assert(g.Surface()->Stream().RoadWallBlocked(*snap, tipPt, 0.5));
+                    testedTip = true;
+                    break;
+                }
+            }
+            assert(testedTip);
+        }
+
+        // 6c) Underpass camera zoom-in & cutaway blend when entering buried tunnel, restore on exit
+        {
+            auto &w = g.GetState();
+            WorldCamera::SetZoom(WorldCamera::kDefaultZoom, true);
+            const float initialZoom = WorldCamera::targetZoom;
+            const auto deepMid = streetMid(*foundUnderpass, 0.5);
+            auto surfaceStart = deepMid;
+            surfaceStart.altitudeMeters = snapPlan->terrain.Sample(deepMid).elevationMeters;
+            assert(g.RelocateSurfaceSurvey(surfaceStart));
+            waitDetailedAt(surfaceStart);
+            g.Update(0.05f);
+            assert(!w.underpassZoomActive);
+            auto buried = deepMid;
+            buried.altitudeMeters = snapPlan->terrain.Sample(deepMid).elevationMeters - 5.4;
+            assert(g.RelocateSurfaceSurvey(buried));
+            for (int i = 0; i < 30; ++i)
+            {
+                g.Update(0.05f);
+            }
+            assert(w.underpassBlend > 0.65f);
+            assert(w.underpassZoomActive);
+            assert(WorldCamera::targetZoom >= 1.80f);
+            auto surfaceBack = deepMid;
+            surfaceBack.altitudeMeters = snapPlan->terrain.Sample(deepMid).elevationMeters;
+            assert(g.RelocateSurfaceSurvey(surfaceBack));
+            for (int i = 0; i < 35; ++i)
+            {
+                g.Update(0.05f);
+            }
+            assert(w.underpassBlend < 0.10f);
+            assert(!w.underpassZoomActive);
+            assert(std::fabs(WorldCamera::targetZoom - initialZoom) < 0.15f);
+        }
+
+        // 6d) 3D Planet Globe 360-degree gimbal-lock-free rotation right from the North Pole {0, 0, 1}
+        {
+            auto &w = g.GetState();
+            w.mapVisible = true;
+            w.planetMapSurface = true;
+            w.mapSpaceMode = false;
+            w.planetMapRange = float(world::SurfaceAtlas::MaximumRange(rM));
+            const Vector2 dirs[4] = {{60.f, 0.f}, {-60.f, 0.f}, {0.f, 60.f}, {0.f, -60.f}};
+            for (const auto &d : dirs)
+            {
+                w.planetGlobeCenter = {{0., 0., 1.}, 0.};
+                w.planetGlobeEast = {1., 0., 0.};
+                w.planetGlobeNorth = {0., -1., 0.};
+                w.planetGlobeInitialized = true;
+                MapHud::Pan(d);
+                const auto &n = w.planetGlobeCenter.normal;
+                const double norm = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                assert(std::fabs(norm - 1.0) < 1e-6);
+                // Must move meaningfully off the North Pole in EVERY single direction!
+                assert(n.z < 0.99);
+            }
+            // Continuous 360-degree drag over North & South poles must remain orthonormal and never stall
+            w.planetGlobeCenter = {{0., 0., 1.}, 0.};
+            w.planetGlobeEast = {1., 0., 0.};
+            w.planetGlobeNorth = {0., -1., 0.};
+            w.planetGlobeInitialized = true;
+            double minZ = 1.0;
+            for (int i = 0; i < 16; ++i)
+            {
+                MapHud::Pan({0.f, 55.f});
+                minZ = (std::min)(minZ, w.planetGlobeCenter.normal.z);
+            }
+            assert(minZ < -0.5);
+            w.mapVisible = false;
+        }
+    }
+
+    // 7) Act 2 Waterway deep canal trough collision & bridge deck passability
+    {
+        assert(g.EnterTestStage(TestStage::ActTwoWaterway));
+        waitSurfaceReady();
+        const auto &arc = story::StoryArc::Get();
+        const auto canalPt = arc.SurfacePointFor({19.75f, 10.0f});
+        const auto bridgePt = arc.SurfacePointFor({19.75f, 22.0f});
+        assert(canalPt && bridgePt);
+        const auto canalLoc = g.Surface()->Local(*canalPt);
+        const auto bridgeLoc = g.Surface()->Local(*bridgePt);
+        assert(arc.SurfaceBlocked({float(canalLoc.x / 2.), float(canalLoc.y / 2.)}, false));
+        assert(!arc.SurfaceBlocked({float(bridgeLoc.x / 2.), float(bridgeLoc.y / 2.)}, false));
     }
 
     g.Reset();

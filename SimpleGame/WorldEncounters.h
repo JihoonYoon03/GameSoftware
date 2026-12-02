@@ -223,6 +223,8 @@ class WorldEncounters
     bool Interact();
 
     // Queries for HUD, Journal, Map & Monitor
+    bool OverlapsQuestSite(const world::GeneratedPlanet &planet, const world::SurfacePoint &point,
+                           double marginMeters = 7.0) const;
     const EncounterInstance *ActiveEncounter() const;
     const EncounterInstance *NearestEncounter(float maxMeters = 320.f) const;
     std::string CurrentObjectiveTitle() const;

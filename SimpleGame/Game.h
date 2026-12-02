@@ -675,6 +675,9 @@ struct GameState
     int relayPage = 0;
     bool surfaceExploration = false;
     float surfaceCameraHeight = 0;
+    float underpassBlend = 0.f;
+    float preUnderpassZoom = 0.f;
+    bool underpassZoomActive = false;
     int viewportWidth = kCanvasWidth;
     int viewportHeight = kCanvasHeight;
     int lastUpdateMilliseconds = 0;
@@ -722,6 +725,8 @@ struct GameState
     float planetMapRange = 1000; // Radius in metres, independent of the streamed render radius.
     Vector2 planetMapPan = {};
     world::SurfacePoint planetGlobeCenter = world::SurfaceGeometry::FromDegrees(0, 0);
+    world::Vector3d planetGlobeEast = {0, 1, 0};
+    world::Vector3d planetGlobeNorth = {0, 0, 1};
     bool planetGlobeInitialized = false;
     bool mapSpaceMode = false;
     float mapSpaceYaw = 0.42f;
@@ -835,6 +840,9 @@ class Game
     Game(const Game &) = delete;
     Game &operator=(const Game &) = delete;
     static Game &Get();
+    static bool ShouldRenderAndCollideStructure(const world::GeneratedPlanet &planet,
+                                                const world::SurfaceStructure &structure);
+    static void BindSurfaceDynamicRules(world::SurfaceSession &session);
     GameState &GetState();
     WorldMode Mode() const;
     bool IsSurfaceMode() const;
@@ -855,6 +863,13 @@ class Game
     const world::SurfaceSession *Surface() const
     {
         return surface.get();
+    }
+    void RefreshSurfaceCollision()
+    {
+        if (surface && surface->Ready())
+        {
+            surface->RefreshCollision();
+        }
     }
     std::optional<world::SurfacePoint> SurfaceBike() const
     {
