@@ -5611,7 +5611,7 @@ float GameLevels::FireAngle()
 }
 float GameLevels::MuzzleFlash()
 {
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         return story::StoryArc::Get().State().muzzleFlash;
     }

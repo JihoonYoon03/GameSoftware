@@ -150,7 +150,7 @@ GameState &Game::GetState()
 }
 WorldMode Game::Mode() const
 {
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         return WorldMode::StoryOperation;
     }
@@ -451,6 +451,8 @@ bool Game::CompleteMission(MissionId id)
     {
         return false;
     }
+    state.guidanceOverrideTarget.reset();
+    state.guidanceLabel.clear();
     ActivityJournal::Refresh();
     return true;
 }
@@ -618,8 +620,11 @@ bool ActivityJournal::TrackMission(MissionId id)
     {
         return false;
     }
-    g.GetState().trackedCommunityRegion.clear();
-    g.GetState().trackedCommunityWorldKey.clear();
+    auto &w = g.GetState();
+    w.trackedCommunityRegion.clear();
+    w.trackedCommunityWorldKey.clear();
+    w.guidanceOverrideTarget.reset();
+    w.guidanceLabel.clear();
     if (id == MissionId::Signal || id == MissionId::Mine || id == MissionId::Frontier)
     {
         encounters::WorldEncounters::Get().Untrack();
@@ -639,8 +644,11 @@ bool ActivityJournal::TrackCommunity(const std::string &id)
     {
         if (site.regionId == id && CommunityTaskProgress::IsActive(site))
         {
-            g.GetState().trackedCommunityRegion = id;
-            g.GetState().trackedCommunityWorldKey = community->State().worldKey;
+            auto &w = g.GetState();
+            w.trackedCommunityRegion = id;
+            w.trackedCommunityWorldKey = community->State().worldKey;
+            w.guidanceOverrideTarget.reset();
+            w.guidanceLabel.clear();
             return true;
         }
     }
@@ -687,6 +695,10 @@ ActivityObjective ActivityJournal::Current()
         goal.title = story::StoryArc::Get().CurrentObjectiveTitle();
         goal.action = story::StoryArc::Get().CurrentObjectiveAction();
         goal.location = story::StoryArc::Get().CurrentObjectiveLocation();
+        if (story::StoryArc::Get().IsOutdoorSurfaceActive())
+        {
+            goal.surfaceTarget = story::StoryArc::Get().NextOutdoorObjectivePoint();
+        }
         return goal;
     }
     if (!w.surfaceExploration || !g.Surface() || !g.Surface()->Ready())
@@ -719,8 +731,9 @@ ActivityObjective ActivityJournal::Current()
                 goal.surfaceTarget = g.SurfaceCities()->Point(*g.Surface(), 0, point);
             }
         };
-        if ((goal.mission == MissionId::Count || goal.mission == MissionId::Frontier) && g.IsStoryWorld() &&
-            story::StoryArc::Get().IsActTwoUnlocked())
+        if (g.IsStoryWorld() && story::StoryArc::Get().IsActTwoUnlocked() &&
+            goal.mission != MissionId::Signal && goal.mission != MissionId::Mine &&
+            w.missions.Tracked() != MissionId::Mara)
         {
             const auto &arc = story::StoryArc::Get().State();
             goal.title = story::StoryArc::Get().CurrentObjectiveTitle();
@@ -728,7 +741,7 @@ ActivityObjective ActivityJournal::Current()
             goal.location = story::StoryArc::Get().CurrentObjectiveLocation();
             if (arc.sectorLossTriggered && !arc.chapter4Complete)
             {
-                city(!arc.safetyLineChecked ? Vector2{25.f, 7.f} : kMaraPosition);
+                city(!arc.safetyLineChecked ? Vector2{24.f, 7.f} : kMaraPosition);
             }
             else if (arc.chapter4Complete)
             {
@@ -757,9 +770,27 @@ ActivityObjective ActivityJournal::Current()
             {
                 city(kLiaPosition);
             }
+            else if (arc.cutoffEchoTriggered && !arc.haloEvacuationComplete)
+            {
+                if (auto nextPt = story::StoryArc::Get().NextOutdoorObjectivePoint())
+                {
+                    goal.surfaceTarget = *nextPt;
+                }
+                else
+                {
+                    city({12.f, 6.f});
+                }
+            }
             else
             {
-                goal.surfaceTarget = plan->Region("n0_outskirts").access.position;
+                if (auto nextPt = story::StoryArc::Get().NextOutdoorObjectivePoint())
+                {
+                    goal.surfaceTarget = *nextPt;
+                }
+                else
+                {
+                    goal.surfaceTarget = plan->Region("n0_outskirts").access.position;
+                }
             }
             return goal;
         }
@@ -970,6 +1001,8 @@ void Game::OfferMission(MissionId id, const char *channel)
             }
             if (state.missions.Accept(id, MissionEligible(id)))
             {
+                state.guidanceOverrideTarget.reset();
+                state.guidanceLabel.clear();
                 if (id == MissionId::Mine)
                 {
                     game::GameLevels::Mine().GetState().quest.Advance(game::MineQuestStage::ShowRecord);
@@ -1018,7 +1051,10 @@ std::optional<world::SurfacePoint> ActivityJournal::GuidanceTarget(std::string *
     {
         return std::nullopt;
     }
-    if (w.guidanceOverrideTarget)
+    const auto goal = Current();
+    // Active / in-progress quest guidance always takes priority over stale overrides or unstarted subquests.
+    // A temporary giver-preview override only applies while actively pulsing (or when no active quest exists).
+    if (w.guidanceOverrideTarget && (w.guidanceSecondsRemaining > 0.f || !goal.surfaceTarget))
     {
         if (labelOut)
         {
@@ -1026,7 +1062,6 @@ std::optional<world::SurfacePoint> ActivityJournal::GuidanceTarget(std::string *
         }
         return w.guidanceOverrideTarget;
     }
-    const auto goal = Current();
     if (goal.surfaceTarget)
     {
         if (labelOut)
@@ -1045,9 +1080,12 @@ std::optional<world::SurfacePoint> ActivityJournal::GuidanceTarget(std::string *
     }
     if (g.IsStoryWorld())
     {
-        for (int i = 0; i < int(MissionId::Count); ++i)
+        // Only fall back to unaccepted main-story progression givers; never let unstarted optional subquests
+        // (such as Mara) silently hijack navigation guidance.
+        constexpr std::array<MissionId, 3> kMainStoryOrder = {
+            MissionId::Signal, MissionId::Mine, MissionId::Frontier};
+        for (const auto id : kMainStoryOrder)
         {
-            const auto id = MissionId(i);
             if (w.missions.Status(id) == MissionStatus::NotAccepted && g.MissionEligible(id))
             {
                 if (auto pt = MissionGiverTarget(id))
@@ -1088,22 +1126,27 @@ bool ActivityJournal::TriggerGuidance(std::optional<world::SurfacePoint> overrid
     {
         w.guidanceOverrideTarget = overrideTarget;
         w.guidanceLabel = label;
-        w.planetDestination = overrideTarget;
+        // Never overwrite the player's active planetDestination when previewing an unaccepted quest giver.
+        if (!Current().surfaceTarget)
+        {
+            w.planetDestination = overrideTarget;
+        }
     }
     else
     {
         w.guidanceOverrideTarget.reset();
         w.guidanceLabel.clear();
     }
+    w.guidanceDurationSeconds = 8.f;
+    w.guidanceSecondsRemaining = 8.f;
     std::string targetLabel;
     const auto target = GuidanceTarget(&targetLabel);
     if (!target)
     {
+        w.guidanceSecondsRemaining = 0.f;
         g.ShowNotice("경로 안내 [V] / 추적 중인 임무나 수령 가능한 제안자가 없습니다. J 또는 M에서 목표를 지정하세요.");
         return false;
     }
-    w.guidanceDurationSeconds = 8.f;
-    w.guidanceSecondsRemaining = 8.f;
     const double meters = world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters,
                                                            g.Surface()->Pose().origin, *target);
     g.ShowNotice("경로 안내 [V] / " + (targetLabel.empty() ? std::string("목표 지점") : targetLabel) + " · 약 " +
@@ -1635,7 +1678,7 @@ void Game::UpdateCamera(float deltaSeconds)
     if (state.cameraFocusSeconds > 0.f && !state.IsInsideAny() && !state.aircraft.mounted)
     {
         state.cameraFocusSeconds = (std::max)(0.f, state.cameraFocusSeconds - deltaSeconds);
-        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
             surface && surface->Ready() && state.cameraFocusSurface)
         {
             const auto loc = surface->Local(*state.cameraFocusSurface);
@@ -1656,7 +1699,7 @@ void Game::UpdateCamera(float deltaSeconds)
     if (!usingFocus && state.dialogue.active && state.dialogue.hasSpeakerAnchor && !state.IsInsideAny())
     {
         Vector2 speaker = state.dialogue.speakerLocalPosition;
-        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+        if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
             surface && surface->Ready() && state.dialogue.speakerSurfacePosition)
         {
             const auto loc = surface->Local(*state.dialogue.speakerSurfacePosition);
@@ -1812,6 +1855,9 @@ void Game::StartSurface(bool insideHome)
     state.playerPosition = insideHome ? Vector2{2, 2} : Vector2{};
     state.cameraPosition = {};
     surface = std::make_unique<world::SurfaceSession>(planet, spawn);
+    surface->SetExclusionZone([](const world::GeneratedPlanet &plan, const world::SurfacePoint &pt, double pad) {
+        return story::StoryArc::Get().PointInLossZone(plan, pt, pad);
+    });
     surfaceBike = world::LegacyWorldAdapter::ErmaExterior()
                       .Locate("halo_07", {kJetBikePosition.x, kJetBikePosition.y, 0})
                       .position;
@@ -1924,6 +1970,12 @@ bool Game::EnterTestStage(TestStage stage)
         return false;
     }
     Reset();
+    state.guidanceOverrideTarget.reset();
+    state.guidanceLabel.clear();
+    state.trackedCommunityRegion.clear();
+    state.trackedCommunityWorldKey.clear();
+    state.planetDestination.reset();
+    encounters::WorldEncounters::Get().Untrack();
     game::GameLevels::PrepareTestEntry(stage);
 
     // Every chapter/stage jump reuses cachedErmaPlanet (no full planet regeneration) and preloads chunks.
@@ -1995,22 +2047,29 @@ bool Game::EnterTestStage(TestStage stage)
         {
             story::StoryArc::Get().PrepareActFourEntry();
         }
-        // Position the underlying surface session at n0_outskirts without clobbering StoryOperation's
-        // interior playerPosition/cameraPosition!
+        // Position the underlying surface session at n0_outskirts without clobbering standalone interior
+        // GateCore's playerPosition/cameraPosition! Outdoor Acts 2-3 already mount directly on the 3D surface.
         if (surface && surface->Ready())
         {
-            const Vector2 savedPos = state.playerPosition;
-            const float savedYaw = state.facingYaw;
-            const auto &n0Access = surface->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
-            RelocateSurfaceSurvey(n0Access);
-            if (surfaceParty)
+            if (story::StoryArc::Get().IsStandaloneInteriorActive())
+            {
+                const Vector2 savedPos = state.playerPosition;
+                const float savedYaw = state.facingYaw;
+                const auto &n0Access = surface->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+                RelocateSurfaceSurvey(n0Access);
+                if (surfaceParty)
+                {
+                    surfaceParty->Update(0);
+                }
+                state.playerPosition = savedPos;
+                state.cameraPosition = savedPos;
+                state.surfaceCameraHeight = 0.f;
+                state.facingYaw = savedYaw;
+            }
+            else if (surfaceParty)
             {
                 surfaceParty->Update(0);
             }
-            state.playerPosition = savedPos;
-            state.cameraPosition = savedPos;
-            state.surfaceCameraHeight = 0.f;
-            state.facingYaw = savedYaw;
         }
     }
     else if (stage == TestStage::EpilogueRecovery)
@@ -2028,7 +2087,8 @@ bool Game::EnterTestStage(TestStage stage)
             }
         }
     }
-    if (surface && surface->Ready() && !IsSurfaceMine() && !state.IsInsideAny() && !story::StoryArc::Get().IsActive())
+    if (surface && surface->Ready() && !IsSurfaceMine() && !state.IsInsideAny() &&
+        !story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         WaitForSurfaceLoaded();
     }
@@ -2237,7 +2297,7 @@ void Game::KeyDown(unsigned char key, int, int)
         }
         return;
     }
-    if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+    if (state.surfaceExploration && !IsSurfaceMine() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
         !Dialogue::Active() && !state.journalVisible && !state.dialogueHistoryVisible && key != 'j' && key != 'h')
     {
         if (key == 'm')
@@ -2402,7 +2462,7 @@ void Game::KeyDown(unsigned char key, int, int)
         ActivityJournal::TriggerGuidance();
         return;
     }
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         if (key == 'e')
         {
@@ -2475,6 +2535,10 @@ void Game::KeyDown(unsigned char key, int, int)
     }
     if (key == 'f' && !repeated && !state.IsInsideAny())
     {
+        if (story::StoryArc::Get().IsOutdoorSurfaceActive() && story::StoryArc::Get().TriggerSurfaceScanner())
+        {
+            return;
+        }
         encounters::WorldEncounters::Get().TriggerScannerPing();
     }
 }
@@ -2748,7 +2812,7 @@ models::CharacterPose Game::PlayerPose(float recoil) const
     auto pose = models::ModelRig::Pose(state.animationTimeSeconds * 10, state.movementAmount > 0, armed,
                                        recoil, state.isBikeMounted, state.playerGender);
     pose.locomotionSpeed = state.movementSpeed;
-    pose.meleeSeconds = story::StoryArc::Get().IsActive() ? story::StoryArc::Get().State().meleeSeconds
+    pose.meleeSeconds = story::StoryArc::Get().IsStandaloneInteriorActive() ? story::StoryArc::Get().State().meleeSeconds
                         : game::GameLevels::Mine().IsActive() ? game::GameLevels::Mine().GetState().meleeSeconds
                         : game::GameLevels::Chapter().IsActive()
                             ? game::GameLevels::Chapter().GetState().meleeSeconds
@@ -2823,7 +2887,7 @@ void Game::Update(float deltaSeconds)
         state.animationTimeSeconds += deltaSeconds;
         state.facilityReactionSeconds = (std::max)(0.f, state.facilityReactionSeconds - deltaSeconds);
     }
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         HospitalRecovery::Update(deltaSeconds);
         if (!state.weaponWheel.visible && !state.isPaused && !state.mapVisible && !HospitalRecovery::Active() &&
@@ -4059,6 +4123,11 @@ void Game::UpdateSurface(float dt)
         if (state.guidanceSecondsRemaining > 0.f)
         {
             state.guidanceSecondsRemaining = (std::max)(0.f, state.guidanceSecondsRemaining - dt);
+            if (state.guidanceSecondsRemaining <= 0.f && state.guidanceOverrideTarget)
+            {
+                state.guidanceOverrideTarget.reset();
+                state.guidanceLabel.clear();
+            }
         }
         if (!Dialogue::Active())
         {
@@ -4217,6 +4286,21 @@ void Game::UpdateSurface(float dt)
         }
         game::GameLevels::Chapter().Surface().Refresh();
         game::GameLevels::Chapter().Surface().Update(dt);
+        story::StoryArc::Get().RefreshSurfaceOperation();
+        story::StoryArc::Get().UpdateSurface(dt);
+        if (story::StoryArc::Get().HasActiveLossZone() && surface && surface->Ready() && !state.aircraft.mounted)
+        {
+            if (const auto snap = surface->Stream().Snapshot();
+                snap && snap->planet &&
+                story::StoryArc::Get().PointInLossZone(*snap->planet, surface->Pose().origin, .5))
+            {
+                if (auto safe = story::StoryArc::Get().SafePerimeterPoint(*snap->planet, surface->Pose().origin))
+                {
+                    RelocateSurfaceSurvey(*safe);
+                    ShowNotice("소실 구역 경계 — 시공간 단절로 인해 안전선 밖으로 이탈했습니다.");
+                }
+            }
+        }
         if (surfaceParty)
         {
             surfaceParty->Capture();
@@ -4340,9 +4424,19 @@ std::vector<std::string> Dialogue::Wrap(const std::string &text, float width, in
 bool Dialogue::Danger()
 {
     const auto &world = Game::Get().GetState();
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         return story::StoryArc::Get().HasNearbyHostiles(world.playerPosition, 9.f);
+    }
+    if (story::StoryArc::Get().IsOutdoorSurfaceActive() && Game::Get().Surface() && Game::Get().Surface()->Ready())
+    {
+        if (auto zp = story::StoryArc::Get().SurfaceLocalFrom(Game::Get().Surface()->Pose().origin))
+        {
+            if (story::StoryArc::Get().HasNearbyHostiles(*zp, 9.f))
+            {
+                return true;
+            }
+        }
     }
     if (CivicJustice::IsExterior() &&
         (CivicJustice::State().wanted > 0 ||
@@ -4497,11 +4591,15 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
                               first.speaker == "현장 기록" || first.speaker == "발신자 미상";
         const bool namedCompanion = first.speaker.find("리아") != std::string::npos ||
                                     first.speaker.find("카인") != std::string::npos;
-        if (!isRemote)
+        const bool isNodeInvestigation =
+            id.find("MQ02A/") == 0 || id.find("MQ02C/") == 0 || id.find("MQ03A/") == 0 ||
+            id.find("MQ03B/") == 0 || id.find("MQ03D/") == 0 || id.find("MQ04") == 0;
+        if (!isRemote && !isNodeInvestigation)
         {
             auto &game = Game::Get();
-            if (world.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
-                !world.IsInsideAny() && game.Surface() && game.Surface()->Ready())
+            if (world.surfaceExploration && !game.IsSurfaceMine() &&
+                !story::StoryArc::Get().IsStandaloneInteriorActive() && !world.IsInsideAny() &&
+                game.Surface() && game.Surface()->Ready())
             {
                 const auto *session = game.Surface();
                 const double R = session->Planet().radiusMeters;
@@ -4592,7 +4690,7 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
                         found = true;
                     }
                 };
-                if (story::StoryArc::Get().IsActive())
+                if (story::StoryArc::Get().IsStandaloneInteriorActive())
                 {
                     for (const auto &npc : story::StoryArc::Get().State().npcs)
                     {
@@ -4782,8 +4880,35 @@ void Dialogue::UpdateCameraAndProximity(float deltaSeconds)
                                               w.pressedKeys['s'] || w.pressedKeys['d']);
     if (walkingAway && deltaSeconds > 0.f)
     {
-        if (w.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
-            !w.IsInsideAny() && game.surface && game.surface->Ready())
+        if (story::StoryArc::Get().IsStandaloneInteriorActive())
+        {
+            // Keep standalone Gate interior dialogue walk-away strictly inside StoryArc bounds
+            // so WASD never teleports the player to surface origin {0, 0}.
+            float sx = (w.pressedKeys['d'] ? 1.f : 0.f) - (w.pressedKeys['a'] ? 1.f : 0.f);
+            float sy = (w.pressedKeys['s'] ? 1.f : 0.f) - (w.pressedKeys['w'] ? 1.f : 0.f);
+            const float len = std::hypot(sx, sy);
+            if (len > 0.f)
+            {
+                sx /= len;
+                sy /= len;
+                Vector2 dir{sx * .5f + sy, sy - sx * .5f};
+                const float dl = std::hypot(dir.x, dir.y);
+                if (dl > 1e-4f)
+                {
+                    dir.x = dir.x / dl * kMovementSpeed * deltaSeconds;
+                    dir.y = dir.y / dl * kMovementSpeed * deltaSeconds;
+                    const Vector2 next = story::StoryArc::Get().ResolveMovement(
+                        w.playerPosition, {w.playerPosition.x + dir.x, w.playerPosition.y + dir.y}, .35f);
+                    w.facingYaw = std::atan2(dir.y, dir.x);
+                    w.playerPosition = next;
+                    w.playerAnimation.Update(deltaSeconds, {dir.x / deltaSeconds, dir.y / deltaSeconds, 0.f},
+                                             w.facingYaw, false, false);
+                }
+            }
+        }
+        else if (w.surfaceExploration && !game.IsSurfaceMine() &&
+                 !story::StoryArc::Get().IsStandaloneInteriorActive() && !w.IsInsideAny() &&
+                 game.surface && game.surface->Ready())
         {
             const auto before = w.playerPosition;
             game.UpdatePlayerMovement(deltaSeconds);
@@ -4808,7 +4933,7 @@ void Dialogue::UpdateCameraAndProximity(float deltaSeconds)
     }
     constexpr double kBreakMeters = 10.5;
     constexpr float kBreakUnits = 5.25f;
-    if (w.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsActive() &&
+    if (w.surfaceExploration && !game.IsSurfaceMine() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
         !w.IsInsideAny() && game.surface && game.surface->Ready() && d.speakerSurfacePosition)
     {
         const double dist = world::SurfaceGeometry::Distance(
@@ -4976,7 +5101,7 @@ void Game::ShowNotice(const std::string &message)
 bool Game::IsPositionBlocked(Vector2 position)
 {
     profiling::Count(profiling::Counter::CollisionQueries);
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         return story::StoryArc::Get().IsPositionBlocked(position, .35f);
     }
@@ -5021,6 +5146,10 @@ bool Game::IsPositionBlocked(Vector2 position)
             }
         }
         const double clearance = state.isBikeMounted ? .5 : .32;
+        if (story::StoryArc::Get().SurfaceBlocked(position, state.isBikeMounted))
+        {
+            return true;
+        }
         return surface->Blocked(position.x * 2, position.y * 2, state.isBikeMounted) ||
                game::GameLevels::Chapter().Surface().Blocked(position, state.isBikeMounted) ||
                (surfaceCities &&
@@ -5224,7 +5353,7 @@ bool Game::IsQuestInteraction(InteractionTarget target) const
 }
 InteractionTarget Game::FindNearbyInteraction()
 {
-    if (story::StoryArc::Get().IsActive())
+    if (story::StoryArc::Get().IsStandaloneInteriorActive())
     {
         return story::StoryArc::Get().NearbyNode(state.playerPosition) ? InteractionTarget::StoryOperationNode
                                                                        : InteractionTarget::None;
@@ -5252,6 +5381,10 @@ InteractionTarget Game::FindNearbyInteraction()
         if (!state.isBikeMounted && game::GameLevels::Chapter().NearestInteraction(interaction))
         {
             return InteractionTarget::FrontierSite;
+        }
+        if (!state.isBikeMounted && story::StoryArc::Get().SurfaceNearbyNode())
+        {
+            return InteractionTarget::StoryOperationNode;
         }
         auto target = surface && surfaceCities ? surfaceCities->Nearby(state, *surface, &distance)
                                                : InteractionTarget::None;
@@ -5616,7 +5749,14 @@ void Game::InteractWithNearbyTarget()
     }
     if (target == InteractionTarget::StoryOperationNode)
     {
-        story::StoryArc::Get().Interact();
+        if (story::StoryArc::Get().IsOutdoorSurfaceActive())
+        {
+            story::StoryArc::Get().InteractSurface();
+        }
+        else
+        {
+            story::StoryArc::Get().Interact();
+        }
         return;
     }
     if (target == InteractionTarget::StoryOperationPortal)
@@ -7191,6 +7331,11 @@ UrbanFacilityKind Game::EnterableUrbanFacility(const world::SurfaceStructure &st
 {
     const auto kind = ClassifyUrbanFacility(structure);
     if (kind == UrbanFacilityKind::None || !planet)
+    {
+        return UrbanFacilityKind::None;
+    }
+    if (story::StoryArc::Get().PointInLossZone(*planet, structure.frame.origin,
+                                               std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .35))
     {
         return UrbanFacilityKind::None;
     }

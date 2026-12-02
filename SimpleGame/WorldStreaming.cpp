@@ -152,56 +152,87 @@ GroundContact SurfaceChunk::TerrainContact(const SurfacePoint &point) const
 GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
 {
     auto result = TerrainContact(point);
+    const double terrainZ = result.heightMeters;
+    bool matchedUnderpass = false;
     // Actor contact follows the same road plane as the rendered module, not the
     // lower/interpolated terrain beneath it. This also supports the authored 14.5cm curb.
     if (!contactRoads.empty())
     {
         const auto local = G::ToLocal(frame, point, planetRadiusMeters);
-        double best = std::numeric_limits<double>::max();
+        double bestLayeredDiff = std::numeric_limits<double>::max();
+        double bestSurfaceLat = std::numeric_limits<double>::max();
+        double layeredHeight = terrainZ, layeredSlope = result.slope;
+        bool hasLayered = false;
+        double surfaceHeight = terrainZ, surfaceSlope = result.slope;
+        bool hasSurface = false;
         for (const auto &road : contactRoads)
         {
-            const double dx = road.b.x-road.a.x, dy = road.b.y-road.a.y;
-            const double length2 = dx*dx+dy*dy;
-            if (length2 < .01) continue;
-            const double t = std::clamp(((local.x-road.a.x)*dx+(local.y-road.a.y)*dy)/length2, 0., 1.);
-            const double ox = local.x-road.a.x-dx*t, oy = local.y-road.a.y-dy*t;
-            const double lateral = std::hypot(ox,oy);
-            const double width = road.startHalfWidth+(road.halfWidth-road.startHalfWidth)*t;
-            if (lateral > width+road.sidewalk || lateral >= best) continue;
-            const auto floorPoint = G::FromLocal(frame, {road.a.x+dx*t, road.a.y+dy*t,
-                                                 road.a.z+(road.b.z-road.a.z)*t}, planetRadiusMeters);
-            if (road.layered && point.altitudeMeters+1.0 < floorPoint.altitudeMeters) continue;
-            if (road.layered && floorPoint.altitudeMeters + 1.25 < result.heightMeters &&
-                point.altitudeMeters > floorPoint.altitudeMeters + .65)
+            const double dx = road.b.x - road.a.x, dy = road.b.y - road.a.y;
+            const double length2 = dx * dx + dy * dy;
+            if (length2 < .01)
                 continue;
-            const double floor = floorPoint.altitudeMeters + .004 +
-                                 (road.sidewalk > 1.2 && lateral > width + .15 ? .145 : 0.);
+            const double t = std::clamp(((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / length2, 0., 1.);
+            const double ox = local.x - road.a.x - dx * t, oy = local.y - road.a.y - dy * t;
+            const double lateral = std::hypot(ox, oy);
+            const double width = road.startHalfWidth + (road.halfWidth - road.startHalfWidth) * t;
+            if (lateral > width + road.sidewalk)
+                continue;
+            const auto floorPoint = G::FromLocal(
+                frame, {road.a.x + dx * t, road.a.y + dy * t, road.a.z + (road.b.z - road.a.z) * t},
+                planetRadiusMeters);
+            const double floor =
+                floorPoint.altitudeMeters + .004 + (road.sidewalk > 1.2 && lateral > width + .15 ? .145 : 0.);
             const double roadSlope = std::abs(road.b.z - road.a.z) / std::sqrt(length2);
             if (road.layered)
             {
                 const double layerDiff = std::abs(point.altitudeMeters - floor);
-                const double currentDiff = std::abs(point.altitudeMeters - result.heightMeters);
-                if (layerDiff <= currentDiff + .45 || floor >= result.heightMeters)
+                const bool nearRampMouth =
+                    std::abs(floor - terrainZ) <= .75 && std::abs(point.altitudeMeters - terrainZ) <= 1.35;
+                if (layerDiff > 1.55 && !nearRampMouth)
+                    continue;
+                if (layerDiff < bestLayeredDiff)
                 {
-                    result.heightMeters = floor;
-                    result.slope = roadSlope;
-                    best = lateral;
+                    bestLayeredDiff = layerDiff;
+                    layeredHeight = floor;
+                    layeredSlope = roadSlope;
+                    hasLayered = true;
                 }
             }
-            else if (floor >= result.heightMeters || std::abs(floor - result.heightMeters) <= .35)
+            else if (lateral < bestSurfaceLat &&
+                     (floor >= terrainZ || std::abs(floor - terrainZ) <= .35))
             {
                 // Keep paved surface road deck authoritative so minor terrain triangle poke-through
                 // never creates invisible vertical bumps/steps ("단차") along straight roads.
-                result.heightMeters = floor;
-                result.slope = (std::min)(roadSlope, .25);
-                best = lateral;
+                surfaceHeight = floor;
+                surfaceSlope = (std::min)(roadSlope, .25);
+                bestSurfaceLat = lateral;
+                hasSurface = true;
+            }
+        }
+        if (hasSurface)
+        {
+            result.heightMeters = surfaceHeight;
+            result.slope = surfaceSlope;
+        }
+        if (hasLayered)
+        {
+            const double surfaceDiff = std::abs(point.altitudeMeters - result.heightMeters);
+            const bool rampMouthEntry =
+                std::abs(layeredHeight - terrainZ) <= .65 && std::abs(point.altitudeMeters - terrainZ) <= 1.2;
+            if (bestLayeredDiff <= surfaceDiff + .45 || rampMouthEntry)
+            {
+                result.heightMeters = layeredHeight;
+                result.slope = layeredSlope;
+                matchedUnderpass = layeredHeight < terrainZ - .85;
             }
         }
     }
     const auto &juncList = contactIntersections.empty() ? intersections : contactIntersections;
     for (const auto &junction : juncList)
     {
-        if (junction.control == IntersectionControl::GradeSeparated)
+        if (junction.control == IntersectionControl::GradeSeparated || matchedUnderpass)
+            continue;
+        if (point.altitudeMeters < junction.center.altitudeMeters - 1.5)
             continue;
         const double dist = G::Distance(planetRadiusMeters, point, junction.center);
         if (dist >= junction.radiusMeters)
@@ -251,6 +282,103 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
     }
     result.land = result.heightMeters >= PlanetTerrain::SeaLevelMeters;
     return result;
+}
+bool SurfaceChunk::RoadWallBlocked(const SurfacePoint &point, double radius) const
+{
+    if (contactRoads.empty())
+    {
+        return false;
+    }
+    const auto local = G::ToLocal(frame, point, planetRadiusMeters);
+    const double terrainZ = TerrainContact(point).heightMeters;
+    for (const auto &road : contactRoads)
+    {
+        if (!road.layered)
+        {
+            continue;
+        }
+        const double dx = road.b.x - road.a.x, dy = road.b.y - road.a.y;
+        const double length2 = dx * dx + dy * dy;
+        if (length2 < .01)
+        {
+            continue;
+        }
+        const double rawT = ((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / length2;
+        if (rawT < -.05 || rawT > 1.05)
+        {
+            continue;
+        }
+        const double t = std::clamp(rawT, 0., 1.);
+        const double ox = local.x - road.a.x - dx * t, oy = local.y - road.a.y - dy * t;
+        const double lateral = std::hypot(ox, oy);
+        const double width = road.startHalfWidth + (road.halfWidth - road.startHalfWidth) * t;
+        const double innerHalf = width + road.sidewalk;
+        if (lateral > innerHalf + 3.2 + radius)
+        {
+            continue;
+        }
+        const auto floorPoint = G::FromLocal(
+            frame, {road.a.x + dx * t, road.a.y + dy * t, road.a.z + (road.b.z - road.a.z) * t},
+            planetRadiusMeters);
+        const double roadZ = floorPoint.altitudeMeters;
+        if (road.kind == StreetKind::Underpass || road.kind == StreetKind::UnderpassRamp)
+        {
+            const double depth = terrainZ - roadZ;
+            if (depth <= .40)
+            {
+                continue; // Flush ramp mouth: free entry/exit onto surface street.
+            }
+            const double wallOuter = innerHalf + .72;
+            const bool onSurfaceAbove = point.altitudeMeters > roadZ + (std::min)(1.25, depth * .5);
+            if (onSurfaceAbove)
+            {
+                // Actor is on the surface above: open-cut ramp mouth (< 3.35m deep) is a sheer trench drop;
+                // buried tunnel (>= 3.35m deep) is roofed over by intact terrain & crossing surface roads.
+                if (depth < 3.35 && lateral < wallOuter + radius)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                // Actor is inside the sunken underpass/ramp: block lateral passage through concrete retaining walls.
+                if (lateral > innerHalf - radius && lateral < wallOuter + 2.6)
+                {
+                    return true;
+                }
+            }
+        }
+        else if (road.kind == StreetKind::Elevated || road.kind == StreetKind::ElevatedRamp ||
+                 road.kind == StreetKind::Bridge)
+        {
+            const double heightAboveGround = roadZ - terrainZ;
+            if (heightAboveGround <= .45)
+            {
+                continue; // Flush ramp foot at surface intersection.
+            }
+            const double railInner = (std::max)(width, innerHalf - .42);
+            const double outerFace = innerHalf + .45;
+            const bool onDeck = point.altitudeMeters >= roadZ - (std::min)(1.35, heightAboveGround * .45);
+            if (onDeck)
+            {
+                // Actor is on the elevated viaduct/ramp deck: concrete parapet guardrails prevent falling off.
+                if (lateral > railInner - radius && lateral < outerFace + 2.8)
+                {
+                    return true;
+                }
+            }
+            else if (point.altitudeMeters < roadZ - .35)
+            {
+                // Actor is on ground level: lower solid ramp embankment (< 3.2m clear) is solid concrete;
+                // high viaduct (>= 3.2m clear) passes overhead on twin piers so ground traffic drives underneath.
+                if (heightAboveGround < 3.2 && lateral < outerFace + radius)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &plan, const ChunkKey &key,
                                                         unsigned cells, const std::atomic_bool &cancel)
@@ -689,8 +817,9 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             const bool layered = road.kind == StreetKind::Elevated || road.kind == StreetKind::ElevatedRamp ||
                                  road.kind == StreetKind::Underpass || road.kind == StreetKind::UnderpassRamp ||
                                  road.kind == StreetKind::Bridge;
-            result->contactRoads.push_back({a,b,road.widthMeters*.5,road.sidewalkMeters,
-                road.startWidthMeters > 0 ? road.startWidthMeters*.5 : road.widthMeters*.5, layered});
+            result->contactRoads.push_back({a, b, road.widthMeters * .5, road.sidewalkMeters,
+                                            road.startWidthMeters > 0 ? road.startWidthMeters * .5 : road.widthMeters * .5,
+                                            layered, road.kind});
         }
     }
     // Add border-overlapping neighbor streets to contactRoads so vehicles near chunk edges never lose road height.
@@ -725,7 +854,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             const auto b2 = G::ToLocal(result->frame, p1, p.radiusMeters);
             result->contactRoads.push_back({a2, b2, st.widthMeters * .5, st.sidewalkMeters,
                                             st.startWidthMeters > 0 ? st.startWidthMeters * .5 : st.widthMeters * .5,
-                                            layered});
+                                            layered, st.kind});
         }
     }
     // Populate open overworld chunks between settlements/regions with deterministic biome flora,
@@ -1554,6 +1683,35 @@ GroundContact TerrainStream::Contact(const SurfacePoint &point) const
     auto snapshot = Snapshot();
     return Contact(*snapshot, point);
 }
+bool TerrainStream::RoadWallBlocked(const SurfaceSnapshot &snapshot, const SurfacePoint &point,
+                                    double radiusMeters) const
+{
+    if (!snapshot.planet)
+    {
+        return false;
+    }
+    const std::uint8_t level =
+        snapshot.hasChunkLevel ? snapshot.chunkLevel : settings.Level(snapshot.planet->terrain.Planet());
+    if (!snapshot.chunkLookup.empty())
+    {
+        const std::uint64_t cell = CubeSphere::FastCell(point, level);
+        auto found = std::lower_bound(snapshot.chunkLookup.begin(), snapshot.chunkLookup.end(), cell,
+                                      [](const auto &entry, std::uint64_t value) { return entry.cell < value; });
+        if (found != snapshot.chunkLookup.end() && found->cell == cell)
+        {
+            return snapshot.chunks[found->index]->RoadWallBlocked(point, radiusMeters);
+        }
+        return false;
+    }
+    auto key = CubeSphere::Address(snapshot.planet->terrain.Planet(), point, level);
+    auto found = std::lower_bound(snapshot.chunks.begin(), snapshot.chunks.end(), key,
+                                  [](const auto &chunk, const auto &value) { return chunk->key < value; });
+    if (found != snapshot.chunks.end() && (*found)->key == key)
+    {
+        return (*found)->RoadWallBlocked(point, radiusMeters);
+    }
+    return false;
+}
 
 // ============================================================================
 // SurfaceSession — travel never waits on a detailed chunk and never wraps a rectangle
@@ -1607,7 +1765,9 @@ SurfacePoint SurfaceSession::PointAt(double x, double y) const
 }
 GroundContact SurfaceSession::ContactAt(double x, double y) const
 {
-    return stream.Contact(PointAt(x, y));
+    auto point = PointAt(x, y);
+    point.altitudeMeters = pose.origin.altitudeMeters;
+    return stream.Contact(point);
 }
 bool SurfaceSession::Blocked(double x, double y, bool hovering) const
 {
@@ -1618,10 +1778,25 @@ bool SurfaceSession::Blocked(double x, double y, bool hovering) const
     }
     auto point = PointAt(x, y);
     point.altitudeMeters = pose.origin.altitudeMeters;
+    const double radius = hovering ? .65 : .32;
+    if (exclusionZone && exclusionZone(*snapshot->planet, point, radius + 1.0))
+    {
+        return true;
+    }
+    if (stream.RoadWallBlocked(*snapshot, point, radius))
+    {
+        return true;
+    }
     const auto contact = stream.Contact(*snapshot, point);
+    const auto curLocal = Local(pose.origin);
+    const double horizDist = std::hypot(x - curLocal.x, y - curLocal.y);
+    if (horizDist <= 3.5 && std::abs(contact.heightMeters - pose.origin.altitudeMeters) > 1.05)
+    {
+        return true;
+    }
     point.altitudeMeters = (std::max)(PlanetTerrain::SeaLevelMeters, contact.heightMeters) + .45;
     return (!contact.land && !hovering) || (contact.land && contact.slope > (hovering ? .35 : .65)) ||
-           contentCollision.Blocked(*snapshot->planet, point, hovering ? .65 : .32, true);
+           contentCollision.Blocked(*snapshot->planet, point, radius, true);
 }
 bool SurfaceSession::AirClear(const SurfacePoint &base, double radius, double height) const
 {
@@ -1640,6 +1815,14 @@ bool SurfaceSession::AirClear(const SurfacePoint &base, double radius, double he
         return false;
     }
     const double centerAgl = base.altitudeMeters - centerFloor;
+    if (exclusionZone && centerAgl < 55.)
+    {
+        if (const auto snap = stream.Snapshot(); snap && snap->planet &&
+            exclusionZone(*snap->planet, base, radius + 2.0))
+        {
+            return false;
+        }
+    }
     // Fast path at cruising altitude (> 22 m AGL): terrain bumps and street props cannot be clipped.
     if (centerAgl <= 22.)
     {
@@ -1699,20 +1882,41 @@ void SurfaceSession::Move(double x, double y, bool hovering)
     {
         return;
     }
-    // Small object sweeps complement the existing local sliding solver; no tunnelling through props.
+    auto snapshot = stream.Snapshot();
+    if (!snapshot || !snapshot->planet)
+    {
+        return;
+    }
+    // Small object sweeps complement the existing local sliding solver; no tunnelling through props,
+    // retaining walls, or sudden cliff/viaduct drop-offs.
+    const double radius = hovering ? .65 : .32;
     unsigned steps = (std::max)(1u, unsigned(std::ceil(std::hypot(x, y) / .4)));
     for (unsigned step = 0; step < steps; ++step)
     {
         auto next = G::Advance(pose, x / steps, y / steps, planet.radiusMeters);
-        auto contact = stream.Contact(next.origin);
-        auto body = next.origin;
-        body.altitudeMeters = (std::max)(PlanetTerrain::SeaLevelMeters, contact.heightMeters) + .45;
-        if ((!contact.land && !hovering) || (contact.land && contact.slope > (hovering ? .35 : .65)) ||
-            contentCollision.Blocked(*stream.Snapshot()->planet, body, hovering ? .65 : .32, true))
+        next.origin.altitudeMeters = pose.origin.altitudeMeters;
+        if (exclusionZone && exclusionZone(*snapshot->planet, next.origin, radius + 1.0))
         {
             break;
         }
-        next.origin.altitudeMeters = (std::max)(PlanetTerrain::SeaLevelMeters, contact.heightMeters);
+        if (stream.RoadWallBlocked(*snapshot, next.origin, radius))
+        {
+            break;
+        }
+        auto contact = stream.Contact(*snapshot, next.origin);
+        const double nextHeight = (std::max)(PlanetTerrain::SeaLevelMeters, contact.heightMeters);
+        if (std::abs(nextHeight - pose.origin.altitudeMeters) > .78)
+        {
+            break;
+        }
+        auto body = next.origin;
+        body.altitudeMeters = nextHeight + .45;
+        if ((!contact.land && !hovering) || (contact.land && contact.slope > (hovering ? .35 : .65)) ||
+            contentCollision.Blocked(*snapshot->planet, body, radius, true))
+        {
+            break;
+        }
+        next.origin.altitudeMeters = nextHeight;
         pose = next;
     }
 }
@@ -1762,6 +1966,10 @@ bool SurfaceSession::LandingClear(const SurfacePoint &point, double clearance) c
     {
         return false;
     }
+    if (exclusionZone && exclusionZone(*snapshot->planet, point, clearance + 1.0))
+    {
+        return false;
+    }
     const auto contact = stream.Contact(*snapshot, point);
     return contact.land && contact.slope <= .3 &&
            !contentCollision.Blocked(*snapshot->planet, point, clearance);
@@ -1777,6 +1985,10 @@ bool SurfaceSession::ContentBlocked(const SurfacePoint &point, double clearance)
     {
         return true;
     }
+    if (exclusionZone && exclusionZone(*snapshot->planet, point, clearance + 1.0))
+    {
+        return true;
+    }
     const auto contact = stream.Contact(*snapshot, point);
     return !contact.land || contentCollision.Blocked(*snapshot->planet, point, clearance);
 }
@@ -1789,6 +2001,10 @@ bool SurfaceSession::LandingClearIsolated(const SurfacePoint &point, double clea
     }
     auto snapshot = stream.Snapshot();
     if (!snapshot->planet || !snapshot->planet->terrain.Planet().SameWorld(planet))
+    {
+        return false;
+    }
+    if (exclusionZone && exclusionZone(*snapshot->planet, point, clearance + 1.5))
     {
         return false;
     }

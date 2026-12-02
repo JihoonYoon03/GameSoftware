@@ -77,9 +77,11 @@ std::pair<int, int> Cursor()
     return FramebufferCursor(x, y, width, height, pixelsWide, pixelsHigh);
 }
 
-void Key(GLFWwindow *, int key, int, int action, int modifiers)
+void Key(GLFWwindow *, int key, int scancode, int action, int modifiers)
 {
-    if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT || key == GLFW_KEY_PRINT_SCREEN)
+    // Ignore PrintScreen / Alt+PrintScreen (including raw Win32 scancodes 0x54 / 0x137) and repeat events.
+    if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT || key == GLFW_KEY_PRINT_SCREEN ||
+        scancode == 0x54 || scancode == 0x137)
     {
         return;
     }
@@ -124,6 +126,12 @@ void Key(GLFWwindow *, int key, int, int action, int modifiers)
 
 void Focus(GLFWwindow *, int focused)
 {
+    static bool inFocusCallback = false;
+    if (inFocusCallback)
+    {
+        return;
+    }
+    inFocusCallback = true;
     if (!focused)
     {
         scrollRemainder = 0;
@@ -147,6 +155,7 @@ void Focus(GLFWwindow *, int focused)
         state.StopMotion();
         SetCursorHidden(false);
     }
+    inFocusCallback = false;
 }
 
 void Resize(GLFWwindow *, int width, int height)
@@ -341,7 +350,17 @@ void Run()
             glfwWaitEventsTimeout(.016);
             continue;
         }
-        glfwPollEvents();
+        const bool focused = glfwGetWindowAttrib(window, GLFW_FOCUSED) != 0;
+        if (!focused)
+        {
+            // Pace background/unfocused frames to ~60Hz so OS overlays (e.g. Windows 11 PrintScreen / Snipping Tool)
+            // never contend with an unthrottled 800+ FPS OpenGL swapchain loop.
+            glfwWaitEventsTimeout(.016);
+        }
+        else
+        {
+            glfwPollEvents();
+        }
         if (glfwWindowShouldClose(window))
         {
             break;
@@ -351,7 +370,14 @@ void Run()
         glfwGetFramebufferSize(window, &fbW, &fbH);
         if (!glfwGetWindowAttrib(window, GLFW_ICONIFIED) && fbW > 0 && fbH > 0)
         {
-            tutorial::GameCallbacks::Draw();
+            if (glfwGetCurrentContext() != window)
+            {
+                glfwMakeContextCurrent(window);
+            }
+            if (glfwGetCurrentContext() == window)
+            {
+                tutorial::GameCallbacks::Draw();
+            }
         }
     }
 }
@@ -444,10 +470,15 @@ bool ApplyDisplayMode(int width, int height, bool fullscreen)
     const auto *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (fullscreen && mode)
     {
+        // Use borderless fullscreen on Windows instead of exclusive monitor takeover so OS PrintScreen /
+        // Snipping Tool / Alt-Tab overlays never tear down the WGL swapchain or trigger GPU driver crashes.
         fullscreenMonitor = monitor;
         fullscreenDesktopWidth = monitorWidth;
         fullscreenDesktopHeight = monitorHeight;
-        glfwSetWindowMonitor(window, monitor, 0, 0, width, height, mode->refreshRate);
+        int mx = 0, my = 0;
+        glfwGetMonitorPos(monitor, &mx, &my);
+        glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
+        glfwSetWindowMonitor(window, nullptr, mx, my, monitorWidth, monitorHeight, 0);
     }
     else
     {
@@ -466,6 +497,7 @@ bool ApplyDisplayMode(int width, int height, bool fullscreen)
             left = std::clamp(left, x, x + (std::max)(0, workWidth - width));
             top = std::clamp(top, y, y + (std::max)(0, workHeight - height));
         }
+        glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
         glfwSetWindowMonitor(window, nullptr, left, top, width, height, 0);
         fullscreenMonitor = nullptr;
     }
@@ -478,7 +510,7 @@ bool IsFullscreen()
 {
     if (window && glfwGetWindowAttrib(window, GLFW_VISIBLE))
     {
-        return glfwGetWindowMonitor(window) != nullptr;
+        return isFullscreen || glfwGetWindowMonitor(window) != nullptr;
     }
     return isFullscreen;
 }

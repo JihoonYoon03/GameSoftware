@@ -4429,6 +4429,13 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             actor.speedMeters = 0;
             return;
         }
+        if (planet && story::StoryArc::Get().PointInLossZone(*planet, next, 6.0))
+        {
+            // Reroute ground traffic cleanly away from the post-Act-4 Void Loss Zone ("소실 구역").
+            actor.direction = -actor.direction;
+            actor.speedMeters = (std::min)(actor.speedMeters, 2.0);
+            return;
+        }
         if (Game::Get().SurfaceCities() &&
             Game::Get().SurfaceCities()->OccupiedAt(world, session, next, route->portalCity))
         {
@@ -4682,6 +4689,7 @@ void PlanetTraffic::Populate(const GameState &world, const world::SurfaceSession
         const double distance =
             TG::Distance(session.Planet().radiusMeters, actor.position, session.Pose().origin);
         if (distance < (urban ? 85 : 180) || distance > 700 ||
+            (planet && story::StoryArc::Get().PointInLossZone(*planet, actor.position, 16.0)) ||
             (!actor.airborne &&
              ((!urban && InsideCore(actor.position)) || !session.LandingClearIsolated(actor.position, 1, populateCollision))))
         {
@@ -7741,7 +7749,7 @@ InteractionTarget PlanetCities::Nearby(const GameState &state, const world::Surf
     const auto &arc = story::StoryArc::Get().State();
     if (arc.sectorLossTriggered && !arc.chapter4Complete)
     {
-        consider({25.f, 7.f}, InteractionTarget::StorySafetyLine);
+        consider({24.f, 7.f}, InteractionTarget::StorySafetyLine);
     }
     if (arc.chapter4Complete)
     {

@@ -320,7 +320,7 @@ struct SchematicView
 bool PlanetMapActive()
 {
     const auto &w = Game::Get().GetState();
-    return w.surfaceExploration && !story::StoryArc::Get().IsActive() &&
+    return w.surfaceExploration && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
            (!Game::Get().IsSurfaceMine() || (w.mapVisible && w.planetMapSurface));
 }
 SchematicView PlanetMapView(bool full)
@@ -2563,7 +2563,9 @@ void CityHud::DrawInteractionPrompt()
     case InteractionTarget::StoryOperationNode:
     {
         static std::string opLabel;
-        opLabel = story::StoryArc::Get().NearbyInteractionLabel(w.playerPosition);
+        opLabel = story::StoryArc::Get().IsOutdoorSurfaceActive()
+                      ? story::StoryArc::Get().SurfaceNearbyLabel()
+                      : story::StoryArc::Get().NearbyInteractionLabel(w.playerPosition);
         label = opLabel.empty() ? "상호작용" : opLabel.c_str();
         break;
     }
@@ -2571,7 +2573,7 @@ void CityHud::DrawInteractionPrompt()
         label = "N-0 외곽 작전 구역 / 진입";
         break;
     case InteractionTarget::StorySafetyLine:
-        label = "헤일로 동부 소실 구획 안전선 / 확인";
+        label = "헤일로 동부 소실 구역 안전선 / 확인";
         break;
     case InteractionTarget::StoryShelterLamp:
         label = story::StoryArc::Get().State().shelterLampOn ? "대피소 휴대 조명 / 끄기" : "대피소 휴대 조명 / 켜기";
@@ -6667,6 +6669,57 @@ void PlanetHud::DrawMap(bool full)
                 !game::ChapterOneLevel::IsOptionalConversation(point.action))
             {
                 drawSurfacePin(chapter.Surface().Point(point.position), {1, .79f, .36f}, point.label, full, 4.f);
+            }
+        }
+    }
+    if (story::StoryArc::Get().HasActiveLossZone())
+    {
+        for (const auto &reg : snapshot->planet->regions)
+        {
+            if (reg.center.space != world::SpaceKind::Surface)
+            {
+                continue;
+            }
+            if (reg.definition.id == "halo_07")
+            {
+                const auto voidCenter =
+                    world::SurfaceGeometry::FromLocal(reg.frame, {104.0, 12.0, 0.}, planetRadius);
+                drawSurfacePin(voidCenter, {.96f, .30f, .44f}, "헤일로 동부 소실 구역", true, full ? 7.f : 5.5f);
+                if (!full && world::SurfaceGeometry::Distance(planetRadius, focus, voidCenter) < range + 140.)
+                {
+                    const auto c0 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {50., -44., 0.}, planetRadius));
+                    const auto c1 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {158., -44., 0.}, planetRadius));
+                    const auto c2 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {158., 68., 0.}, planetRadius));
+                    const auto c3 = toScreen(world::SurfaceGeometry::FromLocal(reg.frame, {50., 68., 0.}, planetRadius));
+                    Drawing::DrawPolygon({c0, c1, c2, c3}, {.18f, .04f, .12f, .62f});
+                    Drawing::DrawLine(c0, c1, {.98f, .30f, .44f, .92f}, 2.f);
+                    Drawing::DrawLine(c1, c2, {.98f, .30f, .44f, .92f}, 2.f);
+                    Drawing::DrawLine(c2, c3, {.98f, .30f, .44f, .92f}, 2.f);
+                    Drawing::DrawLine(c3, c0, {.98f, .30f, .44f, .92f}, 2.f);
+                }
+            }
+            else if (reg.definition.id == "n0_outskirts")
+            {
+                const auto n0Frame = world::SurfaceGeometry::Frame(reg.access.position);
+                const auto voidCenter =
+                    world::SurfaceGeometry::FromLocal(n0Frame, {66.0, 0.0, 0.}, planetRadius);
+                drawSurfacePin(voidCenter, {.92f, .28f, .64f}, "N-0 소실 구역", true, full ? 7.f : 5.5f);
+                if (!full && world::SurfaceGeometry::Distance(planetRadius, focus, voidCenter) < range + 120.)
+                {
+                    std::vector<Vector2> rim;
+                    rim.reserve(16);
+                    for (int k = 0; k < 16; ++k)
+                    {
+                        const double ang = double(k) * (2. * 3.14159265 / 16.);
+                        rim.push_back(toScreen(world::SurfaceGeometry::FromLocal(
+                            n0Frame, {66. + std::cos(ang) * 62., std::sin(ang) * 62., 0.}, planetRadius)));
+                    }
+                    Drawing::DrawPolygon(rim, {.18f, .04f, .16f, .62f});
+                    for (size_t k = 0; k < rim.size(); ++k)
+                    {
+                        Drawing::DrawLine(rim[k], rim[(k + 1) % rim.size()], {.96f, .30f, .62f, .92f}, 2.f);
+                    }
+                }
             }
         }
     }

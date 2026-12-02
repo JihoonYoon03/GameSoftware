@@ -17,7 +17,7 @@ PlayerCombatContext PlayerCombat::Current()
     const auto &civic = tutorial::CivicJustice::State();
     const auto &storyArc = story::StoryArc::Get();
     PlayerCombatContext context;
-    if (storyArc.IsActive())
+    if (storyArc.IsStandaloneInteriorActive())
     {
         context.area = CombatArea::StoryOperation;
         context.meleeRemaining = storyArc.State().meleeSeconds;

@@ -1790,21 +1790,24 @@ bool WorldEncounters::IsMainStoryFocused() const
     const auto &g = Game::Get();
     if (g.IsStoryWorld())
     {
-        // When the player is actively inside an accepted encounter zone, allow its HUD card.
+        const auto focused = g.FocusedMission();
+        const bool mainStoryLive =
+            focused == MissionId::Signal || focused == MissionId::Mine || focused == MissionId::Frontier ||
+            (story::StoryArc::Get().IsActTwoUnlocked() && !story::StoryArc::Get().State().chapter4Complete &&
+             !ActivityJournal::TrackedCommunity());
+        // Only yield main-story HUD focus to an encounter when the player explicitly tracked/accepted it,
+        // or when no main story quest is currently active (never let unaccepted ambient encounters overwrite main quest).
         for (const auto &enc : state.live)
         {
             if (enc.activeInRange && enc.phase != Phase::Dormant && enc.phase != Phase::Completed)
             {
-                return false;
+                if (!mainStoryLive || (!state.activeEncounterId.empty() && state.activeEncounterId == enc.id))
+                {
+                    return false;
+                }
             }
         }
-        const auto focused = g.FocusedMission();
-        if (focused == MissionId::Signal || focused == MissionId::Mine || focused == MissionId::Frontier)
-        {
-            return true;
-        }
-        if (story::StoryArc::Get().IsActTwoUnlocked() && !story::StoryArc::Get().State().chapter4Complete &&
-            !ActivityJournal::TrackedCommunity())
+        if (mainStoryLive)
         {
             return true;
         }

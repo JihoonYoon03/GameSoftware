@@ -21,16 +21,48 @@ but WITHOUT ANY WARRANTY.
 #include <chrono>
 
 #ifdef _WIN32
+#include <windows.h>
 // Request the discrete GPU (NVIDIA Optimus / AMD Switchable Graphics) on hybrid-GPU laptops.
 extern "C"
 {
     __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
     __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+
+static LONG WINAPI LogUnhandledCrash(EXCEPTION_POINTERS *info)
+{
+    if (info && info->ExceptionRecord)
+    {
+        const DWORD code = info->ExceptionRecord->ExceptionCode;
+        void *addr = info->ExceptionRecord->ExceptionAddress;
+        HMODULE mod = nullptr;
+        char modPath[MAX_PATH] = "unknown";
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               static_cast<LPCSTR>(addr), &mod) &&
+            mod)
+        {
+            GetModuleFileNameA(mod, modPath, MAX_PATH);
+        }
+        const auto offset = mod ? (reinterpret_cast<std::uintptr_t>(addr) - reinterpret_cast<std::uintptr_t>(mod)) : 0;
+        std::fprintf(stderr, "FATAL SEH exception 0x%08lX at %p (module=%s +0x%llX)\n", code, addr, modPath,
+                     static_cast<unsigned long long>(offset));
+        FILE *f = nullptr;
+        if (fopen_s(&f, "Logs/crash-last.txt", "wb") == 0 && f)
+        {
+            std::fprintf(f, "exception=0x%08lX\naddress=%p\nmodule=%s\noffset=0x%llX\n", code, addr, modPath,
+                         static_cast<unsigned long long>(offset));
+            std::fclose(f);
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 #endif
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(LogUnhandledCrash);
+#endif
     profiling::InitializeConsoleOutput();
     using Clock = std::chrono::steady_clock;
     const auto started = Clock::now();

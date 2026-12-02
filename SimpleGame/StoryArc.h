@@ -4,6 +4,8 @@
 #include "ModelLibrary.h"
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -313,6 +315,14 @@ class StoryArc
     {
         return state.activeZone != OperationZone::None;
     }
+    static bool IsOutdoorZone(OperationZone zone)
+    {
+        return zone == OperationZone::Waterway || zone == OperationZone::CutoffFacility ||
+               zone == OperationZone::HaloEvacuation || zone == OperationZone::OuterControl;
+    }
+    bool IsStandaloneInteriorActive() const;
+    bool IsOutdoorSurfaceActive() const;
+    OperationZone ExpectedOutdoorZone() const;
     bool IsRiaAvailable() const
     {
         return state.riaStatus == RiaStatus::Available;
@@ -323,6 +333,30 @@ class StoryArc
     }
     bool IsActTwoUnlocked() const;
     bool IsPostActOneArcActive() const;
+
+    // Open-world surface mounting for outdoor Acts 2-3 (Waterway, CutoffFacility, HaloEvacuation, OuterControl)
+    std::optional<world::SurfacePoint> SurfacePointFor(Vector2 zonePos, OperationZone zone = OperationZone::None) const;
+    std::optional<Vector2> SurfaceLocalFrom(const world::SurfacePoint &pt, OperationZone zone = OperationZone::None) const;
+    std::optional<world::SurfacePoint> NextOutdoorObjectivePoint() const;
+    void RefreshSurfaceOperation();
+    void UpdateSurface(float dt);
+    bool InteractSurface();
+    bool TriggerSurfaceScanner();
+    bool SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering = false) const;
+    bool TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool playerOwned);
+    const OpNode *SurfaceNearbyNode(float maxDistance = 2.8f) const;
+    std::string SurfaceNearbyLabel() const;
+
+    // Post-Act-4 Void Loss Zone ("소실 구역") authoritative spatial queries (Halo East & N-0 Outskirts)
+    bool HasActiveLossZone() const
+    {
+        return state.sectorLossTriggered;
+    }
+    bool PointInLossZone(const world::GeneratedPlanet &plan, const world::SurfacePoint &pt,
+                         double paddingMeters = 0.0) const;
+    bool LegacyHaloPointInLossZone(Vector2 legacyPos, float paddingUnits = 0.f) const;
+    std::optional<world::SurfacePoint> SafePerimeterPoint(const world::GeneratedPlanet &plan,
+                                                          const world::SurfacePoint &pt) const;
 
     // Operation zone lifecycle
     bool EnterZone(OperationZone zone);

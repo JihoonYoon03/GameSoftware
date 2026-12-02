@@ -29,6 +29,7 @@ class Drawing
   public:
     static void SetColor(ColorRGBA color);
     static void DrawPolygon(std::initializer_list<Vector2> vertices, ColorRGBA color);
+    static void DrawPolygon(const std::vector<Vector2> &vertices, ColorRGBA color);
     static void DrawLine(Vector2 start, Vector2 end, ColorRGBA color, float lineWidth = 1);
     static void DrawRectangle(float x, float y, float width, float height, ColorRGBA color);
     static void DrawLabel(float x, float y, const std::string &text,

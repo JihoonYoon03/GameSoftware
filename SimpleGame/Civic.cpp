@@ -1373,6 +1373,10 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
     {
         return true;
     }
+    if (story::StoryArc::Get().TrySurfaceHit(p, damage, playerOwned || companionOwned))
+    {
+        return true;
+    }
     if (encounters::WorldEncounters::Get().HitAtWorldPoint(point, damage, playerOwned))
     {
         return true;
@@ -1480,7 +1484,7 @@ CivicState &CivicJustice::State()
 bool CivicJustice::IsExterior()
 {
     const auto &world = Game::Get().GetState();
-    return !world.IsInsideAny() && !story::StoryArc::Get().IsActive() &&
+    return !world.IsInsideAny() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
            (world.surfaceExploration
                 ? Game::Get().Surface() && Game::Get().Surface()->Ready() && !Game::Get().IsSurfaceMine()
                 : !game::GameLevels::Active());

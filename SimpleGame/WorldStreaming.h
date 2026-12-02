@@ -62,6 +62,7 @@ struct SurfaceChunk
         Vector3d a, b;
         double halfWidth = 0, sidewalk = 0, startHalfWidth = 0;
         bool layered = false;
+        StreetKind kind = StreetKind::Surface;
     };
     std::vector<Vector3d> traversalPads;
     std::vector<RoadContactSegment> contactRoads; // Prepared once on the streaming worker.
@@ -71,6 +72,7 @@ struct SurfaceChunk
     std::size_t Bytes() const;
     GroundContact TerrainContact(const SurfacePoint &point) const;
     GroundContact Contact(const SurfacePoint &point) const;
+    bool RoadWallBlocked(const SurfacePoint &point, double radiusMeters) const;
     static std::shared_ptr<const SurfaceChunk> Build(const GeneratedPlanet &planet, const ChunkKey &key,
                                                      unsigned cells, const std::atomic_bool &cancel);
 };
@@ -119,6 +121,7 @@ class TerrainStream
     std::shared_ptr<const SurfaceSnapshot> Snapshot() const;
     GroundContact Contact(const SurfacePoint &point) const;
     GroundContact Contact(const SurfaceSnapshot &snapshot, const SurfacePoint &point) const;
+    bool RoadWallBlocked(const SurfaceSnapshot &snapshot, const SurfacePoint &point, double radiusMeters) const;
     const StreamSettings &Settings() const
     {
         return settings;
@@ -190,11 +193,17 @@ class SurfaceSession
     {
         return contentCollision.Structures();
     }
+    using ExclusionPredicate = std::function<bool(const GeneratedPlanet &, const SurfacePoint &, double)>;
+    void SetExclusionZone(ExclusionPredicate predicate)
+    {
+        exclusionZone = std::move(predicate);
+    }
 
   private:
     PlanetDefinition planet;
     TangentFrame pose, origin;
     TerrainStream stream;
     mutable ContentCollision contentCollision;
+    ExclusionPredicate exclusionZone;
 };
 } // namespace world

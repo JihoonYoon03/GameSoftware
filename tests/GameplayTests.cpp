@@ -7425,9 +7425,293 @@ void TestMineQualityUpdates()
     g.Reset();
 }
 
+void TestStage3Verification()
+{
+    using namespace tutorial;
+    using G = world::SurfaceGeometry;
+    auto &g = Game::Get();
+    auto waitSurfaceReady = [&]() {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (g.Surface() && !g.Surface()->Ready() && std::chrono::steady_clock::now() < deadline)
+        {
+            g.Update(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(g.Surface() && g.Surface()->Ready());
+    };
+    auto waitDetailedAt = [&](const world::SurfacePoint &pt) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (!g.Surface()->Stream().Detailed(pt, 48.) && std::chrono::steady_clock::now() < deadline)
+        {
+            g.Update(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(g.Surface()->Stream().Detailed(pt, 48.));
+    };
+
+    // 1) Underpass & Overpass Physics (height tracking, retaining walls, guardrails, covered tunnel roof)
+    assert(g.EnterTestStage(TestStage::SurfaceSurvey));
+    waitSurfaceReady();
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const double radius = g.Surface()->Planet().radiusMeters;
+    std::optional<world::SurfaceStreet> foundUnderpass, foundUnderpassRamp, foundElevated, foundElevatedRamp;
+    for (const auto &reg : plan->regions)
+    {
+        if (reg.definition.kind != world::RegionKind::Settlement)
+        {
+            continue;
+        }
+        for (const auto &key : world::ContentLayout::Near(*plan, reg.center.position, 680.))
+        {
+            if (plan->regions[key.region].definition.id != reg.definition.id)
+            {
+                continue;
+            }
+            for (const auto &st : world::ContentLayout::Generate(*plan, key).streets)
+            {
+                if (st.points.size() < 2)
+                {
+                    continue;
+                }
+                if (!foundUnderpass && st.kind == world::StreetKind::Underpass)
+                {
+                    foundUnderpass = st;
+                }
+                else if (!foundUnderpassRamp && st.kind == world::StreetKind::UnderpassRamp)
+                {
+                    foundUnderpassRamp = st;
+                }
+                else if (!foundElevated && st.kind == world::StreetKind::Elevated)
+                {
+                    foundElevated = st;
+                }
+                else if (!foundElevatedRamp && st.kind == world::StreetKind::ElevatedRamp)
+                {
+                    foundElevatedRamp = st;
+                }
+            }
+        }
+        if (foundUnderpass && foundUnderpassRamp && foundElevated && foundElevatedRamp)
+        {
+            break;
+        }
+    }
+    assert(foundUnderpass && foundUnderpassRamp && foundElevated && foundElevatedRamp);
+    auto streetMid = [&](const world::SurfaceStreet &st, double frac) {
+        const auto &a = st.points.front();
+        const auto &b = st.points.back();
+        const auto f = G::Frame(a);
+        const auto loc = G::ToLocal(f, b, radius);
+        auto pt = G::FromLocal(f, {loc.x * frac, loc.y * frac, 0.}, radius);
+        pt.altitudeMeters = a.altitudeMeters + (b.altitudeMeters - a.altitudeMeters) * frac;
+        return pt;
+    };
+    auto streetSide = [&](const world::SurfaceStreet &st, double frac, double lateralMeters) {
+        const auto &a = st.points.front();
+        const auto &b = st.points.back();
+        const auto f = G::Frame(a);
+        const auto loc = G::ToLocal(f, b, radius);
+        const double len = std::hypot(loc.x, loc.y);
+        const double rx = len > 1e-6 ? -loc.y / len : 0.;
+        const double ry = len > 1e-6 ? loc.x / len : 1.;
+        auto pt = G::FromLocal(f, {loc.x * frac + rx * lateralMeters, loc.y * frac + ry * lateralMeters, 0.}, radius);
+        pt.altitudeMeters = a.altitudeMeters + (b.altitudeMeters - a.altitudeMeters) * frac;
+        return pt;
+    };
+
+    // 1a) Buried Underpass: stays underground at -5.4m, blocked laterally by retaining walls,
+    //     while surface actor walking OVER the covered roof stays near ground height without blocking!
+    {
+        const auto mid = streetMid(*foundUnderpass, 0.5);
+        assert(g.RelocateSurfaceSurvey(mid));
+        waitDetailedAt(mid);
+        const auto snap = g.Surface()->Stream().Snapshot();
+        const double groundAlt = plan->terrain.Sample(mid).elevationMeters;
+        auto deepPt = mid;
+        deepPt.altitudeMeters = groundAlt - 5.4;
+        const auto deepContact = g.Surface()->Stream().Contact(*snap, deepPt);
+        assert(deepContact.heightMeters < groundAlt - 4.0);
+        // Carriageway center inside tunnel is passable; concrete retaining wall at outer walkway blocks lateral exit!
+        assert(!g.Surface()->Stream().RoadWallBlocked(*snap, deepPt, 0.5));
+        const auto wallProbe =
+            streetSide(*foundUnderpass, 0.5, foundUnderpass->widthMeters * 0.5 + foundUnderpass->sidewalkMeters + 0.1);
+        auto wallDeep = wallProbe;
+        wallDeep.altitudeMeters = groundAlt - 5.4;
+        assert(g.Surface()->Stream().RoadWallBlocked(*snap, wallDeep, 0.5));
+        // Surface actor walking OVER the buried covered tunnel roof stays on surface & is NOT wall-blocked!
+        auto roofPt = mid;
+        roofPt.altitudeMeters = groundAlt;
+        const auto roofContact = g.Surface()->Stream().Contact(*snap, roofPt);
+        assert(roofContact.heightMeters > groundAlt - 1.2);
+        assert(!g.Surface()->Stream().RoadWallBlocked(*snap, roofPt, 0.5));
+    }
+    // 1b) Open-cut UnderpassRamp: blocks surface actors trying to step sideways into the cut mouth!
+    {
+        const auto rampMid = streetMid(*foundUnderpassRamp, 0.45);
+        assert(g.RelocateSurfaceSurvey(rampMid));
+        waitDetailedAt(rampMid);
+        const auto snap = g.Surface()->Stream().Snapshot();
+        bool testedOpenCut = false;
+        for (double frac : {0.25, 0.35, 0.45, 0.55, 0.65, 0.75})
+        {
+            const auto pt = streetMid(*foundUnderpassRamp, frac);
+            const double depth = plan->terrain.Sample(pt).elevationMeters - pt.altitudeMeters;
+            if (depth > 0.8 && depth < 2.8)
+            {
+                auto surfEdge = streetSide(*foundUnderpassRamp, frac, foundUnderpassRamp->widthMeters * 0.5 - 0.5);
+                surfEdge.altitudeMeters = plan->terrain.Sample(surfEdge).elevationMeters;
+                assert(g.Surface()->Stream().RoadWallBlocked(*snap, surfEdge, 0.5));
+                testedOpenCut = true;
+                break;
+            }
+        }
+        assert(testedOpenCut);
+    }
+    // 1c) Elevated Viaduct & Ramp: deck tracks ~+8.4m, guardrails block falling off, high span allows ground passage!
+    {
+        const auto mid = streetMid(*foundElevated, 0.5);
+        assert(g.RelocateSurfaceSurvey(mid));
+        waitDetailedAt(mid);
+        const auto snap = g.Surface()->Stream().Snapshot();
+        const double groundAlt = plan->terrain.Sample(mid).elevationMeters;
+        auto highPt = mid;
+        highPt.altitudeMeters = groundAlt + 8.4;
+        const auto highContact = g.Surface()->Stream().Contact(*snap, highPt);
+        assert(highContact.heightMeters > groundAlt + 7.0);
+        // Elevated deck carriageway is passable; concrete parapet guardrail blocks lateral fall-off
+        assert(!g.Surface()->Stream().RoadWallBlocked(*snap, highPt, 0.5));
+        auto railProbe =
+            streetSide(*foundElevated, 0.5, foundElevated->widthMeters * 0.5 + foundElevated->sidewalkMeters + 0.1);
+        railProbe.altitudeMeters = groundAlt + 8.4;
+        assert(g.Surface()->Stream().RoadWallBlocked(*snap, railProbe, 0.5));
+        // Surface actor underneath high (+8.4m) viaduct is NOT blocked by deck or embankment
+        auto underPt = mid;
+        underPt.altitudeMeters = groundAlt;
+        assert(!g.Surface()->Stream().RoadWallBlocked(*snap, underPt, 0.5));
+    }
+    {
+        const auto rampMid = streetMid(*foundElevatedRamp, 0.45);
+        assert(g.RelocateSurfaceSurvey(rampMid));
+        waitDetailedAt(rampMid);
+        const auto snap = g.Surface()->Stream().Snapshot();
+        bool testedEmbankment = false;
+        for (double frac : {0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75})
+        {
+            const auto pt = streetMid(*foundElevatedRamp, frac);
+            const double height = pt.altitudeMeters - plan->terrain.Sample(pt).elevationMeters;
+            if (height > 0.7 && height < 2.6)
+            {
+                auto surfEdge = streetSide(*foundElevatedRamp, frac, foundElevatedRamp->widthMeters * 0.5 - 0.5);
+                surfEdge.altitudeMeters = plan->terrain.Sample(surfEdge).elevationMeters;
+                assert(g.Surface()->Stream().RoadWallBlocked(*snap, surfEdge, 0.5));
+                testedEmbankment = true;
+                break;
+            }
+        }
+        assert(testedEmbankment);
+    }
+
+    // 2) Open-World Mounted Acts 2-3 (#12) + Quest Guidance Priority (#16) + Dialogue Walk-Away (#14)
+    {
+        assert(g.EnterTestStage(TestStage::ActTwoWaterway));
+        waitSurfaceReady();
+        auto &w = g.GetState();
+        auto &arc = story::StoryArc::Get();
+        assert(w.surfaceExploration && arc.IsOutdoorSurfaceActive() && !arc.IsStandaloneInteriorActive());
+        assert(arc.State().activeZone == story::OperationZone::Waterway);
+        // Sprint & Dash + Scanner work directly on outdoor Waterway (WorldMode::SurfaceExterior)
+        assert(g.Mode() == WorldMode::SurfaceExterior);
+        w.pressedKeys['d'] = true;
+        w.pressedKeys[platform::SprintKey] = true;
+        g.Update(0.15f);
+        assert(w.playerMotion.mobility.Sprinting());
+        w.pressedKeys['d'] = false;
+        w.pressedKeys[platform::SprintKey] = false;
+        arc.TriggerSurfaceScanner();
+        assert(arc.State().scannerPulseRadius > 0.f);
+        // Quest guidance points to Waterway main objective, NOT unstarted Mara subquest!
+        const auto goal = ActivityJournal::Current();
+        assert(!goal.title.empty());
+        assert(goal.title.find("마라") == std::string::npos);
+        assert(goal.surfaceTarget.has_value());
+    }
+    {
+        assert(g.EnterTestStage(TestStage::ActThreeCrisis));
+        waitSurfaceReady();
+        auto &w = g.GetState();
+        auto &arc = story::StoryArc::Get();
+        assert(w.surfaceExploration && arc.IsOutdoorSurfaceActive() && !arc.IsStandaloneInteriorActive());
+        assert(arc.State().activeZone == story::OperationZone::CutoffFacility);
+        const auto goal = ActivityJournal::Current();
+        assert(!goal.title.empty() && goal.surfaceTarget.has_value());
+        // Also verify HaloEvacuation mounts directly onto Halo's open-world surface!
+        assert(arc.EnterZone(story::OperationZone::HaloEvacuation));
+        assert(w.surfaceExploration && arc.IsOutdoorSurfaceActive() && !arc.IsStandaloneInteriorActive());
+        assert(arc.State().activeZone == story::OperationZone::HaloEvacuation);
+    }
+    {
+        assert(g.EnterTestStage(TestStage::ActFourGateCore));
+        auto &w = g.GetState();
+        auto &arc = story::StoryArc::Get();
+        assert(arc.IsStandaloneInteriorActive());
+        const Vector2 before = w.playerPosition;
+        Dialogue::Start("MQ04B/Test", {{"코어", "테스트 대사입니다."}}, {}, true, true);
+        assert(Dialogue::Active());
+        w.pressedKeys['w'] = true;
+        g.Update(0.12f);
+        w.pressedKeys['w'] = false;
+        // Player must NOT teleport to top of map during GateCore dialogue!
+        assert(Game::Distance(before, w.playerPosition) < 4.5f);
+        Dialogue::Interrupt();
+    }
+
+    // 3) Post-Act-4 Loss Zone ("소실 구역") Overhaul (#19)
+    {
+        assert(g.EnterTestStage(TestStage::EpilogueRecovery));
+        waitSurfaceReady();
+        auto &arc = story::StoryArc::Get();
+        assert(arc.HasActiveLossZone());
+        const auto epPlan = g.Surface()->Stream().Snapshot()->planet;
+        const double epR = g.Surface()->Planet().radiusMeters;
+        const auto &epHalo = epPlan->Region("halo_07");
+        const auto &epN0 = epPlan->Region("n0_outskirts");
+
+        // Halo East Loss Zone (108m x 112m centered at {104, 12})
+        const auto haloVoid = G::FromLocal(epHalo.frame, {104., 12., 0.}, epR);
+        assert(arc.PointInLossZone(*epPlan, haloVoid, 0.));
+        assert(g.Surface()->ContentBlocked(haloVoid, 0.5));
+        assert(!g.Surface()->LandingClear(haloVoid, 6.));
+        auto lowAirHalo = haloVoid;
+        lowAirHalo.altitudeMeters = epPlan->terrain.Sample(haloVoid).elevationMeters + 15.;
+        assert(!g.Surface()->AirClear(lowAirHalo, 4., 2.5));
+        auto highAirHalo = haloVoid;
+        highAirHalo.altitudeMeters = epPlan->terrain.Sample(haloVoid).elevationMeters + 65.;
+        assert(g.Surface()->AirClear(highAirHalo, 4., 2.5));
+
+        // N-0 Outskirts Loss Zone (r=62m centered +66m E of access)
+        const auto n0Frame = G::Frame(epN0.access.position);
+        const auto n0Void = G::FromLocal(n0Frame, {66., 0., 0.}, epR);
+        assert(arc.PointInLossZone(*epPlan, n0Void, 0.));
+        assert(g.Surface()->ContentBlocked(n0Void, 0.5));
+        assert(!g.Surface()->LandingClear(n0Void, 6.));
+
+        // Safe perimeter point outside Halo East Loss Zone is allowed
+        const auto safePt = G::FromLocal(epHalo.frame, {24., 7., 0.}, epR);
+        assert(!arc.PointInLossZone(*epPlan, safePt, 0.));
+    }
+
+    g.Reset();
+}
+
 int main(int argc, char **argv)
 try
 {
+    if (argc > 1 && std::string(argv[1]) == "--stage3-verify")
+    {
+        TestStage3Verification();
+        std::cout << "Stage 3 verification (underpass/overpass physics, outdoor Acts 2-3, guidance priority, loss zone) passed.\n";
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--procedural-city")
     {
         TestProceduralCityPatrolsAndAccess();

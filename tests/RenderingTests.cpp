@@ -1970,6 +1970,138 @@ void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
     }
     g.Reset();
 }
+void CaptureStage3Visuals(const std::filesystem::path &output)
+{
+    using G = world::SurfaceGeometry;
+    auto &g = Game::Get();
+    auto waitReady = [&]() {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (g.Surface() && !g.Surface()->Ready() && std::chrono::steady_clock::now() < deadline)
+        {
+            g.Update(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(g.Surface() && g.Surface()->Ready());
+    };
+    auto waitDetailed = [&](const world::SurfacePoint &pt) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (!g.Surface()->Stream().Detailed(pt, 56.) && std::chrono::steady_clock::now() < deadline)
+        {
+            g.Update(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(g.Surface()->Stream().Detailed(pt, 56.));
+    };
+    auto snap = [&](const std::string &name) {
+        auto &w = g.GetState();
+        w.cameraPosition = {};
+        w.animationTimeSeconds = 2.5f;
+        Begin();
+        game::SceneManager::Get(game::SceneKind::Planet).Draw();
+        GameRenderer::Get().Backend().EndScene(2.5f);
+        assert(glGetError() == GL_NO_ERROR);
+        Save(output / name);
+    };
+
+    // 1) Overpass flush ramp join + 2) Underpass covered tunnel portal
+    assert(g.EnterTestStage(TestStage::SurfaceSurvey));
+    waitReady();
+    const auto plan = g.Surface()->Stream().Snapshot()->planet;
+    const double radius = g.Surface()->Planet().radiusMeters;
+    std::optional<world::SurfaceStreet> elevatedRampSt, elevatedSpanSt, underpassRampSt;
+    for (const auto &reg : plan->regions)
+    {
+        if (reg.definition.kind != world::RegionKind::Settlement)
+        {
+            continue;
+        }
+        for (const auto &key : world::ContentLayout::Near(*plan, reg.center.position, 680.))
+        {
+            if (plan->regions[key.region].definition.id != reg.definition.id)
+            {
+                continue;
+            }
+            for (const auto &st : world::ContentLayout::Generate(*plan, key).streets)
+            {
+                if (st.points.size() < 2)
+                {
+                    continue;
+                }
+                if (!elevatedRampSt && st.kind == world::StreetKind::ElevatedRamp)
+                {
+                    elevatedRampSt = st;
+                }
+                else if (!elevatedSpanSt && st.kind == world::StreetKind::Elevated)
+                {
+                    elevatedSpanSt = st;
+                }
+                else if (!underpassRampSt && st.kind == world::StreetKind::UnderpassRamp)
+                {
+                    underpassRampSt = st;
+                }
+            }
+        }
+        if (elevatedRampSt && elevatedSpanSt && underpassRampSt)
+        {
+            break;
+        }
+    }
+    auto snapAtStreet = [&](const world::SurfaceStreet &st, double frac, double sideOffset, const std::string &name) {
+        const auto &a = st.points.front();
+        const auto &b = st.points.back();
+        const auto f = G::Frame(a);
+        const auto loc = G::ToLocal(f, b, radius);
+        const double len = std::hypot(loc.x, loc.y);
+        const double rx = len > 1e-6 ? -loc.y / len : 0.;
+        const double ry = len > 1e-6 ? loc.x / len : 1.;
+        const auto standPt = G::FromLocal(f, {loc.x * frac + rx * sideOffset, loc.y * frac + ry * sideOffset, 0.}, radius);
+        const auto lookPt = G::FromLocal(f, {loc.x * frac, loc.y * frac, 0.}, radius);
+        assert(g.RelocateSurfaceSurvey(standPt));
+        waitDetailed(lookPt);
+        const auto delta = g.Surface()->Local(lookPt);
+        auto &w = g.GetState();
+        w.cameraPosition = {float(delta.x * .5), float(delta.y * .5)};
+        w.animationTimeSeconds = 2.5f;
+        Begin();
+        game::SceneManager::Get(game::SceneKind::Planet).Draw();
+        GameRenderer::Get().Backend().EndScene(2.5f);
+        assert(glGetError() == GL_NO_ERROR);
+        Save(output / name);
+    };
+    if (elevatedRampSt)
+    {
+        snapAtStreet(*elevatedRampSt, 0.20, 14.0, "stage3-overpass-join.bmp");
+    }
+    if (elevatedSpanSt)
+    {
+        snapAtStreet(*elevatedSpanSt, 0.50, 14.0, "stage3-overpass-span.bmp");
+    }
+    if (underpassRampSt)
+    {
+        snapAtStreet(*underpassRampSt, 0.25, 14.0, "stage3-underpass-entry.bmp");
+        snapAtStreet(*underpassRampSt, 0.55, 14.0, "stage3-underpass-portal.bmp");
+    }
+
+    // 3) Act 2 Waterway mounted live on N-0 open world
+    assert(g.EnterTestStage(TestStage::ActTwoWaterway));
+    waitReady();
+    waitDetailed(g.Surface()->Pose().origin);
+    g.Update(0.05f);
+    snap("stage3-outdoor-waterway.bmp");
+
+    // 4) Post-Act-4 Halo East Loss Zone ("소실 구역")
+    assert(g.EnterTestStage(TestStage::EpilogueRecovery));
+    waitReady();
+    const auto epPlan = g.Surface()->Stream().Snapshot()->planet;
+    const auto &epHalo = epPlan->Region("halo_07");
+    const auto lossRim = G::FromLocal(epHalo.frame, {46., 8., 0.}, g.Surface()->Planet().radiusMeters);
+    assert(g.RelocateSurfaceSurvey(lossRim));
+    waitDetailed(lossRim);
+    g.Update(0.05f);
+    snap("stage3-loss-zone.bmp");
+
+    g.Reset();
+}
 void CaptureAircraftThrusters(const std::filesystem::path &output)
 {
     Game::Get().Reset();
@@ -3298,6 +3430,17 @@ int main(int argc, char **argv)
         CaptureDeliveredUi(output);
         GameRenderer::Get().Shutdown();
         std::cout << "Dialogue visual checks passed.\n";
+        return 0;
+    }
+    if (argc > 2 && std::string(argv[1]) == "--stage3-render")
+    {
+        OffscreenContext context;
+        GameRenderer::Get().Initialize();
+        const std::filesystem::path output = argv[2];
+        std::filesystem::create_directories(output);
+        CaptureStage3Visuals(output);
+        GameRenderer::Get().Shutdown();
+        std::cout << "Stage 3 visual captures completed.\n";
         return 0;
     }
     if (argc > 2 && std::string(argv[1]) == "--surface-signals")

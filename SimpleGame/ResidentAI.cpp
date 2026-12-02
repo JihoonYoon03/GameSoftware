@@ -5,6 +5,7 @@
 #include "Civic.h"
 #include "Level.h"
 #include "Overworld.h"
+#include "StoryArc.h"
 #include "TransitLayout.h"
 #include "Profiler.h"
 #include <algorithm>
@@ -120,6 +121,11 @@ std::uint64_t CityResidents::NavigationFingerprint() const
 }
 bool CityResidents::CanWalkSegment(const GameState &world, Vector2 from, Vector2 to)
 {
+    if (story::StoryArc::Get().LegacyHaloPointInLossZone(from, .5f) ||
+        story::StoryArc::Get().LegacyHaloPointInLossZone(to, .5f))
+    {
+        return false;
+    }
     return WalkSegment(world, from, to, true);
 }
 void CityResidents::Build(const GameState &world)

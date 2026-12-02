@@ -2971,6 +2971,8 @@ void Renderer::SetPresentationViewport()
 }
 void Renderer::BeginScene(int width, int height)
 {
+    width = (std::max)(1, width);
+    height = (std::max)(1, height);
     m_meshes->statistics = {};
     m_meshes->pointLights.clear();
     m_meshes->projIsoY = tutorial::WorldCamera::IsoYScale();
@@ -3044,7 +3046,7 @@ int Renderer::GetAntialiasingSamples() const
 }
 void Renderer::ResolveScene()
 {
-    if (m_msaaSamples <= 0 || m_meshes->activeFbo != m_msaaFramebuffer)
+    if (m_msaaSamples <= 0 || m_meshes->activeFbo != m_msaaFramebuffer || m_renderWidth <= 0 || m_renderHeight <= 0)
     {
         return;
     }

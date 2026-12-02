@@ -2381,6 +2381,9 @@ void Prepare(PendingLoad &load)
         generator = generator.WithCityCores(PlanetCities::Describe(c.game));
     }
     load.session = std::make_unique<world::SurfaceSession>(c.planet, c.pose.origin);
+    load.session->SetExclusionZone([](const world::GeneratedPlanet &pm, const world::SurfacePoint &pt, double margin) {
+        return story::StoryArc::Get().PointInLossZone(pm, pt, margin);
+    });
     load.session->Start(std::move(generator));
 }
 void CarryTraveler(const Checkpoint &source, Checkpoint &target)
@@ -2893,7 +2896,7 @@ void SaveSystem::Update()
         g.state.StopMotion();
         g.state.cameraPosition = g.state.playerPosition;
         g.state.surfaceCameraHeight =
-            (!g.IsSurfaceMine() && !g.state.IsInsideAny() && !story::StoryArc::Get().IsActive())
+            (!g.IsSurfaceMine() && !g.state.IsInsideAny() && !story::StoryArc::Get().IsStandaloneInteriorActive())
                 ? float(g.surface->Local(g.surface->Pose().origin).z / 2)
                 : 0;
         g.state.bikeSafePoseValid = false;

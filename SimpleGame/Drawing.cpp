@@ -36,6 +36,20 @@ void Drawing::DrawPolygon(std::initializer_list<Vector2> vertices, ColorRGBA col
     }
     renderqueue::End();
 }
+void Drawing::DrawPolygon(const std::vector<Vector2> &vertices, ColorRGBA color)
+{
+    if (vertices.size() < 3)
+    {
+        return;
+    }
+    SetColor(color);
+    renderqueue::Begin(GL_POLYGON);
+    for (const auto &vertex : vertices)
+    {
+        renderqueue::Vertex(vertex.x, vertex.y);
+    }
+    renderqueue::End();
+}
 void Drawing::DrawLine(Vector2 start, Vector2 end, ColorRGBA color, float lineWidth)
 {
     SetColor(color);

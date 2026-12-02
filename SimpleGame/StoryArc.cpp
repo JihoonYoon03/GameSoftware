@@ -122,6 +122,480 @@ bool StoryArc::IsPostActOneArcActive() const
     return IsActTwoUnlocked() && !state.nereusSignalReceived;
 }
 
+bool StoryArc::IsStandaloneInteriorActive() const
+{
+    if (!IsActive())
+    {
+        return false;
+    }
+    return !IsOutdoorZone(state.activeZone) || !Game::Get().GetState().surfaceExploration;
+}
+
+bool StoryArc::IsOutdoorSurfaceActive() const
+{
+    return IsActive() && IsOutdoorZone(state.activeZone) && Game::Get().GetState().surfaceExploration;
+}
+
+OperationZone StoryArc::ExpectedOutdoorZone() const
+{
+    if (!IsActTwoUnlocked() || state.sectorLossTriggered || state.chapter4Complete)
+    {
+        return OperationZone::None;
+    }
+    if (!state.chapter2Reported && !state.chapter3Committed)
+    {
+        return OperationZone::Waterway;
+    }
+    if (state.chapter3Committed && !state.cutoffEchoTriggered)
+    {
+        return OperationZone::CutoffFacility;
+    }
+    if (state.cutoffEchoTriggered && !state.haloEvacuationComplete)
+    {
+        return OperationZone::HaloEvacuation;
+    }
+    if (state.haloEvacuationComplete && !state.allSurvivorsReceived)
+    {
+        return OperationZone::OuterControl;
+    }
+    return OperationZone::None;
+}
+
+namespace
+{
+struct OutdoorAnchor
+{
+    world::TangentFrame frame;
+    Vector2 zoneOrigin = {6.5f, 22.f};
+    double offsetEastMeters = 14.0;
+    double offsetNorthMeters = 0.0;
+    double radiusMeters = 0.0;
+};
+
+std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
+{
+    auto &g = Game::Get();
+    if (!g.GetState().surfaceExploration || !g.Surface() || !g.Surface()->Ready())
+    {
+        return std::nullopt;
+    }
+    const auto snap = g.Surface()->Stream().Snapshot();
+    if (!snap || !snap->planet)
+    {
+        return std::nullopt;
+    }
+    const auto &planet = *snap->planet;
+    const double R = g.Surface()->Planet().radiusMeters;
+    auto findReg = [&](const char *id) -> const world::GeneratedRegion * {
+        for (const auto &reg : planet.regions)
+        {
+            if (reg.definition.id == id && reg.center.space == world::SpaceKind::Surface)
+            {
+                return &reg;
+            }
+        }
+        return nullptr;
+    };
+    if (zone == OperationZone::HaloEvacuation)
+    {
+        const auto *halo = findReg("halo_07");
+        if (!halo)
+        {
+            return std::nullopt;
+        }
+        return OutdoorAnchor{halo->frame, {9.f, 22.f}, 10.0, 12.0, R};
+    }
+    const auto *n0 = findReg("n0_outskirts");
+    if (!n0)
+    {
+        return std::nullopt;
+    }
+    Vector2 origin{6.5f, 22.f};
+    if (zone == OperationZone::CutoffFacility)
+    {
+        origin = {6.f, 21.f};
+    }
+    else if (zone == OperationZone::OuterControl)
+    {
+        origin = {8.f, 16.f};
+    }
+    return OutdoorAnchor{world::SurfaceGeometry::Frame(n0->access.position), origin, 14.0, 0.0, R};
+}
+
+bool gObservingStorySurface = false;
+
+void ObserveStorySurface(const std::function<void()> &op)
+{
+    if (gObservingStorySurface)
+    {
+        op();
+        return;
+    }
+    auto &g = Game::Get();
+    auto &w = g.GetState();
+    auto &arc = StoryArc::Get();
+    if (!arc.IsOutdoorSurfaceActive() || !g.Surface() || !g.Surface()->Ready())
+    {
+        return;
+    }
+    const auto anchor = ResolveOutdoorAnchor(arc.State().activeZone);
+    if (!anchor)
+    {
+        return;
+    }
+    const auto &session = *g.Surface();
+    struct Restore
+    {
+        GameState &w;
+        bool &flag;
+        Vector2 player, camera, cursor;
+        float yaw, camHeight;
+        ~Restore()
+        {
+            w.playerPosition = player;
+            w.cameraPosition = camera;
+            w.cursorPosition = cursor;
+            w.facingYaw = yaw;
+            w.surfaceCameraHeight = camHeight;
+            flag = false;
+        }
+    } restore{w, gObservingStorySurface, w.playerPosition, w.cameraPosition, w.cursorPosition,
+              w.facingYaw, w.surfaceCameraHeight};
+    const auto localZone = arc.SurfaceLocalFrom(session.Pose().origin, arc.State().activeZone);
+    if (!localZone)
+    {
+        return;
+    }
+    const auto facingDir = world::SurfaceGeometry::TransformDirection(
+        {std::cos(w.facingYaw), std::sin(w.facingYaw), 0.}, session.Origin(), anchor->frame);
+    w.playerPosition = *localZone;
+    w.cameraPosition = *localZone;
+    w.surfaceCameraHeight = 0.f;
+    w.facingYaw = float(std::atan2(facingDir.y, facingDir.x));
+    gObservingStorySurface = true;
+    op();
+}
+} // namespace
+
+std::optional<world::SurfacePoint> StoryArc::SurfacePointFor(Vector2 zonePos, OperationZone zone) const
+{
+    const OperationZone targetZone = zone == OperationZone::None ? state.activeZone : zone;
+    if (!IsOutdoorZone(targetZone))
+    {
+        return std::nullopt;
+    }
+    const auto anchor = ResolveOutdoorAnchor(targetZone);
+    if (!anchor)
+    {
+        return std::nullopt;
+    }
+    const double eastM = anchor->offsetEastMeters + double(zonePos.x - anchor->zoneOrigin.x) * 2.0;
+    const double northM = anchor->offsetNorthMeters + double(zonePos.y - anchor->zoneOrigin.y) * 2.0;
+    auto pt = world::SurfaceGeometry::FromLocal(anchor->frame, {eastM, northM, 0.}, anchor->radiusMeters);
+    if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
+    {
+        pt.altitudeMeters = (std::max)(world::PlanetTerrain::SeaLevelMeters, surf->Stream().Contact(pt).heightMeters);
+    }
+    return pt;
+}
+
+std::optional<Vector2> StoryArc::SurfaceLocalFrom(const world::SurfacePoint &pt, OperationZone zone) const
+{
+    const OperationZone targetZone = zone == OperationZone::None ? state.activeZone : zone;
+    if (!IsOutdoorZone(targetZone))
+    {
+        return std::nullopt;
+    }
+    const auto anchor = ResolveOutdoorAnchor(targetZone);
+    if (!anchor)
+    {
+        return std::nullopt;
+    }
+    const auto loc = world::SurfaceGeometry::ToLocal(anchor->frame, pt, anchor->radiusMeters);
+    return Vector2{anchor->zoneOrigin.x + float((loc.x - anchor->offsetEastMeters) * 0.5),
+                   anchor->zoneOrigin.y + float((loc.y - anchor->offsetNorthMeters) * 0.5)};
+}
+
+std::optional<world::SurfacePoint> StoryArc::NextOutdoorObjectivePoint() const
+{
+    const OperationZone expected = IsOutdoorSurfaceActive() ? state.activeZone : ExpectedOutdoorZone();
+    if (!IsOutdoorZone(expected))
+    {
+        return std::nullopt;
+    }
+    if (IsOutdoorSurfaceActive() && state.activeZone == expected)
+    {
+        for (const auto &n : state.nodes)
+        {
+            if (n.visible && !n.completed && n.kind != OpNodeKind::ReturnGate)
+            {
+                return SurfacePointFor(n.position, expected);
+            }
+        }
+        for (const auto &n : state.nodes)
+        {
+            if (n.visible && n.kind == OpNodeKind::ReturnGate)
+            {
+                return SurfacePointFor(n.position, expected);
+            }
+        }
+    }
+    const auto anchor = ResolveOutdoorAnchor(expected);
+    if (!anchor)
+    {
+        return std::nullopt;
+    }
+    return SurfacePointFor(anchor->zoneOrigin, expected);
+}
+
+void StoryArc::RefreshSurfaceOperation()
+{
+    auto &g = Game::Get();
+    const auto &w = g.GetState();
+    if (!w.surfaceExploration || !g.IsStoryWorld() || !g.Surface() || !g.Surface()->Ready() ||
+        IsStandaloneInteriorActive() || g.IsSurfaceMine() || w.IsInsideAny())
+    {
+        return;
+    }
+    const OperationZone expected = ExpectedOutdoorZone();
+    if (expected == OperationZone::None)
+    {
+        if (IsOutdoorSurfaceActive())
+        {
+            state.activeZone = OperationZone::None;
+            state.bullets.clear();
+            state.tracers.clear();
+        }
+        return;
+    }
+    const auto anchorPt = SurfacePointFor(
+        expected == OperationZone::CutoffFacility   ? Vector2{24.f, 21.f}
+        : expected == OperationZone::HaloEvacuation ? Vector2{26.f, 22.f}
+        : expected == OperationZone::OuterControl   ? Vector2{20.f, 16.f}
+                                                    : Vector2{24.f, 22.f},
+        expected);
+    if (!anchorPt)
+    {
+        return;
+    }
+    const double dist = world::SurfaceGeometry::Distance(
+        g.Surface()->Planet().radiusMeters, g.Surface()->Pose().origin, *anchorPt);
+    if (dist <= 185.0)
+    {
+        if (state.activeZone != expected)
+        {
+            state.activeZone = expected;
+            state.resumeZone = expected;
+            RebuildActiveZone();
+        }
+    }
+    else if (dist >= 245.0 && IsOutdoorSurfaceActive())
+    {
+        state.activeZone = OperationZone::None;
+        state.bullets.clear();
+        state.tracers.clear();
+    }
+}
+
+void StoryArc::UpdateSurface(float dt)
+{
+    if (!IsOutdoorSurfaceActive() || Game::Get().GetState().aircraft.mounted)
+    {
+        return;
+    }
+    ObserveStorySurface([&] { Update(dt); });
+}
+
+bool StoryArc::InteractSurface()
+{
+    if (!IsOutdoorSurfaceActive())
+    {
+        return false;
+    }
+    bool handled = false;
+    ObserveStorySurface([&] { handled = Interact(); });
+    return handled;
+}
+
+bool StoryArc::TriggerSurfaceScanner()
+{
+    if (!IsOutdoorSurfaceActive())
+    {
+        return false;
+    }
+    bool handled = false;
+    ObserveStorySurface([&] { handled = TriggerScanner(); });
+    return handled;
+}
+
+bool StoryArc::SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering) const
+{
+    if (!IsOutdoorSurfaceActive())
+    {
+        return false;
+    }
+    auto *surf = Game::Get().Surface();
+    if (!surf || !surf->Ready())
+    {
+        return false;
+    }
+    const auto worldPt = surf->PointAt(surfaceLocalPos.x * 2., surfaceLocalPos.y * 2.);
+    const auto zonePos = SurfaceLocalFrom(worldPt, state.activeZone);
+    if (!zonePos)
+    {
+        return false;
+    }
+    const float radius = hovering ? .55f : .32f;
+    for (const auto &obs : state.obstacles)
+    {
+        if (CircleIntersectsRect(*zonePos, radius, obs.min, obs.max))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool StoryArc::TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool playerOwned)
+{
+    if (!IsOutdoorSurfaceActive() || !playerOwned)
+    {
+        return false;
+    }
+    auto *surf = Game::Get().Surface();
+    if (!surf || !surf->Ready())
+    {
+        return false;
+    }
+    const auto worldPt = surf->PointAt(surfaceLocalPos.x * 2., surfaceLocalPos.y * 2.);
+    const auto zonePos = SurfaceLocalFrom(worldPt, state.activeZone);
+    if (!zonePos)
+    {
+        return false;
+    }
+    for (auto &e : state.enemies)
+    {
+        if (!e.active || e.health <= 0)
+        {
+            continue;
+        }
+        if (Game::Distance(*zonePos, e.position) <= e.radius + .42f)
+        {
+            DamageEnemy(e, damage, *zonePos);
+            return true;
+        }
+    }
+    return false;
+}
+
+const OpNode *StoryArc::SurfaceNearbyNode(float maxDistance) const
+{
+    if (!IsOutdoorSurfaceActive())
+    {
+        return nullptr;
+    }
+    auto *surf = Game::Get().Surface();
+    if (!surf || !surf->Ready())
+    {
+        return nullptr;
+    }
+    const auto zonePos = SurfaceLocalFrom(surf->Pose().origin, state.activeZone);
+    if (!zonePos)
+    {
+        return nullptr;
+    }
+    return NearbyNode(*zonePos, maxDistance);
+}
+
+std::string StoryArc::SurfaceNearbyLabel() const
+{
+    const auto *n = SurfaceNearbyNode(2.8f);
+    return n ? n->label : std::string();
+}
+
+bool StoryArc::PointInLossZone(const world::GeneratedPlanet &plan, const world::SurfacePoint &pt,
+                               double paddingMeters) const
+{
+    if (!state.sectorLossTriggered)
+    {
+        return false;
+    }
+    const double R = plan.terrain.Planet().radiusMeters;
+    for (const auto &reg : plan.regions)
+    {
+        if (reg.center.space != world::SpaceKind::Surface)
+        {
+            continue;
+        }
+        if (reg.definition.id == "halo_07")
+        {
+            if (world::SurfaceGeometry::Distance(R, pt, reg.center.position) <= 220.0 + paddingMeters)
+            {
+                const auto loc = world::SurfaceGeometry::ToLocal(reg.frame, pt, R);
+                // Enlarged Halo East Void Zone ("소실 구역"): 108m x 112m sheared eastern district
+                // cleanly east of x = 50m (legacy x = 25) so central plaza/Home/Clinic/Workshop remain safe.
+                if (loc.x >= 50.0 - paddingMeters && loc.x <= 158.0 + paddingMeters &&
+                    loc.y >= -44.0 - paddingMeters && loc.y <= 68.0 + paddingMeters)
+                {
+                    return true;
+                }
+            }
+        }
+        else if (reg.definition.id == "n0_outskirts")
+        {
+            if (world::SurfaceGeometry::Distance(R, pt, reg.access.position) <= 180.0 + paddingMeters)
+            {
+                const auto f = world::SurfaceGeometry::Frame(reg.access.position);
+                const auto loc = world::SurfaceGeometry::ToLocal(f, pt, R);
+                // Enlarged N-0 Outskirts Void Chasm centered directly over Acts 2-4 Outdoor Ops (+66m E, r=62m),
+                // leaving the western landing pad (-15m, +6m) intact on the perimeter observation rim.
+                if (std::hypot(loc.x - 66.0, loc.y) <= 62.0 + paddingMeters)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool StoryArc::LegacyHaloPointInLossZone(Vector2 legacyPos, float paddingUnits) const
+{
+    if (!state.sectorLossTriggered)
+    {
+        return false;
+    }
+    return legacyPos.x >= 25.f - paddingUnits && legacyPos.x <= 79.f + paddingUnits &&
+           legacyPos.y >= -22.f - paddingUnits && legacyPos.y <= 34.f + paddingUnits;
+}
+
+std::optional<world::SurfacePoint> StoryArc::SafePerimeterPoint(const world::GeneratedPlanet &plan,
+                                                                const world::SurfacePoint &pt) const
+{
+    if (!state.sectorLossTriggered)
+    {
+        return std::nullopt;
+    }
+    const double R = plan.terrain.Planet().radiusMeters;
+    for (const auto &reg : plan.regions)
+    {
+        if (reg.center.space != world::SpaceKind::Surface)
+        {
+            continue;
+        }
+        if (reg.definition.id == "halo_07" && world::SurfaceGeometry::Distance(R, pt, reg.center.position) <= 240.0)
+        {
+            return world::SurfaceGeometry::FromLocal(reg.frame, {44.0, 14.0, 0.}, R);
+        }
+        if (reg.definition.id == "n0_outskirts" && world::SurfaceGeometry::Distance(R, pt, reg.access.position) <= 200.0)
+        {
+            const auto f = world::SurfaceGeometry::Frame(reg.access.position);
+            return world::SurfaceGeometry::FromLocal(f, {-12.0, 4.0, 0.}, R);
+        }
+    }
+    return std::nullopt;
+}
+
 const char *StoryArc::CityPhaseKey(CityPhase phase)
 {
     switch (phase)
@@ -267,8 +741,10 @@ bool StoryArc::HasNearbyHostiles(Vector2 position, float range) const
 
 bool StoryArc::IsPositionBlocked(Vector2 position, float radius) const
 {
-    if (position.x < 1.2f + radius || position.x > state.worldSize.x - 1.2f - radius ||
-        position.y < 1.2f + radius || position.y > state.worldSize.y - 1.2f - radius)
+    // Open-world outdoor operations do not lock the player inside an invisible rectangular wall.
+    if (!IsOutdoorSurfaceActive() &&
+        (position.x < 1.2f + radius || position.x > state.worldSize.x - 1.2f - radius ||
+         position.y < 1.2f + radius || position.y > state.worldSize.y - 1.2f - radius))
     {
         return true;
     }
@@ -357,12 +833,40 @@ bool StoryArc::EnterZone(OperationZone zone)
     {
         return false;
     }
-    auto &w = Game::Get().GetState();
+    auto &g = Game::Get();
+    auto &w = g.GetState();
     game::GameLevels::Mine().GetState().active = false;
     game::GameLevels::Chapter().GetState().active = false;
     w.isInsideHome = false;
     w.isInObservatory = false;
     w.facilityInterior.Clear();
+    w.guidanceOverrideTarget.reset();
+    w.guidanceLabel.clear();
+
+    // Outdoor Acts 2-3 mount directly onto the open-world SurfaceSession (no portal dungeon box!).
+    if (w.surfaceExploration && IsOutdoorZone(zone) && g.Surface() && g.Surface()->Ready())
+    {
+        state.activeZone = zone;
+        state.resumeZone = zone;
+        state.muzzleFlash = 0.f;
+        state.meleeSeconds = 0.f;
+        RebuildActiveZone();
+        if (auto spawn = SurfacePointFor(state.playerStart, zone))
+        {
+            const double dist = world::SurfaceGeometry::Distance(
+                g.Surface()->Planet().radiusMeters, g.Surface()->Pose().origin, *spawn);
+            if (dist > 36.0)
+            {
+                w.isBikeMounted = false;
+                w.car.mounted = false;
+                w.aircraft.mounted = false;
+                w.StopMotion();
+                g.RelocateSurfaceSurvey(*spawn);
+            }
+        }
+        return true;
+    }
+
     w.isBikeMounted = false;
     w.car.mounted = false;
     w.aircraft.mounted = false;
@@ -430,9 +934,13 @@ void StoryArc::BuildWaterwayZone()
     state.obstacles = {
         {{12.f, 16.5f}, {14.5f, 19.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
         {{12.f, 24.5f}, {14.5f, 27.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
+        {{21.f, 18.8f}, {23.2f, 20.6f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
+        {{21.f, 23.4f}, {23.2f, 25.2f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
         {{22.f, 4.f}, {33.f, 6.2f}, 3.6f, {.26f, .30f, .35f}, {.92f, .64f, .30f}, true},
         {{22.f, 13.5f}, {26.5f, 15.2f}, 3.2f, {.26f, .30f, .35f}, {.92f, .64f, .30f}, true},
         {{22.f, 36.f}, {33.f, 38.2f}, 2.4f, {.25f, .29f, .32f}, {.76f, .64f, .44f}, true},
+        {{32.5f, 17.5f}, {34.8f, 19.6f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
+        {{32.5f, 24.4f}, {34.8f, 26.5f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
         {{38.f, 14.5f}, {48.f, 16.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{38.f, 27.5f}, {48.f, 29.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{46.5f, 16.5f}, {48.5f, 27.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
@@ -471,20 +979,29 @@ void StoryArc::BuildWaterwayZone()
                            {.32f, .92f, 1.f, 1.f}, state.veilHypothesisFound && state.observatoryDocsFound, true});
 
     int eid = 1;
+    if (!state.surveyStationInvestigated && !state.oldCampInvestigated)
+    {
+        // Central culvert patrol guarding the ford crossing
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {25.5f, 20.0f}, {25.5f, 20.0f}, 3.14f, .45f, 64, 64});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {26.5f, 24.5f}, {26.5f, 24.5f}, 3.14f, .48f, 72, 72});
+    }
     if (!state.surveyStationInvestigated)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {25.5f, 10.5f}, {25.5f, 10.5f}, 3.1f, .45f, 55, 55});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {31.5f, 11.5f}, {31.5f, 11.5f}, 3.1f, .45f, 55, 55});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {25.5f, 10.5f}, {25.5f, 10.5f}, 3.1f, .45f, 66, 66});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {31.5f, 11.5f}, {31.5f, 11.5f}, 3.1f, .45f, 66, 66});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {28.5f, 12.2f}, {28.5f, 12.2f}, 2.9f, .48f, 84, 84});
     }
     if (!state.oldCampInvestigated)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {25.0f, 31.5f}, {25.0f, 31.5f}, 2.8f, .48f, 65, 65});
-        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {31.0f, 34.0f}, {31.0f, 34.0f}, 2.8f, .48f, 65, 65});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {25.0f, 31.5f}, {25.0f, 31.5f}, 2.8f, .48f, 76, 76});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {31.0f, 34.0f}, {31.0f, 34.0f}, 2.8f, .48f, 76, 76});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {29.0f, 29.8f}, {29.0f, 29.8f}, 2.6f, .50f, 84, 84});
     }
     if (!state.veilHypothesisFound)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {40.0f, 19.5f}, {40.0f, 19.5f}, 3.14f, .46f, 65, 65});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {41.5f, 24.5f}, {41.5f, 24.5f}, 3.14f, .48f, 78, 78});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {40.0f, 19.5f}, {40.0f, 19.5f}, 3.14f, .46f, 72, 72});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {41.5f, 24.5f}, {41.5f, 24.5f}, 3.14f, .48f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {39.5f, 22.0f}, {39.5f, 22.0f}, 3.14f, .48f, 90, 90});
     }
 }
 
@@ -496,9 +1013,16 @@ void StoryArc::BuildCutoffFacilityZone()
     state.obstacles = {
         {{15.f, 10.f}, {17.5f, 17.5f}, 3.4f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, true},
         {{15.f, 24.5f}, {17.5f, 32.f}, 3.4f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, true},
+        {{22.f, 16.5f}, {24.2f, 18.5f}, 1.7f, {.24f, .28f, .34f}, {.96f, .64f, .28f}, false},
+        {{22.f, 23.5f}, {24.2f, 25.5f}, 1.7f, {.24f, .28f, .34f}, {.96f, .64f, .28f}, false},
         {{26.f, 17.5f}, {29.5f, 24.5f}, 3.0f, {.20f, .25f, .32f}, {.34f, .86f, .96f}, true},
+        {{32.5f, 12.f}, {35.0f, 14.5f}, 1.9f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, false},
+        {{32.5f, 27.5f}, {35.0f, 30.f}, 1.9f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, false},
         {{36.f, 7.f}, {45.f, 9.2f}, 4.0f, {.18f, .22f, .29f}, {.96f, .38f, .30f}, true},
         {{36.f, 32.8f}, {45.f, 35.f}, 4.0f, {.18f, .22f, .29f}, {.96f, .38f, .30f}, true},
+    };
+    state.anomalies = {
+        {{31.5f, 21.f}, 3.2f, 0.f, false, state.cutoffRelaysDisabled >= 2},
     };
 
     state.npcs.push_back({"ria", "리아", models::CharacterType::Researcher, models::Gender::Female,
@@ -523,10 +1047,12 @@ void StoryArc::BuildCutoffFacilityZone()
     int eid = 1;
     if (!state.cutoffEchoTriggered)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {20.f, 14.5f}, {20.f, 14.5f}, 3.14f, .45f, 60, 60});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {23.f, 28.f}, {23.f, 28.f}, 3.14f, .48f, 80, 80});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {31.f, 16.5f}, {31.f, 16.5f}, 3.14f, .45f, 65, 65});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {34.f, 24.5f}, {34.f, 24.5f}, 3.14f, .48f, 85, 85});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {20.f, 14.5f}, {20.f, 14.5f}, 3.14f, .45f, 72, 72});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {23.f, 28.f}, {23.f, 28.f}, 3.14f, .48f, 94, 94});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {24.f, 12.f}, {24.f, 12.f}, 3.14f, .48f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {31.f, 16.5f}, {31.f, 16.5f}, 3.14f, .45f, 74, 74});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {34.f, 24.5f}, {34.f, 24.5f}, 3.14f, .48f, 98, 98});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 18.f}, {38.f, 18.f}, 3.14f, .45f, 74, 74});
     }
 }
 
@@ -547,6 +1073,7 @@ void StoryArc::BuildHaloEvacuationZone()
     state.anomalies = {
         {{26.f, 21.f}, 2.6f, 0.f, false, state.evacRouteSecured},
         {{33.f, 24.5f}, 2.2f, 0.f, false, state.evacSideRescueDone},
+        {{35.5f, 16.f}, 2.4f, 0.f, false, state.evacCommsConnected},
     };
 
     state.npcs.push_back({"ria", "리아", models::CharacterType::Researcher, models::Gender::Female,
@@ -590,17 +1117,19 @@ void StoryArc::BuildHaloEvacuationZone()
     int eid = 1;
     if (!state.evacRouteSecured)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {24.f, 19.5f}, {24.f, 19.5f}, 3.14f, .45f, 60, 60});
-        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {25.f, 24.5f}, {25.f, 24.5f}, 3.14f, .48f, 70, 70});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {24.f, 19.5f}, {24.f, 19.5f}, 3.14f, .45f, 70, 70});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {25.f, 24.5f}, {25.f, 24.5f}, 3.14f, .48f, 82, 82});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {27.5f, 22.f}, {27.5f, 22.f}, 3.14f, .50f, 88, 88});
     }
     if (!state.evacSideRescueDone)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {39.5f, 27.5f}, {39.5f, 27.5f}, 2.5f, .48f, 72, 72});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {39.5f, 27.5f}, {39.5f, 27.5f}, 2.5f, .48f, 82, 82});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {37.5f, 29.5f}, {37.5f, 29.5f}, 2.8f, .45f, 70, 70});
     }
     if (!state.evacCommsConnected)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 17.5f}, {38.f, 17.5f}, 3.14f, .45f, 65, 65});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {43.f, 19.5f}, {43.f, 19.5f}, 3.14f, .45f, 65, 65});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 17.5f}, {38.f, 17.5f}, 3.14f, .45f, 72, 72});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {43.f, 19.5f}, {43.f, 19.5f}, 3.14f, .48f, 92, 92});
     }
 }
 
@@ -640,6 +1169,8 @@ void StoryArc::BuildGateInteriorZone()
     state.obstacles = {
         {{14.f, 10.f}, {16.5f, 17.5f}, 4.5f, {.16f, .20f, .28f}, {.44f, .74f, 1.f}, true},
         {{14.f, 26.5f}, {16.5f, 34.f}, 4.5f, {.16f, .20f, .28f}, {.44f, .74f, 1.f}, true},
+        {{21.5f, 18.8f}, {23.6f, 20.5f}, 1.9f, {.18f, .22f, .32f}, {.58f, .72f, 1.f}, false},
+        {{21.5f, 23.5f}, {23.6f, 25.2f}, 1.9f, {.18f, .22f, .32f}, {.58f, .72f, 1.f}, false},
         {{28.f, 13.f}, {31.f, 18.5f}, 4.5f, {.16f, .20f, .28f}, {.52f, .64f, 1.f}, true},
         {{28.f, 25.5f}, {31.f, 31.f}, 4.5f, {.16f, .20f, .28f}, {.52f, .64f, 1.f}, true},
     };
@@ -691,12 +1222,14 @@ void StoryArc::BuildGateInteriorZone()
     int eid = 1;
     if (!state.missingExpeditionConfirmedAlive)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {22.f, 18.f}, {22.f, 18.f}, 3.14f, .50f, 75, 75});
-        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 26.f}, {24.f, 26.f}, 3.14f, .50f, 75, 75});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {22.f, 17.5f}, {22.f, 17.5f}, 3.14f, .50f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 26.5f}, {24.f, 26.5f}, 3.14f, .50f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {26.5f, 22.f}, {26.5f, 22.f}, 3.14f, .48f, 82, 82});
     }
     if (state.chapter3Complete && !state.allSurvivorsReceived)
     {
-        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {25.f, 22.f}, {25.f, 22.f}, 3.14f, .50f, 80, 80});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {25.f, 22.f}, {25.f, 22.f}, 3.14f, .50f, 96, 96});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {28.f, 19.5f}, {28.f, 19.5f}, 3.14f, .46f, 75, 75});
     }
 }
 
@@ -708,6 +1241,9 @@ void StoryArc::BuildGateCoreZone()
     state.obstacles = {
         {{16.f, 13.f}, {18.5f, 16.f}, 3.6f, {.18f, .23f, .30f}, {.34f, .86f, .96f}, true},
         {{16.f, 28.f}, {18.5f, 31.f}, 3.6f, {.18f, .23f, .30f}, {.34f, .86f, .96f}, true},
+        {{22.f, 19.5f}, {24.2f, 24.5f}, 1.8f, {.20f, .24f, .34f}, {.44f, .78f, 1.f}, false},
+        {{27.5f, 13.5f}, {29.5f, 15.5f}, 1.9f, {.20f, .24f, .34f}, {.96f, .56f, .32f}, false},
+        {{27.5f, 28.5f}, {29.5f, 30.5f}, 1.9f, {.20f, .24f, .34f}, {.96f, .56f, .32f}, false},
         {{32.f, 19.5f}, {36.f, 24.5f}, 4.8f, {.16f, .20f, .26f}, {.96f, .42f, .32f}, true},
     };
 
@@ -746,15 +1282,16 @@ void StoryArc::BuildGateCoreZone()
             c.position = couplingPos[i];
             c.home = couplingPos[i];
             c.radius = .72f;
-            c.health = 70;
-            c.maxHealth = 70;
+            c.health = 85;
+            c.maxHealth = 85;
             c.couplingIndex = i;
             c.active = true;
             state.enemies.push_back(c);
         }
-        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 16.f}, {24.f, 16.f}, 3.14f, .50f, 82, 82});
-        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 28.f}, {24.f, 28.f}, 3.14f, .50f, 82, 82});
-        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 14.f}, {38.f, 14.f}, 3.14f, .46f, 65, 65});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 16.f}, {24.f, 16.f}, 3.14f, .50f, 102, 102});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 28.f}, {24.f, 28.f}, 3.14f, .50f, 102, 102});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 14.f}, {38.f, 14.f}, 3.14f, .46f, 76, 76});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {38.f, 30.f}, {38.f, 30.f}, 3.14f, .46f, 76, 76});
     }
 }
 
@@ -887,7 +1424,7 @@ void StoryArc::Update(float dt)
     if (state.activeZone == OperationZone::GateCore && !state.coreStopped)
     {
         state.pulseWaveTimer += dt;
-        if (state.pulseWaveTimer >= 5.5f)
+        if (state.pulseWaveTimer >= 4.8f)
         {
             state.pulseWaveTimer = 0.f;
             state.pulseWaveRadius = 1.f;
@@ -978,8 +1515,8 @@ void StoryArc::UpdateEnemies(float dt)
         const float aim = std::atan2(w.playerPosition.y - e.position.y, w.playerPosition.x - e.position.x);
         e.yaw = aim;
         const bool meleeOnly = e.kind == OpEnemyKind::RuinStalker;
-        const float desiredDist = meleeOnly ? 0.9f : 6.2f;
-        const float moveSpeed = meleeOnly ? 2.8f : (e.kind == OpEnemyKind::VoidSentinel ? 2.1f : 2.3f);
+        const float desiredDist = meleeOnly ? 0.9f : (e.kind == OpEnemyKind::VoidSentinel ? 6.8f : 5.8f);
+        const float moveSpeed = meleeOnly ? 3.25f : (e.kind == OpEnemyKind::VoidSentinel ? 2.45f : 2.55f);
         if (dist > desiredDist)
         {
             const Vector2 before = e.position;
@@ -988,23 +1525,49 @@ void StoryArc::UpdateEnemies(float dt)
             e.position = ResolveMovement(e.position, step, e.radius);
             e.walking = Game::Distance(before, e.position) > 1e-4f;
         }
+        else if (!meleeOnly && sees)
+        {
+            // Tactical lateral strafing so ranged guards/sentinels pressure cover instead of standing static.
+            const float strafeSign = ((e.id % 2 == 0) ? 1.f : -1.f) *
+                                     (std::sin(w.animationTimeSeconds * 1.15f + float(e.id) * 1.7f) >= 0.f ? 1.f : -1.f);
+            const float strafeAng = aim + strafeSign * (kPi * .5f);
+            const Vector2 before = e.position;
+            const Vector2 step{e.position.x + std::cos(strafeAng) * (moveSpeed * .62f) * dt,
+                               e.position.y + std::sin(strafeAng) * (moveSpeed * .62f) * dt};
+            e.position = ResolveMovement(e.position, step, e.radius);
+            e.walking = Game::Distance(before, e.position) > 1e-4f;
+        }
         e.fireCooldown -= dt;
         if (meleeOnly)
         {
-            if (dist < 1.25f && e.fireCooldown <= 0.f)
+            if (dist < 1.32f && e.fireCooldown <= 0.f)
             {
-                e.fireCooldown = 1.15f;
+                e.fireCooldown = 1.05f;
                 e.attackedAt = w.animationTimeSeconds;
-                DamagePlayer(12);
+                DamagePlayer(14);
             }
         }
-        else if (sees && dist < 12.f && e.fireCooldown <= 0.f)
+        else if (sees && dist < 13.f && e.fireCooldown <= 0.f)
         {
-            e.fireCooldown = e.kind == OpEnemyKind::VoidSentinel ? 1.15f : 1.35f;
+            e.fireCooldown = e.kind == OpEnemyKind::VoidSentinel ? 1.05f : 1.22f;
             e.attackedAt = w.animationTimeSeconds;
-            const float speed = 13.f;
-            state.bullets.push_back(
-                {e.position, {std::cos(aim) * speed, std::sin(aim) * speed}, 1.3f, 9, false});
+            const float speed = e.kind == OpEnemyKind::VoidSentinel ? 16.f : 14.5f;
+            const int dmg = e.kind == OpEnemyKind::VoidSentinel ? 11 : 10;
+            if (e.kind == OpEnemyKind::VoidSentinel)
+            {
+                // Twin-shot angled void volley
+                for (float spread : {-.09f, .09f})
+                {
+                    const float a = aim + spread;
+                    state.bullets.push_back(
+                        {e.position, {std::cos(a) * speed, std::sin(a) * speed}, 1.35f, dmg, false});
+                }
+            }
+            else
+            {
+                state.bullets.push_back(
+                    {e.position, {std::cos(aim) * speed, std::sin(aim) * speed}, 1.35f, dmg, false});
+            }
         }
     }
 }
@@ -1224,6 +1787,15 @@ void StoryArc::DamageEnemy(OpEnemy &enemy, int damage, Vector2 from)
         {
             ++state.couplingsDestroyed;
             Game::Get().ShowNotice("관문 핵심 결합부 파괴 (" + std::to_string(state.couplingsDestroyed) + "/4)");
+            if (state.couplingsDestroyed == 2)
+            {
+                int nextId = int(state.enemies.size()) + 40;
+                state.enemies.push_back(
+                    {nextId++, OpEnemyKind::VoidSentinel, {28.f, 16.f}, {28.f, 16.f}, 3.14f, .50f, 96, 96});
+                state.enemies.push_back(
+                    {nextId++, OpEnemyKind::ObservatoryDrone, {28.f, 28.f}, {28.f, 28.f}, 3.14f, .46f, 74, 74});
+                Game::Get().ShowNotice("핵심 방어선 경보 — 관문 내부 수호 개체가 추가 출현했습니다!");
+            }
             CheckCouplingShutdown();
         }
         else
@@ -1533,7 +2105,7 @@ void StoryArc::TriggerSectorLossSequence()
         {{"s43_1", "카인", "현장", "경계를 넘었습니다! 두 명 다 무사합니다. 리아 씨, 이제 철수하십시오!"},
          {"s43_2", "리아", "외부 무전", "인계 끝났어, 나도 지금 나가— …잠깐, 바깥 지도가 왜 이래? 도로가—"},
          {"s43_3", "지원팀 경보", "무전",
-          "외부 제어소와 헤일로 동부 구획이 계측에서 통째로 빠졌습니다! 반복합니다, 구획 좌표 소실!"},
+          "외부 제어소와 헤일로 동부 구역이 계측에서 통째로 빠졌습니다! 반복합니다, 구역 좌표 소실!"},
          {"s43_4", "리아 · 마지막 수신", "수신 기록", "…여긴, 아직 빛이 있어."}},
         [](const std::string &) {
             Game::Get().ShowNotice("외부 안전선을 확인하고 지원팀 기록 회수 및 실종 접수를 진행하세요.");
@@ -1671,7 +2243,23 @@ bool StoryArc::Interact()
         {
             node->completed = true;
             state.cutoffRelaysDisabled = (std::min)(3, state.cutoffRelaysDisabled + 1);
-            Game::Get().ShowNotice("기동기 전력 선로 차단 (" + std::to_string(state.cutoffRelaysDisabled) + "/3)");
+            if (state.cutoffRelaysDisabled == 2)
+            {
+                for (auto &a : state.anomalies)
+                {
+                    a.stabilized = true;
+                }
+                int nextId = int(state.enemies.size()) + 30;
+                state.enemies.push_back(
+                    {nextId++, OpEnemyKind::ObservatoryGuard, {37.f, 15.f}, {37.f, 15.f}, 3.14f, .48f, 94, 94});
+                state.enemies.push_back(
+                    {nextId++, OpEnemyKind::ObservatoryDrone, {37.f, 27.f}, {37.f, 27.f}, 3.14f, .45f, 72, 72});
+                Game::Get().ShowNotice("기동기 선로 차단 (2/3) — 중앙 전기장 해제 · 관측국 증원 접근!");
+            }
+            else
+            {
+                Game::Get().ShowNotice("기동기 전력 선로 차단 (" + std::to_string(state.cutoffRelaysDisabled) + "/3)");
+            }
             RefreshNodeStates();
         }
         return true;
@@ -2402,7 +2990,7 @@ std::string StoryArc::CurrentObjectiveAction() const
     if (state.sectorLossTriggered)
     {
         return state.safetyLineChecked ? "광장의 마라에게 지원팀 기록 전달 및 실종 접수"
-                                       : "헤일로 동부 소실 구획 안전선 확인";
+                                       : "헤일로 동부 소실 구역 안전선 확인";
     }
     if (state.coreStopped)
     {

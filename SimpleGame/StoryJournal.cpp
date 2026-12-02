@@ -184,9 +184,9 @@ std::vector<InvestigationRecord> StoryJournal::Collect(const GameState &state, c
     }
     if (arc.sectorLossTriggered)
     {
-        add("act4/sector-loss", "닫힌 핵심과 사라진 구획",
-            "탐사대원 3명을 인계하고 핵심 결합부 4곳을 폐쇄해 N-0 확대를 멈췄다. 직후 외부 제어소와 헤일로 동부 구획이 잘려 나갔고, 리아는 '여긴, 아직 빛이 있어'라는 마지막 수신을 남긴 채 실종됐다.",
-            "사라진 구획과 리아가 어디로 밀려났는지, 되돌릴 길이 있는지는 아무도 답하지 못한다.");
+        add("act4/sector-loss", "닫힌 핵심과 소실 구역",
+            "탐사대원 3명을 인계하고 핵심 결합부 4곳을 폐쇄해 N-0 확대를 멈췄다. 직후 외부 제어소와 헤일로 동부 구역이 잘려 나갔고, 리아는 '여긴, 아직 빛이 있어'라는 마지막 수신을 남긴 채 실종됐다.",
+            "소실 구역과 리아가 어디로 밀려났는지, 되돌릴 길이 있는지는 아무도 답하지 못한다.");
     }
     if (arc.nereusSignalReceived)
     {
