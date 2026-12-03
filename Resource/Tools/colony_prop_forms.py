@@ -194,9 +194,9 @@ def biome(key,tier):
             sides.append([((rad+r.uniform(-.13,.13))*cos(i*tau/count)+row*.045,
                            (rad+r.uniform(-.11,.10))*sin(i*tau/count)*(.8+.14*k),z*height+r.uniform(-.045,.045))
                           for i in range(count)])
-        g.rings(sides,(STONE,ARMOR,GLASS)[k])
+        g.rings(sides,key)
         if tier<2:
-            g.profile(.34,-.27,[(.02,.34),(.22,.35),(.46,.14),(.53,.064)],(DARK,AMBER,STONE)[k],(9 if tier==0 else 6))
+            g.profile(.34,-.27,[(.02,.34),(.22,.35),(.46,.14),(.53,.064)],key,(9 if tier==0 else 6))
     elif key.startswith("prism"):
         rng=Random(111 if key.endswith('a') else 216)
         g.profile(0,0,[(0,.52),(.17,.64),(.34,.51),(.38,.22)],DARK,9 if tier<2 else 6)

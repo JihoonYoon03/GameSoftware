@@ -2,8 +2,6 @@
 #include "Scene.h"
 #include "Civic.h"
 #include "CityFacilities.h"
-#include "FacilityApproaches.h"
-#include "CityInfrastructure.h"
 #include "Drawing.h"
 #include "Hud.h"
 #include "Level.h"
@@ -313,13 +311,6 @@ class WorldView
         glMatrixMode(GL_MODELVIEW);
     }
 };
-void DrawInfrastructureGuide(Vector2 standing, Vector2 equipment, const std::string &label)
-{
-    Drawing::DrawHologramStrip(standing, equipment, .18f, {.3f, .75f, .8f}, .06f);
-    const auto screen = Drawing::WorldToScreen(standing.x, standing.y, 50);
-    Drawing::DrawLabel(screen.x + 9, screen.y - 8, label, {.5f, .85f, .9f});
-    Drawing::DrawLabel(screen.x + 9, screen.y + 12, "외부 점검 접근로", {.65f, .75f, .8f});
-}
 } // namespace
 
 // ============================================================================
@@ -1145,25 +1136,6 @@ void CityScene::DrawTrafficInfrastructure(game::Scene &scene)
                                   m.altitude);
             });
     }
-    for (const auto &group : {std::make_pair("facility/walkway/", &FacilityApproaches::Get().modules),
-                              std::make_pair("infrastructure/walkway/", &CityInfrastructure::Get().modules)})
-    {
-        for (size_t i = 0; i < group.second->size(); ++i)
-        {
-            const auto &m = (*group.second)[i];
-            if (Game::Distance(m.position, camera) > 48 + m.radius)
-            {
-                continue;
-            }
-            scene.PlaceWorldActor(
-                std::string(group.first) + std::to_string(i), m.position.x, m.position.y,
-                WorldBounds(m.position.x - m.radius, m.position.y - m.radius, m.radius * 2, m.radius * 2, 20),
-                1, 0, [m]() {
-                    Drawing::DrawProp(models::ModelLibrary::Transit(m.asset), m.position, {1, 1, 1}, {},
-                                      m.yaw, m.altitude);
-                });
-        }
-    }
     for (size_t junction = 0; junction < net.junctions.size(); ++junction)
     {
         const auto &j = net.junctions[junction];
@@ -1631,31 +1603,6 @@ void CityScene::DrawQuestMarkers(game::Scene &scene)
             0, [this, position, label, color]() { Drawing::DrawInteractionMarker(position, label, color); });
     };
     auto &game = Game::Get();
-    const CityInfrastructureSite *nearestInfrastructure = nullptr;
-    size_t infrastructureRole = 0;
-    float infrastructureDistance = 5;
-    const auto &infrastructure = CityInfrastructure::Get();
-    for (size_t i = 0; i < infrastructure.sites.size(); ++i)
-    {
-        const auto &site = infrastructure.sites[i];
-        const float distance = Game::Distance(site.standing, game.GetState().playerPosition);
-        if (site.access == InfrastructureAccess::Connected && distance < infrastructureDistance)
-        {
-            nearestInfrastructure = &site;
-            infrastructureRole = i % 3;
-            infrastructureDistance = distance;
-        }
-    }
-    if (nearestInfrastructure)
-    {
-        const auto &site = *nearestInfrastructure;
-        const auto standing = site.standing, equipment = site.equipment;
-        const std::string label = CityInfrastructure::Profiles()[site.city].roles[infrastructureRole].label;
-        scene.PlaceWorldActor(
-            "infrastructure/guide/" + site.id, standing.x, standing.y,
-            WorldBounds(standing.x, standing.y, 0, 0, 90, 240), 5, 0,
-            [standing, equipment, label]() { DrawInfrastructureGuide(standing, equipment, label); });
-    }
     if (game.IsQuestInteraction(InteractionTarget::HomeEntrance))
     {
         marker("home", kHomeDoor, "집 단말 확인", {.6f, .78f, .81f});
@@ -3139,14 +3086,25 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             const auto domBiome = chunk.vertices[a].biome;
             if (steep > .34f)
             {
-                triSurf = models::Surface::Stone;
+                triSurf = models::Surface::TerrainCliffBasalt;
             }
-            else if (domBiome == world::Biome::Desert || domBiome == world::Biome::Coast)
+            else if (domBiome == world::Biome::Coast)
+            {
+                triSurf = models::Surface::TerrainCoast;
+            }
+            else if (domBiome == world::Biome::Desert)
             {
                 triSurf = models::Surface::TerrainDunes;
             }
-            else if (domBiome == world::Biome::Rocky || domBiome == world::Biome::Alpine ||
-                     domBiome == world::Biome::Ice)
+            else if (domBiome == world::Biome::Forest)
+            {
+                triSurf = models::Surface::TerrainForest;
+            }
+            else if (domBiome == world::Biome::Ice || domBiome == world::Biome::Alpine)
+            {
+                triSurf = models::Surface::TerrainSnowIce;
+            }
+            else if (domBiome == world::Biome::Rocky)
             {
                 triSurf = models::Surface::TerrainRegolith;
             }
@@ -4026,11 +3984,38 @@ const models::Model &ResolveSurfaceStructureModel(const world::SurfaceStructure 
             return *m;
         }
     }
+    if (structure.form == F::Scenery &&
+        structure.variant == std::uint16_t(models::SceneryType::LandingPad))
+    {
+        if (const auto *m = models::ModelLibrary::ColonyV4("Public_AircraftPad_v4"))
+        {
+            return *m;
+        }
+    }
     if (structure.regionId == "frontier")
     {
         if (structure.id.find("convoy_cover") != std::string::npos)
         {
             if (const auto *m = models::ModelLibrary::ColonyV4("prop_field_barricade_v4"))
+            {
+                return *m;
+            }
+        }
+        if (structure.form == F::Rock)
+        {
+            static constexpr const char *kRubble[] = {"Frontier_RubblePile_v4_MixedStone",
+                                                      "Frontier_RubblePile_v4_ExcavatedMound",
+                                                      "Frontier_RubblePile_v4_ScatteredCut"};
+            if (const auto *m = models::ModelLibrary::ColonyV4(kRubble[h % 3]))
+            {
+                return *m;
+            }
+        }
+        if ((structure.form == F::Cargo || structure.form == F::Shelter) && (h % 2 == 0))
+        {
+            const char *frameId = ((h / 2) % 2 == 0) ? "Frontier_ConstructionFrame_v4_8x8"
+                                                     : "Frontier_ConstructionFrame_v4_12x10";
+            if (const auto *m = models::ModelLibrary::ColonyV4(frameId))
             {
                 return *m;
             }
@@ -4742,89 +4727,6 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
             }
         }
     }
-    auto drawWalkway = [&](const TransitPlacement &module, int city) {
-        const auto point = place(city, module.position);
-        if (!point)
-        {
-            return;
-        }
-        const float height = float(point->z / 2);
-        if (!frustum.Visible(
-                Drawing::WorldToScreen(float(point->x / 2), float(point->y / 2), height * WorldCamera::IsoZScale()),
-                260, 260, 220, 220))
-        {
-            return;
-        }
-        renderqueue::PushMatrix();
-        renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
-        Drawing::DrawProp(models::ModelLibrary::Transit(module.asset),
-                          {float(point->x / 2), float(point->y / 2)}, {1, 1, 1}, {},
-                          cities->Yaw(session, city, module.yaw), module.altitude);
-        renderqueue::PopMatrix();
-    };
-    const auto cityUsesLegacyRoads = [&](int city) {
-        if (!planetPtr || !planetPtr->cityCores || city < 0 || city >= Overworld::kCityCount)
-        {
-            return true;
-        }
-        const auto *core = planetPtr->cityCores->Find(Overworld::Cities()[size_t(city)].id);
-        return !(core && core->roads.empty());
-    };
-    if (cityUsesLegacyRoads(0))
-    {
-        for (const auto &module : FacilityApproaches::Get().modules)
-        {
-            drawWalkway(module, 0);
-        }
-    }
-    const auto &infrastructure = CityInfrastructure::Get();
-    for (size_t i = 0; i < infrastructure.modules.size(); ++i)
-    {
-        if (cityUsesLegacyRoads(infrastructure.moduleCities[i]))
-        {
-            drawWalkway(infrastructure.modules[i], infrastructure.moduleCities[i]);
-        }
-    }
-    const CityInfrastructureSite *nearestInfrastructure = nullptr;
-    size_t infrastructureRole = 0;
-    float infrastructureDistance = 5;
-    for (size_t i = 0; i < infrastructure.sites.size(); ++i)
-    {
-        const auto &site = infrastructure.sites[i];
-        if (site.access != InfrastructureAccess::Connected || !cityUsesLegacyRoads(site.city))
-        {
-            continue;
-        }
-        const auto point = place(site.city, site.standing);
-        if (!point)
-        {
-            continue;
-        }
-        const float distance =
-            Game::Distance({float(point->x / 2), float(point->y / 2)}, state.playerPosition);
-        if (distance < infrastructureDistance)
-        {
-            infrastructureDistance = distance;
-            nearestInfrastructure = &site;
-            infrastructureRole = i % 3;
-        }
-    }
-    if (nearestInfrastructure)
-    {
-        const auto &site = *nearestInfrastructure;
-        const auto point = place(site.city, site.standing), equipment = place(site.city, site.equipment);
-        if (point && equipment)
-        {
-            const float height = float(point->z / 2);
-            renderqueue::PushMatrix();
-            renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
-            DrawInfrastructureGuide(
-                {float(point->x / 2), float(point->y / 2)},
-                {float(equipment->x / 2), float(equipment->y / 2)},
-                CityInfrastructure::Profiles()[site.city].roles[infrastructureRole].label);
-            renderqueue::PopMatrix();
-        }
-    }
     const CityFacility *nearestFacility = nullptr;
     float facilityDistance = 5;
     for (const auto &facility : CityFacilities::All())
@@ -4851,20 +4753,9 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         if (facility.hasInterior)
         {
-            if (cityUsesLegacyRoads(0))
-            {
-                if (const auto pad = place(0, CityFacilities::StandingPoint(facility)))
-                {
-                    Drawing::DrawHologramStrip({float(pad->x / 2), float(pad->y / 2)}, local, .3f,
-                                               {.3f, .8f, .85f}, .07f);
-                }
-            }
-            else
-            {
-                const float yaw = cities->Yaw(session, 0, std::atan2(facility.outward.y, facility.outward.x));
-                const Vector2 padLocal{local.x + std::cos(yaw) * .75f, local.y + std::sin(yaw) * .75f};
-                Drawing::DrawHologramStrip(padLocal, local, .3f, {.3f, .8f, .85f}, .07f);
-            }
+            const float yaw = cities->Yaw(session, 0, std::atan2(facility.outward.y, facility.outward.x));
+            const Vector2 padLocal{local.x + std::cos(yaw) * .75f, local.y + std::sin(yaw) * .75f};
+            Drawing::DrawHologramStrip(padLocal, local, .3f, {.3f, .8f, .85f}, .07f);
         }
         if (!Game::Get().IsQuestInteraction(facility.target))
         {
@@ -5354,7 +5245,14 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         raiderPal.emission = {1.f, .38f, .16f, 1.f};
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44));
-        Drawing::DrawWorldVehicle(*p, 3.3f, 1.f, tr.vehicleType, raiderPal, tr.throttle, surface.Yaw(tr.yaw));
+        if (const auto *raiderTruck = models::ModelLibrary::ColonyV4("Raider_Transport_v4"))
+        {
+            Drawing::DrawProp(*raiderTruck, *p, {1.f, 1.f, 1.f}, raiderPal, surface.Yaw(tr.yaw));
+        }
+        else
+        {
+            Drawing::DrawWorldVehicle(*p, 3.3f, 1.f, tr.vehicleType, raiderPal, tr.throttle, surface.Yaw(tr.yaw));
+        }
         if (!tr.dismounted)
         {
             const auto lbl = Drawing::WorldToScreen(p->x, p->y, 68.f);
@@ -5410,26 +5308,61 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                                      (wp->x + wp->y) * 36.f, {});
             }
         }
-        if (const auto *gorgeRock = models::ModelLibrary::ColonyV4("prop_rock_erma_v4"))
         {
+            static constexpr const char *kRubbleNames[3] = {"Frontier_RubblePile_v4_MixedStone",
+                                                            "Frontier_RubblePile_v4_ExcavatedMound",
+                                                            "Frontier_RubblePile_v4_ScatteredCut"};
+            const models::Model *rubbleMods[3] = {
+                models::ModelLibrary::ColonyV4(kRubbleNames[0]),
+                models::ModelLibrary::ColonyV4(kRubbleNames[1]),
+                models::ModelLibrary::ColonyV4(kRubbleNames[2])};
+            const auto *fallbackRock = models::ModelLibrary::ColonyV4("prop_rock_erma_v4");
             constexpr struct
             {
                 Vector2 pos;
                 float scale;
                 float yaw;
             } kRubble[] = {
-                {{26.8f, 7.2f}, 0.65f, 0.3f},  {{27.1f, 11.4f}, 0.82f, 1.4f}, {{26.4f, 15.1f}, 0.74f, 2.2f},
-                {{29.2f, 16.2f}, 0.78f, 0.8f}, {{33.4f, 15.7f}, 0.68f, 2.7f}, {{37.8f, 16.0f}, 0.80f, 1.9f},
+                {{26.8f, 7.2f}, 0.85f, 0.3f},  {{27.1f, 11.4f}, 0.95f, 1.4f}, {{26.4f, 15.1f}, 0.90f, 2.2f},
+                {{29.2f, 16.2f}, 0.92f, 0.8f}, {{33.4f, 15.7f}, 0.88f, 2.7f}, {{37.8f, 16.0f}, 0.94f, 1.9f},
             };
-            for (const auto &rb : kRubble)
+            for (size_t ri = 0; ri < std::size(kRubble); ++ri)
             {
+                const auto &rb = kRubble[ri];
+                const auto *rm = rubbleMods[ri % 3] ? rubbleMods[ri % 3] : fallbackRock;
+                if (!rm)
+                {
+                    continue;
+                }
                 if (auto rp = surface.Project(rb.pos))
                 {
                     models::Transform3D tr;
                     tr.yaw = surface.Yaw(rb.yaw);
                     tr.position.z = height(rb.pos) + 0.02f;
-                    Drawing::DrawModel3D(*gorgeRock, Drawing::WorldToScreen(rp->x, rp->y),
-                                         {rb.scale, rb.scale, rb.scale * 0.78f}, tr, (rp->x + rp->y) * 36.f, {});
+                    Drawing::DrawModel3D(*rm, Drawing::WorldToScreen(rp->x, rp->y),
+                                         {rb.scale, rb.scale, rb.scale * 0.92f}, tr, (rp->x + rp->y) * 36.f, {});
+                }
+            }
+            if (const auto *frame8 = models::ModelLibrary::ColonyV4("Frontier_ConstructionFrame_v4_8x8"))
+            {
+                if (auto fp = surface.Project({16.5f, 6.5f}))
+                {
+                    models::Transform3D tr;
+                    tr.yaw = surface.Yaw(0.f);
+                    tr.position.z = height({16.5f, 6.5f}) + 0.02f;
+                    Drawing::DrawModel3D(*frame8, Drawing::WorldToScreen(fp->x, fp->y), {1.f, 1.f, 1.f}, tr,
+                                         (fp->x + fp->y) * 36.f, {});
+                }
+            }
+            if (const auto *frame12 = models::ModelLibrary::ColonyV4("Frontier_ConstructionFrame_v4_12x10"))
+            {
+                if (auto fp = surface.Project({19.5f, 28.5f}))
+                {
+                    models::Transform3D tr;
+                    tr.yaw = surface.Yaw(kPi * .5f);
+                    tr.position.z = height({19.5f, 28.5f}) + 0.02f;
+                    Drawing::DrawModel3D(*frame12, Drawing::WorldToScreen(fp->x, fp->y), {1.f, 1.f, 1.f}, tr,
+                                         (fp->x + fp->y) * 36.f, {});
                 }
             }
         }
@@ -5922,8 +5855,21 @@ void PlanetScene::Draw()
         const auto *mViaduct = models::ModelLibrary::Cq04b("elevated_viaduct_4lane_16m");
         const auto *mBridge = models::ModelLibrary::Cq04b("bridge_4lane_32m");
         const auto *mPlaza = models::ModelLibrary::Cq04b("plaza_tile_8m");
-        const auto *mRound1 = models::ModelLibrary::Cq04b("junc_roundabout_1lane");
-        const auto *mRound2 = models::ModelLibrary::Cq04b("junc_roundabout_2lane");
+        const auto *mRound1 = models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_1Lane")
+                                  ? models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_1Lane")
+                                  : models::ModelLibrary::Cq04b("junc_roundabout_1lane");
+        const auto *mRound2 = models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_2Lane")
+                                  ? models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_2Lane")
+                                  : models::ModelLibrary::Cq04b("junc_roundabout_2lane");
+        const auto *mUnderpassPortal =
+            models::ModelLibrary::ColonyV4(underpassCutaway ? "Underpass_Portal_v4_Cutaway" : "Underpass_Portal_v4");
+        const auto *mUnderpassWall =
+            models::ModelLibrary::ColonyV4(underpassCutaway ? "Underpass_TunnelWall_v4_Cutaway"
+                                                            : "Underpass_TunnelWall_v4");
+        const auto *mElevGirder = models::ModelLibrary::ColonyV4("Elevated_GirderPier_v4");
+        const auto *mElevParapet = models::ModelLibrary::ColonyV4("Elevated_Parapet_v4");
+        const auto *mElevRampParapet = models::ModelLibrary::ColonyV4("Elevated_Parapet_v4_RampEnd");
+        const auto *mFrontierRoadCap = models::ModelLibrary::ColonyV4("Frontier_RoadEndCap_v4");
         const auto *mCross2x2 = models::ModelLibrary::Cq04b("junc_cross_2x2");
         const auto *mCross4x2 = models::ModelLibrary::Cq04b("junc_cross_4x2");
         const auto *mCross4x4 = models::ModelLibrary::Cq04b("junc_cross_4x4");
@@ -5984,8 +5930,61 @@ void PlanetScene::Draw()
                 }
                 if (road.kind == world::StreetKind::Underpass || road.kind == world::StreetKind::UnderpassRamp)
                 {
-                    // SurfaceModel owns the full 3D sunken concrete box-culvert, retaining walls, and dark tunnel
-                    // asphalt for underpasses; skip duplicate surface road modules so there is zero Z-fighting.
+                    // Place authored Stage 4 Underpass_Portal_v4 / Underpass_TunnelWall_v4 (and Cutaway variants)
+                    // directly along the buried tunnel & portal transitions while SurfaceModel provides the floor.
+                    if (mUnderpassPortal || mUnderpassWall)
+                    {
+                        for (size_t i = 1; i < road.points.size(); ++i)
+                        {
+                            const auto &pA = road.points[i - 1];
+                            const auto &pB = road.points[i];
+                            const double gA = snapshot->planet->terrain.Sample(pA).elevationMeters;
+                            const double gB = snapshot->planet->terrain.Sample(pB).elevationMeters;
+                            const double dA = gA - pA.altitudeMeters;
+                            const double dB = gB - pB.altitudeMeters;
+                            const double midD = (dA + dB) * .5;
+                            if (midD < 2.9)
+                            {
+                                continue;
+                            }
+                            const auto pa = SurfaceProjection(pA, session->Origin(), planetRadius);
+                            const auto pb = SurfaceProjection(pB, session->Origin(), planetRadius);
+                            const float ax = float(pa.x * .5), ay = float(pa.y * .5), az = float(pa.z * .5);
+                            const float bx = float(pb.x * .5), by = float(pb.y * .5), bz = float(pb.z * .5);
+                            const float segLenW = std::hypot(bx - ax, by - ay);
+                            if (segLenW < 0.1f)
+                            {
+                                continue;
+                            }
+                            const float mx = (ax + bx) * .5f, my = (ay + by) * .5f;
+                            const float gMidZ = float(((gA + gB) * .5 - session->Origin().origin.altitudeMeters) * .5);
+                            const auto mScr = Drawing::WorldToScreen(mx, my, ((az + bz) * .5f) * WorldCamera::IsoZScale());
+                            if (!frustum.Visible(mScr, 480.f, 480.f, 380.f, 380.f))
+                            {
+                                continue;
+                            }
+                            const bool isPortalSeg = (dA < 3.6 && dB >= 3.1) || (dB < 3.6 && dA >= 3.1);
+                            const models::Model *uMod = (isPortalSeg && mUnderpassPortal) ? mUnderpassPortal : mUnderpassWall;
+                            if (!uMod || !uMod->resourceId)
+                            {
+                                continue;
+                            }
+                            const float yaw = std::atan2(by - ay, bx - ax) + ((isPortalSeg && dB < dA) ? kPi : 0.f);
+                            const auto &uRes = models::ResourceAssets::Get(uMod->resourceId);
+                            const float uSpanX = (std::max)(0.5f, uRes.maximum.x - uRes.minimum.x);
+                            const float uMidX = (uRes.minimum.x + uRes.maximum.x) * .5f;
+                            const float sX = segLenW / uSpanX;
+                            const float dxU = (bx - ax) / segLenW;
+                            const float dyU = (by - ay) / segLenW;
+                            const float ux = mx - dxU * (uMidX * sX);
+                            const float uy = my - dyU * (uMidX * sX);
+                            models::Transform3D tr;
+                            tr.yaw = yaw;
+                            tr.position.z = gMidZ;
+                            Drawing::DrawModel3D(*uMod, Drawing::WorldToScreen(ux, uy), {sX, 1.f, 1.f}, tr,
+                                                 (ux + uy) * 36.f, {});
+                        }
+                    }
                     continue;
                 }
                 const models::Model *roadMod = nullptr;
@@ -6141,6 +6140,54 @@ void PlanetScene::Draw()
                         tr.position.z = zStart;
                         Drawing::DrawModel3D(*roadMod, Drawing::WorldToScreen(pos.x, pos.y), {scaleX, scaleY, 1.f},
                                              tr, (pos.x + pos.y) * 36.f, {});
+                    }
+                    // Stage 4 authored Elevated viaduct piers/girders & parapets + Frontier road end-caps!
+                    if (road.kind == world::StreetKind::Elevated && (mElevGirder || mElevParapet))
+                    {
+                        const double gMid = snapshot->planet->terrain.Sample(pA).elevationMeters;
+                        const double elevClear = midAlt - gMid;
+                        if (elevClear > 3.5)
+                        {
+                            models::Transform3D eTr;
+                            eTr.yaw = yaw;
+                            eTr.position.z = float((gMid - session->Origin().origin.altitudeMeters) * .5);
+                            if (mElevParapet)
+                            {
+                                Drawing::DrawModel3D(*mElevParapet, Drawing::WorldToScreen(mx, my),
+                                                     {segLenW / 8.f, 1.f, 1.f}, eTr, (mx + my) * 36.f, {});
+                            }
+                            if (mElevGirder && (i % 2 == 1))
+                            {
+                                Drawing::DrawModel3D(*mElevGirder, Drawing::WorldToScreen(mx, my),
+                                                     {1.f, 1.f, 1.f}, eTr, (mx + my) * 36.f, {});
+                            }
+                        }
+                    }
+                    else if (road.kind == world::StreetKind::ElevatedRamp && mElevRampParapet &&
+                             (i == 1 || i + 1 == road.points.size()))
+                    {
+                        const double gMid = snapshot->planet->terrain.Sample(pA).elevationMeters;
+                        const double elevClear = midAlt - gMid;
+                        if (elevClear > 6.5)
+                        {
+                            models::Transform3D rTr;
+                            rTr.yaw = yaw + (bz < az ? kPi : 0.f);
+                            rTr.position.z = float((gMid - session->Origin().origin.altitudeMeters) * .5);
+                            Drawing::DrawModel3D(*mElevRampParapet, Drawing::WorldToScreen(mx, my), {1.f, 1.f, 1.f},
+                                                 rTr, (mx + my) * 36.f, {});
+                        }
+                    }
+                    else if (mFrontierRoadCap && Game::Get().IsStoryWorld() &&
+                             i + 1 == road.points.size() && clearOfIntersections({bx, by}, 3.5f) &&
+                             world::SurfaceGeometry::Distance(planetRadius,
+                                                              snapshot->planet->Region("frontier").center.position,
+                                                              pB) < 280.0)
+                    {
+                        models::Transform3D cTr;
+                        cTr.yaw = yaw;
+                        cTr.position.z = bz + 0.01f;
+                        Drawing::DrawModel3D(*mFrontierRoadCap, Drawing::WorldToScreen(bx, by), {1.f, 1.f, 1.f}, cTr,
+                                             (bx + by) * 36.f, {});
                     }
                     // Place CQ04B modern streetlights, shelters, benches & bollards cleanly outside intersections at true terrain Z.
                     if (urbanStreet && i > 1 && i + 1 < road.points.size() &&
@@ -6523,12 +6570,11 @@ void PlanetScene::Draw()
                     // Recessed dark concrete inner channel walls
                     drawZoneQuad({x0 - .15f, y0 - .10f}, {x1 + .15f, y0 - .10f}, {x1 + .15f, y1 + .10f},
                                  {x0 - .15f, y1 + .10f}, {.16f, .21f, .25f, .98f}, 1.4f);
-                    // Deep canal water body + inner turquoise current channel
+                    // Deep canal water body + inner turquoise current channel + animated foam ripples
                     drawZoneQuad({x0 + .18f, y0 + .15f}, {x1 - .18f, y0 + .15f}, {x1 - .18f, y1 - .15f},
-                                 {x0 + .18f, y1 - .15f}, {.06f + wave, .25f + wave, .35f + wave, .94f}, 1.6f);
+                                 {x0 + .18f, y1 - .15f}, {.06f + wave, .25f + wave, .35f + wave, .95f}, 1.6f);
                     drawZoneQuad({x0 + 1.0f, y0 + .35f}, {x1 - 1.0f, y0 + .35f}, {x1 - 1.0f, y1 - .35f},
-                                 {x0 + 1.0f, y1 - .35f}, {.10f + wave, .36f + wave, .48f + wave, .72f}, 1.8f);
-                    // Animated water flow ripples moving downstream along the canal
+                                 {x0 + 1.0f, y1 - .35f}, {.10f + wave, .38f + wave, .50f + wave, .76f}, 1.8f);
                     const float flowOff = std::fmod(animT * 1.4f, 3.0f);
                     for (float ry = y0 + 1.0f + flowOff; ry < y1 - .8f; ry += 3.0f)
                     {
@@ -6536,36 +6582,68 @@ void PlanetScene::Draw()
                         auto rB = toScrZ({x1 - 1.2f, ry + .55f}, 2.2f);
                         if (rA && rB)
                         {
-                            Drawing::DrawLine(*rA, *rB, {.56f, .88f, .96f, .42f}, 1.5f);
+                            Drawing::DrawLine(*rA, *rB, {.58f, .90f, .98f, .44f}, 1.5f);
                         }
                     }
-                    // Crisp bright edge-curb highlight lines along both canal banks
-                    for (float bx : {x0 - .65f, x1 + .65f})
+                    // Stage 4 authored 3D weathered concrete canal embankment walls along both canal banks
+                    if (const auto *canalWall = models::ModelLibrary::ColonyV4("Waterway_CanalWall_v4"))
                     {
-                        auto bA = toScrZ({bx, y0 - .45f}, 2.4f);
-                        auto bB = toScrZ({bx, y1 + .45f}, 2.4f);
-                        if (bA && bB)
+                        for (float cy = y0 + 2.0f; cy < y1 - 1.5f; cy += 4.0f)
                         {
-                            Drawing::DrawLine(*bA, *bB, {.64f, .72f, .76f, .82f}, 2.0f);
+                            for (int side = 0; side < 2; ++side)
+                            {
+                                Vector2 xy;
+                                float z = 0.f;
+                                if (zoneProj({side == 0 ? (x0 - .35f) : (x1 + .35f), cy}, xy, z))
+                                {
+                                    renderqueue::PushMatrix();
+                                    renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                                    Drawing::DrawProp(*canalWall, xy, {1.f, 1.f, 1.f}, {},
+                                                      side == 0 ? (kPi * .5f) : (-kPi * .5f));
+                                    renderqueue::PopMatrix();
+                                }
+                            }
+                        }
+                    }
+                    // Stage 4 authored 3D sluice gates at the northern canal inlets
+                    if (y0 < 10.f)
+                    {
+                        if (const auto *sluice = models::ModelLibrary::ColonyV4("Waterway_SluiceGate_v4"))
+                        {
+                            Vector2 xy;
+                            float z = 0.f;
+                            if (zoneProj({(x0 + x1) * .5f, y0 + .6f}, xy, z))
+                            {
+                                renderqueue::PushMatrix();
+                                renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                                Drawing::DrawProp(*sluice, xy, {1.f, 1.f, 1.f}, {}, 0.f);
+                                renderqueue::PopMatrix();
+                            }
                         }
                     }
                 }
-                // Two solid concrete footbridges spanning both canals along the central causeway (y = 17.4..26.6)
+                // Two Stage 4 authored 3D concrete footbridges spanning both canals (y = 17.4..26.6)
+                const auto *v4Bridge = models::ModelLibrary::ColonyV4("Waterway_Footbridge_v4");
                 for (float bx0 : {16.4f, 33.4f})
                 {
                     const float bx1 = bx0 + 6.7f;
                     drawZoneQuad({bx0, 17.4f}, {bx1, 17.4f}, {bx1, 26.6f}, {bx0, 26.6f}, {.48f, .54f, .57f, .98f}, 2.4f);
-                    drawZoneQuad({bx0 + .4f, 18.0f}, {bx1 - .4f, 18.0f}, {bx1 - .4f, 26.0f}, {bx0 + .4f, 26.0f},
-                                 {.34f, .39f, .42f, .98f}, 2.8f);
-                    // Bridge side safety curbs & cyan guide strips
-                    for (float by : {17.55f, 26.45f})
+                    if (v4Bridge)
                     {
-                        auto pA = toScrZ({bx0, by}, 3.6f);
-                        auto pB = toScrZ({bx1, by}, 3.6f);
-                        if (pA && pB)
+                        Vector2 xy;
+                        float z = 0.f;
+                        if (zoneProj({(bx0 + bx1) * .5f, 22.0f}, xy, z))
                         {
-                            Drawing::DrawLine(*pA, *pB, {.26f, .88f, .96f, .85f}, 2.5f);
+                            renderqueue::PushMatrix();
+                            renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                            Drawing::DrawProp(*v4Bridge, xy, {1.38f, 1.55f, 1.f}, {}, 0.f, 0.02f);
+                            renderqueue::PopMatrix();
                         }
+                    }
+                    else
+                    {
+                        drawZoneQuad({bx0 + .4f, 18.0f}, {bx1 - .4f, 18.0f}, {bx1 - .4f, 26.0f}, {bx0 + .4f, 26.0f},
+                                     {.34f, .39f, .42f, .98f}, 2.8f);
                     }
                 }
             }
@@ -6657,9 +6735,25 @@ void PlanetScene::Draw()
                     }
                     const float sx = Game::Clamp(spanPerRep / 3.4f, .72f, 1.35f);
                     const float sy = Game::Clamp(minor / 2.2f, .72f, 1.25f);
+                    const models::Model *v4Obs = nullptr;
+                    if (arc.activeZone == story::OperationZone::CutoffFacility)
+                    {
+                        v4Obs = models::ModelLibrary::ColonyV4("Cutoff_PowerConduit_v4");
+                    }
+                    else if (arc.activeZone == story::OperationZone::OuterControl && tall && oi == 0)
+                    {
+                        v4Obs = models::ModelLibrary::ColonyV4("N0_ControlStation_v4");
+                    }
                     renderqueue::PushMatrix();
                     renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
-                    Drawing::DrawProp(models::ModelLibrary::Scenery(st), xy, {sx, sy, tall ? 1.05f : .88f}, {}, yaw);
+                    if (v4Obs)
+                    {
+                        Drawing::DrawProp(*v4Obs, xy, {1.f, 1.f, 1.f}, {}, yaw);
+                    }
+                    else
+                    {
+                        Drawing::DrawProp(models::ModelLibrary::Scenery(st), xy, {sx, sy, tall ? 1.05f : .88f}, {}, yaw);
+                    }
                     renderqueue::PopMatrix();
                 }
             }
@@ -6877,6 +6971,15 @@ void PlanetScene::Draw()
                 const Vector2 wp = toWorld(npc.offset);
                 onGround(npc.offset);
                 Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair);
+                if (npc.type == models::CharacterType::Researcher ||
+                    enc.archetype == encounters::Archetype::RuinsResonance)
+                {
+                    if (const auto *pack = models::ModelLibrary::ColonyV4("RuinsSurvey_MeasurementPack_v4"))
+                    {
+                        const Vector2 backPos{wp.x - std::cos(npc.yaw) * 0.14f, wp.y - std::sin(npc.yaw) * 0.14f};
+                        Drawing::DrawProp(*pack, backPos, {1.f, 1.f, 1.f}, {}, npc.yaw, 0.56f);
+                    }
+                }
                 const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                 Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
                 renderqueue::PopMatrix();
@@ -7020,9 +7123,9 @@ void PlanetScene::Draw()
                     Drawing::DrawProp(m, {float(lp.x * .5), float(lp.y * .5)}, scale, {}, localYaw, extraLift);
                     renderqueue::PopMatrix();
                 };
-                // Dedicated N-0 Outskirts public aircraft boarding pad: sample max terrain height across
-                // pad center + 4 corners and lift by -asset.minimum.z + 0.04 so deck sits cleanly above terrain (zero Z-fighting).
-                const auto &padModel = models::ModelLibrary::Scenery(models::SceneryType::LandingPad);
+                // Dedicated N-0 Outskirts Stage 4 Public_AircraftPad_v4 boarding pad
+                const auto *v4Pad = models::ModelLibrary::ColonyV4("Public_AircraftPad_v4");
+                const auto &padModel = v4Pad ? *v4Pad : models::ModelLibrary::Scenery(models::SceneryType::LandingPad);
                 const auto &padAsset = models::ResourceAssets::Get(padModel.resourceId);
                 const auto padCenter = propLocal(-7.5f, 3.0f);
                 double padMaxZ = padCenter.z;
@@ -7039,34 +7142,60 @@ void PlanetScene::Draw()
                 {
                     renderqueue::PushMatrix();
                     renderqueue::Translate(0, -padBaseZ * WorldCamera::IsoZScale(), padBaseZ * (1296.f / 44.f));
-                    Drawing::DrawProp(padModel, padPos, {1.15f, 1.15f, 1.f}, {}, yaw, padLift);
+                    Drawing::DrawProp(padModel, padPos, v4Pad ? models::Point{1.f, 1.f, 1.f} : models::Point{1.15f, 1.15f, 1.f},
+                                      {}, yaw, padLift);
                     renderqueue::PopMatrix();
                 }
-                for (float sx : {-3.6f, 3.6f})
+                if (!v4Pad)
                 {
-                    for (float sy : {-3.6f, 3.6f})
+                    for (float sx : {-3.6f, 3.6f})
                     {
-                        const auto bp = propLocal(-7.5f + sx, 3.0f + sy);
-                        renderqueue::PushMatrix();
-                        renderqueue::Translate(0, -padBaseZ * WorldCamera::IsoZScale(), padBaseZ * (1296.f / 44.f));
-                        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon),
-                                          {float(bp.x * .5), float(bp.y * .5)}, {.85f, .85f, .85f}, {}, yaw,
-                                          padLift + 0.01f);
-                        renderqueue::PopMatrix();
+                        for (float sy : {-3.6f, 3.6f})
+                        {
+                            const auto bp = propLocal(-7.5f + sx, 3.0f + sy);
+                            renderqueue::PushMatrix();
+                            renderqueue::Translate(0, -padBaseZ * WorldCamera::IsoZScale(), padBaseZ * (1296.f / 44.f));
+                            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon),
+                                              {float(bp.x * .5), float(bp.y * .5)}, {.85f, .85f, .85f}, {}, yaw,
+                                              padLift + 0.01f);
+                            renderqueue::PopMatrix();
+                        }
                     }
                 }
                 Drawing::AddPointLight(padPos, padBaseZ + 1.5f, 7.5f, {.28f, .88f, 1.f}, .95f);
                 if (story::StoryArc::Get().IsActTwoUnlocked() && !story::StoryArc::Get().State().sectorLossTriggered)
                 {
-                    // Authored 3D N-0 Outskirts Staging & Waterway Culvert Complex (zero bare ground arrival!).
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FracturedArch),
-                               0.f, -2.6f, {1.35f, 1.35f, 1.35f}, yaw);
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
-                               -3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw + .25f);
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
-                               3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw - .25f);
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FieldShelter),
-                               6.2f, 2.5f, {1.f, 1.f, 1.f}, yaw - kPi * .5f);
+                    // Authored Stage 4 N-0 Outskirts Gate Threshold & Forward Control Station Complex
+                    if (const auto *gateArch = models::ModelLibrary::ColonyV4("N0_GateThreshold_v4"))
+                    {
+                        drawN0Prop(*gateArch, 0.f, -2.6f, {1.f, 1.f, 1.f}, yaw);
+                    }
+                    else
+                    {
+                        drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FracturedArch),
+                                   0.f, -2.6f, {1.35f, 1.35f, 1.35f}, yaw);
+                    }
+                    if (const auto *ctrlBunker = models::ModelLibrary::ColonyV4("N0_ControlStation_v4"))
+                    {
+                        drawN0Prop(*ctrlBunker, 9.5f, -6.2f, {1.f, 1.f, 1.f}, yaw - kPi * .5f);
+                    }
+                    else
+                    {
+                        drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::FieldShelter),
+                                   6.2f, 2.5f, {1.f, 1.f, 1.f}, yaw - kPi * .5f);
+                    }
+                    if (const auto *monolith = models::ModelLibrary::ColonyV4("GateN0_AnomalyMonolith_v4"))
+                    {
+                        drawN0Prop(*monolith, -3.8f, -3.2f, {.85f, .85f, .9f}, yaw + .25f);
+                        drawN0Prop(*monolith, 3.8f, -3.2f, {.85f, .85f, .9f}, yaw - .25f);
+                    }
+                    else
+                    {
+                        drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
+                                   -3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw + .25f);
+                        drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith),
+                                   3.8f, -3.2f, {1.f, 1.f, 1.1f}, yaw - .25f);
+                    }
                     if (const auto *relayTower = models::ModelLibrary::ColonyV4("Frontier_RelayTower_v4"))
                     {
                         drawN0Prop(*relayTower, 6.8f, -3.4f, {1.f, 1.f, 1.f}, yaw);
@@ -7152,16 +7281,22 @@ void PlanetScene::Draw()
                     Drawing::AddPointLight({float(rimCenter.x * .5), float(rimCenter.y * .5)}, 2.4f, 38.f,
                                            {.88f, .26f, .62f}, 1.45f);
                     renderqueue::PopMatrix();
-                    // Western perimeter warning barriers & strobing beacons outside the chasm rim
+                    // Western perimeter Stage 4 LossZone_VoidEdge_v4 + LossZone_SensorBeacon_v4 outside chasm rim
+                    const auto *voidEdge = models::ModelLibrary::ColonyV4("LossZone_VoidEdge_v4");
+                    const auto *sensorBeacon = models::ModelLibrary::ColonyV4("LossZone_SensorBeacon_v4");
                     for (float sy = -10.f; sy <= 10.f; sy += 4.f)
                     {
+                        if (voidEdge)
+                        {
+                            drawN0Prop(*voidEdge, 1.6f, sy, {1.f, 1.f, 1.f}, yaw + kPi * .5f);
+                        }
                         drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier), -1.5f, sy,
                                    {.9f, .9f, .9f}, yaw + kPi * .5f);
                     }
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon), -2.5f, -6.f,
-                               {.9f, .9f, .9f}, yaw);
-                    drawN0Prop(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon), -2.5f, 6.f,
-                               {.9f, .9f, .9f}, yaw);
+                    const auto &beaconMod = sensorBeacon ? *sensorBeacon
+                                                         : models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon);
+                    drawN0Prop(beaconMod, -2.5f, -6.f, {1.f, 1.f, 1.f}, yaw);
+                    drawN0Prop(beaconMod, -2.5f, 6.f, {1.f, 1.f, 1.f}, yaw);
                 }
             }
         }
@@ -7231,22 +7366,42 @@ void PlanetScene::Draw()
                                                          : ColorRGBA(.70f, .36f, 1.f, alpha));
                         }
                     }
-                    // Full western safety cordon with CrashBarriers and warning AirfieldBeacons
-                    for (float sy = -16.f; sy <= 28.f; sy += 4.f)
+                    // Full western safety cordon with Stage 4 LossZone_VoidEdge_v4, CrashBarriers, and LossZone_SensorBeacon_v4
+                    const auto *haloVoidEdge = models::ModelLibrary::ColonyV4("LossZone_VoidEdge_v4");
+                    const auto *haloSensor = models::ModelLibrary::ColonyV4("LossZone_SensorBeacon_v4");
+                    for (float sy = -18.f; sy <= 30.f; sy += 4.f)
                     {
-                        if (auto bp = haloLocal({24.2f, sy}))
+                        if (haloVoidEdge)
                         {
-                            const Vector2 bpos{float(bp->x / 2), float(bp->y / 2)};
-                            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier),
-                                              bpos, {.9f, .9f, .9f}, {}, kPi * .5f);
-                            if (int(std::round(sy)) % 8 == 0)
+                            if (auto ep = haloLocal({25.0f, sy}))
                             {
-                                Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon),
-                                                  {bpos.x - .4f, bpos.y}, {.85f, .85f, .85f}, {}, 0.f);
-                                Drawing::AddPointLight(bpos, 1.8f, 12.f, {.98f, .32f, .42f}, .95f);
+                                Drawing::DrawProp(*haloVoidEdge, {float(ep->x / 2), float(ep->y / 2)},
+                                                  {1.f, 1.f, 1.f}, {}, kPi * .5f);
                             }
-                            Drawing::DrawGlow(Drawing::WorldToScreen(bpos.x, bpos.y, 18.f), 14.f,
-                                              {.98f, .38f, .36f, .48f});
+                        }
+                        if (sy >= -16.f && sy <= 28.f)
+                        {
+                            if (auto bp = haloLocal({24.2f, sy}))
+                            {
+                                const Vector2 bpos{float(bp->x / 2), float(bp->y / 2)};
+                                Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::CrashBarrier),
+                                                  bpos, {.9f, .9f, .9f}, {}, kPi * .5f);
+                                if (int(std::round(sy)) % 8 == 0)
+                                {
+                                    if (haloSensor)
+                                    {
+                                        Drawing::DrawProp(*haloSensor, {bpos.x - .55f, bpos.y}, {1.f, 1.f, 1.f}, {}, 0.f);
+                                    }
+                                    else
+                                    {
+                                        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::AirfieldBeacon),
+                                                          {bpos.x - .4f, bpos.y}, {.85f, .85f, .85f}, {}, 0.f);
+                                    }
+                                    Drawing::AddPointLight(bpos, 1.8f, 12.f, {.98f, .32f, .42f}, .95f);
+                                }
+                                Drawing::DrawGlow(Drawing::WorldToScreen(bpos.x, bpos.y, 18.f), 14.f,
+                                                  {.98f, .38f, .36f, .48f});
+                            }
                         }
                     }
                     renderqueue::PopMatrix();
@@ -7641,16 +7796,43 @@ void PlanetScene::Draw()
                             }
                             const Vector2 cScr{aircraftScreenCenter.x + offX, aircraftScreenCenter.y + offY};
                             const float rBase = (62.f + hash01(hKeyA * 2.1f, hKeyB * 1.3f) * 52.f) * layer.sizeScale * invZoom;
-                            // Multi-puff organic cloud cluster: cool underside shadow + sunlit warm-white crown.
-                            Drawing::DrawGlow({cScr.x + rBase * 0.14f, cScr.y + rBase * 0.14f}, rBase * 1.15f,
-                                              {.66f, .78f, .88f, alpha * 0.65f});
-                            Drawing::DrawGlow(cScr, rBase * 1.10f, {.90f, .96f, 1.f, alpha});
-                            Drawing::DrawGlow({cScr.x - rBase * 0.42f, cScr.y + rBase * 0.06f}, rBase * 0.78f,
-                                              {.88f, .95f, 1.f, alpha * 0.85f});
-                            Drawing::DrawGlow({cScr.x + rBase * 0.44f, cScr.y - rBase * 0.05f}, rBase * 0.82f,
-                                              {.92f, .97f, 1.f, alpha * 0.88f});
-                            Drawing::DrawGlow({cScr.x - rBase * 0.12f, cScr.y - rBase * 0.16f}, rBase * 0.72f,
-                                              {.97f, .99f, 1.f, alpha * 0.78f});
+                            const unsigned int cloudTex =
+                                (&layer == &kLayers[0]) ? backend.CloudWispsTexture() : backend.CloudCumulusTexture();
+                            if (cloudTex != 0u)
+                            {
+                                // Sample one of the 2x2 authored Stage 4 cloud atlas tiles (inset inside transparent gutter).
+                                const int tileIdx = int(hash01(hKeyA * 4.3f, hKeyB * 5.7f) * 4.f) & 3;
+                                const float u0 = (tileIdx & 1) ? 0.53f : 0.03f;
+                                const float u1 = (tileIdx & 1) ? 0.97f : 0.47f;
+                                const float v0 = (tileIdx & 2) ? 0.53f : 0.03f;
+                                const float v1 = (tileIdx & 2) ? 0.97f : 0.47f;
+                                const float hw = rBase * 1.65f;
+                                const float hh = rBase * 1.15f;
+                                renderqueue::Texture(cloudTex);
+                                Drawing::SetColor({.94f, .98f, 1.f, (std::min)(.78f, alpha * 3.2f)});
+                                renderqueue::Begin(GL_QUADS);
+                                renderqueue::TexCoord(u0, v0);
+                                renderqueue::Vertex(cScr.x - hw, cScr.y - hh);
+                                renderqueue::TexCoord(u1, v0);
+                                renderqueue::Vertex(cScr.x + hw, cScr.y - hh);
+                                renderqueue::TexCoord(u1, v1);
+                                renderqueue::Vertex(cScr.x + hw, cScr.y + hh);
+                                renderqueue::TexCoord(u0, v1);
+                                renderqueue::Vertex(cScr.x - hw, cScr.y + hh);
+                                renderqueue::End();
+                                renderqueue::Texture(0);
+                            }
+                            else
+                            {
+                                // Fallback procedural puff cluster if cloud texture isn't present.
+                                Drawing::DrawGlow({cScr.x + rBase * 0.14f, cScr.y + rBase * 0.14f}, rBase * 1.15f,
+                                                  {.66f, .78f, .88f, alpha * 0.65f});
+                                Drawing::DrawGlow(cScr, rBase * 1.10f, {.90f, .96f, 1.f, alpha});
+                                Drawing::DrawGlow({cScr.x - rBase * 0.42f, cScr.y + rBase * 0.06f}, rBase * 0.78f,
+                                                  {.88f, .95f, 1.f, alpha * 0.85f});
+                                Drawing::DrawGlow({cScr.x + rBase * 0.44f, cScr.y - rBase * 0.05f}, rBase * 0.82f,
+                                                  {.92f, .97f, 1.f, alpha * 0.88f});
+                            }
                         }
                     }
                 }
@@ -7954,15 +8136,55 @@ void StoryOperationScene::Draw()
         Drawing::DrawGlow(sp, n.completed ? 16.f : 30.f, {col.r, col.g, col.b, .36f});
     }
 
-    // 4) 3D Obstacles (with corrected 44px/unit height + themed 3D architectural props), Nodes, Monoliths, Enemies, NPCs, Player
+    // 4) 3D Obstacles (with corrected 44px/unit height + Stage 4 v4 models), Floor Slabs, Nodes, Monoliths, Enemies, NPCs, Player
     renderqueue::Flush();
     backend.BeginModels();
+    if (arc.activeZone == story::OperationZone::GateInterior || arc.activeZone == story::OperationZone::GateCore)
+    {
+        if (const auto *floorSlab = models::ModelLibrary::ColonyV4("GateN0_InteriorFloor_v4"))
+        {
+            for (float fy = 16.f; fy <= 28.f; fy += 2.f)
+            {
+                for (float fx = 4.f; fx <= maxX - 4.f; fx += 2.f)
+                {
+                    Drawing::DrawProp(*floorSlab, {fx, fy}, {1.f, 1.f, 1.f}, {}, 0.f, -0.02f);
+                }
+            }
+            for (float fy = 6.f; fy <= maxY - 6.f; fy += 2.f)
+            {
+                for (float fx = 18.f; fx <= 38.f; fx += 2.f)
+                {
+                    if (fy >= 16.f && fy <= 28.f)
+                    {
+                        continue;
+                    }
+                    Drawing::DrawProp(*floorSlab, {fx, fy}, {1.f, 1.f, 1.f}, {}, 0.f, -0.02f);
+                }
+            }
+        }
+        if (arc.activeZone == story::OperationZone::GateCore)
+        {
+            if (const auto *corePylon = models::ModelLibrary::ColonyV4("GateN0_CorePylon_v4"))
+            {
+                models::Palette corePal;
+                corePal.emission = arc.coreStopped ? std::array<float, 4>{.30f, .92f, .78f, 1.f}
+                                                   : std::array<float, 4>{1.f, .34f, .28f, 1.f};
+                Drawing::DrawProp(*corePylon, {32.f, 22.f}, {1.35f, 1.35f, 1.25f}, corePal, 0.f);
+            }
+        }
+    }
     for (size_t oi = 0; oi < arc.obstacles.size(); ++oi)
     {
         const auto &obs = arc.obstacles[oi];
         const float sx = obs.max.x - obs.min.x;
         const float sy = obs.max.y - obs.min.y;
         const Vector2 center{(obs.min.x + obs.max.x) * .5f, (obs.min.y + obs.max.y) * .5f};
+        // In GateCore, the central core block is represented directly by GateN0_CorePylon_v4 (no duplicate DrawBox!).
+        if (arc.activeZone == story::OperationZone::GateCore && std::fabs(center.x - 32.f) < 4.5f &&
+            std::fabs(center.y - 22.f) < 4.5f && models::ModelLibrary::ColonyV4("GateN0_CorePylon_v4"))
+        {
+            continue;
+        }
         // Fix 44x height-unit bug: Drawing::DrawBox expects height in pixels (44 px = 1 world unit = 2m).
         Drawing::DrawBox(obs.min.x, obs.min.y, sx, sy, obs.height * 44.f, obs.color);
         // Crown major structural footprints with zone-authentic 3D props for rich depth & silhouette.
@@ -8031,8 +8253,10 @@ void StoryOperationScene::Draw()
     }
     else if (arc.activeZone == story::OperationZone::OuterControl)
     {
-        Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::LandingPad), {10.f, 22.f},
-                          {1.2f, 1.2f, 1.f}, {}, 0.f, 0.14f);
+        const auto *v4Pad = models::ModelLibrary::ColonyV4("Public_AircraftPad_v4");
+        Drawing::DrawProp(v4Pad ? *v4Pad : models::ModelLibrary::Scenery(models::SceneryType::LandingPad),
+                          {10.f, 22.f}, v4Pad ? models::Point{1.f, 1.f, 1.f} : models::Point{1.2f, 1.2f, 1.f}, {},
+                          0.f, 0.14f);
     }
     // 3D prop models for every interactive OpNode so objectives are physical world objects!
     for (const auto &n : arc.nodes)
@@ -8090,12 +8314,27 @@ void StoryOperationScene::Draw()
             models::Palette pal;
             pal.body = {.22f, .26f, .38f, 1.f};
             pal.emission = {.48f, .76f, 1.f, 1.f};
-            Drawing::DrawModel3D(models::ModelLibrary::Get().relief, toScreen(a.position), {1.35f, 1.35f, 1.35f}, tr,
-                                 0.f, pal);
+            if (const auto *v4Mono = models::ModelLibrary::ColonyV4("GateN0_AnomalyMonolith_v4"))
+            {
+                Drawing::DrawProp(*v4Mono, a.position, {1.f, 1.f, 1.f}, pal, a.yaw);
+            }
+            else
+            {
+                Drawing::DrawModel3D(models::ModelLibrary::Get().relief, toScreen(a.position), {1.35f, 1.35f, 1.35f}, tr,
+                                     0.f, pal);
+            }
         }
     }
     for (const auto &e : arc.enemies)
     {
+        if (e.kind == story::OpEnemyKind::CoreCoupling && e.health <= 0)
+        {
+            if (const auto *brokenNode = models::ModelLibrary::ColonyV4("GateN0_CouplingNode_v4_Broken"))
+            {
+                Drawing::DrawProp(*brokenNode, e.position, {1.f, 1.f, 1.f}, {}, 0.f);
+            }
+            continue;
+        }
         const bool dyingCreature = e.health <= 0 &&
                                    (e.kind == story::OpEnemyKind::ObservatoryDrone ||
                                     e.kind == story::OpEnemyKind::RuinStalker ||
@@ -8108,15 +8347,22 @@ void StoryOperationScene::Draw()
         if (e.kind == story::OpEnemyKind::CoreCoupling)
         {
             const bool unlocked = arc.controlPointsDisabled[0] && arc.controlPointsDisabled[1];
-            const ColorRGBA body = e.hitFlash > .1f ? ColorRGBA(1.f, .92f, .72f)
-                                   : unlocked       ? ColorRGBA(.96f, .40f, .28f)
-                                                    : ColorRGBA(.42f, .46f, .54f);
-            Drawing::DrawBox(e.position.x - .62f, e.position.y - .62f, 1.24f, 1.24f, 2.4f * 44.f, body);
             models::Palette cpal;
             cpal.emission = unlocked ? std::array<float, 4>{1.f, .44f, .22f, 1.f}
                                      : std::array<float, 4>{.34f, .78f, 1.f, 1.f};
-            Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), e.position,
-                              {.65f, .65f, .85f}, cpal, animT * .6f, 1.6f);
+            if (const auto *v4Coupling = models::ModelLibrary::ColonyV4("GateN0_CouplingNode_v4"))
+            {
+                Drawing::DrawProp(*v4Coupling, e.position, {1.f, 1.f, 1.f}, cpal, animT * .35f);
+            }
+            else
+            {
+                const ColorRGBA body = e.hitFlash > .1f ? ColorRGBA(1.f, .92f, .72f)
+                                       : unlocked       ? ColorRGBA(.96f, .40f, .28f)
+                                                        : ColorRGBA(.42f, .46f, .54f);
+                Drawing::DrawBox(e.position.x - .62f, e.position.y - .62f, 1.24f, 1.24f, 2.4f * 44.f, body);
+                Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), e.position,
+                                  {.65f, .65f, .85f}, cpal, animT * .6f, 1.6f);
+            }
         }
         else if (e.kind == story::OpEnemyKind::ObservatoryDrone ||
                  e.kind == story::OpEnemyKind::RuinStalker ||

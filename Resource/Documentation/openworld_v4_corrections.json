@@ -1,0 +1,110 @@
+{
+  "Colony_MidRise_Res_A_v4": {
+    "LOD0": {
+      "grating_surface_fraction": 0.001068,
+      "max_grating_uv_span": 5.509
+    },
+    "LOD1": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "LOD2": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "ShadowProxy": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    }
+  },
+  "Halo_Rowhouse": {
+    "LOD0": {
+      "grating_surface_fraction": 0.001996,
+      "max_grating_uv_span": 5.659
+    },
+    "LOD1": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "LOD2": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "ShadowProxy": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    }
+  },
+  "Metro_MixedResidence": {
+    "LOD0": {
+      "grating_surface_fraction": 0.00014,
+      "max_grating_uv_span": 6.0
+    },
+    "LOD1": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "LOD2": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    },
+    "ShadowProxy": {
+      "grating_surface_fraction": 0.0,
+      "max_grating_uv_span": 0.0
+    }
+  },
+  "prop_rock_erma_v4": {
+    "LOD0": {
+      "uv_tiles_per_m": 1,
+      "triangles": 204
+    },
+    "LOD1": {
+      "uv_tiles_per_m": 1,
+      "triangles": 140
+    },
+    "LOD2": {
+      "uv_tiles_per_m": 1,
+      "triangles": 66
+    },
+    "ShadowProxy": {
+      "uv_tiles_per_m": 1,
+      "triangles": 56
+    }
+  },
+  "prop_rock_seira_v4": {
+    "LOD0": {
+      "uv_tiles_per_m": 1,
+      "triangles": 204
+    },
+    "LOD1": {
+      "uv_tiles_per_m": 1,
+      "triangles": 140
+    },
+    "LOD2": {
+      "uv_tiles_per_m": 1,
+      "triangles": 66
+    },
+    "ShadowProxy": {
+      "uv_tiles_per_m": 1,
+      "triangles": 56
+    }
+  },
+  "prop_rock_orren_v4": {
+    "LOD0": {
+      "uv_tiles_per_m": 1,
+      "triangles": 204
+    },
+    "LOD1": {
+      "uv_tiles_per_m": 1,
+      "triangles": 140
+    },
+    "LOD2": {
+      "uv_tiles_per_m": 1,
+      "triangles": 66
+    },
+    "ShadowProxy": {
+      "uv_tiles_per_m": 1,
+      "triangles": 56
+    }
+  }
+}

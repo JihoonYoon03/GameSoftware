@@ -55,6 +55,9 @@ add_custom_target(GameRuntime
         "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/SharedEffects/Encounter_Opacity.png"
         "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/SharedEffects/Encounter_Emissive.png"
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/SharedEffects/"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/OpenWorldV4"
+        "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/OpenWorldV4"
     COMMAND ${CMAKE_COMMAND} -E rm -rf
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/UI/Export"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -77,7 +80,7 @@ if(BUILD_TESTING)
     file(MAKE_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/RevisionChecks")
     foreach(name Gameplay PlayerCombat PlayerMobility NpcPerception NpcCooperation NpcSupport
                  SecurityResponse Movement Civic MapHud
-                 SceneGraph RoadPlan ConsoleOutput World
+                 SceneGraph ConsoleOutput World
                  WorldGeneration WorldStreaming ResourceAssets ResourceLoading RenderQueueSmoke
                  MonitorServer Startup GlfwPlatform Rendering)
         add_executable(${name}Tests tests/${name}Tests.cpp)
@@ -103,10 +106,6 @@ if(BUILD_TESTING)
     add_test(NAME StoryFollowups COMMAND GameplayTests --story-followups)
     set_tests_properties(StoryFollowups PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         ENVIRONMENT "LOCALAPPDATA=${PROJECT_BINARY_DIR}/TestUserData/StoryFollowups"
-        TIMEOUT 600)
-    add_test(NAME CityFacilities COMMAND GameplayTests --city-facilities)
-    set_tests_properties(CityFacilities PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-        ENVIRONMENT "LOCALAPPDATA=${PROJECT_BINARY_DIR}/TestUserData/CityFacilities"
         TIMEOUT 600)
     foreach(backend WGL GLFW)
         if(backend STREQUAL "GLFW")

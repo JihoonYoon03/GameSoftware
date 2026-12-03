@@ -538,9 +538,9 @@ void main() {
                 n = normalize(normalize(tangent) * assetN.x + normalize(bitangent) * assetN.y + n * assetN.z);
         }
     }
-    bool isCanopyGlass = !useAssetAlbedo && (surface > 12.5);
-    bool isTerrainPbr = !useAssetAlbedo && (surface > 7.5 && surface < 12.5);
-    bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && (surface > 4.5 && surface < 12.5);
+    bool isCanopyGlass = !useAssetAlbedo && (surface > 12.5 && surface < 13.5);
+    bool isTerrainPbr = !useAssetAlbedo && ((surface > 7.5 && surface < 12.5) || surface > 13.5);
+    bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && ((surface > 4.5 && surface < 12.5) || surface > 13.5);
     bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && !isCanopyGlass && (surface < 3.5);
     if (isCanopyGlass) {
         // Sleek tinted aerospace/vehicle canopy glass with Fresnel sheen (no 2x2 skyscraper window mullions).
@@ -560,11 +560,18 @@ void main() {
         bool isGlassPbr = (surface > 2.5 && surface < 3.5);
         bool useSmoothTriplanar = isTerrainPbr || (surface > 5.5 && surface < 6.5);
         if (useDetail) {
-            // Detail 512^2 array: 0=SkinMicrograin, 1=Habitat_Concrete, 3=Road_Basalt, 4=Rock_Mine,
-            // 6=Terrain_AlienGrass, 7=Terrain_Dunes, 8=Terrain_Regolith.
+            // Detail 512^2 array: 0=SkinMicrograin, 1=Habitat_Concrete, 3=Road_Basalt, 4=Rock_Surface_v4,
+            // 6=Terrain_AlienGrass, 7=Terrain_Dunes, 8=Terrain_Regolith,
+            // 9=Terrain_CoastalSand_v4, 10=Terrain_Forest, 11=Terrain_SoilDirt_v4,
+            // 12=Terrain_SnowIce_v4, 13=Terrain_CliffBasalt_v4.
             float detailLayer = 3.0;
             float triScale = 0.32;
-            if (surface > 11.5) { detailLayer = 1.0; triScale = 0.28; normalStrength = 0.26; grainStrength = 0.20; }
+            if (surface > 17.5) { detailLayer = 13.0; triScale = 0.24; normalStrength = 0.42; grainStrength = 0.34; aoStrength = 0.44; }
+            else if (surface > 16.5) { detailLayer = 12.0; triScale = 0.16; normalStrength = 0.24; grainStrength = 0.22; }
+            else if (surface > 15.5) { detailLayer = 11.0; triScale = 0.22; normalStrength = 0.30; grainStrength = 0.26; }
+            else if (surface > 14.5) { detailLayer = 10.0; triScale = 0.18; normalStrength = 0.28; grainStrength = 0.26; }
+            else if (surface > 13.5) { detailLayer = 9.0; triScale = 0.17; normalStrength = 0.26; grainStrength = 0.22; }
+            else if (surface > 11.5) { detailLayer = 1.0; triScale = 0.28; normalStrength = 0.26; grainStrength = 0.20; }
             else if (surface > 10.5) { detailLayer = 3.0; triScale = 0.34; normalStrength = 0.28; grainStrength = 0.22; }
             else if (surface > 9.5) { detailLayer = 8.0; triScale = 0.20; normalStrength = 0.32; grainStrength = 0.26; }
             else if (surface > 8.5) { detailLayer = 7.0; triScale = 0.17; normalStrength = 0.28; grainStrength = 0.24; }
@@ -3212,6 +3219,22 @@ unsigned int Renderer::PlanetRingTexture(const std::string &planetId) const
 unsigned int Renderer::SpaceNebulaTexture() const
 {
     return m_assets ? m_assets->SpaceNebulaTexture() : 0u;
+}
+unsigned int Renderer::CloudCumulusTexture() const
+{
+    return m_assets ? m_assets->CloudCumulusTexture() : 0u;
+}
+unsigned int Renderer::CloudWispsTexture() const
+{
+    return m_assets ? m_assets->CloudWispsTexture() : 0u;
+}
+unsigned int Renderer::WaterwayRipplesTexture() const
+{
+    return m_assets ? m_assets->WaterwayRipplesTexture() : 0u;
+}
+unsigned int Renderer::LossZoneDistortionTexture() const
+{
+    return m_assets ? m_assets->LossZoneDistortionTexture() : 0u;
 }
 bool Renderer::DrawBackdropLayer(const std::string &name)
 {

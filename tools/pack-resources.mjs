@@ -312,6 +312,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const j = jointNames.indexOf(data.json.nodes[index].name); if (j < 0) throw Error('Joint mismatch'); return j;
             });
             const nodeName = node.extras?.asset_id ?? node.name;
+            if (options.excludeNodes?.some(sub => (node.name ?? '').includes(sub))) continue;
             for (const primitive of data.json.meshes[node.mesh].primitives) {
                 if ((primitive.mode ?? 4) !== 4) throw Error('Triangles required');
                 const positions = accessor(data, primitive.attributes.POSITION), normals = accessor(data, primitive.attributes.NORMAL);
@@ -326,21 +327,13 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const compatible = info => info && uvContract(info) === uvContract(primary) ? info : null;
                 const mineralGround = /^(Rock_Mine|Road[ _]Basalt|Concrete Paving|Cast Curb)$/.test(materialName);
                 const planarTile = name === 'ground/mine' && materialName === 'Rock_Mine';
-                const isColonyRock = name.startsWith('colony_v4/prop_rock_');
                 const isVehicleOrAircraft = kind === 'vehicle' || kind === 'aircraft' || name.startsWith('boarding/');
-                const layer = (!isColonyRock && uv && primary) ? textureLayer(data, albedo, compatible(normal), compatible(orm),
+                const layer = (uv && primary) ? textureLayer(data, albedo, compatible(normal), compatible(orm),
                     compatible(material.occlusionTexture), mineralGround ? .75 : 1, materialName) : -1;
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
-                if (isColonyRock) {
-                    const rockTint = name.includes('seira') ? [.66, .52, .42, 1]
-                        : name.includes('orren') ? [.48, .55, .62, 1]
-                        : [.52, .55, .54, 1];
-                    base.splice(0, 4, ...rockTint);
-                }
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
                 const isGlass = /Glass|Glazing/i.test(materialName);
-                let palette = isColonyRock ? 0
-                    : !isGlass && (/Glow|Emission|Emissive/.test(materialName) || material.emissiveFactor?.some(x => x > 0)) ? 3
+                let palette = !isGlass && (/Glow|Emission|Emissive/.test(materialName) || material.emissiveFactor?.some(x => x > 0)) ? 3
                     : options.tintable === false ? 0
                     : /Cloth|Vehicle_|Hair/.test(materialName) ? 1 : /Accent|Trim/.test(materialName) ? 2 : 0;
                 if (options.neutralEmission && palette === 3) base.splice(0, 4, 1, 1, 1, 1);
@@ -361,12 +354,14 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 }
                 const surfaceMap = { default: 0, fabric: 1, metal: 2, glass: 3, emissive: 4, rubber: 5, stone: 6, skin: 7 };
                 const inferredMatteCloth = (pbr.metallicFactor ?? 1) <= 0.15 && (pbr.roughnessFactor ?? 0.5) >= 0.70;
-                const surface = isColonyRock ? 6
-                    : palette === 3 ? 4 : /Skin/i.test(materialName) ? 7
+                const surface = palette === 3 ? 4
+                    : (kind === 'mixamo_part' || kind === 'mixamo_socket') && options.defaultSurface !== undefined
+                        ? (surfaceMap[options.defaultSurface] ?? 2)
+                    : /Skin/i.test(materialName) ? 7
                     : isGlass ? (isVehicleOrAircraft ? 13 : 3)
                     : /Cloth|Fabric|Hair/i.test(materialName) ? 1 : /Rubber|Road Basalt/i.test(materialName) ? 5
                     : /Concrete Paving|Cast Curb/i.test(materialName) ? 0
-                    : /Rock|Soil|Grass|Sand|Mine/i.test(materialName) ? 6
+                    : /Rock|Soil|Grass|Terrain_Sand|Mine/i.test(materialName) ? 6
                     : options.defaultSurface !== undefined ? (surfaceMap[options.defaultSurface] ?? 2)
                     : (kind === 'mixamo_part' && inferredMatteCloth) ? 1 : 2;
                 const visibility = /Weapon_CoilPistol/.test(nodeName) ? 1
@@ -723,8 +718,8 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
             const cx = Math.floor((v.x - lo[0]) * scale);
             const cy = Math.floor((v.y - lo[1]) * scale);
             const cz = Math.floor((v.z - lo[2]) * scale);
-            // Shadow proxies do not sample UV. Visible LODs keep both sides of UV seams and material borders.
-            if (!shadowMode && v.uvSeam) {
+            // Shadow proxies and distant LOD2 (<5% screen height) allow seam clustering; LOD1 preserves UV seams.
+            if (!shadowMode && targetRatio >= 0.30 && v.uvSeam) {
                 remap[i] = i;
                 continue;
             }
@@ -760,9 +755,11 @@ function decimateIndices(uniqueMeta, lod0Indices, lo, hi, targetRatio, boneCount
         if (parts.size === 0) return out;
         // Thin authored pieces such as cuffs and greaves can vanish on a coarse whole-body grid.
         // Replace the simplified piece with its source triangles if it loses most of its surface.
+        const minRetain = targetRatio < 0.30 ? 0.14 : 0.36;
+        const minTris = targetRatio < 0.30 ? 4 : 8;
         const restore = new Set();
         for (const [part, triangles] of parts)
-            if ((retained.get(part) ?? 0) < Math.min(triangles.length, Math.max(8, triangles.length * .36)))
+            if ((retained.get(part) ?? 0) < Math.min(triangles.length, Math.max(minTris, triangles.length * minRetain)))
                 restore.add(part);
         if (!restore.size) return out;
         const repaired = [];
@@ -1124,6 +1121,61 @@ for (const [id, entry] of Object.entries(encounters.assets)) {
         lods: stems.slice(1), clipNames: Object.keys(entry.clips), animationRate: encounters.baked_rate_hz,
         modelSockets: entry.sockets, tintable: false, neutralEmission: true
     });
+}
+
+// OpenWorld Stage 4 delivered v4 assets (Roadworks, Acts 2-4, Epilogue LossZone, Frontier Construction, AircraftPad, Raider Transport).
+const openworldV4Path = path.join(resources, 'Documentation/openworld_v4_assets.json');
+if (fs.existsSync(openworldV4Path)) {
+    const openworldV4 = JSON.parse(fs.readFileSync(openworldV4Path, 'utf8'));
+    const underpassCutawayIds = new Set([
+        'Underpass_Portal_v4', 'Underpass_Portal_v4_RoadOnly',
+        'Underpass_TunnelWall_v4', 'Underpass_TunnelWall_v4_RoadOnly'
+    ]);
+    for (const [id, entry] of Object.entries(openworldV4.assets ?? {})) {
+        const stems = ['LOD0', 'LOD1', 'LOD2', 'ShadowProxy'].map(lod => {
+            const file = entry.lods?.[lod]?.file;
+            if (!file || !file.startsWith('Export/') || !file.endsWith('.glb')) throw Error('Invalid OpenWorldV4 model path: ' + id + ' ' + lod);
+            return file.slice('Export/'.length, -'.glb'.length);
+        });
+        convert('colony_v4/' + id, stems[0], 'prop', {
+            lods: stems.slice(1), tintable: false, neutralEmission: true
+        });
+        if (underpassCutawayIds.has(id)) {
+            convert('colony_v4/' + id + '_Cutaway', stems[0], 'prop', {
+                lods: stems.slice(1), tintable: false, neutralEmission: true,
+                excludeNodes: ['roof_slab', 'roof_guide']
+            });
+        }
+    }
+}
+
+// OpenWorld Stage 4 Story Characters (Mixamo 22-bone skinned clothing + Back-socket accessory).
+const storyCharsPath = path.join(resources, 'Documentation/openworld_v4_characters.json');
+if (fs.existsSync(storyCharsPath)) {
+    const storyChars = JSON.parse(fs.readFileSync(storyCharsPath, 'utf8'));
+    const mixamoCatalog = fs.existsSync(mixamoCatalogPath) ? JSON.parse(fs.readFileSync(mixamoCatalogPath, 'utf8')) : null;
+    const sharedBanks = mixamoCatalog?.animation_banks ?? [];
+    for (const [id, part] of Object.entries(storyChars.parts ?? {})) {
+        const stems = ['LOD0', 'LOD1', 'LOD2', 'ShadowProxy'].map(lod => {
+            const file = part?.[lod]?.file;
+            if (!file || !file.startsWith('Export/') || !file.endsWith('.glb')) throw Error('Invalid StoryCharacters_v4 path: ' + id + ' ' + lod);
+            return file.slice('Export/'.length, -'.glb'.length);
+        });
+        if (part.LOD0?.skinned) {
+            convert('modular/outfit/' + id, stems[0], 'mixamo_part', {
+                lods: stems.slice(1), animationBanks: sharedBanks, defaultSurface: 'fabric',
+                tintable: false, gpuAlbedo: true
+            });
+        } else {
+            convert('modular/part/' + id, stems[0], 'mixamo_socket', {
+                lods: stems.slice(1), animationBanks: [], defaultSurface: 'metal',
+                tintable: false, gpuAlbedo: false
+            });
+            convert('colony_v4/' + id, stems[0], 'prop', {
+                lods: stems.slice(1), tintable: false, neutralEmission: true
+            });
+        }
+    }
 }
 
 const chunks = [];

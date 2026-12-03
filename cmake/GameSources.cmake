@@ -14,9 +14,6 @@ set(GAME_SOURCES
     SimpleGame/Save.cpp
     SimpleGame/Civic.cpp
     SimpleGame/CityFacilities.cpp
-    SimpleGame/FacilityApproaches.cpp
-    SimpleGame/CityWalkways.cpp
-    SimpleGame/CityInfrastructure.cpp
     SimpleGame/Hud.cpp
     SimpleGame/Level.cpp
     SimpleGame/ModelLibrary.cpp

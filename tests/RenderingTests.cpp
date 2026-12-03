@@ -2204,6 +2204,19 @@ void CaptureStage3Visuals(const std::filesystem::path &output)
         w.mapVisible = false;
     }
 
+    // 5) Act 4 Gate Core with delivered Stage 4 GateN0_InteriorFloor / CorePylon / CouplingNode / AnomalyMonolith
+    {
+        assert(g.EnterTestStage(TestStage::ActFourGateCore));
+        auto &w = g.GetState();
+        w.cameraPosition = {32.f, 22.f};
+        w.animationTimeSeconds = 2.5f;
+        Begin();
+        game::SceneManager::Get(game::SceneKind::StoryOperation).Draw();
+        GameRenderer::Get().Backend().EndScene(2.5f);
+        assert(glGetError() == GL_NO_ERROR);
+        Save(output / "stage3-gate-core.bmp");
+    }
+
     g.Reset();
 }
 void CaptureAircraftThrusters(const std::filesystem::path &output)

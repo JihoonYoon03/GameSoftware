@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "Level.h"
 #include "Story.h"
 #include "StoryArc.h"
@@ -8,8 +8,6 @@
 #include "Hud.h"
 #include "Civic.h"
 #include "CityFacilities.h"
-#include "FacilityApproaches.h"
-#include "CityInfrastructure.h"
 #include "Drawing.h"
 #include "Monitoring/LocalMonitorServer.h"
 #include "Monitoring/Monitor.h"
@@ -812,328 +810,6 @@ void TestFacilityAccessContracts()
     door.hasInterior = true;
     door.exterior.x = std::numeric_limits<float>::quiet_NaN();
     assert(!find(clear, clear));
-}
-
-void TestFacilityApproachContracts()
-{
-    using namespace tutorial;
-    auto clear = [](Vector2) { return true; };
-    const std::vector<WalkwaySegment> sidewalks = {{{4, -3}, {4, 3}}};
-    unsigned visited = 0;
-    auto connect = [&](const std::vector<WalkwaySegment> &target,
-                       const CityFacilities::ClearPoint &geometry) {
-        auto path = FacilityApproaches::Connect({}, target, geometry, &visited);
-        assert(visited <= 4225);
-        if (!path.empty())
-        {
-            assert(Game::Distance(path.front(), {}) < .001f);
-            for (size_t i = 1; i < path.size(); ++i)
-            {
-                // Independently sample the resulting corridor, including simplified bends and final joins.
-                const int samples = (std::max)(1, int(std::ceil(Game::Distance(path[i - 1], path[i]) * 32)));
-                for (int step = 0; step <= samples; ++step)
-                {
-                    const float t = float(step) / samples;
-                    Vector2 p{path[i - 1].x + (path[i].x - path[i - 1].x) * t,
-                              path[i - 1].y + (path[i].y - path[i - 1].y) * t};
-                    assert(geometry(p) && std::hypot(p.x, p.y) <= 16.001f);
-                }
-            }
-        }
-        return path;
-    };
-    auto direct = connect(sidewalks, clear);
-    assert(!direct.empty() && std::fabs(direct.back().x - 4) < .001f && std::fabs(direct.back().y) <= 3);
-    auto again = connect(sidewalks, clear);
-    assert(direct.size() == again.size());
-    for (size_t i = 0; i < direct.size(); ++i)
-    {
-        assert(Game::Distance(direct[i], again[i]) == 0);
-    }
-    // A nearby endpoint beyond a solid wall must not be accepted as connected.
-    assert(connect(sidewalks, [](Vector2 p) { return std::fabs(p.x - 2) > .2f; }).empty());
-    auto around = connect(sidewalks, [](Vector2 p) { return std::fabs(p.x - 2) > .2f || p.y > 2; });
-    assert(!around.empty());
-    bool detoured = false;
-    for (auto p : around)
-    {
-        detoured |= p.y > 2;
-    }
-    assert(detoured && std::fabs(around.back().x - 4) < .001f);
-    assert(connect(sidewalks, [](Vector2) { return false; }).empty() && visited == 0);
-    assert(connect({}, clear).empty() && visited == 0);
-    assert(connect({{{17, -1}, {17, 1}}}, clear).empty());
-    // Exact projection onto an oblique sidewalk, rather than stopping near its endpoint.
-    auto diagonal = connect({{{4, 2}, {6, 4}}}, clear);
-    assert(!diagonal.empty() && std::fabs(diagonal.back().x - diagonal.back().y - 2) < .001f);
-    auto onSidewalk = connect({{{-1, 0}, {1, 0}}}, clear);
-    assert(onSidewalk.size() == 1 && visited == 1);
-    const float nan = std::numeric_limits<float>::quiet_NaN();
-    assert(FacilityApproaches::Connect({nan, 0}, sidewalks, clear, &visited).empty() && visited == 0);
-    assert(connect({{{nan, 0}, {1, 0}}}, clear).empty() && visited == 0);
-    assert(FacilityApproaches::Connect({}, sidewalks, {}, &visited).empty() && visited == 0);
-}
-
-void TestCityInfrastructureContracts(const tutorial::GameState &state)
-{
-    using namespace tutorial;
-    std::set<std::string> ids;
-    for (size_t city = 0; city < CityInfrastructure::Profiles().size(); ++city)
-    {
-        const auto &profile = CityInfrastructure::Profiles()[city];
-        assert(std::string(profile.regionId) == Overworld::Cities()[city].id);
-        assert(world::WorldCatalog::Region(profile.regionId).tier == Overworld::Cities()[city].tier);
-        for (const auto &role : profile.roles)
-        {
-            assert(ids.insert(std::string(profile.regionId) + "/" + role.key).second && role.label[0]);
-            assert(role.assets.front() != models::SceneryType::Count);
-        }
-    }
-    SceneryProp rotated;
-    rotated.minimum = {-3, 7};
-    rotated.maximum = {1, 9};
-    for (auto pad : CityInfrastructure::Pads(rotated))
-    {
-        // All inspection pads stay outside the delivered, already-rotated footprint with walking clearance.
-        assert(pad.x <= rotated.minimum.x - .64f || pad.x >= rotated.maximum.x + .64f ||
-               pad.y <= rotated.minimum.y - .64f || pad.y >= rotated.maximum.y + .64f);
-    }
-    CityWalkwayPlan empty;
-    assert(!CityWalkways::Contains(empty, {}));
-    assert(!CityWalkways::Contains(empty, {std::numeric_limits<float>::quiet_NaN(), 0}));
-    const auto digest = PlanetCities::Describe(state).Digest();
-    const auto baseCount = CityPlan::Walkways().size();
-    const auto *live = CityInfrastructure::Get().modules.data();
-    auto plan = CityInfrastructure::Prepare(state, FacilityApproaches::Get());
-    assert(plan.prepared && CityInfrastructure::Get().modules.data() == live);
-    assert(plan.modules.size() == plan.moduleCities.size());
-    assert(PlanetCities::Describe(state).Digest() == digest && CityPlan::Walkways().size() == baseCount);
-    auto connected = CityWalkways::BaseSegments();
-    for (const auto &facility : FacilityApproaches::Get().facilities)
-    {
-        for (size_t j = 1; j < facility.path.size(); ++j)
-        {
-            connected.push_back({facility.path[j - 1], facility.path[j]});
-        }
-    }
-    const auto &props = Overworld::Scenery().Props();
-    const auto clear = CityWalkways::StaticClearance(state);
-    std::set<size_t> selected;
-    std::array<unsigned, 5> connectedCities = {};
-    for (size_t i = 0; i < plan.sites.size(); ++i)
-    {
-        const auto &site = plan.sites[i];
-        const auto &role = CityInfrastructure::Profiles()[i / 3].roles[i % 3];
-        assert(site.city == int(i / 3) && site.attempts <= 4 && site.visitedNodes <= 4 * 4225);
-        if (site.access == InfrastructureAccess::Missing)
-        {
-            assert(site.path.empty() && site.sourceIndex == (std::numeric_limits<size_t>::max)());
-            continue;
-        }
-        assert(site.sourceIndex < props.size());
-        const auto &prop = props[site.sourceIndex];
-        assert(std::find(role.assets.begin(), role.assets.end(), prop.type) != role.assets.end());
-        const auto &mesh = models::ResourceAssets::Get(prop.model->resourceId);
-        assert(site.asset == mesh.name && Game::Distance(site.equipment, prop.position) == 0);
-        assert(std::fabs(site.nativeSizeMeters.x - (mesh.maximum.x - mesh.minimum.x) * 2) < .001f &&
-               std::fabs(site.nativeSizeMeters.y - (mesh.maximum.y - mesh.minimum.y) * 2) < .001f &&
-               std::fabs(site.nativeSizeMeters.z - (mesh.maximum.z - mesh.minimum.z) * 2) < .001f);
-        if (site.access != InfrastructureAccess::Connected)
-        {
-            assert(site.path.empty());
-            continue;
-        }
-        ++connectedCities[i / 3];
-        assert(site.pathLengthMeters >= 0 && site.pathLengthMeters <= 64);
-        assert(selected.insert(site.sourceIndex).second && !site.path.empty());
-        assert(Game::Distance(site.path.front(), site.standing) == 0 &&
-               CityWalkways::Contains(plan, site.standing));
-        assert(std::any_of(connected.begin(), connected.end(), [&](auto segment) {
-            return Game::Distance(site.path.back(), CityWalkways::Project(site.path.back(), segment)) < .001f;
-        }));
-        for (size_t j = 1; j < site.path.size(); ++j)
-        {
-            const auto a = site.path[j - 1], b = site.path[j];
-            const int samples = (std::max)(1, int(std::ceil(Game::Distance(a, b) * 16)));
-            for (int sample = 0; sample <= samples; ++sample)
-            {
-                const float t = float(sample) / samples;
-                assert(clear({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}));
-            }
-            connected.push_back({a, b});
-        }
-    }
-    for (auto count : connectedCities)
-    {
-        assert(count > 0); // An entire city's profile must not silently produce only diagnostic failures.
-    }
-    for (auto city : plan.moduleCities)
-    {
-        assert(city >= 0 && city < Overworld::kCityCount);
-    }
-}
-
-void TestFacilityExitIntegration()
-{
-    using namespace tutorial;
-    auto &g = Game::Get();
-    g.StartNewGame();
-    auto &state = g.GetState();
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    while (!g.Surface()->Ready() && std::chrono::steady_clock::now() < deadline)
-    {
-        g.Update(0);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    assert(g.Surface()->Ready() && state.isInsideHome);
-    TestCityInfrastructureContracts(state);
-    const auto coreDigest = PlanetCities::Describe(state).Digest();
-    const auto baseWalkways = CityPlan::Walkways().size();
-    const auto *publishedModules = FacilityApproaches::Get().modules.data();
-    auto prepared = FacilityApproaches::Prepare(state);
-    assert(FacilityApproaches::Get().modules.data() == publishedModules);
-    assert(PlanetCities::Describe(state).Digest() == coreDigest &&
-           CityPlan::Walkways().size() == baseWalkways);
-    for (size_t i = 0; i < prepared.facilities.size(); ++i)
-    {
-        const auto &facility = CityFacilities::All()[i];
-        const auto &approach = prepared.facilities[i];
-        assert(approach.target == facility.target && !approach.path.empty());
-        const auto entrance = facility.role == FacilityRole::Residence
-                                  ? facility.exterior
-                                  : CityFacilities::StandingPoint(facility);
-        assert(Game::Distance(approach.path.front(), entrance) < .001f);
-        assert(FacilityApproaches::Connected(facility.target) && FacilityApproaches::Contains(entrance));
-        bool joined = CityPlan::IsWalkway(approach.path.back());
-        for (size_t earlier = 0; earlier < i && !joined; ++earlier)
-        {
-            const auto &previous = prepared.facilities[earlier].path;
-            for (size_t j = 1; j < previous.size(); ++j)
-            {
-                // Reuse the public connection query for an exact point on an earlier proven route.
-                auto connection = FacilityApproaches::Connect(
-                    approach.path.back(), {{previous[j - 1], previous[j]}}, [](Vector2) { return true; });
-                joined |= connection.size() == 1;
-            }
-        }
-        assert(joined);
-        for (auto p : approach.path)
-        {
-            assert(!RoadNetwork::Get().Contains(p, .4f) && !Overworld::Scenery().IsBlocked(p, .4f));
-        }
-    }
-    auto originalResidents = state.residents;
-    assert(!state.residents.empty());
-    auto &traveller = state.residents.front();
-    traveller.route = {{traveller.position, -1}, {{traveller.position.x + 1, traveller.position.y}, 0}};
-    traveller.routeCursor = 1;
-    traveller.randomState = 917923;
-    traveller.waitSeconds = 1.75f;
-    traveller.activity = ResidentActivity::WaitingSignal;
-    const auto residentsBefore = state.residents;
-    const auto navigation = CityResidents::Get().NavigationFingerprint();
-    FacilityApproaches::Publish({});
-    CityResidents::Get().RefreshSidewalks();
-    FacilityApproaches::Publish(std::move(prepared));
-    CityResidents::Get().RefreshSidewalks();
-    assert(CityResidents::Get().NavigationFingerprint() == navigation);
-    for (size_t i = 0; i < state.residents.size(); ++i)
-    {
-        const auto &before = residentsBefore[i], &after = state.residents[i];
-        assert(Game::Distance(before.position, after.position) == 0 &&
-               before.route.size() == after.route.size() && before.routeCursor == after.routeCursor &&
-               before.randomState == after.randomState && before.activity == after.activity &&
-               before.waitSeconds == after.waitSeconds);
-        for (size_t j = 0; j < before.route.size(); ++j)
-        {
-            assert(Game::Distance(before.route[j].position, after.route[j].position) == 0 &&
-                   before.route[j].crossing == after.route[j].crossing);
-        }
-    }
-    state.residents = std::move(originalResidents);
-    const auto &door = *CityFacilities::Find(InteractionTarget::HomeEntrance);
-    const auto pose = g.Surface()->Pose().origin;
-    const auto bike = g.SurfaceBike();
-    const auto epoch = g.Surface()->Stream().Snapshot()->statistics.epoch;
-    const auto stage = state.mainQuestStage;
-    const int credits = mineState.player.credits, salvage = mineState.player.salvage;
-    auto residents = std::move(state.residents);
-    // Occupy every candidate pad without replacing terrain or enabling a quest fixture.
-    for (int x = -8; x <= 8; ++x)
-    {
-        for (int y = 0; y <= 8; ++y)
-        {
-            Resident person;
-            person.position = {door.exterior.x + x * .5f, door.exterior.y + y * .5f};
-            person.cityIndex = 0;
-            state.residents.push_back(person);
-        }
-    }
-    state.playerPosition = door.exit;
-    assert(g.FindNearbyInteraction() == InteractionTarget::ApartmentExit);
-    g.InteractWithNearbyTarget();
-    assert(state.isInsideHome && g.Surface()->Stream().Snapshot()->statistics.epoch == epoch);
-    assert(world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, pose,
-                                            g.Surface()->Pose().origin) < 1.e-6);
-    state.residents = std::move(residents);
-    g.InteractWithNearbyTarget();
-    assert(!state.isInsideHome && !state.isInObservatory);
-    const auto &region = g.Surface()->Stream().Snapshot()->planet->Region("halo_07");
-    auto local = world::SurfaceGeometry::ToLocal(region.frame, g.Surface()->Pose().origin,
-                                                 g.Surface()->Planet().radiusMeters);
-    auto center = Overworld::Cities()[0].center;
-    const Vector2 exit{center.x + float(local.x / 2), center.y + float(local.y / 2)};
-    assert(exit.y >= door.exterior.y - .001f && Game::Distance(exit, door.exterior) <= 4.01f);
-    assert(!RoadNetwork::Get().Contains(exit, .2f));
-    assert(FacilityApproaches::Contains(exit) || CityPlan::IsWalkway(exit));
-    assert(g.Surface()->LandingClear(g.Surface()->Pose().origin, .32));
-    assert(state.mainQuestStage == stage && mineState.player.credits == credits &&
-           mineState.player.salvage == salvage && !mineState.loadout.HasPistol());
-    assert(bike && g.SurfaceBike() &&
-           world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, *bike, *g.SurfaceBike()) <
-               1.e-6);
-    assert(g.Surface()->Stream().Snapshot()->statistics.epoch == epoch);
-    const auto &lift = *CityFacilities::Find(InteractionTarget::GateBeacon);
-    const auto front = g.SurfaceCities()->Point(*g.Surface(), 0, CityFacilities::StandingPoint(lift));
-    assert(front && g.RelocateSurfaceSurvey(*front));
-    auto savedResidents = std::move(state.residents);
-    assert(g.FindNearbyInteraction() == InteractionTarget::GateBeacon);
-    g.InteractWithNearbyTarget();
-    assert(state.isInObservatory && Game::Distance(state.playerPosition, lift.arrival) < .001f);
-    state.playerPosition = lift.exit;
-    g.InteractWithNearbyTarget();
-    assert(!state.isInObservatory && !state.isInsideHome);
-    local = world::SurfaceGeometry::ToLocal(region.frame, g.Surface()->Pose().origin,
-                                            g.Surface()->Planet().radiusMeters);
-    assert(center.y + float(local.y / 2) >= lift.exterior.y - .001f);
-    state.residents = std::move(savedResidents);
-    assert(state.mainQuestStage == stage && g.Surface()->Stream().Snapshot()->statistics.epoch == epoch);
-    const auto file =
-        std::filesystem::path("x64/RevisionChecks") /
-        ("facility-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())) /
-        "access.sav";
-    assert(SaveSystem::Save(file));
-    publishedModules = FacilityApproaches::Get().modules.data();
-    const auto *publishedInfrastructure = CityInfrastructure::Get().modules.data();
-    assert(SaveSystem::Load(file));
-    SaveSystem::Cancel();
-    assert(FacilityApproaches::Get().modules.data() == publishedModules &&
-           CityInfrastructure::Get().modules.data() == publishedInfrastructure &&
-           CityResidents::Get().NavigationFingerprint() == navigation);
-    assert(SaveSystem::Load(file));
-    WaitForCheckpointLoad();
-    assert(PlanetCities::Describe(state).Digest() == coreDigest);
-    assert(CityInfrastructure::Get().prepared);
-    for (const auto &facility : CityFacilities::All())
-    {
-        assert(FacilityApproaches::Connected(facility.target));
-    }
-    const auto snapshot = monitoring::WorldSnapshot::Build(1, "facility-test");
-    assert(snapshot.find("\"city_facilities\"") != std::string::npos &&
-           snapshot.find("\"access_status\":\"connected\"") != std::string::npos &&
-           snapshot.find("\"city_infrastructure\"") != std::string::npos &&
-           snapshot.find("\"building_entrance_contract\":\"awaiting_delivery\"") != std::string::npos);
-    g.Reset();
 }
 
 void TestStoryDialogueContext()
@@ -3404,7 +3080,6 @@ void TestPlanetProfileVisits()
     assert(!SaveSystem::SwitchPlanet("orren"));
     WaitForCheckpointLoad();
     assert(g.Surface()->Planet().id == "seira" && !g.IsStoryWorld() && !g.SurfaceCities());
-    assert(!CityInfrastructure::Get().prepared && CityInfrastructure::Get().modules.empty());
     assert(w.missions.Tracked() == MissionId::Count && w.trackedCommunityRegion.empty());
     assert(w.residents.empty() && w.buildings.empty() && !mineState.generated &&
            !GameLevels::Chapter().GetState().generated && !g.EnterSurfaceMine());
@@ -3466,7 +3141,6 @@ void TestPlanetProfileVisits()
     mineState.player.credits = 8100;
     assert(SaveSystem::SwitchPlanet("erma"));
     WaitForCheckpointLoad();
-    assert(CityInfrastructure::Get().prepared);
     assert(w.missions.Tracked() == MissionId::Mara && ActivityJournal::Current().mission == MissionId::Mara);
     assert(g.IsStoryWorld() && w.residents.size() == 98 && w.residents.front().health == 64 &&
            w.residents.front().name == "저장 검사 주민" && w.relayNetwork.Registered("relay_halo_07_0") &&
@@ -7985,14 +7659,6 @@ try
         return 0;
     }
     TestFrameScheduleAndTextCache();
-    if (argc > 1 && std::string(argv[1]) == "--city-facilities")
-    {
-        TestFacilityAccessContracts();
-        TestFacilityApproachContracts();
-        TestFacilityExitIntegration();
-        std::cout << "City facility metadata, sidewalk alignment and connected exit checks passed.\n";
-        return 0;
-    }
     if (argc > 1 && std::string(argv[1]) == "--story-followups")
     {
         TestStoryDialogueContext();
@@ -8027,8 +7693,6 @@ try
     TestMineNavigationProgress();
     TestStageSelectionAndLoadout();
     TestFacilityAccessContracts();
-    TestFacilityApproachContracts();
-    TestFacilityExitIntegration();
     TestPlanetTraffic();
     TestCitySimulationPolicy();
     TestPlanetCityMigration();

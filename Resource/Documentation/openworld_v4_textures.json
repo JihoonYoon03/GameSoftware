@@ -1,0 +1,451 @@
+{
+  "Rock_Erma_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Erma_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Erma_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Erma_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Erma_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Erma_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Seira_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Seira_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Seira_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Seira_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Seira_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Seira_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Orren_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Orren_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Orren_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Orren_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Orren_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Orren_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Cliff_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Cliff_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Cliff_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Cliff_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Cliff_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Cliff_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Coast_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Coast_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Coast_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Coast_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Coast_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Coast_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Forest_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Forest_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Forest_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Forest_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Forest_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Forest_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Alpine_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Alpine_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Alpine_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Alpine_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Alpine_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Alpine_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Ice_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Ice_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Ice_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Ice_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_Ice_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_Ice_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Surface_v4_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Surface_v4_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Surface_v4_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Surface_v4_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Rock_Surface_v4_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Rock_Surface_v4_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SoilDirt_v4_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SoilDirt_v4_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SoilDirt_v4_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SoilDirt_v4_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SoilDirt_v4_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SoilDirt_v4_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SnowIce_v4_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SnowIce_v4_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SnowIce_v4_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SnowIce_v4_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_SnowIce_v4_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_SnowIce_v4_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CoastalSand_v4_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CoastalSand_v4_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CoastalSand_v4_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CoastalSand_v4_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CoastalSand_v4_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CoastalSand_v4_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CliffBasalt_v4_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CliffBasalt_v4_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CliffBasalt_v4_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CliffBasalt_v4_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Terrain_CliffBasalt_v4_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Terrain_CliffBasalt_v4_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Waterway_ConcreteWeathered_BaseColor": {
+    "file": "Export/Textures/OpenWorldV4/Waterway_ConcreteWeathered_BaseColor.png",
+    "colorspace": "sRGB",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Waterway_ConcreteWeathered_Normal": {
+    "file": "Export/Textures/OpenWorldV4/Waterway_ConcreteWeathered_Normal.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Waterway_ConcreteWeathered_ORM": {
+    "file": "Export/Textures/OpenWorldV4/Waterway_ConcreteWeathered_ORM.png",
+    "colorspace": "linear",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "repeat UV; ORM=AO/Roughness/Metal"
+  },
+  "Sky_CloudWisps_v4": {
+    "file": "Export/Textures/OpenWorldV4/Sky_CloudWisps_v4.png",
+    "colorspace": "sRGB color, linear alpha",
+    "size": [
+      512,
+      512
+    ],
+    "layout": "2x2 clamped, transparent 11px gutter per tile"
+  },
+  "Cloud_Cumulus_Soft_Atlas": {
+    "file": "Export/Textures/OpenWorldV4/Cloud_Cumulus_Soft_Atlas.png",
+    "colorspace": "sRGB color, linear alpha",
+    "size": [
+      1024,
+      1024
+    ],
+    "layout": "2x2 clamped, transparent 22px gutter per tile"
+  },
+  "Waterway_FlowRipples_Tex": {
+    "file": "Export/Textures/OpenWorldV4/Waterway_FlowRipples_Tex.png",
+    "colorspace": "linear",
+    "size": [
+      512,
+      512
+    ],
+    "layout": "repeat; RG signed UV (2x-1), B foam"
+  },
+  "LossZone_Distortion_Noise": {
+    "file": "Export/Textures/OpenWorldV4/LossZone_Distortion_Noise.png",
+    "colorspace": "linear",
+    "size": [
+      512,
+      512
+    ],
+    "layout": "repeat; RG signed UV (2x-1), B reserved zero, A opacity"
+  },
+  "LegacyMaterialCache_ReviewAtlas": {
+    "file": "Export/Textures/OpenWorldV4/LegacyMaterialCache_ReviewAtlas.png",
+    "colorspace": "linear",
+    "size": [
+      144,
+      144
+    ],
+    "layout": "top-left XYWH, four 64x64 samples, repeat via tile-local UV",
+    "rects_px": {
+      "material-0": [
+        4,
+        4,
+        64,
+        64
+      ],
+      "material-1": [
+        76,
+        4,
+        64,
+        64
+      ],
+      "material-2": [
+        4,
+        76,
+        64,
+        64
+      ],
+      "material-3": [
+        76,
+        76,
+        64,
+        64
+      ]
+    }
+  }
+}

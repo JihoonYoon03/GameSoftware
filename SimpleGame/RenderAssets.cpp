@@ -698,6 +698,7 @@ struct RenderAssets::Data
     GLuint assetAlbedoArray = 0, assetNormalArray = 0, assetOrmArray = 0;
     GLuint damageMaskTex = 0;
     GLuint effectMasksTex = 0, waterFlowTex = 0, encounterEffectsTex = 0;
+    GLuint cloudCumulusTex = 0, cloudWispsTex = 0, waterwayRipplesTex = 0, lossZoneDistortionTex = 0;
     std::unordered_map<std::string, GLuint> planetAlbedoTex;
     std::unordered_map<std::string, GLuint> generatedPlanetAlbedoTex;
     std::unordered_map<std::string, GLuint> planetCloudTex;
@@ -773,6 +774,22 @@ struct RenderAssets::Data
         if (spaceNebulaTex)
         {
             glDeleteTextures(1, &spaceNebulaTex);
+        }
+        if (cloudCumulusTex)
+        {
+            glDeleteTextures(1, &cloudCumulusTex);
+        }
+        if (cloudWispsTex)
+        {
+            glDeleteTextures(1, &cloudWispsTex);
+        }
+        if (waterwayRipplesTex)
+        {
+            glDeleteTextures(1, &waterwayRipplesTex);
+        }
+        if (lossZoneDistortionTex)
+        {
+            glDeleteTextures(1, &lossZoneDistortionTex);
         }
         for (const auto &entry : planetAlbedoTex)
         {
@@ -1062,13 +1079,28 @@ RenderAssets::RenderAssets() : m_data(new Data())
             }
             if (maximumTextureSize >= 512 && GLEW_VERSION_3_0)
             {
-                // Layer 0: SkinMicrograin; 1..8: world/building/road/mine/ruin/terrain PBR sets (all 512^2).
+                const fs::path owV4Dir = texturesDir / "OpenWorldV4";
+                auto pickPrefix = [&](const fs::path &preferred, const fs::path &fallback) {
+                    std::error_code pec;
+                    return fs::is_regular_file(preferred.string() + "_BaseColor.png", pec) ? preferred : fallback;
+                };
+                // Layer 0: SkinMicrograin; 1..8: core world/road/rock/terrain PBR sets;
+                // 9..13: OpenWorld Stage 4 biome & cliff PBR sets (Coast, Forest, SoilDirt, SnowIce, CliffBasalt).
                 const std::vector<fs::path> detailPrefixes = {
-                    materialPilotDir / "SkinMicrograin", texturesDir / "Habitat_Concrete",
-                    texturesDir / "Habitat_Panels",      texturesDir / "Road_Basalt",
-                    texturesDir / "Rock_Mine",           texturesDir / "Ruin_Obsidian",
-                    texturesDir / "Terrain_AlienGrass",  texturesDir / "Terrain_Dunes",
-                    texturesDir / "Terrain_Regolith"};
+                    materialPilotDir / "SkinMicrograin",
+                    texturesDir / "Habitat_Concrete",
+                    texturesDir / "Habitat_Panels",
+                    texturesDir / "Road_Basalt",
+                    pickPrefix(owV4Dir / "Rock_Surface_v4", texturesDir / "Rock_Mine"),
+                    texturesDir / "Ruin_Obsidian",
+                    texturesDir / "Terrain_AlienGrass",
+                    texturesDir / "Terrain_Dunes",
+                    texturesDir / "Terrain_Regolith",
+                    pickPrefix(owV4Dir / "Terrain_CoastalSand_v4", texturesDir / "Terrain_Dunes"),
+                    pickPrefix(owV4Dir / "Terrain_Forest", texturesDir / "Terrain_AlienGrass"),
+                    pickPrefix(owV4Dir / "Terrain_SoilDirt_v4", texturesDir / "Terrain_Regolith"),
+                    pickPrefix(owV4Dir / "Terrain_SnowIce_v4", texturesDir / "Terrain_Regolith"),
+                    pickPrefix(owV4Dir / "Terrain_CliffBasalt_v4", texturesDir / "Rock_Mine")};
                 bool imm0 = false, imm1 = false, imm2 = false;
                 size_t b0 = 0, b1 = 0, b2 = 0;
                 const size_t optionalBytes = arrayMipBytes(512, 2) + arrayMipBytes(256, 1);
@@ -1155,6 +1187,45 @@ RenderAssets::RenderAssets() : m_data(new Data())
             };
             m_data->effectMasksTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Effects_Masks.png", 512);
             m_data->waterFlowTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Water_Flow.png", 512);
+            const fs::path owV4TexDir = texturesDir / "OpenWorldV4";
+            m_data->waterwayRipplesTex = loadRepeat2d(owV4TexDir / "Waterway_FlowRipples_Tex.png", 512);
+            m_data->lossZoneDistortionTex = loadRepeat2d(owV4TexDir / "LossZone_Distortion_Noise.png", 512);
+            auto loadClamped2d = [&](const fs::path &texPath, int size) -> GLuint {
+                std::error_code tec;
+                if (!fs::is_regular_file(texPath, tec))
+                {
+                    return 0;
+                }
+                auto px = DecodePng(factory.Get(), texPath, size, size);
+                if (px.empty())
+                {
+                    return 0;
+                }
+                GLuint tex = 0;
+                glGenTextures(1, &tex);
+                glBindTexture(GL_TEXTURE_2D, tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                if (glTexStorage2D != nullptr)
+                {
+                    glTexStorage2D(GL_TEXTURE_2D, mipLevels(size), GL_RGBA8, size, size);
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size, size, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                }
+                else
+                {
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                }
+                glGenerateMipmap(GL_TEXTURE_2D);
+                glBindTexture(GL_TEXTURE_2D, 0);
+                const size_t bytes = arrayMipBytes(size, 1);
+                m_data->pbrBudget.residentBytes += bytes;
+                profiling::Count(profiling::Counter::TextureUploadBytes, bytes);
+                return tex;
+            };
+            m_data->cloudCumulusTex = loadClamped2d(owV4TexDir / "Cloud_Cumulus_Soft_Atlas.png", 512);
+            m_data->cloudWispsTex = loadClamped2d(owV4TexDir / "Sky_CloudWisps_v4.png", 512);
             const auto sharedEffects = texturesDir / "SharedEffects";
             const auto opacityPath = sharedEffects / "Encounter_Opacity.png";
             const auto emissivePath = sharedEffects / "Encounter_Emissive.png";
@@ -1975,6 +2046,22 @@ unsigned int RenderAssets::PlanetRingTexture(const std::string &planetId) const
 unsigned int RenderAssets::SpaceNebulaTexture() const
 {
     return m_data->spaceNebulaTex;
+}
+unsigned int RenderAssets::CloudCumulusTexture() const
+{
+    return m_data->cloudCumulusTex;
+}
+unsigned int RenderAssets::CloudWispsTexture() const
+{
+    return m_data->cloudWispsTex;
+}
+unsigned int RenderAssets::WaterwayRipplesTexture() const
+{
+    return m_data->waterwayRipplesTex;
+}
+unsigned int RenderAssets::LossZoneDistortionTexture() const
+{
+    return m_data->lossZoneDistortionTex;
 }
 bool RenderAssets::HasPbrTextures() const
 {

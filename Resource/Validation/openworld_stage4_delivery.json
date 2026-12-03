@@ -1,0 +1,9 @@
+{
+  "new_mesh_variants": 33,
+  "corrected_meshes": 7,
+  "texture_files": 47,
+  "glb_files": 160,
+  "garment_pose_samples": 36,
+  "exposed_neck_and_hand_intersections": 0,
+  "blender_roundtrips": 160
+}

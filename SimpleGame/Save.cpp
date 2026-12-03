@@ -1,8 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Save.h"
 #include "Civic.h"
-#include "FacilityApproaches.h"
-#include "CityInfrastructure.h"
 #include "ResidentAI.h"
 #include "Level.h"
 #include "StoryArc.h"
@@ -2844,9 +2842,6 @@ void SaveSystem::Update()
         }
         // Allocate before commit. Moving the prepared containers keeps owned level references stable.
         auto cities = c.planet.storyPlanet ? std::make_unique<PlanetCities>(c.cities) : nullptr;
-        auto approaches = c.planet.storyPlanet ? FacilityApproaches::Prepare(c.game) : FacilityApproachPlan{};
-        auto infrastructure =
-            c.planet.storyPlanet ? CityInfrastructure::Prepare(c.game, approaches) : CityInfrastructurePlan{};
         load.candidate.worlds.insert_or_assign(load.candidate.active, c);
         ValidateCampaign(load.candidate);
         auto ready = std::move(pending);
@@ -2859,8 +2854,6 @@ void SaveSystem::Update()
         game::GameLevels::Reset();
         WeaponWheel::Close();
         g.state = std::move(record.game);
-        FacilityApproaches::Publish(std::move(approaches));
-        CityInfrastructure::Publish(std::move(infrastructure));
         CityResidents::Get().RefreshSidewalks();
         game::GameLevels::Mine().GetState() = std::move(record.mine);
         game::GameLevels::Chapter().GetState() = std::move(record.chapter);

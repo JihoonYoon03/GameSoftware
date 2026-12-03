@@ -62,6 +62,11 @@ GFX-02의 실측 건물 14종과 GFX-04의 지원 동작 8개를 납품했다. R
 | GFX-08 / P1 | 기존 차량/비행체 손상·잔해의 재질 마스크, 실제 가동/분리 부위 피벗과 재사용 가능한 상태 변형 | 9종의 기본·대체 조립용 공용 마스크와 기존 본 피벗·분리 후보 납품. 게임의 실제 잔해 선택과 재질 연결 대기 |
 | GFX-09 / P0 | **워프 스테이션(`Warp_Station_v4`, 구 중계환)** 전용 3D 모델 (플랫폼·제어 콘솔·워프 파일런/아치·경사지 기초 스커트 + 상태별 Emissive 분리 + LOD0~2·ShadowProxy) | 2026-11-29 납품. 게임 장면 적용 대기. [워프·광산 납품](Documentation/WARP_AND_MINE_LANDMARKS_ko.md) |
 | GFX-10 / P0 | 오르딘 광산 외부 갱구(`Ordine_Mine_Entrance_v4`), 보행 통로와 접근·전환 기준 | 2026-11-29 요청 및 납품. 상세 규격 7.8절. [워프·광산 납품](Documentation/WARP_AND_MINE_LANDMARKS_ko.md) |
+| GFX-11 / P0 | **행성 지표 바이옴·야외 암석 PBR 텍스처 확장** (`Terrain_Biomes_v4`: `Rock_Surface_v4`, `Terrain_SoilDirt_v4`, `Terrain_SnowIce_v4`, `Terrain_CoastalSand_v4`, `Terrain_CliffBasalt_v4` — 1024² 타일 BaseColor/Normal/ORM) | 2026-12-03 신규 요청(상세 7.11절). 현재 야외 암석이 `Rock_Mine`을 공용하고 바이옴은 3종만 존재해 설원·토사·절벽·해안이 버텍스 색에 의존 |
+| GFX-12 / P0 | **고고도 비행 구름 텍스처 시트** (`Sky_CloudWisps_v4` — 512² 소프트 알파 4변형 시트) | 2026-12-03 신규 요청(상세 7.11절). 현재 고고도 비행 구름이 절차적 타원/글로우로 출력 중 |
+| GFX-13 / P0 | **입체교차·지하차도·고가도로·회전교차로 v4 전용 모듈** (`Underpass_Portal_v4`, `Underpass_TunnelWall_v4`, `Elevated_GirderPier_v4`, `Roundabout_Modular_v4`, `plaza_tile_8m` 중앙 원점 수정본) | 2026-12-03 신규 요청(상세 7.11절 및 `ROAD_MODULE_REQUEST.md`). 현재 지하차도 옹벽·포털·고가 거더/교각/난간이 코드 생성 버텍스 메시 |
+| GFX-14 / P1 | **2~4장·에필로그 스토리 구역 전용 세트피스** (2장 외곽 수로·인도교·수문, 3장 차단 설비·N-0 외부 제어소, 4장 관문 N-0 내부/핵심 코어, 4장 이후 소실 구역 보이드 절단면·계측 비콘) | 2026-12-03 신규 요청(상세 7.11절). 현재 절차적 콘크리트/수면 폴리곤 및 공용 프롭(`CargoContainer`/`FracturedArch`/`PipeRack` 등) 조합 대체 중 |
+| GFX-15 / P1 | **개척지 개발 구역 & 공용 비행체 탑승 패드** (`Frontier_Construction_v4`, `Public_AircraftPad_v4`) 및 **주요 스토리 NPC·약탈자 강습 수송차** (`StoryCharacters_v4`, `Raider_Transport_v4`) | 2026-12-03 신규 요청(상세 7.11절). 현재 일반 바위/컨테이너/공용 `LandingPad`/공용 캐릭터·차량 조합으로 대체 중 |
 | 기존 납품 / 재제작 제외 | HUMAN_7H 23본·현재 계약 98클립, 가감속 19클립·권총 운반/재장전·회피 16클립·충돌/사망 반응 및 차량 반응 | 납품과 연결을 구분. 회피는 소스 연결 후 실행 검수 대기, 가감속 등 나머지는 실제 선택/캐시 연결을 확인하고 부족한 부분만 요청 |
 | 기존 납품 / 재제작 제외 | UI 145개 통합 아틀라스·정적 배경 레이어 | 게임에는 아틀라스/배경 로딩 소스가 연결되어 있음. `GAME_DOCUMENTATION.md` 41절 기준 실행 검수 대기. 월드 텍스처와 통합하지 않음 |
 
@@ -446,6 +451,8 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 
 ### 7.9 자연 암석·바이옴 지형 PBR 텍스처 및 건물 외장 재질 보강 요청 (v4 · 2026-12-02)
 
+2026-12-03. 요청된 암석·지형 PBR, 암석 GLB 재매핑, 외장 타일링 보정, 고고도 뭉게구름 아틀라스를 납품했다. [보정 결과와 파일](Documentation/OPENWORLD_STAGE4_DELIVERY_ko.md#기존-리소스-보정)
+
 현재 `prop_rock_erma_v4`, `prop_rock_seira_v4`, `prop_rock_orren_v4` 암석 프롭에 금속 격벽(`Interior_Bulkhead`), 건물 외장재(`Colony_WeatheredCladding`), 커튼월 유리(`Colony_GlassCurtain`)가 잘못 매핑되어 있어 엔진 측에서 `Rock_Mine` 트리플래너로 임시 우회 적용 중이다. 또한 행성 지형·동적 구체 텍스처 블렌딩과 고층 건물 외장의 과도한 그레이팅 타일링 해소를 위해 아래 리소스 제작/보강을 요청한다.
 
 | 분류 | 요청 에셋 / 텍스처 ID | 규격 (BaseColor / Normal / ORM) | 비고 |
@@ -500,6 +507,27 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 - 지면 전조는 월드 좌표와 전투 판정에서 범위를 받아 투영한다. 잔광·파편에 사용하는 빌보드는 벽과 바닥의 깊이를 따르고, 전조가 벽 너머로 보이거나 파편이 안전 표시를 가리는지 검수한다. 선 형태로도 안전/위험을 구분한다.
 - 투명 텍스처는 알파와 발광을 분리해 공용 아틀라스에 넣고, 밉 경계 패딩을 둔다. 1024² 이하로 시작한다. 타격 시작·종료에 대응하는 게임 이벤트명, 앵커·소켓과 미리보기 영상을 납품 자료에 포함한다.
 - 광산 어둠 마스크에서 일반·광폭화·연속 돌진을 확인한다. 반복 파티클에는 수량 상한과 먼 거리 축소를 적용하고, 동시에 여러 효과가 겹쳐도 위험 범위와 플레이어가 읽혀야 한다.
+
+---
+
+### 7.11 오픈월드 통합 이후 잔존 프로토타입·임시 리소스 감사 및 추가 제작 요청 (2026-12-03, Stage 4 / `#22`)
+
+2026-12-03. GFX-11~15 제작본과 GFX-16 재질 캐시 검토용 아틀라스를 납품했다. Blender 원본과 단계별 GLB, PBR 맵, 접속·가동부 명세를 제공한다. 게임 패키지 등록과 장면 연결은 통합 대기 상태다. [Stage 4 납품 목록](Documentation/OPENWORLD_STAGE4_DELIVERY_ko.md)
+
+2026-12-03 기준으로 단일 행성 오픈월드(`PlanetScene`) 및 스토리 1~4장·에필로그 구현을 전수 감사한 결과, 현재 코드 상 절차적 도형 또는 기존 에셋 임시 대체로 표현 중인 항목을 정리하고 v4 규격 추가 제작을 요청한다. (이미 납품된 `Habitat_Concrete`, `Habitat_Panels`, `Road_Basalt`, `Rock_Mine`, `Ruin_Obsidian`, `Terrain_AlienGrass/Dunes/Regolith`, `ColonyV4/*`, `Pilot/*`, `HumanSheet/*`, `SharedEffects/*`는 재제작 제외)
+
+| ID / 우선 | 대상 자산 및 현재 임시 구현 위치 | 상세 제작 규격 (단위: m, +X 전방/+Z 위, LOD0~2·ShadowProxy) |
+|---|---|---|
+| **GFX-11 / P0** | **행성 지표 바이옴·야외 암석 PBR 텍스처 세트**<br>현재: `RenderAssets.cpp`가 야외 암석에 `Rock_Mine`을 공용하고 지표는 3종(`AlienGrass`/`Dunes`/`Regolith`)만 보유 | `Rock_Surface_v4` (야외 화강/퇴적암, 512² 또는 1024² BaseColor/Normal/ORM) + 지표 바이옴 4종(`Terrain_SoilDirt_v4`, `Terrain_SnowIce_v4`, `Terrain_CoastalSand_v4`, `Terrain_CliffBasalt_v4`). 타일 이음새 없는 Seamless 규격, 행성 구체 생성 알베도(`GeneratedPlanetAlbedoTexture`)와 색조·거칠기 일관성 유지 |
+| **GFX-12 / P0** | **고고도 비행 구름 텍스처 시트**<br>현재: `Scene.cpp` 고고도 비행 시 `DrawGlow`/`DrawEllipse` 절차적 타원으로 구름 연출 | `Sky_CloudWisps_v4` (512² RGBA, 2×2 변형 타일, 알파 부드러운 가장자리 페더링, sRGB 백색/저채도 시안 틴트 대응). 방향성 비행 이동과 자연스러운 페이드 인/아웃에 적합하도록 가장자리 끊김 없이 제작 |
+| **GFX-13 / P0** | **입체교차·지하차도·고가도로·회전교차로 v4 모듈**<br>현재: `Scene.cpp:3381-3680` 지하차도 옹벽·포털 상인방·시안 유도등·고가 거더/교각/난간이 코드 생성 버텍스 메시; `plaza_tile_8m_LOD0.glb` 로컬 원점이 `Y∈[-8,0]`으로 편향 | `Underpass_Portal_v4` (터널 입구 상인방·옹벽·유도등, 폭 12.8/17.6m 대응, LOD0 ≤ 4,500△), `Underpass_TunnelWall_v4` (절개 단면 표시 호환 모듈형 내벽·시안 발광 슬롯), `Elevated_GirderPier_v4` (거더 두께 1.35m·복선 교각·0.78m 방호벽 난간, LOD0 ≤ 5,000△), `Roundabout_Modular_v4` (차도·연석·중앙섬 1:1 정합 1/2차선 변형), **`plaza_tile_8m` 로컬 원점 중앙(`[−4,+4]`) 정렬 수정본**. 상세 접속 규격은 `ROAD_MODULE_REQUEST.md` 2026-12-03 절 참조 |
+| **GFX-14A / P1** | **2장 외곽 수로 세트피스 (`StoryAct2_Waterway_v4`)**<br>현재: `Scene.cpp:6486-6660` 절차적 콘크리트 제방/수로 벽체/물결 선분 + `CargoContainer`/`FracturedArch`/`CrashBarrier`/`FieldShelter` 조합 대체 | `Waterway_CanalWall_v4` (침강 수로 옹벽·배수구·이끼/물때 ORM, 길이 8m 모듈), `Waterway_Footbridge_v4` (폭 9.2m 인도교·시안 안전 연석·난간, 통행 높이 일치), `Waterway_SluiceGate_v4` (수문 구조물), `Waterway_FlowRipples_Tex` (512² 선형 흐름/거품 마스크, `Frontier_Water_Flow`와 채널 호환) |
+| **GFX-14B / P1** | **3장 차단 설비 & N-0 외부 제어소 (`StoryAct3_Cutoff_N0_v4`)**<br>현재: `Scene.cpp:6635-6640` `PipeRack`/`Transformer`/`SolarArray`/`FieldShelter` 재사용 | `Cutoff_PowerConduit_v4` (고압 차단기·절연체·상태 Emissive 슬롯), `N0_ControlStation_v4` (외부 관제 벙커·통신 안테나), `N0_GateThreshold_v4` (관문 진입 아치·에너지 왜곡 링 소켓) |
+| **GFX-14C / P1** | **4장 관문 N-0 내부 & 핵심 제어 구역 (`StoryAct4_GateN0_v4`)**<br>현재: `StoryOperationScene` 절차적 바닥 타일·레이저 빔·링 폴리곤 + 공용 콘솔/프롭 대체 | `GateN0_InteriorFloor_v4` (어두운 고대 금속/흑요석 모듈 바닥 4×4m), `GateN0_CorePylon_v4` (핵심 제어실 중앙 코어, 높이 6m, 흡수/정지 Emissive 분리), `GateN0_CouplingNode_v4` (파괴 가능 결합 노드 4기, 정상/파손 2상태), `GateN0_AnomalyMonolith_v4` (관측자 모노리스, 회전 피벗 중앙) |
+| **GFX-14D / P1** | **4장 이후 소실 구역 (`Epilogue_LossZone_v4`)**<br>현재: 검은 보이드 평면 폴리곤 + 마젠타 선분 + 일반 `CrashBarrier` 배치 | `LossZone_VoidEdge_v4` (지표·아스팔트가 칼같이 단절된 절단면 트림 8m 모듈), `LossZone_SensorBeacon_v4` (경계 계측 삼각대/경고등), `LossZone_Distortion_Noise` (512² 왜곡 노이즈·알파 텍스처) |
+| **GFX-15A / P1** | **개척지 개발 구역 & 공용 비행체 탑승장 (`Frontier_Construction_v4`, `Public_AircraftPad_v4`)**<br>현재: 일반 바위·컨테이너·공용 `LandingPad` 재사용 | `Frontier_ConstructionFrame_v4` (철골 건축 중 건물 2종, 8×8m / 12×10m), `Frontier_RubblePile_v4` (돌무더기·굴착 흙더미 3종), `Public_AircraftPad_v4` (전용 이착륙 패드·탑승 게이트·시안 착륙 유도등·충돌/탑승 구역 메타데이터 포함) |
+| **GFX-15B / P1** | **주요 스토리 NPC 변형 & 약탈자 강습 수송차 (`StoryCharacters_v4`, `Raider_Transport_v4`)**<br>현재: 마라·카인·유적 탐사 학자·피난민이 공용 `CharacterType` 조합, 개척지 증원 약탈자 차량이 일반 차량 재사용 | Mixamo 72본 3계층 모듈러 계약(7.3절) 기반 전용 의상/장비 파츠(마라 대피소 총괄 조끼·카인 전술 방호복·유적 탐사대 계측 배낭), `Raider_Transport_v4` (개척지 약탈자 4인승 강습 수송차, 후면 하차 램프 피벗 포함, LOD0 ≤ 4,500△) |
+| **GFX-16 / P2** | **소형 절차적 재질 캐시 정리 (`RenderAssets.cpp` `material-0..3.rgba`)**<br>현재: 64×64 CPU 생성 재질 4종 및 원경 `DrawBackdrop` | 실측상 병목은 낮으므로 P0/P1 납품 완료 후 선택적 PNG 아틀라스 치환 검토 |
 
 ---
 

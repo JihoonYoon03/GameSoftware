@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -34,7 +35,11 @@ PALETTE={
     "amber":((.81,.42,.14),.44,.28,None,.30),
     "bark":((.43,.64,.49),.76,0,"Alien_FoliageBark",0),
     "foliage":((.38,.81,.55),.76,0,None,0),
+    "rock_erma":((1,1,1),.86,0,"Rock_Erma",0),
+    "rock_seira":((1,1,1),.88,0,"Rock_Seira",0),
+    "rock_orren":((1,1,1),.75,0,"Rock_Orren",0),
 }
+EXTERIOR_UPDATES={"Colony_MidRise_Res_A_v4","Metro_MixedResidence","Halo_Rowhouse"}
 
 
 def make_materials():
@@ -56,8 +61,11 @@ def make_materials():
 
 def texture_file(family, channel):
     basename = family+"_"+channel+".png"
-    current = TEX/basename
-    return current if current.is_file() else TEX.parent/basename
+    for folder in (TEX, TEX.parent, TEX.parent/"OpenWorldV4", TEX.parent/"HumanSheet", TEX.parent/"Pilot"):
+        current = folder/basename
+        if current.is_file():
+            return current
+    return TEX.parent/basename
 
 
 def images_for_blender(mats):
@@ -146,10 +154,25 @@ def cap_for(diagonal,tier):
             (150,150,300,600,1000),(150,150,300,600,1000))[tier][zone]
 
 
+def triangulate_ngons(mesh):
+    if not any(len(face.vertices)>4 for face in mesh.polygons):
+        return
+    editor=bmesh.new()
+    editor.from_mesh(mesh)
+    bmesh.ops.triangulate(editor,faces=[p for p in editor.faces if len(p.verts)>4])
+    editor.to_mesh(mesh)
+    editor.free()
+    mesh.update()
+    mesh.calc_loop_triangles()
+
+
 def baked_parts(geometry,collection,mats,kind,tier):
+    exterior=collection.name.rsplit("_",1)[0] in EXTERIOR_UPDATES
     for role,faces in geometry.sections.items():
         by_position={}
         for vertices,material in faces:
+            if exterior and material=="grating" and role!="Service hardware":
+                material="armor" if role in {"Façade","Balconies","Roof HVAC"} else "clad"
             key=tuple(sorted(tuple(round(k,7) for k in p) for p in vertices))
             if len(set(key))<3:
                 continue
@@ -164,14 +187,34 @@ def baked_parts(geometry,collection,mats,kind,tier):
     for obj in chunks:
         mesh=obj.data
         mesh.set_sharp_from_angle(angle=.52)
+        grating_loops=[]
         for face in mesh.polygons:
             face.use_smooth=True
             key=mesh.materials[face.material_index].name.removeprefix("Colony_")
             family=PALETTE[key][3]
             factor=.48 if family in {"Colony_WeatheredCladding","Interior_Bulkhead"} and kind=="Buildings" else 1.
+            if exterior and key=="grating":
+                grating_loops.extend(face.loop_indices)
+            if key.startswith("rock_"):
+                n=face.normal
+                ref=Vector((0,0,1)) if abs(n.z)<.90 else Vector((0,1,0))
+                u=ref.cross(n).normalized()
+                v=n.cross(u)
+                for li in face.loop_indices:
+                    co=mesh.vertices[mesh.loops[li].vertex_index].co
+                    mesh.uv_layers[0].data[li].uv=(u.dot(co),v.dot(co))
+                continue
             for li in face.loop_indices:
                 mesh.uv_layers[0].data[li].uv*=factor
-        name=obj.name
+        if grating_loops:
+            uv=mesh.uv_layers[0].data
+            span=max(max(uv[i].uv[a] for i in grating_loops)-min(uv[i].uv[a] for i in grating_loops)
+                     for a in range(2))
+            if span>6:
+                for li in grating_loops:
+                    uv[li].uv*=6/span
+        triangulate_ngons(mesh)
+        name=obj["asset_id"]
         obj.name=collection.name+" / "+name
         obj["asset_id"]=collection.name
         obj["part_role"]=name

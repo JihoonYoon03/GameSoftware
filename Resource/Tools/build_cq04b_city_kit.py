@@ -479,12 +479,15 @@ def prop(g,lod,key):
         g.prism(disk(.135,8 if lod<2 else 5),0,.77,STEEL)
         if lod<3:
             g.prism(disk(.14,8 if lod<2 else 5),.69,.76,CYAN)
-    else:
-        g.box(4,4,-.045,8,8,.09,CONCRETE)
+    elif key=="plaza_tile_8m":
+        top=-.004 if lod<2 else 0
+        g.box(0,0,(top-.09)/2,8,8,top+.09,CURB if lod<2 else CONCRETE)
         if lod<2:
-            for n in (2,4,6):
-                rect(g,n,4,.032,7.97,.003,CURB)
-                rect(g,4,n,7.97,.032,.005,CURB)
+            for x in (-3,-1,1,3):
+                for y in (-3,-1,1,3):
+                    rect(g,x,y,1.975,1.975,0,CONCRETE)
+    else:
+        raise ValueError(key)
 
 
 def recipes():

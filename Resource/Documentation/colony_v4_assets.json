@@ -858,7 +858,7 @@
               "limit": 3000
             }
           },
-          "sha256": "4704128cccd4b355b2d0d80f52278c439e7cf160f3f05dcbd361649778d6810b"
+          "sha256": "a0c4f157c39339adfd1f7c467cb2badd26468f2af7dd582237e79c26b31bff8e"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_LOD1.glb",
@@ -898,7 +898,7 @@
               "limit": 1500
             }
           },
-          "sha256": "ce09f7fd6e8a6cd2592ff83ea2a2118fd176561fb26cf2e2b8fcb9041202fb34"
+          "sha256": "89110a13eb785347d6f01f4cac2df1b76c27385e0763afd9a8713de5c46d751b"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_LOD2.glb",
@@ -938,7 +938,7 @@
               "limit": 600
             }
           },
-          "sha256": "994d9d55f9b8537416482601fb0cf4f7331a86a806e53fde60da732a9000572e"
+          "sha256": "e4e5acc8aff81de7179d5fbe47cd7008644db5d2b1aa9898ff9244ecdca448c1"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_ShadowProxy.glb",
@@ -974,7 +974,7 @@
               "limit": 600
             }
           },
-          "sha256": "4c4448e00e4b814e3faeb05e159b1a097d2d61f62233dd58dca06387aecaa534"
+          "sha256": "bc9bc962eb93f29ea21857ea6b46390741b50e29610069e779c3ca01b6bd2088"
         }
       }
     },
@@ -5593,7 +5593,7 @@
               "limit": 3000
             }
           },
-          "sha256": "9b11c2ce7eb784cf09863c418903d872a97752676d4544e49e274c7bd4f2f983"
+          "sha256": "41fc6b3c7f014dc2c8e4a366e67df41dff43e6de2fb62db77933a48d1204ed14"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_LOD1.glb",
@@ -5633,7 +5633,7 @@
               "limit": 1500
             }
           },
-          "sha256": "a9d4460f787170c8a7b2083a340f87ffab0cf10a16ab24ecc59e9bf5be8ce8bf"
+          "sha256": "290b282157292836443e5e1e6f4dfb06210faccdd016a30547aab7c203f2bc85"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_LOD2.glb",
@@ -5673,7 +5673,7 @@
               "limit": 600
             }
           },
-          "sha256": "e79d98d3a54e63c5f20b91aacfbde6cd5d8d3e24137918aab4300e22d5ce04cd"
+          "sha256": "365f3476d1a3eb8bed48eac3fc3b10075f68d662fe6e53da456a7f47a25bf3ab"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_ShadowProxy.glb",
@@ -5709,7 +5709,7 @@
               "limit": 600
             }
           },
-          "sha256": "a24ad99b7d4f4b1aa723e5905558eee0a3ead126285539f1170396aea37e6d3d"
+          "sha256": "ada715b9b06a9a8509b15498eb8e7810a153421ef5a8bdb66ce3233dc569eec9"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -7073,7 +7073,7 @@
               "limit": 5000
             }
           },
-          "sha256": "c4f48876482b8f2f96adf4d901c42961c343c9cf1b866d38cea4b43ac69c24e7"
+          "sha256": "908054df09ffc679f5b6f51463f07b498232de8794ec3983e37c8eafbb83bf91"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_LOD1.glb",
@@ -7117,7 +7117,7 @@
               "limit": 2500
             }
           },
-          "sha256": "b2b1c780662b7054b0ca0f5b8c41b86f102fbcfd7a70e3d648b776526d5b53b6"
+          "sha256": "358636091f77d13a84c73ab1ec3dfaa56bcbc5089d2f0adaa2d5de92b0258f59"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_LOD2.glb",
@@ -7161,7 +7161,7 @@
               "limit": 1000
             }
           },
-          "sha256": "88cb416d5cae53f9d5794b7a5440bf263302b9c4014ab268b95e8f68831adfdf"
+          "sha256": "5b48ba379757708a58a069131d651c8cc37d9d431581f2f415d25c3cd9a4039e"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_ShadowProxy.glb",
@@ -7197,7 +7197,7 @@
               "limit": 1000
             }
           },
-          "sha256": "3097aabc700120a0431da44fdcc76b6e8ad3cd957c27417784cc5ef4aeb7af98"
+          "sha256": "d56b2287762f851f4efc4ab3e22cb0bf9f82798ed00dca0700a055d8350aa26b"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -10892,7 +10892,7 @@
               "limit": 1500
             }
           },
-          "sha256": "cb30ccee92f1290fcad9358cea9c715318644196370496166b93ea35d50acae7"
+          "sha256": "766ddb11462e2957a278a868953948bc21a69ea3b7f112fc6536d3632536f8e2"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Props/prop_rock_erma_v4_LOD1.glb",
@@ -10916,7 +10916,7 @@
               "limit": 750
             }
           },
-          "sha256": "d357c721929b2739e8379e3ede9c8d43a34255c77acfaee0af67ecfd8f68f95c"
+          "sha256": "c7add4dd0c5c74966da2c002743390ef46829139c145780c2bcb3c17f0ed69cd"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Props/prop_rock_erma_v4_LOD2.glb",
@@ -10940,7 +10940,7 @@
               "limit": 300
             }
           },
-          "sha256": "abca662e7cc5bcc3fb237eed33e78423044215a46cbbe75955ec848a4257e8d1"
+          "sha256": "86d3bdfd0076593e140bceec1aaaebc8c8e93d5b4276a7c7caee7d6b4db91e40"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Props/prop_rock_erma_v4_ShadowProxy.glb",
@@ -10964,7 +10964,7 @@
               "limit": 300
             }
           },
-          "sha256": "96d42642db49dae2ff4dec9878a01c184b00180a2cda5fc4add4ed485e7f6c52"
+          "sha256": "0d7f17d1352d98025fe1bc0f4dcb0e14d2d8e8800a294f499a2142eec4de6d6d"
         }
       }
     },
@@ -10998,7 +10998,7 @@
               "limit": 1500
             }
           },
-          "sha256": "91a32a1fa5b6bee480dbd59366d41687ab4244a9df8687f5222ac048209584df"
+          "sha256": "07044714e8677c445186ed88c8a0eff9b1f8457a5ca4fcc153016876ea9f5362"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Props/prop_rock_seira_v4_LOD1.glb",
@@ -11022,7 +11022,7 @@
               "limit": 750
             }
           },
-          "sha256": "8538106a21f4abb1e04faf71dd7ff8efcde38db72c2bba43a6b7f70af17b8844"
+          "sha256": "445a9a8ccd324029e69948782b8ad74cebc1a29810369c39c485438cf8539bfc"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Props/prop_rock_seira_v4_LOD2.glb",
@@ -11046,7 +11046,7 @@
               "limit": 300
             }
           },
-          "sha256": "e57fcbf71e85257adc3492eea64b4791fb91b2b601ec4725071f6b59fdf68076"
+          "sha256": "f3b538a88849b1831cd93b1fa61cafbc1b316592e9dffe0d6ae832c1061a23a4"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Props/prop_rock_seira_v4_ShadowProxy.glb",
@@ -11070,7 +11070,7 @@
               "limit": 300
             }
           },
-          "sha256": "bf7bc36b28028d9f7bb0c8f7be08558bbcb83d2af4b622b1901e004d1b203365"
+          "sha256": "ab70eac12b406b777140aeb6110ca0bf4591586f49e1b0ca9d1bbc48d11e7c2b"
         }
       }
     },
@@ -11104,7 +11104,7 @@
               "limit": 1500
             }
           },
-          "sha256": "38f1392439fb8b3195aa7969ef53b90ed8f6f83ecd6d989b5838ea7c145066ed"
+          "sha256": "00c177883b2588120cda5d277f19b271a1a67585eadefb942fbc3d9f15df0310"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Props/prop_rock_orren_v4_LOD1.glb",
@@ -11128,7 +11128,7 @@
               "limit": 750
             }
           },
-          "sha256": "1786e5c00be6364b14b72f7b4f507e07ae73cea461cef9aa59df2a7e7993f794"
+          "sha256": "a1b10ce26a2541ee286f0163343218f29ffaf52570fe9d057a812a648228b594"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Props/prop_rock_orren_v4_LOD2.glb",
@@ -11152,7 +11152,7 @@
               "limit": 300
             }
           },
-          "sha256": "64f5da5493432919840cc6c54f44c18e6c079a75bcea2ca708ff80a23b0b72fb"
+          "sha256": "4afe77adfdc91cdaf2bd59909ce9b3bb268a24336a3e891cb033419dca7e74bb"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Props/prop_rock_orren_v4_ShadowProxy.glb",
@@ -11176,7 +11176,7 @@
               "limit": 300
             }
           },
-          "sha256": "5d905ad6842f5c490a2d60627619a525346e9324e8d73d4b5448bdb4be48f229"
+          "sha256": "e50954511e5247d992fb93772e8b5cb05b0ddfc7ff56974c089c0ac820c87727"
         }
       }
     },

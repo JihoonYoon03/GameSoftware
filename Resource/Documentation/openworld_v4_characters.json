@@ -1,0 +1,291 @@
+{
+  "source": "Source/Characters/StoryCharacters_v4.blend",
+  "animation_bank": "Export/AnimationBanks/Mixamo_22_Facility.glb",
+  "master": "Source/Characters/Master_Mixamo_Base.blend",
+  "bones": 22,
+  "engine_capacity": 72,
+  "reference_skin": "Export/HumanV4/FieldMedicMixamo/Field_Medic_Boots_LOD0.glb",
+  "layers": {
+    "Mara": {
+      "clothing": "Mara_ShelterVest_v4",
+      "visibility_mask": [
+        "Torso",
+        "UpperArms",
+        "Forearms"
+      ]
+    },
+    "Kain": {
+      "clothing": "Kain_TacticalArmor_v4",
+      "visibility_mask": [
+        "Torso",
+        "UpperArms",
+        "Forearms"
+      ]
+    },
+    "RuinsSurvey": {
+      "accessory": "RuinsSurvey_MeasurementPack_v4",
+      "socket": "Back",
+      "bone": "mixamorig:Spine1",
+      "socket_local_matrix_gltf": [
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.124876,
+        -0.10836458,
+        1.0
+      ]
+    }
+  },
+  "reused_skin_parts": [
+    "Head",
+    "Hands"
+  ],
+  "pose_probe_intersections": {
+    "Idle": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          53,
+          52,
+          52
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          49,
+          49,
+          49
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "Walk": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          53,
+          47,
+          51
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          48,
+          49,
+          45
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "Run": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          64,
+          59,
+          61
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          62,
+          58,
+          57
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "Aim_Base": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          95,
+          95,
+          95
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          107,
+          107,
+          107
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "Dodge_Left_L": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          51,
+          50,
+          50
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          49,
+          50,
+          48
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "Support_Inspect_Loop": {
+      "Mara_ShelterVest_v4_LOD0": {
+        "full_body": [
+          46,
+          44,
+          43
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      },
+      "Kain_TacticalArmor_v4_LOD0": {
+        "full_body": [
+          46,
+          44,
+          42
+        ],
+        "exposed_neck_or_hands": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "parts": {
+    "Mara_ShelterVest_v4": {
+      "LOD0": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Mara_ShelterVest_v4_LOD0.glb",
+        "triangles": 552,
+        "limit": 800,
+        "skinned": true
+      },
+      "LOD1": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Mara_ShelterVest_v4_LOD1.glb",
+        "triangles": 320,
+        "limit": 400,
+        "skinned": true
+      },
+      "LOD2": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Mara_ShelterVest_v4_LOD2.glb",
+        "triangles": 152,
+        "limit": 180,
+        "skinned": true
+      },
+      "ShadowProxy": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Mara_ShelterVest_v4_ShadowProxy.glb",
+        "triangles": 96,
+        "limit": 150,
+        "skinned": true
+      }
+    },
+    "Kain_TacticalArmor_v4": {
+      "LOD0": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Kain_TacticalArmor_v4_LOD0.glb",
+        "triangles": 648,
+        "limit": 800,
+        "skinned": true
+      },
+      "LOD1": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Kain_TacticalArmor_v4_LOD1.glb",
+        "triangles": 384,
+        "limit": 400,
+        "skinned": true
+      },
+      "LOD2": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Kain_TacticalArmor_v4_LOD2.glb",
+        "triangles": 152,
+        "limit": 180,
+        "skinned": true
+      },
+      "ShadowProxy": {
+        "file": "Export/HumanV4/StoryCharacters_v4/Kain_TacticalArmor_v4_ShadowProxy.glb",
+        "triangles": 128,
+        "limit": 150,
+        "skinned": true
+      }
+    },
+    "RuinsSurvey_MeasurementPack_v4": {
+      "LOD0": {
+        "file": "Export/HumanV4/StoryCharacters_v4/RuinsSurvey_MeasurementPack_v4_LOD0.glb",
+        "triangles": 308,
+        "limit": 400,
+        "skinned": false
+      },
+      "LOD1": {
+        "file": "Export/HumanV4/StoryCharacters_v4/RuinsSurvey_MeasurementPack_v4_LOD1.glb",
+        "triangles": 184,
+        "limit": 250,
+        "skinned": false
+      },
+      "LOD2": {
+        "file": "Export/HumanV4/StoryCharacters_v4/RuinsSurvey_MeasurementPack_v4_LOD2.glb",
+        "triangles": 120,
+        "limit": 150,
+        "skinned": false
+      },
+      "ShadowProxy": {
+        "file": "Export/HumanV4/StoryCharacters_v4/RuinsSurvey_MeasurementPack_v4_ShadowProxy.glb",
+        "triangles": 76,
+        "limit": 140,
+        "skinned": false
+      }
+    }
+  }
+}

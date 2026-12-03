@@ -2,8 +2,7 @@
 #include "Monitor.h"
 #include "../Save.h"
 #include "../Civic.h"
-#include "../FacilityApproaches.h"
-#include "../CityInfrastructure.h"
+#include "../CityFacilities.h"
 #include "../AssetCache.h"
 #include "../Level.h"
 #include "../StoryArc.h"
@@ -882,68 +881,27 @@ std::string WorldSnapshot::Build(std::uint64_t sequence, const std::string &sess
     quests.Number("frontier_observed_records", chapter.observedRecords);
     result.Raw("quests", quests.Finish());
     std::string facilities;
-    const auto &approaches = tutorial::FacilityApproaches::Get();
     for (size_t i = 0; i < tutorial::CityFacilities::All().size(); ++i)
     {
         const auto &facility = tutorial::CityFacilities::All()[i];
-        const auto &approach = approaches.facilities[i];
         JsonObject item;
         item.Text("id", facility.id);
         item.Text("label", facility.label);
         item.Text("region_id", "halo_07");
         item.Bool("has_interior", facility.hasInterior);
-        item.Text("access_status", approach.target != facility.target ? "not_prepared"
-                                   : approach.path.empty()            ? "unconnected"
-                                                                      : "connected");
-        item.Number("path_points", approach.path.size());
-        item.Number("search_visited_nodes", approach.visitedNodes);
+        item.Text("access_status", "open_world");
+        item.Number("path_points", 0);
+        item.Number("search_visited_nodes", 0);
         Append(facilities, item.Finish());
     }
     result.Raw("city_facilities", "[" + facilities + "]");
     JsonObject infrastructure;
-    const auto &infrastructurePlan = tutorial::CityInfrastructure::Get();
-    infrastructure.Bool("prepared", infrastructurePlan.prepared);
-    infrastructure.Text("geometry_contract", "runtime_native_mesh_bounds");
-    infrastructure.Text("access_contract", "external_perimeter_inspection");
-    infrastructure.Text("building_entrance_contract", "awaiting_delivery");
-    infrastructure.Number("walkway_modules", infrastructurePlan.modules.size());
-    std::string infrastructureSites;
-    for (size_t i = 0; i < infrastructurePlan.sites.size(); ++i)
-    {
-        const auto &site = infrastructurePlan.sites[i];
-        const size_t cityIndex = i / 3;
-        const auto &profile = tutorial::CityInfrastructure::Profiles()[cityIndex];
-        const auto &role = profile.roles[i % 3];
-        JsonObject item;
-        item.Text("id", std::string(profile.regionId) + "/infrastructure/" + role.key);
-        item.Text("region_id", profile.regionId);
-        item.Text("city_purpose", profile.purpose);
-        item.Number("city_tier", unsigned(::world::WorldCatalog::Region(profile.regionId).tier));
-        item.Text("role", role.key);
-        item.Text("label", role.label);
-        item.Text("access_status", infrastructurePlan.prepared
-                                       ? tutorial::CityInfrastructure::AccessName(site.access)
-                                       : "not_prepared");
-        item.Text("asset", site.asset);
-        item.Number("attempts", site.attempts);
-        item.Number("search_visited_nodes", site.visitedNodes);
-        item.Number("path_points", site.path.size());
-        item.Number("path_length_m", site.pathLengthMeters);
-        const bool bound = site.sourceIndex != (std::numeric_limits<size_t>::max)();
-        item.Bool("asset_bound", bound);
-        if (bound)
-        {
-            item.Number("source_index", site.sourceIndex);
-            item.Number("native_width_m", site.nativeSizeMeters.x);
-            item.Number("native_depth_m", site.nativeSizeMeters.y);
-            item.Number("native_height_m", site.nativeSizeMeters.z);
-            const auto center = tutorial::Overworld::Cities()[cityIndex].center;
-            item.Number("standing_local_x_m", (site.standing.x - center.x) * 2);
-            item.Number("standing_local_y_m", (site.standing.y - center.y) * 2);
-        }
-        Append(infrastructureSites, item.Finish());
-    }
-    infrastructure.Raw("sites", "[" + infrastructureSites + "]");
+    infrastructure.Bool("prepared", false);
+    infrastructure.Text("geometry_contract", "open_world_rev5");
+    infrastructure.Text("access_contract", "open_world_rev5");
+    infrastructure.Text("building_entrance_contract", "open_world_rev5");
+    infrastructure.Number("walkway_modules", 0);
+    infrastructure.Raw("sites", "[]");
     result.Raw("city_infrastructure", infrastructure.Finish());
     auto stage = level.quest.GetStage();
     flags.Bool("main.signal_record_shown", stage >= game::MineQuestStage::CheckCityRelay);

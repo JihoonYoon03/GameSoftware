@@ -1,0 +1,6051 @@
+{
+  "coordinates": "+X forward, +Y left, +Z up, metres (Blender)",
+  "source": "Source/OpenWorld_Stage4.blend",
+  "families": {
+    "Roadworks_v4": [
+      "Underpass_Portal_v4",
+      "Underpass_TunnelWall_v4",
+      "Underpass_Portal_v4_RoadOnly",
+      "Underpass_TunnelWall_v4_RoadOnly",
+      "Elevated_GirderPier_v4",
+      "Elevated_Parapet_v4",
+      "Elevated_Parapet_v4_RampEnd",
+      "Roundabout_Modular_v4_1Lane",
+      "Roundabout_Modular_v4_2Lane",
+      "Frontier_RoadEndCap_v4"
+    ],
+    "StoryAct2_Waterway_v4": [
+      "Waterway_CanalWall_v4",
+      "Waterway_Footbridge_v4",
+      "Waterway_SluiceGate_v4"
+    ],
+    "StoryAct3_Cutoff_N0_v4": [
+      "Cutoff_PowerConduit_v4",
+      "N0_ControlStation_v4",
+      "N0_GateThreshold_v4"
+    ],
+    "StoryAct4_GateN0_v4": [
+      "GateN0_InteriorFloor_v4",
+      "GateN0_CorePylon_v4",
+      "GateN0_CouplingNode_v4",
+      "GateN0_CouplingNode_v4_Broken",
+      "GateN0_AnomalyMonolith_v4"
+    ],
+    "Epilogue_LossZone_v4": [
+      "LossZone_VoidEdge_v4",
+      "LossZone_SensorBeacon_v4"
+    ],
+    "Frontier_Construction_v4": [
+      "Frontier_ConstructionFrame_v4_8x8",
+      "Frontier_ConstructionFrame_v4_12x10",
+      "Frontier_RubblePile_v4_MixedStone",
+      "Frontier_RubblePile_v4_ExcavatedMound",
+      "Frontier_RubblePile_v4_ScatteredCut",
+      "Public_AircraftPad_v4"
+    ],
+    "Vehicles": [
+      "Raider_Transport_v4"
+    ]
+  },
+  "assets": {
+    "Underpass_Portal_v4": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_LOD0.glb",
+          "triangles": 404,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              -0.001,
+              -9.84,
+              -5.4
+            ],
+            [
+              5.0,
+              9.84,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "cyan_guide_right": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "retaining_wall_left": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "cyan_guide_left": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "roof_slab": {
+              "tris": 64,
+              "limit": 3000
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 3000
+            }
+          },
+          "sha256": "3eee91294fc8c6443b170298befeadaac7093a1b890b9b2400f142b6af6d11d0"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_LOD1.glb",
+          "triangles": 348,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              -0.001,
+              -9.84,
+              -5.4
+            ],
+            [
+              5.0,
+              9.84,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 88,
+              "limit": 750
+            },
+            "cyan_guide_right": {
+              "tris": 36,
+              "limit": 750
+            },
+            "retaining_wall_left": {
+              "tris": 88,
+              "limit": 750
+            },
+            "cyan_guide_left": {
+              "tris": 36,
+              "limit": 750
+            },
+            "roof_slab": {
+              "tris": 64,
+              "limit": 1500
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 1500
+            }
+          },
+          "sha256": "72b1d901db42758e40ab7cc9db60373d3b4d9d19547aeb303749cee0ee82765d"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_LOD2.glb",
+          "triangles": 228,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              -0.001,
+              -9.84,
+              -5.4
+            ],
+            [
+              5.0,
+              9.84,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 60,
+              "limit": 300
+            },
+            "cyan_guide_right": {
+              "tris": 12,
+              "limit": 300
+            },
+            "retaining_wall_left": {
+              "tris": 60,
+              "limit": 300
+            },
+            "cyan_guide_left": {
+              "tris": 12,
+              "limit": 300
+            },
+            "roof_slab": {
+              "tris": 48,
+              "limit": 600
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 600
+            }
+          },
+          "sha256": "fa2bb522628fc1e2e41ff703dffe1c87e9357341e8562a1cc3dafcd0ca281971"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_ShadowProxy.glb",
+          "triangles": 168,
+          "limit": 990,
+          "bounds_m": [
+            [
+              0.0,
+              -9.84,
+              -5.4
+            ],
+            [
+              5.0,
+              9.84,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 60,
+              "limit": 300
+            },
+            "retaining_wall_left": {
+              "tris": 60,
+              "limit": 300
+            },
+            "roof_slab": {
+              "tris": 48,
+              "limit": 600
+            }
+          },
+          "sha256": "ddf8f65abe10cabfbe1051097e49b88a957f12b461764cec9bdee82d3c6b24cd"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            -5.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        {
+          "position_m": [
+            5,
+            0,
+            -5.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      ],
+      "passage": {
+        "floor_m": -5.4,
+        "ceiling_m": -0.8,
+        "clear_width_m": 17.6,
+        "roof_thickness_m": 1
+      },
+      "channels": {
+        "cutaway": [
+          "roof_slab",
+          "roof_guide"
+        ]
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            2.5,
+            -9.06,
+            -3.22
+          ],
+          "size_m": [
+            5,
+            0.52,
+            4.36
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            2.5,
+            9.06,
+            -3.22
+          ],
+          "size_m": [
+            5,
+            0.52,
+            4.36
+          ]
+        }
+      ]
+    },
+    "Underpass_TunnelWall_v4": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_LOD0.glb",
+          "triangles": 420,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              0.0,
+              -9.34,
+              -5.4
+            ],
+            [
+              16.0,
+              9.34,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 120,
+              "limit": 3000
+            },
+            "cyan_guide_right": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "retaining_wall_left": {
+              "tris": 120,
+              "limit": 3000
+            },
+            "cyan_guide_left": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 3000
+            }
+          },
+          "sha256": "91ba428c42bef4ee1c6020d08b7723bce99f9dd08d86807533f145656afe6e99"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_LOD1.glb",
+          "triangles": 348,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              0.0,
+              -9.34,
+              -5.4
+            ],
+            [
+              16.0,
+              9.34,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "cyan_guide_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "retaining_wall_left": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "cyan_guide_left": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 1500
+            }
+          },
+          "sha256": "1e566a34ad762b2e816132900269a180c8ddd765316830ff4f16cb92196f1fed"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_LOD2.glb",
+          "triangles": 108,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              0.0,
+              -9.34,
+              -5.4
+            ],
+            [
+              16.0,
+              9.34,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "cyan_guide_right": {
+              "tris": 12,
+              "limit": 600
+            },
+            "retaining_wall_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "cyan_guide_left": {
+              "tris": 12,
+              "limit": 600
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "c0fec3eb1299fe207909a188124ebaf7a728c9df29e4ff351561649457f45ee9"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_ShadowProxy.glb",
+          "triangles": 84,
+          "limit": 990,
+          "bounds_m": [
+            [
+              0.0,
+              -9.34,
+              -5.4
+            ],
+            [
+              16.0,
+              9.34,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "retaining_wall_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "567416eaebc0c480ac064b906dd6418c156133191545cd647b87a116f0624d2d"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            -5.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            -5.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      ],
+      "passage": {
+        "floor_m": -5.4,
+        "ceiling_m": -0.8,
+        "clear_width_m": 17.6,
+        "roof_thickness_m": 1
+      },
+      "channels": {
+        "cutaway": [
+          "roof_slab"
+        ]
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            8.0,
+            -9.06,
+            -3.22
+          ],
+          "size_m": [
+            16,
+            0.52,
+            4.36
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            8.0,
+            9.06,
+            -3.22
+          ],
+          "size_m": [
+            16,
+            0.52,
+            4.36
+          ]
+        }
+      ]
+    },
+    "Underpass_Portal_v4_RoadOnly": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_RoadOnly_LOD0.glb",
+          "triangles": 404,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              -0.001,
+              -7.44,
+              -5.4
+            ],
+            [
+              5.0,
+              7.44,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "cyan_guide_right": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "retaining_wall_left": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "cyan_guide_left": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "roof_slab": {
+              "tris": 64,
+              "limit": 3000
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 3000
+            }
+          },
+          "sha256": "737e1085a8edd27b92b6efa6f0e54ebd3db821a0db1af518c5a7440d89e5bc48"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_RoadOnly_LOD1.glb",
+          "triangles": 348,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              -0.001,
+              -7.44,
+              -5.4
+            ],
+            [
+              5.0,
+              7.44,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 88,
+              "limit": 750
+            },
+            "cyan_guide_right": {
+              "tris": 36,
+              "limit": 750
+            },
+            "retaining_wall_left": {
+              "tris": 88,
+              "limit": 750
+            },
+            "cyan_guide_left": {
+              "tris": 36,
+              "limit": 750
+            },
+            "roof_slab": {
+              "tris": 64,
+              "limit": 1500
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 1500
+            }
+          },
+          "sha256": "c0211cd476476cc6e1f2e8f1693be4129f1d750806acf949e30d319ac2dc0ed4"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_RoadOnly_LOD2.glb",
+          "triangles": 228,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              -0.001,
+              -7.44,
+              -5.4
+            ],
+            [
+              5.0,
+              7.44,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 60,
+              "limit": 300
+            },
+            "cyan_guide_right": {
+              "tris": 12,
+              "limit": 300
+            },
+            "retaining_wall_left": {
+              "tris": 60,
+              "limit": 300
+            },
+            "cyan_guide_left": {
+              "tris": 12,
+              "limit": 300
+            },
+            "roof_slab": {
+              "tris": 48,
+              "limit": 600
+            },
+            "roof_guide": {
+              "tris": 36,
+              "limit": 600
+            }
+          },
+          "sha256": "5e4782a4516d9a6143ec65901827117027afec63eac8ae4bd6472c8a1e4dc352"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_Portal_v4_RoadOnly_ShadowProxy.glb",
+          "triangles": 168,
+          "limit": 990,
+          "bounds_m": [
+            [
+              0.0,
+              -7.44,
+              -5.4
+            ],
+            [
+              5.0,
+              7.44,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 60,
+              "limit": 300
+            },
+            "retaining_wall_left": {
+              "tris": 60,
+              "limit": 300
+            },
+            "roof_slab": {
+              "tris": 48,
+              "limit": 600
+            }
+          },
+          "sha256": "308efb1a628be21b6dd2bf789f81b1af5349ef862022062e5d73558f511a1bf0"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            -5.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 12.8
+        },
+        {
+          "position_m": [
+            5,
+            0,
+            -5.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 12.8
+        }
+      ],
+      "passage": {
+        "floor_m": -5.4,
+        "ceiling_m": -0.8,
+        "clear_width_m": 12.8,
+        "roof_thickness_m": 1
+      },
+      "channels": {
+        "cutaway": [
+          "roof_slab",
+          "roof_guide"
+        ]
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            2.5,
+            -6.66,
+            -3.22
+          ],
+          "size_m": [
+            5,
+            0.52,
+            4.36
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            2.5,
+            6.66,
+            -3.22
+          ],
+          "size_m": [
+            5,
+            0.52,
+            4.36
+          ]
+        }
+      ]
+    },
+    "Underpass_TunnelWall_v4_RoadOnly": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_RoadOnly_LOD0.glb",
+          "triangles": 420,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              0.0,
+              -6.94,
+              -5.4
+            ],
+            [
+              16.0,
+              6.94,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 120,
+              "limit": 3000
+            },
+            "cyan_guide_right": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "retaining_wall_left": {
+              "tris": 120,
+              "limit": 3000
+            },
+            "cyan_guide_left": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 3000
+            }
+          },
+          "sha256": "881d4ed3540a15b092ed7e7cdf8bdee8e91b4ae9be25e3fd6b43c800fc74cc6b"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_RoadOnly_LOD1.glb",
+          "triangles": 348,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              0.0,
+              -6.94,
+              -5.4
+            ],
+            [
+              16.0,
+              6.94,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "cyan_guide_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "retaining_wall_left": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "cyan_guide_left": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 1500
+            }
+          },
+          "sha256": "b63a4f2997c8aa4dc5402b80d5804cc2ea984d2b3b35f6e89df3c0bf237c6125"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_RoadOnly_LOD2.glb",
+          "triangles": 108,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              0.0,
+              -6.94,
+              -5.4
+            ],
+            [
+              16.0,
+              6.94,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "cyan_guide_right": {
+              "tris": 12,
+              "limit": 600
+            },
+            "retaining_wall_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "cyan_guide_left": {
+              "tris": 12,
+              "limit": 600
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "c0b954edd8b44c7c880aef8d35f5e1178df0fa1079f3c64c3393e281632202b2"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Underpass_TunnelWall_v4_RoadOnly_ShadowProxy.glb",
+          "triangles": 84,
+          "limit": 990,
+          "bounds_m": [
+            [
+              0.0,
+              -6.94,
+              -5.4
+            ],
+            [
+              16.0,
+              6.94,
+              0.2
+            ]
+          ],
+          "parts": {
+            "retaining_wall_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "retaining_wall_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "roof_slab": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "da8da2859a80e26197c60a8d8ed838f066d398748999fd923a7139372a2d9713"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            -5.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 12.8
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            -5.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 12.8
+        }
+      ],
+      "passage": {
+        "floor_m": -5.4,
+        "ceiling_m": -0.8,
+        "clear_width_m": 12.8,
+        "roof_thickness_m": 1
+      },
+      "channels": {
+        "cutaway": [
+          "roof_slab"
+        ]
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            8.0,
+            -6.66,
+            -3.22
+          ],
+          "size_m": [
+            16,
+            0.52,
+            4.36
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            8.0,
+            6.66,
+            -3.22
+          ],
+          "size_m": [
+            16,
+            0.52,
+            4.36
+          ]
+        }
+      ]
+    },
+    "Elevated_GirderPier_v4": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_GirderPier_v4_LOD0.glb",
+          "triangles": 508,
+          "limit": 5000,
+          "bounds_m": [
+            [
+              0.0,
+              -6.92,
+              0.0
+            ],
+            [
+              16.0,
+              6.92,
+              8.4
+            ]
+          ],
+          "parts": {
+            "girder_right": {
+              "tris": 132,
+              "limit": 3000
+            },
+            "pier_right": {
+              "tris": 108,
+              "limit": 3000
+            },
+            "girder_left": {
+              "tris": 132,
+              "limit": 3000
+            },
+            "pier_left": {
+              "tris": 108,
+              "limit": 3000
+            },
+            "girder_crosshead": {
+              "tris": 28,
+              "limit": 3000
+            }
+          },
+          "sha256": "b694dfb2cfafa6c653755f3026636a732b30bb68255110820f4def711c1c4725"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_GirderPier_v4_LOD1.glb",
+          "triangles": 316,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              0.0,
+              -6.92,
+              0.0
+            ],
+            [
+              16.0,
+              6.92,
+              8.4
+            ]
+          ],
+          "parts": {
+            "girder_right": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "pier_right": {
+              "tris": 108,
+              "limit": 1500
+            },
+            "girder_left": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "pier_left": {
+              "tris": 108,
+              "limit": 1500
+            },
+            "girder_crosshead": {
+              "tris": 28,
+              "limit": 1500
+            }
+          },
+          "sha256": "31f63fcd8d10eee1d20d9709e8196f7cdff07285c108987c6287de1de4454183"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_GirderPier_v4_LOD2.glb",
+          "triangles": 212,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              0.0,
+              -6.92,
+              0.0
+            ],
+            [
+              16.0,
+              6.92,
+              8.4
+            ]
+          ],
+          "parts": {
+            "girder_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "pier_right": {
+              "tris": 64,
+              "limit": 600
+            },
+            "girder_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "pier_left": {
+              "tris": 64,
+              "limit": 600
+            },
+            "girder_crosshead": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "dfa6ae19d8a293241e56e9bd7333379e121e2076d81836edd28a06703ea18a47"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_GirderPier_v4_ShadowProxy.glb",
+          "triangles": 188,
+          "limit": 1100,
+          "bounds_m": [
+            [
+              0.0,
+              -6.92,
+              0.0
+            ],
+            [
+              16.0,
+              6.92,
+              8.4
+            ]
+          ],
+          "parts": {
+            "girder_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "pier_right": {
+              "tris": 52,
+              "limit": 600
+            },
+            "girder_left": {
+              "tris": 36,
+              "limit": 600
+            },
+            "pier_left": {
+              "tris": 52,
+              "limit": 600
+            },
+            "girder_crosshead": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "f13cb49a01ce1dceabce4d8f3d3c07d5bb058af8beeb74e47315e08f54d48a24"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            8.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            8.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      ],
+      "girder_depth_m": 1.35,
+      "pier_clear_width_m": 8.14,
+      "bottom_of_girder_m": 7.05,
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            8,
+            -5.45,
+            3.52
+          ],
+          "size_m": [
+            2.72,
+            2.76,
+            7.04
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            8,
+            5.45,
+            3.52
+          ],
+          "size_m": [
+            2.72,
+            2.76,
+            7.04
+          ]
+        }
+      ]
+    },
+    "Elevated_Parapet_v4": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_LOD0.glb",
+          "triangles": 168,
+          "limit": 2000,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              8.54
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "parapet_left": {
+              "tris": 84,
+              "limit": 3000
+            }
+          },
+          "sha256": "1854f3e3c9833536a0356f72ccff612970060bd18ba06746580b86afcaa79e2e"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_LOD1.glb",
+          "triangles": 168,
+          "limit": 1000,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              8.54
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "parapet_left": {
+              "tris": 84,
+              "limit": 1500
+            }
+          },
+          "sha256": "de94b9198264ddf0f970b3483bb08f36c82b929853b3dc9037af4260591f4405"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_LOD2.glb",
+          "triangles": 120,
+          "limit": 480,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              8.54
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 60,
+              "limit": 600
+            },
+            "parapet_left": {
+              "tris": 60,
+              "limit": 600
+            }
+          },
+          "sha256": "4e3a959534dcba23268f8aa6120f4de520cca971e37a6bda54a07d2998595c5d"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_ShadowProxy.glb",
+          "triangles": 72,
+          "limit": 440,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              8.54
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "parapet_left": {
+              "tris": 36,
+              "limit": 600
+            }
+          },
+          "sha256": "d1f28c420b42adf84955c160d1a233f21b6690b60531e9f3f301059f101c4623"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            8.4
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            8.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      ],
+      "rail_height_m": 0.78,
+      "rail_lateral_limits_m": [
+        [
+          8.42,
+          8.8
+        ],
+        [
+          -8.8,
+          -8.42
+        ]
+      ],
+      "channels": {
+        "cutaway": [
+          "parapet_left",
+          "parapet_right"
+        ]
+      }
+    },
+    "Elevated_Parapet_v4_RampEnd": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_RampEnd_LOD0.glb",
+          "triangles": 168,
+          "limit": 2000,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              7.196
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 84,
+              "limit": 3000
+            },
+            "parapet_left": {
+              "tris": 84,
+              "limit": 3000
+            }
+          },
+          "sha256": "adabbb1fa7a6b944f0653288a0ee540060b9ac1bbd7ec00f56bf12c0b38767d6"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_RampEnd_LOD1.glb",
+          "triangles": 168,
+          "limit": 1000,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              7.196
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 84,
+              "limit": 1500
+            },
+            "parapet_left": {
+              "tris": 84,
+              "limit": 1500
+            }
+          },
+          "sha256": "5d8c214b45cf239a3830fcba0fb96b29fc3db4b9025ebde727c6bb23fd1fca3a"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_RampEnd_LOD2.glb",
+          "triangles": 120,
+          "limit": 480,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              7.196
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 60,
+              "limit": 600
+            },
+            "parapet_left": {
+              "tris": 60,
+              "limit": 600
+            }
+          },
+          "sha256": "1c4831a585486639ce9955141e9be3cec1a457d76f8aeb79ec7fe03b79beb37f"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Elevated_Parapet_v4_RampEnd_ShadowProxy.glb",
+          "triangles": 72,
+          "limit": 440,
+          "bounds_m": [
+            [
+              0.0,
+              -8.8,
+              7.196
+            ],
+            [
+              16.0,
+              8.8,
+              9.18
+            ]
+          ],
+          "parts": {
+            "parapet_right": {
+              "tris": 36,
+              "limit": 600
+            },
+            "parapet_left": {
+              "tris": 36,
+              "limit": 600
+            }
+          },
+          "sha256": "bdf3efba30b6a375810205432a4c67d872cec1bc64621fc60cb09950a88a6fb6"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            7.056
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            8.4
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      ],
+      "rail_height_m": 0.78,
+      "rail_lateral_limits_m": [
+        [
+          8.42,
+          8.8
+        ],
+        [
+          -8.8,
+          -8.42
+        ]
+      ],
+      "channels": {
+        "cutaway": [
+          "parapet_left",
+          "parapet_right"
+        ]
+      }
+    },
+    "Roundabout_Modular_v4_1Lane": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_1Lane_LOD0.glb",
+          "triangles": 944,
+          "limit": 5000,
+          "bounds_m": [
+            [
+              -20.0,
+              -20.0,
+              -0.001
+            ],
+            [
+              20.0,
+              20.0,
+              0.245
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 128,
+              "limit": 5000
+            },
+            "lane_markings": {
+              "tris": 128,
+              "limit": 3000
+            },
+            "central_island": {
+              "tris": 472,
+              "limit": 3000
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_1_crosswalk": {
+              "tris": 20,
+              "limit": 3000
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_2_crosswalk": {
+              "tris": 20,
+              "limit": 3000
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_3_crosswalk": {
+              "tris": 20,
+              "limit": 3000
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_4_crosswalk": {
+              "tris": 20,
+              "limit": 3000
+            }
+          },
+          "sha256": "bba488a7932a2f6303ef7372fb542d4f32caef443eebce2a0490bea586ced484"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_1Lane_LOD1.glb",
+          "triangles": 632,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              -20.0,
+              -20.0,
+              -0.001
+            ],
+            [
+              20.0,
+              20.0,
+              0.245
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 72,
+              "limit": 2500
+            },
+            "lane_markings": {
+              "tris": 72,
+              "limit": 1500
+            },
+            "central_island": {
+              "tris": 272,
+              "limit": 1500
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_1_crosswalk": {
+              "tris": 20,
+              "limit": 1500
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_2_crosswalk": {
+              "tris": 20,
+              "limit": 1500
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_3_crosswalk": {
+              "tris": 20,
+              "limit": 1500
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_4_crosswalk": {
+              "tris": 20,
+              "limit": 1500
+            }
+          },
+          "sha256": "35295cbd621e1a7c686f45b09331ba79b95367e5621b14a8f2f0d3c8ae31c1fd"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_1Lane_LOD2.glb",
+          "triangles": 404,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -20.0,
+              -20.0,
+              -0.001
+            ],
+            [
+              20.0,
+              20.0,
+              0.22
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 48,
+              "limit": 1000
+            },
+            "lane_markings": {
+              "tris": 48,
+              "limit": 600
+            },
+            "central_island": {
+              "tris": 140,
+              "limit": 600
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_1_crosswalk": {
+              "tris": 8,
+              "limit": 300
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_2_crosswalk": {
+              "tris": 8,
+              "limit": 300
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_3_crosswalk": {
+              "tris": 8,
+              "limit": 300
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_4_crosswalk": {
+              "tris": 8,
+              "limit": 300
+            }
+          },
+          "sha256": "454b6d3fd6a150ef288254ddbfe59daf154851d18889d10458aa34b5adbaded3"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_1Lane_ShadowProxy.glb",
+          "triangles": 260,
+          "limit": 1100,
+          "bounds_m": [
+            [
+              -20.0,
+              -20.0,
+              -0.001
+            ],
+            [
+              20.0,
+              20.0,
+              0.22
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 32,
+              "limit": 1000
+            },
+            "central_island": {
+              "tris": 92,
+              "limit": 600
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            }
+          },
+          "sha256": "be87f54a507a89d64490f85ecf35ade92fd0690b9d8b45a850379bdd47d9ed29"
+        }
+      },
+      "lane_count": 1,
+      "outer_radius_m": 13,
+      "island_radius_m": 7,
+      "pivots_m": {
+        "approach_1_asphalt": [
+          13,
+          0,
+          0
+        ],
+        "approach_1_sidewalk": [
+          13,
+          0,
+          0
+        ],
+        "approach_1_crosswalk": [
+          13,
+          0,
+          0
+        ],
+        "approach_2_asphalt": [
+          0,
+          13,
+          0
+        ],
+        "approach_2_sidewalk": [
+          0,
+          13,
+          0
+        ],
+        "approach_2_crosswalk": [
+          0,
+          13,
+          0
+        ],
+        "approach_3_asphalt": [
+          -13,
+          0,
+          0
+        ],
+        "approach_3_sidewalk": [
+          -13,
+          0,
+          0
+        ],
+        "approach_3_crosswalk": [
+          -13,
+          0,
+          0
+        ],
+        "approach_4_asphalt": [
+          0,
+          -13,
+          0
+        ],
+        "approach_4_sidewalk": [
+          0,
+          -13,
+          0
+        ],
+        "approach_4_crosswalk": [
+          0,
+          -13,
+          0
+        ]
+      },
+      "sockets": {
+        "approach_1": {
+          "position_m": [
+            20,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "rotation_pivot_m": [
+            13,
+            0,
+            0
+          ],
+          "carriageway_m": 6,
+          "total_width_m": 10.8
+        },
+        "approach_2": {
+          "position_m": [
+            0,
+            20,
+            0
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ],
+          "rotation_pivot_m": [
+            0,
+            13,
+            0
+          ],
+          "carriageway_m": 6,
+          "total_width_m": 10.8
+        },
+        "approach_3": {
+          "position_m": [
+            -20,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "rotation_pivot_m": [
+            -13,
+            0,
+            0
+          ],
+          "carriageway_m": 6,
+          "total_width_m": 10.8
+        },
+        "approach_4": {
+          "position_m": [
+            0,
+            -20,
+            0
+          ],
+          "forward": [
+            0,
+            -1,
+            0
+          ],
+          "rotation_pivot_m": [
+            0,
+            -13,
+            0
+          ],
+          "carriageway_m": 6,
+          "total_width_m": 10.8
+        }
+      },
+      "approach_rule": "Rotate all three components of an approach together. Reposition its group root along the road ring then rotate to the radial heading."
+    },
+    "Roundabout_Modular_v4_2Lane": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_2Lane_LOD0.glb",
+          "triangles": 1084,
+          "limit": 5000,
+          "bounds_m": [
+            [
+              -27.5,
+              -27.5,
+              -0.001
+            ],
+            [
+              27.5,
+              27.5,
+              0.245
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 128,
+              "limit": 5000
+            },
+            "lane_markings": {
+              "tris": 192,
+              "limit": 5000
+            },
+            "central_island": {
+              "tris": 472,
+              "limit": 5000
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_1_crosswalk": {
+              "tris": 39,
+              "limit": 3000
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_2_crosswalk": {
+              "tris": 39,
+              "limit": 3000
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_3_crosswalk": {
+              "tris": 39,
+              "limit": 3000
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 3000
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 3000
+            },
+            "approach_4_crosswalk": {
+              "tris": 39,
+              "limit": 3000
+            }
+          },
+          "sha256": "f6db9f09bdbd825889e2c96179731d2d3d8ca87a2d824548030b842f082dde8f"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_2Lane_LOD1.glb",
+          "triangles": 744,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              -27.5,
+              -27.5,
+              -0.001
+            ],
+            [
+              27.5,
+              27.5,
+              0.245
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 72,
+              "limit": 2500
+            },
+            "lane_markings": {
+              "tris": 108,
+              "limit": 2500
+            },
+            "central_island": {
+              "tris": 272,
+              "limit": 2500
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_1_crosswalk": {
+              "tris": 39,
+              "limit": 1500
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_2_crosswalk": {
+              "tris": 39,
+              "limit": 1500
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_3_crosswalk": {
+              "tris": 39,
+              "limit": 1500
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 1500
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 1500
+            },
+            "approach_4_crosswalk": {
+              "tris": 39,
+              "limit": 1500
+            }
+          },
+          "sha256": "5d7f882f316f479dba4fc2141e23eade235d108c7eb3ab8dc8f63f0ab54f2cfd"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_2Lane_LOD2.glb",
+          "triangles": 460,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -27.5,
+              -27.5,
+              -0.001
+            ],
+            [
+              27.5,
+              27.5,
+              0.22
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 48,
+              "limit": 1000
+            },
+            "lane_markings": {
+              "tris": 72,
+              "limit": 1000
+            },
+            "central_island": {
+              "tris": 140,
+              "limit": 1000
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_1_crosswalk": {
+              "tris": 16,
+              "limit": 600
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_2_crosswalk": {
+              "tris": 16,
+              "limit": 600
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_3_crosswalk": {
+              "tris": 16,
+              "limit": 600
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_4_crosswalk": {
+              "tris": 16,
+              "limit": 600
+            }
+          },
+          "sha256": "1d59ba4d7f78ccc2a8499aaa03e057daacd31c7f693659df576f2dd15df1c3ac"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Roundabout_Modular_v4_2Lane_ShadowProxy.glb",
+          "triangles": 260,
+          "limit": 1100,
+          "bounds_m": [
+            [
+              -27.5,
+              -27.5,
+              -0.001
+            ],
+            [
+              27.5,
+              27.5,
+              0.22
+            ]
+          ],
+          "parts": {
+            "asphalt_ring": {
+              "tris": 32,
+              "limit": 1000
+            },
+            "central_island": {
+              "tris": 92,
+              "limit": 1000
+            },
+            "approach_1_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_1_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_2_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_2_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_3_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_3_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            },
+            "approach_4_asphalt": {
+              "tris": 2,
+              "limit": 600
+            },
+            "approach_4_sidewalk": {
+              "tris": 32,
+              "limit": 600
+            }
+          },
+          "sha256": "23fe896e6633449ef5d6f19f2eb89f2654e457f0f514e4468da95002a234619a"
+        }
+      },
+      "lane_count": 2,
+      "outer_radius_m": 20.5,
+      "island_radius_m": 11,
+      "pivots_m": {
+        "approach_1_asphalt": [
+          20.5,
+          0.0,
+          0
+        ],
+        "approach_1_sidewalk": [
+          20.5,
+          0.0,
+          0
+        ],
+        "approach_1_crosswalk": [
+          20.5,
+          0.0,
+          0
+        ],
+        "approach_2_asphalt": [
+          0.0,
+          20.5,
+          0
+        ],
+        "approach_2_sidewalk": [
+          0.0,
+          20.5,
+          0
+        ],
+        "approach_2_crosswalk": [
+          0.0,
+          20.5,
+          0
+        ],
+        "approach_3_asphalt": [
+          -20.5,
+          0.0,
+          0
+        ],
+        "approach_3_sidewalk": [
+          -20.5,
+          0.0,
+          0
+        ],
+        "approach_3_crosswalk": [
+          -20.5,
+          0.0,
+          0
+        ],
+        "approach_4_asphalt": [
+          0.0,
+          -20.5,
+          0
+        ],
+        "approach_4_sidewalk": [
+          0.0,
+          -20.5,
+          0
+        ],
+        "approach_4_crosswalk": [
+          0.0,
+          -20.5,
+          0
+        ]
+      },
+      "sockets": {
+        "approach_1": {
+          "position_m": [
+            27.5,
+            0.0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "rotation_pivot_m": [
+            20.5,
+            0.0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        "approach_2": {
+          "position_m": [
+            0.0,
+            27.5,
+            0
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ],
+          "rotation_pivot_m": [
+            0.0,
+            20.5,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        "approach_3": {
+          "position_m": [
+            -27.5,
+            0.0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "rotation_pivot_m": [
+            -20.5,
+            0.0,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        },
+        "approach_4": {
+          "position_m": [
+            0.0,
+            -27.5,
+            0
+          ],
+          "forward": [
+            0,
+            -1,
+            0
+          ],
+          "rotation_pivot_m": [
+            0.0,
+            -20.5,
+            0
+          ],
+          "carriageway_m": 12.8,
+          "total_width_m": 17.6
+        }
+      },
+      "approach_rule": "Rotate all three components of an approach together. Reposition its group root along the road ring then rotate to the radial heading."
+    },
+    "Frontier_RoadEndCap_v4": {
+      "family": "Roadworks_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Frontier_RoadEndCap_v4_LOD0.glb",
+          "triangles": 223,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              0.0,
+              -5.55,
+              -0.013
+            ],
+            [
+              16.0,
+              5.55,
+              0.6
+            ]
+          ],
+          "parts": {
+            "transition_surface": {
+              "tris": 15,
+              "limit": 3000
+            },
+            "temporary_barriers": {
+              "tris": 208,
+              "limit": 3000
+            }
+          },
+          "sha256": "d2d4c27d1baa74fe8a66b069e748a9e80722fe80688638fafc8d5c98355240bf"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Frontier_RoadEndCap_v4_LOD1.glb",
+          "triangles": 159,
+          "limit": 1250,
+          "bounds_m": [
+            [
+              0.0,
+              -5.55,
+              -0.013
+            ],
+            [
+              16.0,
+              5.55,
+              0.6
+            ]
+          ],
+          "parts": {
+            "transition_surface": {
+              "tris": 15,
+              "limit": 1500
+            },
+            "temporary_barriers": {
+              "tris": 144,
+              "limit": 1500
+            }
+          },
+          "sha256": "c7ccd8c584d66bed3abed7f66c66f8a56a119f264a7599b736fe6485f69d8fde"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Frontier_RoadEndCap_v4_LOD2.glb",
+          "triangles": 83,
+          "limit": 600,
+          "bounds_m": [
+            [
+              0.0,
+              -5.55,
+              -0.013
+            ],
+            [
+              16.0,
+              5.55,
+              0.6
+            ]
+          ],
+          "parts": {
+            "transition_surface": {
+              "tris": 11,
+              "limit": 600
+            },
+            "temporary_barriers": {
+              "tris": 72,
+              "limit": 600
+            }
+          },
+          "sha256": "aeec60052d8a660c536164c0cf7682421eefacd8a69353d31cda865cf3c760b0"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Roadworks_v4/Frontier_RoadEndCap_v4_ShadowProxy.glb",
+          "triangles": 59,
+          "limit": 550,
+          "bounds_m": [
+            [
+              0.0,
+              -5.55,
+              -0.013
+            ],
+            [
+              16.0,
+              5.55,
+              0.6
+            ]
+          ],
+          "parts": {
+            "transition_surface": {
+              "tris": 11,
+              "limit": 600
+            },
+            "temporary_barriers": {
+              "tris": 48,
+              "limit": 600
+            }
+          },
+          "sha256": "743f2b4410c46ad52eede53f97fb666a18e846e929ad3cd61c5545dd1c2ed81b"
+        }
+      },
+      "road_sockets": [
+        {
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ],
+          "carriageway_m": 9,
+          "total_width_m": 10.7
+        },
+        {
+          "position_m": [
+            16,
+            0,
+            -0.013
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "carriageway_m": 7,
+          "total_width_m": 7
+        }
+      ]
+    },
+    "Waterway_CanalWall_v4": {
+      "family": "StoryAct2_Waterway_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_CanalWall_v4_LOD0.glb",
+          "triangles": 284,
+          "limit": 2800,
+          "bounds_m": [
+            [
+              0.0,
+              -0.7,
+              -2.8
+            ],
+            [
+              8.0,
+              0.6,
+              0.0
+            ]
+          ],
+          "parts": {
+            "stained_retaining_concrete": {
+              "tris": 36,
+              "limit": 3000
+            },
+            "recessed_drains": {
+              "tris": 200,
+              "limit": 1500
+            },
+            "expansion_joint_trim": {
+              "tris": 48,
+              "limit": 1500
+            }
+          },
+          "sha256": "8d9cb0ca1fc0b3f2eea61f68b44129767988f6cfa3f16c6f8485ec81f54db040"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_CanalWall_v4_LOD1.glb",
+          "triangles": 212,
+          "limit": 1400,
+          "bounds_m": [
+            [
+              0.0,
+              -0.7,
+              -2.8
+            ],
+            [
+              8.0,
+              0.6,
+              0.0
+            ]
+          ],
+          "parts": {
+            "stained_retaining_concrete": {
+              "tris": 36,
+              "limit": 1500
+            },
+            "recessed_drains": {
+              "tris": 128,
+              "limit": 750
+            },
+            "expansion_joint_trim": {
+              "tris": 48,
+              "limit": 750
+            }
+          },
+          "sha256": "3b8d8a9c202a241f8f36934410508246863ebbd92e932072db70b2795d49b664"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_CanalWall_v4_LOD2.glb",
+          "triangles": 164,
+          "limit": 672,
+          "bounds_m": [
+            [
+              0.0,
+              -0.7,
+              -2.8
+            ],
+            [
+              8.0,
+              0.6,
+              0.0
+            ]
+          ],
+          "parts": {
+            "stained_retaining_concrete": {
+              "tris": 36,
+              "limit": 600
+            },
+            "recessed_drains": {
+              "tris": 128,
+              "limit": 300
+            }
+          },
+          "sha256": "a47a63d4c862e81a7e181b94cd436336004213cacd10e5314711823b69bcca2d"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_CanalWall_v4_ShadowProxy.glb",
+          "triangles": 36,
+          "limit": 616,
+          "bounds_m": [
+            [
+              0.0,
+              -0.7,
+              -2.8
+            ],
+            [
+              8.0,
+              0.6,
+              0.0
+            ]
+          ],
+          "parts": {
+            "stained_retaining_concrete": {
+              "tris": 36,
+              "limit": 600
+            }
+          },
+          "sha256": "6599f57edc11ca35c3dac4da2761acf5396dd35ff97bbb6c0867cc714d6ac3ab"
+        }
+      },
+      "sockets": {
+        "start": {
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "end": {
+          "position_m": [
+            8,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            4,
+            0.12,
+            -1.4
+          ],
+          "size_m": [
+            8,
+            0.75,
+            2.8
+          ]
+        }
+      ],
+      "material": "Waterway_ConcreteWeathered"
+    },
+    "Waterway_Footbridge_v4": {
+      "family": "StoryAct2_Waterway_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_Footbridge_v4_LOD0.glb",
+          "triangles": 596,
+          "limit": 3300,
+          "bounds_m": [
+            [
+              0.0,
+              -1.545,
+              -0.515
+            ],
+            [
+              9.2,
+              1.545,
+              1.1425
+            ]
+          ],
+          "parts": {
+            "walkable_deck": {
+              "tris": 12,
+              "limit": 3000
+            },
+            "rail_right": {
+              "tris": 292,
+              "limit": 3000
+            },
+            "rail_left": {
+              "tris": 292,
+              "limit": 3000
+            }
+          },
+          "sha256": "0d215fb54d9f104f86e55d8a018e24dac1a602a98044ec5785a702b7970f9a6e"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_Footbridge_v4_LOD1.glb",
+          "triangles": 300,
+          "limit": 1650,
+          "bounds_m": [
+            [
+              0.0,
+              -1.545,
+              -0.515
+            ],
+            [
+              9.2,
+              1.545,
+              1.1425
+            ]
+          ],
+          "parts": {
+            "walkable_deck": {
+              "tris": 12,
+              "limit": 1500
+            },
+            "rail_right": {
+              "tris": 144,
+              "limit": 1500
+            },
+            "rail_left": {
+              "tris": 144,
+              "limit": 1500
+            }
+          },
+          "sha256": "c6d0519026c0f8431d8773ca7b08b3df2c1b538fcb9d95ad892b240c844d18d0"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_Footbridge_v4_LOD2.glb",
+          "triangles": 300,
+          "limit": 792,
+          "bounds_m": [
+            [
+              0.0,
+              -1.545,
+              -0.515
+            ],
+            [
+              9.2,
+              1.545,
+              1.1425
+            ]
+          ],
+          "parts": {
+            "walkable_deck": {
+              "tris": 12,
+              "limit": 600
+            },
+            "rail_right": {
+              "tris": 144,
+              "limit": 600
+            },
+            "rail_left": {
+              "tris": 144,
+              "limit": 600
+            }
+          },
+          "sha256": "33c978d122f16fb4481b3aef399b70b2f8df7517a796be7f8991477c74304359"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_Footbridge_v4_ShadowProxy.glb",
+          "triangles": 180,
+          "limit": 726,
+          "bounds_m": [
+            [
+              0.0,
+              -1.545,
+              -0.515
+            ],
+            [
+              9.2,
+              1.545,
+              1.1425
+            ]
+          ],
+          "parts": {
+            "walkable_deck": {
+              "tris": 12,
+              "limit": 600
+            },
+            "rail_right": {
+              "tris": 84,
+              "limit": 600
+            },
+            "rail_left": {
+              "tris": 84,
+              "limit": 600
+            }
+          },
+          "sha256": "edab6779d9ba55e1c66f33c337707db635ad49f4e052e071d4fdf42eb0df414e"
+        }
+      },
+      "sockets": {
+        "start": {
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "end": {
+          "position_m": [
+            9.2,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "deck_span_m": 9.2,
+      "clear_walk_width_m": 2.46,
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            4.6,
+            0,
+            -0.2
+          ],
+          "size_m": [
+            9.2,
+            2.84,
+            0.4
+          ]
+        }
+      ]
+    },
+    "Waterway_SluiceGate_v4": {
+      "family": "StoryAct2_Waterway_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_SluiceGate_v4_LOD0.glb",
+          "triangles": 360,
+          "limit": 3600,
+          "bounds_m": [
+            [
+              -0.8775,
+              -3.525,
+              -2.8
+            ],
+            [
+              0.84,
+              3.525,
+              4.11
+            ]
+          ],
+          "parts": {
+            "sluice_frame": {
+              "tris": 240,
+              "limit": 3000
+            },
+            "moving_gate": {
+              "tris": 120,
+              "limit": 1500
+            }
+          },
+          "sha256": "88baef9aa9ded5ba34cec295bc1bcd8518358975548553c2fe8287405775d11b"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_SluiceGate_v4_LOD1.glb",
+          "triangles": 296,
+          "limit": 1800,
+          "bounds_m": [
+            [
+              -0.8775,
+              -3.525,
+              -2.8
+            ],
+            [
+              0.84,
+              3.525,
+              4.11
+            ]
+          ],
+          "parts": {
+            "sluice_frame": {
+              "tris": 224,
+              "limit": 1500
+            },
+            "moving_gate": {
+              "tris": 72,
+              "limit": 750
+            }
+          },
+          "sha256": "3c654bd873c1164b8d71cf12128359603ad69e2dded0df74e110cb429fdb4c15"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_SluiceGate_v4_LOD2.glb",
+          "triangles": 184,
+          "limit": 864,
+          "bounds_m": [
+            [
+              -0.8775,
+              -3.525,
+              -2.8
+            ],
+            [
+              0.84,
+              3.525,
+              3.535
+            ]
+          ],
+          "parts": {
+            "sluice_frame": {
+              "tris": 112,
+              "limit": 600
+            },
+            "moving_gate": {
+              "tris": 72,
+              "limit": 300
+            }
+          },
+          "sha256": "bdda0b4b506d234f2a0a18deabee8e0f26cbbede896065b9d3338c86c398a681"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct2_Waterway_v4/Waterway_SluiceGate_v4_ShadowProxy.glb",
+          "triangles": 184,
+          "limit": 792,
+          "bounds_m": [
+            [
+              -0.8775,
+              -3.525,
+              -2.8
+            ],
+            [
+              0.84,
+              3.525,
+              3.535
+            ]
+          ],
+          "parts": {
+            "sluice_frame": {
+              "tris": 112,
+              "limit": 600
+            },
+            "moving_gate": {
+              "tris": 72,
+              "limit": 300
+            }
+          },
+          "sha256": "e72220cc64e5b4e37c0738b28966260fd7cf61f9d09814c32701e11dddbd5726"
+        }
+      },
+      "pivots_m": {
+        "moving_gate": [
+          0,
+          0,
+          -2.63
+        ]
+      },
+      "motion": {
+        "moving_gate": {
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "travel_m": [
+            0,
+            3.6
+          ]
+        }
+      },
+      "slots": {
+        "water_effect": "Waterway_FlowRipples_Tex"
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            -3.08,
+            0.13
+          ],
+          "size_m": [
+            1.68,
+            0.89,
+            5.86
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            3.08,
+            0.13
+          ],
+          "size_m": [
+            1.68,
+            0.89,
+            5.86
+          ]
+        }
+      ]
+    },
+    "Cutoff_PowerConduit_v4": {
+      "family": "StoryAct3_Cutoff_N0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/Cutoff_PowerConduit_v4_LOD0.glb",
+          "triangles": 1276,
+          "limit": 3500,
+          "bounds_m": [
+            [
+              -2.9,
+              -0.775,
+              0.0
+            ],
+            [
+              2.9,
+              0.775,
+              2.399
+            ]
+          ],
+          "parts": {
+            "ground_rack": {
+              "tris": 168,
+              "limit": 1500
+            },
+            "insulators": {
+              "tris": 996,
+              "limit": 1500
+            },
+            "cutoff_bus": {
+              "tris": 88,
+              "limit": 1500
+            },
+            "status_emissive": {
+              "tris": 24,
+              "limit": 800
+            }
+          },
+          "sha256": "4897c4cd46ba4678324457e295b71b869417adb1195e64df32985fc1ff457696"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/Cutoff_PowerConduit_v4_LOD1.glb",
+          "triangles": 588,
+          "limit": 1750,
+          "bounds_m": [
+            [
+              -2.9,
+              -0.775,
+              0.0
+            ],
+            [
+              2.9,
+              0.775,
+              2.399
+            ]
+          ],
+          "parts": {
+            "ground_rack": {
+              "tris": 136,
+              "limit": 750
+            },
+            "insulators": {
+              "tris": 372,
+              "limit": 750
+            },
+            "cutoff_bus": {
+              "tris": 56,
+              "limit": 750
+            },
+            "status_emissive": {
+              "tris": 24,
+              "limit": 400
+            }
+          },
+          "sha256": "74a4d85099de954707ea905f3a14bd12ec2fd00525ece1e7d883a9890ed1b946"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/Cutoff_PowerConduit_v4_LOD2.glb",
+          "triangles": 300,
+          "limit": 840,
+          "bounds_m": [
+            [
+              -2.9,
+              -0.775,
+              0.0
+            ],
+            [
+              2.9,
+              0.775,
+              2.399
+            ]
+          ],
+          "parts": {
+            "ground_rack": {
+              "tris": 136,
+              "limit": 300
+            },
+            "insulators": {
+              "tris": 84,
+              "limit": 300
+            },
+            "cutoff_bus": {
+              "tris": 56,
+              "limit": 300
+            },
+            "status_emissive": {
+              "tris": 24,
+              "limit": 150
+            }
+          },
+          "sha256": "b97b8ff7189d1278ba8c356bc6fb0a2caf0accbe7be7a6be3cd6ca58db9f450e"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/Cutoff_PowerConduit_v4_ShadowProxy.glb",
+          "triangles": 236,
+          "limit": 770,
+          "bounds_m": [
+            [
+              -2.9,
+              -0.775,
+              0.0
+            ],
+            [
+              2.9,
+              0.775,
+              2.38708
+            ]
+          ],
+          "parts": {
+            "ground_rack": {
+              "tris": 136,
+              "limit": 300
+            },
+            "insulators": {
+              "tris": 60,
+              "limit": 300
+            },
+            "cutoff_bus": {
+              "tris": 40,
+              "limit": 300
+            }
+          },
+          "sha256": "4b9287c43340104f6e1d65bddb9fb2807b1176e24d4c2176605218889cbf5505"
+        }
+      },
+      "sockets": {
+        "bus_in": {
+          "position_m": [
+            -2.81,
+            0,
+            2.31
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "bus_out": {
+          "position_m": [
+            2.81,
+            0,
+            2.31
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "channels": {
+        "status": [
+          "status_emissive"
+        ]
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            0,
+            1
+          ],
+          "size_m": [
+            5.58,
+            1.55,
+            2
+          ]
+        }
+      ]
+    },
+    "N0_ControlStation_v4": {
+      "family": "StoryAct3_Cutoff_N0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_ControlStation_v4_LOD0.glb",
+          "triangles": 568,
+          "limit": 4800,
+          "bounds_m": [
+            [
+              -3.9,
+              -4.2,
+              0.0
+            ],
+            [
+              4.685,
+              4.2,
+              6.49
+            ]
+          ],
+          "parts": {
+            "bunker_shell": {
+              "tris": 316,
+              "limit": 3000
+            },
+            "entrance_threshold": {
+              "tris": 24,
+              "limit": 1500
+            },
+            "comms_array": {
+              "tris": 228,
+              "limit": 1500
+            }
+          },
+          "sha256": "5e587fad51e55d2b8a9edbc15fd0cee1513dd8461393b0ff13c97b739f2cb104"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_ControlStation_v4_LOD1.glb",
+          "triangles": 500,
+          "limit": 2400,
+          "bounds_m": [
+            [
+              -3.9,
+              -4.2,
+              0.0
+            ],
+            [
+              4.685,
+              4.2,
+              6.49
+            ]
+          ],
+          "parts": {
+            "bunker_shell": {
+              "tris": 284,
+              "limit": 1500
+            },
+            "entrance_threshold": {
+              "tris": 24,
+              "limit": 750
+            },
+            "comms_array": {
+              "tris": 192,
+              "limit": 750
+            }
+          },
+          "sha256": "d65dc5533f11c2ebe13dd17e697db690639b3c9762f84021cb620ca095874f6c"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_ControlStation_v4_LOD2.glb",
+          "triangles": 344,
+          "limit": 1152,
+          "bounds_m": [
+            [
+              -3.9,
+              -4.2,
+              0.0
+            ],
+            [
+              4.685,
+              4.2,
+              6.49
+            ]
+          ],
+          "parts": {
+            "bunker_shell": {
+              "tris": 164,
+              "limit": 600
+            },
+            "entrance_threshold": {
+              "tris": 24,
+              "limit": 300
+            },
+            "comms_array": {
+              "tris": 156,
+              "limit": 300
+            }
+          },
+          "sha256": "7b8bb1f96f2b154c0ce98e9bfac3482c9a4901e0f85609b8a2fb0cf0902364ca"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_ControlStation_v4_ShadowProxy.glb",
+          "triangles": 288,
+          "limit": 1056,
+          "bounds_m": [
+            [
+              -3.9,
+              -4.2,
+              0.0
+            ],
+            [
+              4.685,
+              4.2,
+              6.36
+            ]
+          ],
+          "parts": {
+            "bunker_shell": {
+              "tris": 164,
+              "limit": 600
+            },
+            "entrance_threshold": {
+              "tris": 24,
+              "limit": 300
+            },
+            "comms_array": {
+              "tris": 100,
+              "limit": 300
+            }
+          },
+          "sha256": "17de54632eb27321fad724a37366eb018a0497816800e721b723064e54d79d3f"
+        }
+      },
+      "sockets": {
+        "entrance": {
+          "position_m": [
+            4.68,
+            0,
+            0.24
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "antenna": {
+          "position_m": [
+            -1.79,
+            2.42,
+            6.49
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            -3.55,
+            0,
+            1.72
+          ],
+          "size_m": [
+            0.63,
+            7.93,
+            2.8
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            -3.77,
+            1.72
+          ],
+          "size_m": [
+            7.47,
+            0.56,
+            2.8
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            3.77,
+            1.72
+          ],
+          "size_m": [
+            7.47,
+            0.56,
+            2.8
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            3.52,
+            -2.65,
+            1.72
+          ],
+          "size_m": [
+            0.6,
+            2.57,
+            2.8
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            3.52,
+            2.65,
+            1.72
+          ],
+          "size_m": [
+            0.6,
+            2.57,
+            2.8
+          ]
+        }
+      ]
+    },
+    "N0_GateThreshold_v4": {
+      "family": "StoryAct3_Cutoff_N0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_GateThreshold_v4_LOD0.glb",
+          "triangles": 512,
+          "limit": 3400,
+          "bounds_m": [
+            [
+              -0.9,
+              -4.46,
+              0.0
+            ],
+            [
+              0.9,
+              4.46,
+              7.28
+            ]
+          ],
+          "parts": {
+            "gate_arch": {
+              "tris": 228,
+              "limit": 3000
+            },
+            "energy_rim": {
+              "tris": 228,
+              "limit": 3000
+            },
+            "gate_base": {
+              "tris": 56,
+              "limit": 3000
+            }
+          },
+          "sha256": "77e04e2c4728591d30905a3c1d46be10022f8af5aa2b741fa2e50914014f8407"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_GateThreshold_v4_LOD1.glb",
+          "triangles": 384,
+          "limit": 1700,
+          "bounds_m": [
+            [
+              -0.9,
+              -4.46,
+              0.0
+            ],
+            [
+              0.9,
+              4.46,
+              7.28
+            ]
+          ],
+          "parts": {
+            "gate_arch": {
+              "tris": 164,
+              "limit": 1500
+            },
+            "energy_rim": {
+              "tris": 164,
+              "limit": 1500
+            },
+            "gate_base": {
+              "tris": 56,
+              "limit": 1500
+            }
+          },
+          "sha256": "2fd90c4879d1b7e0ed37f457e0385aef83d0d93f6ef31108cdcdcfb4c813b6f9"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_GateThreshold_v4_LOD2.glb",
+          "triangles": 320,
+          "limit": 816,
+          "bounds_m": [
+            [
+              -0.9,
+              -4.46,
+              0.0
+            ],
+            [
+              0.9,
+              4.46,
+              7.28
+            ]
+          ],
+          "parts": {
+            "gate_arch": {
+              "tris": 132,
+              "limit": 600
+            },
+            "energy_rim": {
+              "tris": 132,
+              "limit": 600
+            },
+            "gate_base": {
+              "tris": 56,
+              "limit": 600
+            }
+          },
+          "sha256": "f335e4ccdc069157a3eb288de7dd8ba704c4f3dd260f8b43041a86efaf940ab6"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct3_Cutoff_N0_v4/N0_GateThreshold_v4_ShadowProxy.glb",
+          "triangles": 156,
+          "limit": 748,
+          "bounds_m": [
+            [
+              -0.9,
+              -4.46,
+              0.0
+            ],
+            [
+              0.9,
+              4.46,
+              7.28
+            ]
+          ],
+          "parts": {
+            "gate_arch": {
+              "tris": 100,
+              "limit": 600
+            },
+            "gate_base": {
+              "tris": 56,
+              "limit": 600
+            }
+          },
+          "sha256": "51e7cee0406b476c0d35ad39ed2615c21270a53ca1bc44e578c62e10c402d79b"
+        }
+      },
+      "sockets": {
+        "distortion_ring": {
+          "position_m": [
+            0.459,
+            0,
+            3.1
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "radius_m": 3.47
+        },
+        "entrance": {
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            -3.79,
+            0.35
+          ],
+          "size_m": [
+            1.8,
+            1.34,
+            0.7
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            3.79,
+            0.35
+          ],
+          "size_m": [
+            1.8,
+            1.34,
+            0.7
+          ]
+        }
+      ]
+    },
+    "GateN0_InteriorFloor_v4": {
+      "family": "StoryAct4_GateN0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_InteriorFloor_v4_LOD0.glb",
+          "triangles": 54,
+          "limit": 64,
+          "bounds_m": [
+            [
+              -2.0,
+              -2.0,
+              -0.32
+            ],
+            [
+              2.0,
+              2.0,
+              0.0
+            ]
+          ],
+          "parts": {
+            "floor_tile": {
+              "tris": 54,
+              "limit": 1500
+            }
+          },
+          "sha256": "9d78db0db21b7d1cf7530359626e01ad87787e0e2b111f1941ea7a07e40c0a3f"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_InteriorFloor_v4_LOD1.glb",
+          "triangles": 12,
+          "limit": 16,
+          "bounds_m": [
+            [
+              -2.0,
+              -2.0,
+              -0.32
+            ],
+            [
+              2.0,
+              2.0,
+              0.0
+            ]
+          ],
+          "parts": {
+            "floor_tile": {
+              "tris": 12,
+              "limit": 750
+            }
+          },
+          "sha256": "299c6954f6e02836f19e705104efb6dddbedffbcf51a271f6a7acc3ddaae5c3f"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_InteriorFloor_v4_LOD2.glb",
+          "triangles": 2,
+          "limit": 4,
+          "bounds_m": [
+            [
+              -2.0,
+              -2.0,
+              0.0
+            ],
+            [
+              2.0,
+              2.0,
+              0.0
+            ]
+          ],
+          "parts": {
+            "floor_tile": {
+              "tris": 2,
+              "limit": 300
+            }
+          },
+          "sha256": "ecb370f95e6a98609bf47065b8a36a5f08cd7f2efd6e3491afcd0d77f00ef555"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_InteriorFloor_v4_ShadowProxy.glb",
+          "triangles": 2,
+          "limit": 4,
+          "bounds_m": [
+            [
+              -2.0,
+              -2.0,
+              0.0
+            ],
+            [
+              2.0,
+              2.0,
+              0.0
+            ]
+          ],
+          "parts": {
+            "floor_tile": {
+              "tris": 2,
+              "limit": 300
+            }
+          },
+          "sha256": "5bee6b6ad15b043436f54a6f0d07a91517af72a144f0c28af902446c4dcd4c14"
+        }
+      },
+      "budgets": [
+        64,
+        16,
+        4,
+        4
+      ],
+      "surface_m": 0,
+      "tile_size_m": [
+        4,
+        4
+      ],
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            0,
+            -0.16
+          ],
+          "size_m": [
+            4,
+            4,
+            0.32
+          ]
+        }
+      ]
+    },
+    "GateN0_CorePylon_v4": {
+      "family": "StoryAct4_GateN0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CorePylon_v4_LOD0.glb",
+          "triangles": 504,
+          "limit": 4000,
+          "bounds_m": [
+            [
+              -1.97,
+              -1.97,
+              0.0
+            ],
+            [
+              1.97,
+              1.97,
+              6.0
+            ]
+          ],
+          "parts": {
+            "pylon_plinth": {
+              "tris": 256,
+              "limit": 3000
+            },
+            "idle_emissive": {
+              "tris": 68,
+              "limit": 1500
+            },
+            "absorption_emissive": {
+              "tris": 180,
+              "limit": 1500
+            }
+          },
+          "sha256": "5142d81dd13cc2d43f3c4f0f35901b630b5718154aec225dad5cd96386bc3ddf"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CorePylon_v4_LOD1.glb",
+          "triangles": 412,
+          "limit": 2000,
+          "bounds_m": [
+            [
+              -1.97,
+              -1.87358,
+              0.0
+            ],
+            [
+              1.97,
+              1.87358,
+              6.0
+            ]
+          ],
+          "parts": {
+            "pylon_plinth": {
+              "tris": 220,
+              "limit": 1500
+            },
+            "idle_emissive": {
+              "tris": 56,
+              "limit": 750
+            },
+            "absorption_emissive": {
+              "tris": 136,
+              "limit": 750
+            }
+          },
+          "sha256": "e7909ae3973067a211a7856ff4cc0c0825dbac8b1341a410688da32b48f7f6fc"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CorePylon_v4_LOD2.glb",
+          "triangles": 312,
+          "limit": 960,
+          "bounds_m": [
+            [
+              -1.97,
+              -1.97,
+              0.0
+            ],
+            [
+              1.97,
+              1.97,
+              6.0
+            ]
+          ],
+          "parts": {
+            "pylon_plinth": {
+              "tris": 184,
+              "limit": 600
+            },
+            "idle_emissive": {
+              "tris": 44,
+              "limit": 300
+            },
+            "absorption_emissive": {
+              "tris": 84,
+              "limit": 300
+            }
+          },
+          "sha256": "e12804f10169a9ce08964286a28e4ceed131b83e43eaccd5019a2c28e4c829eb"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CorePylon_v4_ShadowProxy.glb",
+          "triangles": 148,
+          "limit": 880,
+          "bounds_m": [
+            [
+              -1.97,
+              -1.70607,
+              0.0
+            ],
+            [
+              1.97,
+              1.70607,
+              6.0
+            ]
+          ],
+          "parts": {
+            "pylon_plinth": {
+              "tris": 148,
+              "limit": 300
+            }
+          },
+          "sha256": "368a8c46d04bbcf359ffa0bb887fa98ef638ce8599a6e0fd5b013415f8940f5d"
+        }
+      },
+      "channels": {
+        "idle": [
+          "idle_emissive"
+        ],
+        "absorption": [
+          "absorption_emissive"
+        ]
+      },
+      "sockets": {
+        "core": {
+          "position_m": [
+            0,
+            0,
+            6
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            0,
+            2.72
+          ],
+          "size_m": [
+            2.4,
+            2.4,
+            5.44
+          ]
+        }
+      ]
+    },
+    "GateN0_CouplingNode_v4": {
+      "family": "StoryAct4_GateN0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_LOD0.glb",
+          "triangles": 252,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.83,
+              0.0
+            ],
+            [
+              0.83,
+              0.83,
+              1.81
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 68,
+              "limit": 1500
+            },
+            "coupling_tower": {
+              "tris": 116,
+              "limit": 1500
+            },
+            "active_status": {
+              "tris": 68,
+              "limit": 800
+            }
+          },
+          "sha256": "eea7079230ddd37fd7b0eaecd6855d6b3c92e2aab7090256dcccb9639ccebbdd"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_LOD1.glb",
+          "triangles": 208,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.78938,
+              0.0
+            ],
+            [
+              0.83,
+              0.78938,
+              1.81
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 56,
+              "limit": 750
+            },
+            "coupling_tower": {
+              "tris": 96,
+              "limit": 750
+            },
+            "active_status": {
+              "tris": 56,
+              "limit": 400
+            }
+          },
+          "sha256": "7f1d49ec7d55e873b47806b46c2e92c3b3e59be652e7fb89d4415449c67c8ec8"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_LOD2.glb",
+          "triangles": 164,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.83,
+              0.0
+            ],
+            [
+              0.83,
+              0.83,
+              1.81
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 44,
+              "limit": 300
+            },
+            "coupling_tower": {
+              "tris": 76,
+              "limit": 300
+            },
+            "active_status": {
+              "tris": 44,
+              "limit": 150
+            }
+          },
+          "sha256": "345bf79de3150163951b3f9dda70e973eac14989f565e1e59859f14614bc3e9c"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_ShadowProxy.glb",
+          "triangles": 88,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.7188,
+              0.0
+            ],
+            [
+              0.83,
+              0.7188,
+              1.81
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 32,
+              "limit": 300
+            },
+            "coupling_tower": {
+              "tris": 56,
+              "limit": 300
+            }
+          },
+          "sha256": "181d58feff3b0a877328f0f0a883768ca89f619b77797835eb861c7319321246"
+        }
+      },
+      "state": "normal",
+      "state_family": "GateN0_CouplingNode_v4",
+      "instance_count": 4,
+      "sockets": {
+        "effect": {
+          "position_m": [
+            0,
+            0,
+            1.62
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "GateN0_CouplingNode_v4_Broken": {
+      "family": "StoryAct4_GateN0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_Broken_LOD0.glb",
+          "triangles": 192,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.83,
+              0.0
+            ],
+            [
+              0.83,
+              0.83,
+              0.93
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 68,
+              "limit": 1500
+            },
+            "fractured_tower": {
+              "tris": 96,
+              "limit": 1500
+            },
+            "damaged_status": {
+              "tris": 28,
+              "limit": 400
+            }
+          },
+          "sha256": "876c6b3566cfe176610477ae4453214e4ca7fbaf7120672e04a57aed55a9e5dd"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_Broken_LOD1.glb",
+          "triangles": 162,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.78938,
+              0.0
+            ],
+            [
+              0.83,
+              0.78938,
+              0.93
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 56,
+              "limit": 750
+            },
+            "fractured_tower": {
+              "tris": 78,
+              "limit": 400
+            },
+            "damaged_status": {
+              "tris": 28,
+              "limit": 200
+            }
+          },
+          "sha256": "60d8f045d4d7e847d28b7c7e07e69ee204adfb353445389bf4c987864339931c"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_Broken_LOD2.glb",
+          "triangles": 132,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.83,
+              0.0
+            ],
+            [
+              0.83,
+              0.83,
+              0.93
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 44,
+              "limit": 300
+            },
+            "fractured_tower": {
+              "tris": 60,
+              "limit": 300
+            },
+            "damaged_status": {
+              "tris": 28,
+              "limit": 150
+            }
+          },
+          "sha256": "f48221ee814e0fa73b9a42d6484b54375f201e011721985fa2b58ace5d8fe2d7"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_CouplingNode_v4_Broken_ShadowProxy.glb",
+          "triangles": 92,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.83,
+              -0.76568,
+              0.0
+            ],
+            [
+              0.83,
+              0.7188,
+              0.93
+            ]
+          ],
+          "parts": {
+            "node_socket": {
+              "tris": 32,
+              "limit": 300
+            },
+            "fractured_tower": {
+              "tris": 60,
+              "limit": 300
+            }
+          },
+          "sha256": "8ceed79408086c7123f27fae396ff8d188228568b88374d574eecf268f0ab8e6"
+        }
+      },
+      "state": "broken",
+      "state_family": "GateN0_CouplingNode_v4",
+      "instance_count": 4,
+      "sockets": {
+        "effect": {
+          "position_m": [
+            0,
+            0,
+            0.61
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "GateN0_AnomalyMonolith_v4": {
+      "family": "StoryAct4_GateN0_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_AnomalyMonolith_v4_LOD0.glb",
+          "triangles": 30,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.61,
+              -1.18,
+              0.45
+            ],
+            [
+              0.614,
+              1.11,
+              4.87
+            ]
+          ],
+          "parts": {
+            "rotating_monolith": {
+              "tris": 30,
+              "limit": 1500
+            }
+          },
+          "sha256": "7a891287916f3d74898150ebc7f52846364205591897b51f9d530036b1833ae7"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_AnomalyMonolith_v4_LOD1.glb",
+          "triangles": 30,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.61,
+              -1.18,
+              0.45
+            ],
+            [
+              0.614,
+              1.11,
+              4.87
+            ]
+          ],
+          "parts": {
+            "rotating_monolith": {
+              "tris": 30,
+              "limit": 750
+            }
+          },
+          "sha256": "d40ec9da116bd7df5e8a899e9c2befefb6bef4bf46cfb067f9e1787d3b06fb92"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_AnomalyMonolith_v4_LOD2.glb",
+          "triangles": 30,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.61,
+              -1.18,
+              0.45
+            ],
+            [
+              0.614,
+              1.11,
+              4.87
+            ]
+          ],
+          "parts": {
+            "rotating_monolith": {
+              "tris": 30,
+              "limit": 300
+            }
+          },
+          "sha256": "a4ed19e4f7c66dd7ae00575f21c7250d50b9131c5107309f6daec95d36dd0f45"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/StoryAct4_GateN0_v4/GateN0_AnomalyMonolith_v4_ShadowProxy.glb",
+          "triangles": 28,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.61,
+              -1.18,
+              0.45
+            ],
+            [
+              0.61,
+              1.11,
+              4.87
+            ]
+          ],
+          "parts": {
+            "rotating_monolith": {
+              "tris": 28,
+              "limit": 300
+            }
+          },
+          "sha256": "f1d4579b31c08f5f13db7044981ba095af7056928642e57c3ef3316f3eae2cc9"
+        }
+      },
+      "pivots_m": {
+        "rotating_monolith": [
+          0,
+          0,
+          2.66
+        ]
+      },
+      "motion": {
+        "rotating_monolith": {
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "sockets": {
+        "observation_focus": {
+          "position_m": [
+            0,
+            0,
+            2.66
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "LossZone_VoidEdge_v4": {
+      "family": "Epilogue_LossZone_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_VoidEdge_v4_LOD0.glb",
+          "triangles": 68,
+          "limit": 2800,
+          "bounds_m": [
+            [
+              0.0,
+              0.0,
+              -3.09
+            ],
+            [
+              8.0,
+              2.54,
+              0.004
+            ]
+          ],
+          "parts": {
+            "cut_asphalt": {
+              "tris": 12,
+              "limit": 3000
+            },
+            "sheared_basalt": {
+              "tris": 36,
+              "limit": 3000
+            },
+            "safety_trace": {
+              "tris": 20,
+              "limit": 3000
+            }
+          },
+          "sha256": "428e51d11e32cbe798d93c8300ce7dae164027cec4bb6792de5816561451ee32"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_VoidEdge_v4_LOD1.glb",
+          "triangles": 52,
+          "limit": 1400,
+          "bounds_m": [
+            [
+              0.0,
+              0.0,
+              -3.09
+            ],
+            [
+              8.0,
+              2.54,
+              0.004
+            ]
+          ],
+          "parts": {
+            "cut_asphalt": {
+              "tris": 12,
+              "limit": 1500
+            },
+            "sheared_basalt": {
+              "tris": 20,
+              "limit": 1500
+            },
+            "safety_trace": {
+              "tris": 20,
+              "limit": 1500
+            }
+          },
+          "sha256": "0ae5261d7ada830ef695d20c387dac8cec0943dc4eece9387debed1158cee147"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_VoidEdge_v4_LOD2.glb",
+          "triangles": 40,
+          "limit": 672,
+          "bounds_m": [
+            [
+              0.0,
+              0.0,
+              -3.09
+            ],
+            [
+              8.0,
+              2.54,
+              0.004
+            ]
+          ],
+          "parts": {
+            "cut_asphalt": {
+              "tris": 12,
+              "limit": 600
+            },
+            "sheared_basalt": {
+              "tris": 12,
+              "limit": 600
+            },
+            "safety_trace": {
+              "tris": 16,
+              "limit": 600
+            }
+          },
+          "sha256": "0aebfb4e9cd575c25a53f730033b19ec610537d8c73f1b83920e2000b3f703fd"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_VoidEdge_v4_ShadowProxy.glb",
+          "triangles": 24,
+          "limit": 616,
+          "bounds_m": [
+            [
+              0.0,
+              0.0,
+              -3.09
+            ],
+            [
+              8.0,
+              2.54,
+              0.0
+            ]
+          ],
+          "parts": {
+            "cut_asphalt": {
+              "tris": 12,
+              "limit": 600
+            },
+            "sheared_basalt": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "21f51ed437a7d2c9899e105e24561c1b0d58f39716e96dde9a15f53eecd1c12c"
+        }
+      },
+      "sockets": {
+        "start": {
+          "position_m": [
+            0,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "end": {
+          "position_m": [
+            8,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "safe_side": "+Y",
+      "cut_plane_y_m": 0,
+      "slots": {
+        "boundary_fx": "LossZone_Distortion_Noise"
+      }
+    },
+    "LossZone_SensorBeacon_v4": {
+      "family": "Epilogue_LossZone_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_SensorBeacon_v4_LOD0.glb",
+          "triangles": 348,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.525,
+              -0.80318,
+              0.0
+            ],
+            [
+              0.905,
+              0.80318,
+              1.88
+            ]
+          ],
+          "parts": {
+            "tripod": {
+              "tris": 120,
+              "limit": 1500
+            },
+            "sensor_head": {
+              "tris": 116,
+              "limit": 800
+            },
+            "warning_emissive": {
+              "tris": 112,
+              "limit": 800
+            }
+          },
+          "sha256": "52989cbce52e8f84cdadd419f80632422289fa7f12543f36a391a7dae9a26c93"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_SensorBeacon_v4_LOD1.glb",
+          "triangles": 308,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.525,
+              -0.80318,
+              0.0
+            ],
+            [
+              0.905,
+              0.80318,
+              1.88
+            ]
+          ],
+          "parts": {
+            "tripod": {
+              "tris": 120,
+              "limit": 750
+            },
+            "sensor_head": {
+              "tris": 96,
+              "limit": 400
+            },
+            "warning_emissive": {
+              "tris": 92,
+              "limit": 400
+            }
+          },
+          "sha256": "7e1834debe81aa69b2a0cc35980b99fdcfe71e0957fce35bd3a45d1d73ed2402"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_SensorBeacon_v4_LOD2.glb",
+          "triangles": 268,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.525,
+              -0.80318,
+              0.0
+            ],
+            [
+              0.905,
+              0.80318,
+              1.88
+            ]
+          ],
+          "parts": {
+            "tripod": {
+              "tris": 120,
+              "limit": 300
+            },
+            "sensor_head": {
+              "tris": 76,
+              "limit": 150
+            },
+            "warning_emissive": {
+              "tris": 72,
+              "limit": 150
+            }
+          },
+          "sha256": "7818d1e694c0e06df508046325957532a7392c2a89513874caab170a36c56738"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Epilogue_LossZone_v4/LossZone_SensorBeacon_v4_ShadowProxy.glb",
+          "triangles": 176,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.525,
+              -0.80318,
+              0.0
+            ],
+            [
+              0.905,
+              0.80318,
+              1.88
+            ]
+          ],
+          "parts": {
+            "tripod": {
+              "tris": 120,
+              "limit": 300
+            },
+            "sensor_head": {
+              "tris": 56,
+              "limit": 150
+            }
+          },
+          "sha256": "46e317f92fb223f912ef85d3dfa8c86d4939bba73da96ccb95666ef56d66334f"
+        }
+      },
+      "channels": {
+        "warning": [
+          "warning_emissive"
+        ]
+      },
+      "sockets": {
+        "sample": {
+          "position_m": [
+            0.46,
+            0,
+            1.42
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "Frontier_ConstructionFrame_v4_8x8": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_8x8_LOD0.glb",
+          "triangles": 424,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              -4.18,
+              -4.18,
+              0.0
+            ],
+            [
+              4.18,
+              4.18,
+              6.935
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 124,
+              "limit": 3000
+            },
+            "primary_steel_frame": {
+              "tris": 192,
+              "limit": 3000
+            },
+            "bracing": {
+              "tris": 48,
+              "limit": 3000
+            },
+            "partial_deck": {
+              "tris": 12,
+              "limit": 3000
+            },
+            "temporary_edge_rails": {
+              "tris": 48,
+              "limit": 1500
+            }
+          },
+          "sha256": "6a0345121134ebbcb21582083d063761c76414efc6ea773aabaf08555386ee84"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_8x8_LOD1.glb",
+          "triangles": 424,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              -4.18,
+              -4.18,
+              0.0
+            ],
+            [
+              4.18,
+              4.18,
+              6.935
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 124,
+              "limit": 1500
+            },
+            "primary_steel_frame": {
+              "tris": 192,
+              "limit": 1500
+            },
+            "bracing": {
+              "tris": 48,
+              "limit": 1500
+            },
+            "partial_deck": {
+              "tris": 12,
+              "limit": 1500
+            },
+            "temporary_edge_rails": {
+              "tris": 48,
+              "limit": 750
+            }
+          },
+          "sha256": "ed7a6014302670eb7cbc9ec47ead7b1d51510eeb27c46d8169e882ce7a0c80d2"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_8x8_LOD2.glb",
+          "triangles": 328,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              -4.18,
+              -4.18,
+              0.0
+            ],
+            [
+              4.18,
+              4.18,
+              6.935
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 124,
+              "limit": 600
+            },
+            "primary_steel_frame": {
+              "tris": 144,
+              "limit": 600
+            },
+            "bracing": {
+              "tris": 48,
+              "limit": 600
+            },
+            "partial_deck": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "c272d5d97a300ec6c30f657f18925c6c0c7ff3b0c4909d34ef264aeb78f8b43a"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_8x8_ShadowProxy.glb",
+          "triangles": 328,
+          "limit": 990,
+          "bounds_m": [
+            [
+              -4.18,
+              -4.18,
+              0.0
+            ],
+            [
+              4.18,
+              4.18,
+              6.935
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 124,
+              "limit": 600
+            },
+            "primary_steel_frame": {
+              "tris": 144,
+              "limit": 600
+            },
+            "bracing": {
+              "tris": 48,
+              "limit": 600
+            },
+            "partial_deck": {
+              "tris": 12,
+              "limit": 600
+            }
+          },
+          "sha256": "f4174899c6e07f1b3441a8f354d8b103e87aa124447a1e760fa6825a670c7ecf"
+        }
+      },
+      "footprint_m": [
+        8,
+        8
+      ],
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            0,
+            0.11
+          ],
+          "size_m": [
+            8,
+            8,
+            0.22
+          ]
+        }
+      ]
+    },
+    "Frontier_ConstructionFrame_v4_12x10": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_12x10_LOD0.glb",
+          "triangles": 648,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              -6.18,
+              -5.18,
+              0.0
+            ],
+            [
+              6.18,
+              5.18,
+              10.275
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 180,
+              "limit": 3000
+            },
+            "primary_steel_frame": {
+              "tris": 324,
+              "limit": 3000
+            },
+            "bracing": {
+              "tris": 72,
+              "limit": 3000
+            },
+            "partial_deck": {
+              "tris": 24,
+              "limit": 3000
+            },
+            "temporary_edge_rails": {
+              "tris": 48,
+              "limit": 1500
+            }
+          },
+          "sha256": "73b472765fc1f4d9e5b155f185923f4ff7c1e3a98e420fad328c460d554d2904"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_12x10_LOD1.glb",
+          "triangles": 648,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              -6.18,
+              -5.18,
+              0.0
+            ],
+            [
+              6.18,
+              5.18,
+              10.275
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 180,
+              "limit": 1500
+            },
+            "primary_steel_frame": {
+              "tris": 324,
+              "limit": 1500
+            },
+            "bracing": {
+              "tris": 72,
+              "limit": 1500
+            },
+            "partial_deck": {
+              "tris": 24,
+              "limit": 1500
+            },
+            "temporary_edge_rails": {
+              "tris": 48,
+              "limit": 750
+            }
+          },
+          "sha256": "cd396c6ebf9fc369637bc4c41e073be4a033d9b77edf8625215de39e685cb12c"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_12x10_LOD2.glb",
+          "triangles": 528,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              -6.18,
+              -5.18,
+              0.0
+            ],
+            [
+              6.18,
+              5.18,
+              10.275
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 180,
+              "limit": 600
+            },
+            "primary_steel_frame": {
+              "tris": 252,
+              "limit": 600
+            },
+            "bracing": {
+              "tris": 72,
+              "limit": 600
+            },
+            "partial_deck": {
+              "tris": 24,
+              "limit": 600
+            }
+          },
+          "sha256": "c61fb7673fdf5fe82f0733281565a50c8ad16ecab9a50a69c972962a5a003d75"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_ConstructionFrame_v4_12x10_ShadowProxy.glb",
+          "triangles": 528,
+          "limit": 990,
+          "bounds_m": [
+            [
+              -6.18,
+              -5.18,
+              0.0
+            ],
+            [
+              6.18,
+              5.18,
+              10.275
+            ]
+          ],
+          "parts": {
+            "foundation": {
+              "tris": 180,
+              "limit": 600
+            },
+            "primary_steel_frame": {
+              "tris": 252,
+              "limit": 600
+            },
+            "bracing": {
+              "tris": 72,
+              "limit": 600
+            },
+            "partial_deck": {
+              "tris": 24,
+              "limit": 600
+            }
+          },
+          "sha256": "439ef1661f91262ca20e749179d0dbb00bfef8f1f3c5dd3c0f744dfab57470d4"
+        }
+      },
+      "footprint_m": [
+        12,
+        10
+      ],
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0,
+            0,
+            0.11
+          ],
+          "size_m": [
+            12,
+            10,
+            0.22
+          ]
+        }
+      ]
+    },
+    "Frontier_RubblePile_v4_MixedStone": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_MixedStone_LOD0.glb",
+          "triangles": 406,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -2.00489,
+              -1.29105,
+              0.0
+            ],
+            [
+              1.75135,
+              1.38307,
+              1.0021
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 56,
+              "limit": 1500
+            },
+            "broken_stone": {
+              "tris": 350,
+              "limit": 1500
+            }
+          },
+          "sha256": "c8cb9a4b76a29bf3825eb467a42fe35d339729ece593670530585f917be5ced0"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_MixedStone_LOD1.glb",
+          "triangles": 172,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -1.91811,
+              -1.02311,
+              0.0
+            ],
+            [
+              1.89481,
+              1.12761,
+              1.0021
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 44,
+              "limit": 750
+            },
+            "broken_stone": {
+              "tris": 128,
+              "limit": 750
+            }
+          },
+          "sha256": "0ffa8e70103f4ee246644a22c0aab8f0ac7843155a1951defd10e73b60178bea"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_MixedStone_LOD2.glb",
+          "triangles": 110,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -1.80412,
+              -1.18243,
+              0.0
+            ],
+            [
+              1.66539,
+              0.97654,
+              1.0021
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 78,
+              "limit": 300
+            }
+          },
+          "sha256": "c00148f357b8972b1d5a6431743060a7bbf0828ec5532d43636f02bd4192dc71"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_MixedStone_ShadowProxy.glb",
+          "triangles": 72,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -1.80412,
+              -1.18243,
+              0.0
+            ],
+            [
+              1.66539,
+              0.97654,
+              0.8721
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 40,
+              "limit": 300
+            }
+          },
+          "sha256": "a40fafed08397c75c83ebab060846a968c4f5206d5b3b468319c07ffe0f0fa47"
+        }
+      },
+      "variant": "MixedStone",
+      "surface": "soil and cut basalt"
+    },
+    "Frontier_RubblePile_v4_ExcavatedMound": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ExcavatedMound_LOD0.glb",
+          "triangles": 406,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -1.63609,
+              -1.22426,
+              0.0
+            ],
+            [
+              1.60644,
+              1.17844,
+              1.3262
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 56,
+              "limit": 1500
+            },
+            "broken_stone": {
+              "tris": 350,
+              "limit": 1500
+            }
+          },
+          "sha256": "921c0f3aeeaadf2c94c78b9f93c4047e083ea98d0b9e0d98e29f29a09d6a839f"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ExcavatedMound_LOD1.glb",
+          "triangles": 172,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -1.42216,
+              -0.94911,
+              0.0
+            ],
+            [
+              1.60644,
+              0.95199,
+              1.3262
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 44,
+              "limit": 750
+            },
+            "broken_stone": {
+              "tris": 128,
+              "limit": 750
+            }
+          },
+          "sha256": "7bd7482f61d5a1bd0bbbdda4a934a1ff841866ead2cd825945b7f5ab2ee78c45"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ExcavatedMound_LOD2.glb",
+          "triangles": 110,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -1.64391,
+              -0.85211,
+              0.0
+            ],
+            [
+              1.60644,
+              1.00445,
+              1.3262
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 78,
+              "limit": 300
+            }
+          },
+          "sha256": "3cac8fc3402be9017d59fca00b17729f3034807fb3210c6e4e4daad1fa44101d"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ExcavatedMound_ShadowProxy.glb",
+          "triangles": 72,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -1.64391,
+              -0.85211,
+              0.0
+            ],
+            [
+              1.60644,
+              1.00445,
+              1.3262
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 40,
+              "limit": 300
+            }
+          },
+          "sha256": "68e66ca794e6e5ac59aafebc7c5fc704db89fc463da070a1ba53c300eadfc7d1"
+        }
+      },
+      "variant": "ExcavatedMound",
+      "surface": "soil and cut basalt"
+    },
+    "Frontier_RubblePile_v4_ScatteredCut": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ScatteredCut_LOD0.glb",
+          "triangles": 406,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -2.34784,
+              -1.25935,
+              0.0
+            ],
+            [
+              2.25488,
+              1.32817,
+              0.7302
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 56,
+              "limit": 1500
+            },
+            "broken_stone": {
+              "tris": 350,
+              "limit": 1500
+            }
+          },
+          "sha256": "730f3ad38bd57b2c16f2a8bfa8363afccda756d68c75f8601b43fad01ba7b609"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ScatteredCut_LOD1.glb",
+          "triangles": 172,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -2.47808,
+              -1.08771,
+              0.0
+            ],
+            [
+              2.25488,
+              1.27227,
+              0.7302
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 44,
+              "limit": 750
+            },
+            "broken_stone": {
+              "tris": 128,
+              "limit": 750
+            }
+          },
+          "sha256": "0218ac8ff00048d3e60253e342799978ee5af43bb866ea41864620313551aad3"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ScatteredCut_LOD2.glb",
+          "triangles": 110,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -2.03344,
+              -1.2639,
+              0.0
+            ],
+            [
+              2.25488,
+              1.10182,
+              0.7302
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 78,
+              "limit": 300
+            }
+          },
+          "sha256": "0a8d9b9c642053b1fbbf8c6cbd64b69419d2a825058433271e239128bdbf37b5"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Frontier_RubblePile_v4_ScatteredCut_ShadowProxy.glb",
+          "triangles": 72,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -2.03344,
+              -1.2639,
+              0.0
+            ],
+            [
+              2.25488,
+              1.10182,
+              0.6702
+            ]
+          ],
+          "parts": {
+            "excavated_earth": {
+              "tris": 32,
+              "limit": 300
+            },
+            "broken_stone": {
+              "tris": 40,
+              "limit": 300
+            }
+          },
+          "sha256": "6f44828c6efbf4aca607389a1f2221cc0d7cdffb8b89dda1e7a3b43638c57943"
+        }
+      },
+      "variant": "ScatteredCut",
+      "surface": "soil and cut basalt"
+    },
+    "Public_AircraftPad_v4": {
+      "family": "Frontier_Construction_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Public_AircraftPad_v4_LOD0.glb",
+          "triangles": 642,
+          "limit": 4800,
+          "bounds_m": [
+            [
+              -6.7,
+              -6.7,
+              -0.32
+            ],
+            [
+              8.205,
+              6.7,
+              2.685
+            ]
+          ],
+          "parts": {
+            "landing_deck": {
+              "tris": 420,
+              "limit": 3000
+            },
+            "boarding_gate": {
+              "tris": 176,
+              "limit": 1500
+            },
+            "approach_lights": {
+              "tris": 46,
+              "limit": 3000
+            }
+          },
+          "sha256": "2b1d19a1f09b6e3899f98cdb376e9f6913f2b5546a1ebb8f9f820757f50fa40d"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Public_AircraftPad_v4_LOD1.glb",
+          "triangles": 514,
+          "limit": 2400,
+          "bounds_m": [
+            [
+              -6.7,
+              -6.7,
+              -0.32
+            ],
+            [
+              8.205,
+              6.7,
+              2.685
+            ]
+          ],
+          "parts": {
+            "landing_deck": {
+              "tris": 300,
+              "limit": 1500
+            },
+            "boarding_gate": {
+              "tris": 176,
+              "limit": 750
+            },
+            "approach_lights": {
+              "tris": 38,
+              "limit": 1500
+            }
+          },
+          "sha256": "5b6b5c5750c0bc93ae3b750bc99ac22ceaac7fe54f96bf4b3e5d5daac254adf0"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Public_AircraftPad_v4_LOD2.glb",
+          "triangles": 426,
+          "limit": 1152,
+          "bounds_m": [
+            [
+              -6.7,
+              -6.7,
+              -0.32
+            ],
+            [
+              8.205,
+              6.7,
+              2.685
+            ]
+          ],
+          "parts": {
+            "landing_deck": {
+              "tris": 220,
+              "limit": 600
+            },
+            "boarding_gate": {
+              "tris": 176,
+              "limit": 300
+            },
+            "approach_lights": {
+              "tris": 30,
+              "limit": 600
+            }
+          },
+          "sha256": "9b451dbfd3b2c7375a6519b34172c248eede946f2f1122ee9ef2be6c968cf41c"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Frontier_Construction_v4/Public_AircraftPad_v4_ShadowProxy.glb",
+          "triangles": 320,
+          "limit": 1056,
+          "bounds_m": [
+            [
+              -6.7,
+              -6.7,
+              -0.32
+            ],
+            [
+              8.205,
+              6.7,
+              2.685
+            ]
+          ],
+          "parts": {
+            "landing_deck": {
+              "tris": 180,
+              "limit": 600
+            },
+            "boarding_gate": {
+              "tris": 140,
+              "limit": 300
+            }
+          },
+          "sha256": "81946e84e104877194872c8f190ec61a447c4f8ed60937a11f4c9c330c5f46e9"
+        }
+      },
+      "sockets": {
+        "aircraft": {
+          "position_m": [
+            0,
+            0,
+            0.002
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "destination": {
+          "position_m": [
+            -2.8,
+            0,
+            0.002
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "board": {
+          "position_m": [
+            7.15,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "gate": {
+          "position_m": [
+            7.64,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        }
+      },
+      "boarding_clear_zone": {
+        "shape": "box",
+        "center_m": [
+          6.55,
+          0,
+          1.1
+        ],
+        "size_m": [
+          3.4,
+          2.52,
+          2.2
+        ]
+      },
+      "collision": [
+        {
+          "shape": "cylinder",
+          "center_m": [
+            0,
+            0,
+            -0.16
+          ],
+          "radius_m": 6.7,
+          "height_m": 0.32
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            7.05,
+            0,
+            -0.12
+          ],
+          "size_m": [
+            2.31,
+            3.33,
+            0.24
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            7.64,
+            -1.45,
+            1.25
+          ],
+          "size_m": [
+            0.33,
+            0.28,
+            2.5
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            7.64,
+            1.45,
+            1.25
+          ],
+          "size_m": [
+            0.33,
+            0.28,
+            2.5
+          ]
+        }
+      ]
+    },
+    "Raider_Transport_v4": {
+      "family": "Vehicles",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/Vehicles/Raider_Transport_v4_LOD0.glb",
+          "triangles": 1714,
+          "limit": 4500,
+          "bounds_m": [
+            [
+              -2.9625,
+              -1.84,
+              0.01035
+            ],
+            [
+              3.216,
+              1.84,
+              2.57
+            ]
+          ],
+          "parts": {
+            "armored_chassis": {
+              "tris": 92,
+              "limit": 1500
+            },
+            "crew_cab": {
+              "tris": 26,
+              "limit": 1500
+            },
+            "rear_bay": {
+              "tris": 292,
+              "limit": 1500
+            },
+            "rear_ramp": {
+              "tris": 124,
+              "limit": 1500
+            },
+            "rear_ramp_extension": {
+              "tris": 52,
+              "limit": 1500
+            },
+            "front_wheel_right": {
+              "tris": 276,
+              "limit": 800
+            },
+            "rear_wheel_right": {
+              "tris": 276,
+              "limit": 800
+            },
+            "front_wheel_left": {
+              "tris": 276,
+              "limit": 800
+            },
+            "rear_wheel_left": {
+              "tris": 276,
+              "limit": 800
+            },
+            "front_position_lights": {
+              "tris": 24,
+              "limit": 800
+            }
+          },
+          "sha256": "2a99485aba8f0d55b80bb4bcceabb872c86c27762fd200887358eb4e02496054"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/Vehicles/Raider_Transport_v4_LOD1.glb",
+          "triangles": 1250,
+          "limit": 2250,
+          "bounds_m": [
+            [
+              -2.9625,
+              -1.8,
+              0.01707
+            ],
+            [
+              3.216,
+              1.8,
+              2.57
+            ]
+          ],
+          "parts": {
+            "armored_chassis": {
+              "tris": 92,
+              "limit": 750
+            },
+            "crew_cab": {
+              "tris": 26,
+              "limit": 750
+            },
+            "rear_bay": {
+              "tris": 292,
+              "limit": 750
+            },
+            "rear_ramp": {
+              "tris": 124,
+              "limit": 750
+            },
+            "rear_ramp_extension": {
+              "tris": 52,
+              "limit": 750
+            },
+            "front_wheel_right": {
+              "tris": 160,
+              "limit": 400
+            },
+            "rear_wheel_right": {
+              "tris": 160,
+              "limit": 400
+            },
+            "front_wheel_left": {
+              "tris": 160,
+              "limit": 400
+            },
+            "rear_wheel_left": {
+              "tris": 160,
+              "limit": 400
+            },
+            "front_position_lights": {
+              "tris": 24,
+              "limit": 400
+            }
+          },
+          "sha256": "2e8d611d04c26b9f8f5445410c89023cfe9bd4bad4a9bf5062d969282727c85d"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/Vehicles/Raider_Transport_v4_LOD2.glb",
+          "triangles": 902,
+          "limit": 1080,
+          "bounds_m": [
+            [
+              -2.9625,
+              -1.8,
+              0.0
+            ],
+            [
+              3.216,
+              1.8,
+              2.57
+            ]
+          ],
+          "parts": {
+            "armored_chassis": {
+              "tris": 92,
+              "limit": 300
+            },
+            "crew_cab": {
+              "tris": 26,
+              "limit": 300
+            },
+            "rear_bay": {
+              "tris": 140,
+              "limit": 300
+            },
+            "rear_ramp": {
+              "tris": 64,
+              "limit": 300
+            },
+            "rear_ramp_extension": {
+              "tris": 12,
+              "limit": 300
+            },
+            "front_wheel_right": {
+              "tris": 136,
+              "limit": 300
+            },
+            "rear_wheel_right": {
+              "tris": 136,
+              "limit": 300
+            },
+            "front_wheel_left": {
+              "tris": 136,
+              "limit": 300
+            },
+            "rear_wheel_left": {
+              "tris": 136,
+              "limit": 300
+            },
+            "front_position_lights": {
+              "tris": 24,
+              "limit": 150
+            }
+          },
+          "sha256": "845435e6e27577c9cdb08c06c64af8014de0c94319a4ee9bc4828c488a4af340"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/Vehicles/Raider_Transport_v4_ShadowProxy.glb",
+          "triangles": 608,
+          "limit": 990,
+          "bounds_m": [
+            [
+              -2.932,
+              -1.75,
+              0.03333
+            ],
+            [
+              3.195,
+              1.75,
+              2.57
+            ]
+          ],
+          "parts": {
+            "armored_chassis": {
+              "tris": 92,
+              "limit": 300
+            },
+            "crew_cab": {
+              "tris": 20,
+              "limit": 300
+            },
+            "rear_bay": {
+              "tris": 140,
+              "limit": 300
+            },
+            "rear_ramp": {
+              "tris": 40,
+              "limit": 300
+            },
+            "rear_ramp_extension": {
+              "tris": 12,
+              "limit": 300
+            },
+            "front_wheel_right": {
+              "tris": 76,
+              "limit": 150
+            },
+            "rear_wheel_right": {
+              "tris": 76,
+              "limit": 150
+            },
+            "front_wheel_left": {
+              "tris": 76,
+              "limit": 150
+            },
+            "rear_wheel_left": {
+              "tris": 76,
+              "limit": 150
+            }
+          },
+          "sha256": "bd78136fc7e3986573a9beb097954836d8d83c9e0502692653a834a1a35064f4"
+        }
+      },
+      "pivots_m": {
+        "rear_ramp": [
+          -2.828,
+          0,
+          1.22
+        ],
+        "rear_ramp_extension": [
+          -2.74,
+          0,
+          1.38
+        ],
+        "front_wheel_left": [
+          1.92,
+          1.61,
+          0.681
+        ],
+        "front_wheel_right": [
+          1.92,
+          -1.61,
+          0.681
+        ],
+        "rear_wheel_left": [
+          -1.91,
+          1.61,
+          0.681
+        ],
+        "rear_wheel_right": [
+          -1.91,
+          -1.61,
+          0.681
+        ]
+      },
+      "parents": {
+        "rear_ramp_extension": "rear_ramp"
+      },
+      "motion": {
+        "rear_ramp": {
+          "axis": [
+            0,
+            -1,
+            0
+          ],
+          "degrees": [
+            0,
+            126
+          ]
+        },
+        "rear_ramp_extension": {
+          "axis_local": [
+            0,
+            0,
+            1
+          ],
+          "travel_m": [
+            0,
+            1.08
+          ]
+        }
+      },
+      "sockets": {
+        "driver": {
+          "position_m": [
+            0.55,
+            0.53,
+            1.77
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "passenger": {
+          "position_m": [
+            0.55,
+            -0.53,
+            1.77
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "crew_1": {
+          "position_m": [
+            -1.53,
+            0.96,
+            1.54
+          ],
+          "forward": [
+            0,
+            -1,
+            0
+          ]
+        },
+        "crew_2": {
+          "position_m": [
+            -1.53,
+            -0.96,
+            1.54
+          ],
+          "forward": [
+            0,
+            1,
+            0
+          ]
+        },
+        "exit": {
+          "position_m": [
+            -4.54,
+            0,
+            0
+          ],
+          "forward": [
+            -1,
+            0,
+            0
+          ]
+        }
+      },
+      "collision": [
+        {
+          "shape": "box",
+          "center_m": [
+            0.12,
+            0,
+            0.97
+          ],
+          "size_m": [
+            5.9,
+            2.64,
+            0.94
+          ]
+        },
+        {
+          "shape": "box",
+          "center_m": [
+            0.42,
+            0,
+            1.92
+          ],
+          "size_m": [
+            3.35,
+            1.95,
+            1.0
+          ]
+        }
+      ]
+    }
+  }
+}

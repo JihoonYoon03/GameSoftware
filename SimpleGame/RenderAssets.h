@@ -64,6 +64,10 @@ class RenderAssets
     unsigned int PlanetCloudTexture(const std::string &planetId) const;
     unsigned int PlanetRingTexture(const std::string &planetId) const;
     unsigned int SpaceNebulaTexture() const;
+    unsigned int CloudCumulusTexture() const;
+    unsigned int CloudWispsTexture() const;
+    unsigned int WaterwayRipplesTexture() const;
+    unsigned int LossZoneDistortionTexture() const;
     bool HasPbrTextures() const;
     bool HasPbrDetailTextures() const;
     bool HasAssetAlbedoTextures() const;
