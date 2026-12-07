@@ -550,7 +550,7 @@ class PlanetCommunity
     bool DamageDriver(std::uint64_t id, int damage, bool playerOwned);
     bool Blocked(const world::SurfacePoint &point, double clearance, bool includePeople = true) const;
     bool Damage(const std::string &id, int damage, bool playerOwned);
-    bool Hit(const world::SurfacePoint &point, int damage, bool playerOwned);
+    bool Hit(const world::SurfacePoint &point, int damage, bool playerOwned, bool companionOwned = false);
     InteractionTarget Nearby(float *legacyDistance = nullptr) const;
     const char *Label() const;
     void Interact();

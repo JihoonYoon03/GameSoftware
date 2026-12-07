@@ -3,6 +3,7 @@
 #include "PlayerCombat.h"
 #include "Profiler.h"
 #include "Drawing.h"
+#include "FieldMinigame.h"
 #include "Hud.h"
 #include "Overworld.h"
 #include "StoryArc.h"
@@ -825,9 +826,10 @@ void TransferToHospital()
         stats.level > 1 ? (std::max)(1, int(std::ceil(stats.level * HospitalRecovery::kLevelLoss))) : 0;
     stats.level = (std::max)(1, stats.level - civic.lostLevels);
     stats.experience = game::MineLevel::ExperienceForLevel(stats.level);
-    stats.maxHealth = 100 + (stats.level - 1) * 20;
-    stats.attack = 18 + (stats.level - 1) * 4;
-    stats.defense = 2 + (stats.level - 1) * 2;
+    const auto &res = world.residence;
+    stats.maxHealth = 100 + (stats.level - 1) * 20 + res.armorTier * 20;
+    stats.attack = 18 + (stats.level - 1) * 4 + res.weaponTier * 4;
+    stats.defense = 2 + (stats.level - 1) * 2 + res.armorTier * 2;
     auto take = [](int &asset) {
         int amount = asset > 0 ? (std::max)(1, int(std::floor(asset * HospitalRecovery::kAssetLoss))) : 0;
         amount = (std::min)(asset, amount);
@@ -848,6 +850,10 @@ void TransferToHospital()
     {
         // Story operations use Outer Control safe-base clinic (Act 3-4) or Halo return while preserving
         // received survivors, core shutdown, and Ria's permanent missing status.
+        world.isInsideHome = world.isInObservatory = world.isBikeMounted = world.mapVisible = world.mouseFiring =
+            world.mouseAiming = false;
+        world.facilityInterior.Clear();
+        world.StopMotion();
         story::StoryArc::Get().HandleMedevacRecovery();
         std::fill(std::begin(world.pressedKeys), std::end(world.pressedKeys), false);
         civic.heat = 0;
@@ -859,6 +865,9 @@ void TransferToHospital()
         civic.airBullets.clear();
         civic.airTracers.clear();
         civic.playerImpact = {};
+        civic.playerGrace = 5;
+        mine.invulnerability = 5;
+        ++civic.deaths;
         return;
     }
     auto hospital =
@@ -1098,6 +1107,13 @@ void PlanetSecurity::Project()
             auto velocity = G::TransformDirection({o.impact.velocity.x, o.impact.velocity.y, 0},
                                                   planetary.frame, s.Origin());
             o.impact.velocity = {float(velocity.x), float(velocity.y)};
+            const auto sa = convert({o.searchAnchor.x, o.searchAnchor.y, 0});
+            const auto st = convert({o.searchTarget.x, o.searchTarget.y, 0});
+            o.searchAnchor = {sa.x, sa.y};
+            o.searchTarget = {st.x, st.y};
+            auto td = G::TransformDirection({o.lastTargetDir.x, o.lastTargetDir.y, 0},
+                                            planetary.frame, s.Origin());
+            o.lastTargetDir = {float(td.x), float(td.y)};
             o.route.clear();
             o.waypoint = 0;
             o.navigationSeconds = 0;
@@ -1275,7 +1291,8 @@ bool PlanetSecurity::Spawn()
         o.threat.Remember(ai::Stimulus::Report, target->memorySeconds);
         o.facing.yaw = std::atan2(o.lastKnown.y - local.y, o.lastKnown.x - local.x);
         o.tier = civic.wanted;
-        o.health = profile.health;
+        const auto spawnRole = SecurityResponse::RoleForUnit(civic.wanted, o.id);
+        o.health = (std::max)(1, int(std::lround(float(profile.health) * SecurityResponse::HealthMultiplier(spawnRole))));
         PlanetOfficer record;
         record.id = o.id;
         record.position = p;
@@ -1369,7 +1386,7 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
             }
         }
     }
-    if (g.SurfaceCommunity() && g.SurfaceCommunity()->Hit(point, damage, playerOwned))
+    if (g.SurfaceCommunity() && g.SurfaceCommunity()->Hit(point, damage, playerOwned, companionOwned))
     {
         return true;
     }
@@ -1377,7 +1394,7 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
     {
         return true;
     }
-    if (encounters::WorldEncounters::Get().HitAtWorldPoint(point, damage, playerOwned))
+    if (encounters::WorldEncounters::Get().HitAtWorldPoint(point, damage, playerOwned || companionOwned))
     {
         return true;
     }
@@ -1760,9 +1777,17 @@ bool CivicJustice::CanSee(const SecurityOfficer &officer, Vector2 target, float 
         float targetAlt = altitude;
         if (!world.aircraft.mounted)
         {
-            auto targetPoint = surface.PointAt(target.x * 2, target.y * 2);
-            targetPoint.altitudeMeters = surface.Stream().Contact(targetPoint).heightMeters;
-            targetAlt = PlanetSecurity::Elevation(targetPoint) + altitude;
+            if (world.isBikeMounted)
+            {
+                // bikeElevation is already relative to Origin().origin.altitudeMeters; do not double-add terrain Z.
+                targetAlt = altitude;
+            }
+            else
+            {
+                auto targetPoint = surface.PointAt(target.x * 2, target.y * 2);
+                targetPoint.altitudeMeters = surface.Stream().Contact(targetPoint).heightMeters;
+                targetAlt = PlanetSecurity::Elevation(targetPoint) + altitude;
+            }
         }
         if (world.aircraft.mounted && !world.aircraft.grounded)
         {
@@ -1840,6 +1865,18 @@ bool CivicJustice::IsCrimeSuppressed()
         inRegion("n0_outskirts", 220.0))
     {
         return true;
+    }
+    // Self-defense inside Outlaw zones never triggers civic Wanted level.
+    for (const auto &reg : planet.regions)
+    {
+        if (reg.definition.kind == world::RegionKind::Outlaw && reg.center.space == world::SpaceKind::Surface)
+        {
+            const double rad = (std::max)(reg.boundingRadiusMeters, 140.0);
+            if (world::SurfaceGeometry::Distance(R, playerPos, reg.center.position) <= rad)
+            {
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -2162,7 +2199,7 @@ void CivicJustice::Update(float dt)
                     }
                     if (foundCandidate)
                     {
-                        officer.lastKnown = bestCandidate;
+                        // Keep officer.lastKnown as the authoritative sighting location; store fan probe in searchTarget.
                         officer.searchTarget = bestCandidate;
                         officer.hasSearchTarget = true;
                         ++officer.searchStep;
@@ -2199,13 +2236,14 @@ void CivicJustice::Update(float dt)
         const bool tacticalFlank =
             (role == SecurityRole::Tactical || role == SecurityRole::Interceptor) && sees &&
             distance <= preferredRange + 2.5f && distance >= 3.2f && officer.impact.seconds <= 0;
+        const Vector2 pursuitTarget = officer.hasSearchTarget ? officer.searchTarget : officer.lastKnown;
         const bool moving =
             ((officer.departing && Game::Distance(officer.position, officer.lastKnown) > .8f) ||
              marksmanRetreat || tacticalFlank ||
              (officer.threat.Known() &&
-              (sees ? distance > preferredRange : Game::Distance(officer.position, officer.lastKnown) > .8f))) &&
+              (sees ? distance > preferredRange : Game::Distance(officer.position, pursuitTarget) > .8f))) &&
             officer.impact.seconds <= 0;
-        Vector2 destination = sees ? world.playerPosition : officer.lastKnown;
+        Vector2 destination = sees ? world.playerPosition : pursuitTarget;
         if (marksmanRetreat)
         {
             destination = Add(officer.position, Unit(Sub(officer.position, world.playerPosition)), 4.f);
@@ -2236,15 +2274,12 @@ void CivicJustice::Update(float dt)
         if (moving && (marksmanRetreat || tacticalFlank))
         {
             auto next = Add(officer.position, Unit(Sub(destination, officer.position)), roleSpeed * .75f * dt);
-            if (SegmentClear(officer.position, next, .32f))
-            {
-                officer.position =
-                    surfaceMode
-                        ? BodyCollision::Slide(officer.position, next,
-                                               [](Vector2 p) { return PlanetSecurity::BodyBlocked(p); })
-                        : Separate(officer.position, next, .3f, -1, false,
-                                   int(&officer - civic.officers.data()));
-            }
+            officer.position =
+                surfaceMode
+                    ? BodyCollision::Slide(officer.position, next,
+                                           [](Vector2 p) { return PlanetSecurity::BodyBlocked(p); })
+                    : Separate(officer.position, next, .3f, -1, false,
+                               int(&officer - civic.officers.data()));
             officer.blockedSeconds = 0;
         }
         else if (moving && officer.waypoint < officer.route.size())
@@ -2253,15 +2288,12 @@ void CivicJustice::Update(float dt)
             float remaining = Game::Distance(target, officer.position);
             auto next = Add(officer.position, Unit(Sub(target, officer.position)),
                             (std::min)(remaining, roleSpeed * dt));
-            if (SegmentClear(officer.position, next, .32f))
-            {
-                officer.position =
-                    surfaceMode
-                        ? BodyCollision::Slide(officer.position, next,
-                                               [](Vector2 p) { return PlanetSecurity::BodyBlocked(p); })
-                        : Separate(officer.position, next, .3f, -1, false,
-                                   int(&officer - civic.officers.data()));
-            }
+            officer.position =
+                surfaceMode
+                    ? BodyCollision::Slide(officer.position, next,
+                                           [](Vector2 p) { return PlanetSecurity::BodyBlocked(p); })
+                    : Separate(officer.position, next, .3f, -1, false,
+                               int(&officer - civic.officers.data()));
             const float actual = Game::Distance(previous, officer.position);
             const float requested = Game::Distance(previous, next);
             officer.blockedSeconds =
@@ -2892,8 +2924,8 @@ void CivicCombat::Fire()
     {
         shot.angle = aimAngle + (shot.angle - aimAngle) * .45f;
     }
-    const int finalDamage =
-        int((shot.damage + (mine.GetState().player.level - 1) * 4) * (focused ? 1.3f : 1.f));
+    const int attackBonus = (std::max)(0, mine.GetState().player.attack - 18);
+    const int finalDamage = int((shot.damage + attackBonus) * (focused ? 1.3f : 1.f));
     world.playerAnimation.Fire();
     models::Point target{};
     if (g.IsAiming() && AimAtVehicles(shot.angle, target))
@@ -2934,8 +2966,8 @@ void CivicCombat::Melee()
     auto &world = Game::Get().GetState();
     auto aim = game::MineLevel::GetAimDirection(game::GameLevels::FireAngle());
     const bool focused = world.playerMotion.mobility.ConsumeFocus();
-    const int meleeDamage =
-        int((30 + (Game::Get().Player().level - 1) * 4) * (focused ? 1.3f : 1.f));
+    const int attackBonus = (std::max)(0, Game::Get().Player().attack - 18);
+    const int meleeDamage = int((30 + attackBonus) * (focused ? 1.3f : 1.f));
     if (encounters::WorldEncounters::Get().TryMelee(world.playerPosition, world.facingYaw, world.surfaceExploration))
     {
         return;
@@ -2951,11 +2983,21 @@ void CivicCombat::Melee()
     };
     if (world.surfaceExploration)
     {
-        // Sweep true melee arc against officers first (matches legacy 1.45u cone + stagger knockback),
-        // then fall through to 3D ray sweep for vehicles/community/city residents with impulse.
+        const double playerAlt = Game::Get().Surface()->Pose().origin.altitudeMeters;
+        // Sweep true melee arc against officers at compatible Z elevation (never punching through overpasses/underpasses).
         for (size_t i = 0; i < civic.officers.size(); ++i)
         {
-            if (hit(civic.officers[i].position) && DamageOfficer(i, meleeDamage, officerImpulse))
+            double officerAlt = playerAlt;
+            for (const auto &rec : planetary.officers)
+            {
+                if (rec.id == civic.officers[i].id)
+                {
+                    officerAlt = rec.position.altitudeMeters;
+                    break;
+                }
+            }
+            if (std::abs(officerAlt - playerAlt) <= 1.8 && hit(civic.officers[i].position) &&
+                DamageOfficer(i, meleeDamage, officerImpulse))
             {
                 return;
             }
@@ -3970,11 +4012,15 @@ void HospitalRecovery::Begin()
         }
     }
     Dialogue::Interrupt();
+    FieldMinigame::Cancel();
     encounters::WorldEncounters::Get().FailActiveEncounter();
     civic.recovery = RecoveryPhase::FadeOut;
     civic.recoverySeconds = 0;
     world.mouseFiring = world.mouseAiming = false;
     world.mapVisible = false;
+    world.journalVisible = false;
+    world.dialogueHistoryVisible = false;
+    world.ui.screen = UiScreen::None;
     world.isPaused = false;
     world.StopMotion();
     std::fill(std::begin(world.pressedKeys), std::end(world.pressedKeys), false);

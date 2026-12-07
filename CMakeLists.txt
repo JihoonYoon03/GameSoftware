@@ -50,11 +50,9 @@ add_custom_target(GameRuntime
         "${PROJECT_SOURCE_DIR}/Resource/Runtime/game-assets.bin"
         "${PROJECT_SOURCE_DIR}/Resource/Runtime/manifest.json"
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/Runtime/"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/SharedEffects"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/SharedEffects/Encounter_Opacity.png"
-        "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/SharedEffects/Encounter_Emissive.png"
-        "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/SharedEffects/"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/SharedEffects"
+        "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/SharedEffects"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/OpenWorldV4"
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/OpenWorldV4"

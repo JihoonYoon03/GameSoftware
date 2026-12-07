@@ -63,6 +63,7 @@ struct SurfaceChunk
         double halfWidth = 0, sidewalk = 0, startHalfWidth = 0;
         bool layered = false;
         StreetKind kind = StreetKind::Surface;
+        bool hasPier = false;
     };
     std::vector<Vector3d> traversalPads;
     std::vector<RoadContactSegment> contactRoads; // Prepared once on the streaming worker.
@@ -73,6 +74,7 @@ struct SurfaceChunk
     GroundContact TerrainContact(const SurfacePoint &point) const;
     GroundContact Contact(const SurfacePoint &point) const;
     bool RoadWallBlocked(const SurfacePoint &point, double radiusMeters) const;
+    bool InUnderpassAirVolume(const SurfacePoint &point) const;
     static std::shared_ptr<const SurfaceChunk> Build(const GeneratedPlanet &planet, const ChunkKey &key,
                                                      unsigned cells, const std::atomic_bool &cancel);
 };
@@ -122,6 +124,7 @@ class TerrainStream
     GroundContact Contact(const SurfacePoint &point) const;
     GroundContact Contact(const SurfaceSnapshot &snapshot, const SurfacePoint &point) const;
     bool RoadWallBlocked(const SurfaceSnapshot &snapshot, const SurfacePoint &point, double radiusMeters) const;
+    bool InUnderpassAirVolume(const SurfaceSnapshot &snapshot, const SurfacePoint &point) const;
     const StreamSettings &Settings() const
     {
         return settings;
@@ -166,9 +169,9 @@ class SurfaceSession
     Vector3d Local(const SurfacePoint &point) const;
     SurfacePoint PointAt(double rightMeters, double forwardMeters) const;
     GroundContact ContactAt(double rightMeters, double forwardMeters) const;
-    bool Blocked(double rightMeters, double forwardMeters, bool hovering = false) const;
+    bool Blocked(double rightMeters, double forwardMeters, bool hovering = false, double overrideRadius = -1.) const;
     // Swept terrain/object contact, <=0.4m substeps; missing chunks use the same global rules.
-    void Move(double rightMeters, double forwardMeters, bool hovering = false);
+    void Move(double rightMeters, double forwardMeters, bool hovering = false, double overrideRadius = -1.);
     // Flight uses an explicit altitude and a swept hull; it never projects the pilot onto terrain.
     bool AirClear(const SurfacePoint &base, double radiusMeters, double heightMeters) const;
     bool Fly(Vector3d deltaMeters, double radiusMeters, double heightMeters,

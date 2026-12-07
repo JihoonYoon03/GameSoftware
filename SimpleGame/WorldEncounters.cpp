@@ -751,7 +751,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
     for (const auto &reg : planet.regions)
     {
         if (reg.center.space != world::SpaceKind::Surface || reg.definition.id == "frontier" ||
-            reg.definition.id == "mq00_mine")
+            reg.definition.id == "mq00_mine" || reg.definition.id == "n0_outskirts")
         {
             continue;
         }
@@ -796,7 +796,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
     bool droneSite = false, nestSite = false;
     for (const auto &reg : planet.regions)
     {
-        if (reg.center.space != world::SpaceKind::Surface) continue;
+        if (reg.center.space != world::SpaceKind::Surface || reg.definition.id == "n0_outskirts") continue;
         const bool ruins = reg.definition.kind == world::RegionKind::AncientRuins;
         const bool drone = !droneSite && reg.definition.kind == world::RegionKind::Outpost;
         const bool nest = !nestSite && reg.definition.kind == world::RegionKind::Wilderness;
@@ -1214,13 +1214,27 @@ void WorldEncounters::Update(float dt)
 
 void WorldEncounters::DamagePlayer(int amount)
 {
-    if (HospitalRecovery::Active() || Game::Get().GetState().aircraft.mounted)
+    auto &w = Game::Get().GetState();
+    if (HospitalRecovery::Active() || w.aircraft.mounted || w.playerMotion.mobility.Invulnerable())
     {
+        return;
+    }
+    if (w.car.mounted && w.car.health > 0)
+    {
+        w.car.health = (std::max)(0, w.car.health - (std::max)(1, amount / 2));
+        if (w.car.health == 0)
+        {
+            w.car.mounted = false;
+            w.car.velocity = {};
+            w.car.speed = 0;
+            w.car.wreckSeconds = (std::max)(w.car.wreckSeconds, .01f);
+        }
         return;
     }
     auto &player = Game::Get().Player();
     const int reduced = (std::max)(1, amount - player.defense / 3);
     player.health = (std::max)(0, player.health - reduced);
+    w.InterruptDodge();
     if (player.health <= 0)
     {
         HospitalRecovery::Begin();
@@ -1241,8 +1255,8 @@ void WorldEncounters::DamageEnemy(EncounterInstance &enc, EncounterEnemy &enemy,
     {
         enemy.active = false;
         auto &player = Game::Get().Player();
-        player.experience += enemy.isBoss ? 55 : 22;
-        player.credits += enemy.isBoss ? 40 : 12;
+        game::GameLevels::Mine().AddExperience(enemy.isBoss ? 55 : 22);
+        player.credits = (std::min)(game::PlayerStats::kMaximumCredits, player.credits + (enemy.isBoss ? 40 : 12));
         if (enemy.isBoss)
         {
             player.salvage = (std::min)(9999, player.salvage + 1);
@@ -1300,7 +1314,11 @@ bool WorldEncounters::DamageNode(EncounterInstance &enc, Vector2 point, int dama
             node.completed = true;
             ++enc.stageObjectivesDone;
             SpawnWaveEnemies(enc, 2);
-            if (enc.stageObjectivesDone >= enc.stageObjectivesTotal) enc.phase = Phase::Stage3;
+            if (enc.stageObjectivesDone >= enc.stageObjectivesTotal)
+            {
+                enc.phase = Phase::Stage3;
+                AdvanceStageIfReady(enc);
+            }
             Game::Get().ShowNotice("공명 둥지 파괴 ("+std::to_string(enc.stageObjectivesDone)+"/3) · 부화 개체 접근!");
             SyncSaveRecords();
         }
@@ -1328,6 +1346,11 @@ bool WorldEncounters::HitAtWorldPoint(const world::SurfacePoint &point, int dama
         }
         const auto frame = world::SurfaceGeometry::Frame(enc.surfaceAnchor);
         const auto rel = world::SurfaceAtlas::Project(frame, point, session->Planet().radiusMeters);
+        const double groundAlt = session->Stream().Contact(point).heightMeters;
+        if (std::abs(point.altitudeMeters - (groundAlt + 1.0)) > 2.6)
+        {
+            continue;
+        }
         const Vector2 hitOff{float(rel.x), float(rel.y)};
         if (DamageNode(enc, hitOff, damage)) return true;
         for (auto &e : enc.enemies)
@@ -1371,6 +1394,9 @@ bool WorldEncounters::HitAtLegacyPoint(Vector2 pos, int damage, bool playerOwned
 bool WorldEncounters::TryMelee(Vector2 playerPos, float yaw, bool surfaceMode)
 {
     bool hit = false;
+    const auto *session = surfaceMode ? Game::Get().Surface() : nullptr;
+    const int attackBonus = (std::max)(0, Game::Get().Player().attack - 18);
+    const int meleeDmg = 36 + attackBonus;
     for (auto &enc : state.live)
     {
         if (enc.surfaceSpace != surfaceMode || !enc.activeInRange || enc.phase == Phase::Completed)
@@ -1382,11 +1408,24 @@ bool WorldEncounters::TryMelee(Vector2 playerPos, float yaw, bool surfaceMode)
         {
             continue;
         }
+        float localYaw = yaw;
+        if (surfaceMode && session && session->Ready())
+        {
+            const auto encFrame = world::SurfaceGeometry::Frame(enc.surfaceAnchor);
+            const auto dir = world::SurfaceGeometry::TransformDirection(
+                {std::cos(yaw), std::sin(yaw), 0.}, session->Origin(), encFrame);
+            localYaw = float(std::atan2(dir.y, dir.x));
+            const double groundAlt = session->Stream().Contact(session->Pose().origin).heightMeters;
+            if (std::abs(session->Pose().origin.altitudeMeters - groundAlt) > 2.2)
+            {
+                continue;
+            }
+        }
         if (enc.archetype == Archetype::NestContainment && enc.phase == Phase::Stage2)
             for (auto &node : enc.nodes)
                 if (!node.completed && node.requiredStage == 2 && Game::Distance(*pOffOpt,node.offset) < (surfaceMode ? 3.8f : 1.9f) &&
-                    std::fabs(WrapAngle(std::atan2(node.offset.y-pOffOpt->y,node.offset.x-pOffOpt->x)-yaw)) < 1.35f)
-                    hit |= DamageNode(enc,node.offset,36);
+                    std::fabs(WrapAngle(std::atan2(node.offset.y-pOffOpt->y,node.offset.x-pOffOpt->x)-localYaw)) < 1.35f)
+                    hit |= DamageNode(enc,node.offset,meleeDmg);
         const float reach = surfaceMode ? 3.8f : 1.9f;
         for (auto &e : enc.enemies)
         {
@@ -1398,9 +1437,9 @@ bool WorldEncounters::TryMelee(Vector2 playerPos, float yaw, bool surfaceMode)
             if (d <= reach + e.radius)
             {
                 const float ang = std::atan2(e.offset.y - pOffOpt->y, e.offset.x - pOffOpt->x);
-                if (std::fabs(WrapAngle(ang - yaw)) <= 1.35f)
+                if (std::fabs(WrapAngle(ang - localYaw)) <= 1.35f)
                 {
-                    DamageEnemy(enc, e, 36, true);
+                    DamageEnemy(enc, e, meleeDmg, true);
                     hit = true;
                 }
             }
@@ -1639,7 +1678,7 @@ void WorldEncounters::GrantReward(EncounterInstance &enc, ResolutionChoice choic
         kits = 2;
     }
     player.credits = (std::min)(game::PlayerStats::kMaximumCredits, player.credits + cr);
-    player.experience += xp;
+    game::GameLevels::Mine().AddExperience(xp);
     player.salvage = (std::min)(9999, player.salvage + salvage);
     player.recoveryKits = (std::min)(999, player.recoveryKits + kits);
     if (choice == ResolutionChoice::OptionA &&
@@ -1741,7 +1780,7 @@ bool WorldEncounters::Interact()
             if (n.requiredStage == 3 && enc.phase == Phase::Stage3 && enc.archetype == Archetype::SmugglerStandoff)
             {
                 const std::string encId = enc.id;
-                n.completed = true;
+                const int nodeIdx = n.index;
                 Dialogue::Start(
                     "enc/smuggler/" + enc.id,
                     {{"sm1", "밀수 조직장", "현장 대면 · 3/4단계",
@@ -1749,15 +1788,23 @@ bool WorldEncounters::Interact()
                       {{"raid", "강경 압수 — 밀수단을 무력으로 제압한다"},
                        {"negotiate", "증거 제시 협상 — 무혈 해산하고 화물을 넘긴다"},
                        {"deal", "묵인 및 정보 거래 — 암시장 대가를 받고 물러난다"}}}},
-                    [this, encId](const std::string &choice) {
+                    [this, encId, nodeIdx](const std::string &choice) {
                         auto *live = FindLive(encId);
                         if (!live)
                         {
                             return;
                         }
+                        for (auto &node : live->nodes)
+                        {
+                            if (node.requiredStage == 3 && node.index == nodeIdx)
+                            {
+                                node.completed = true;
+                            }
+                        }
                         if (choice == "raid")
                         {
                             SpawnWaveEnemies(*live, 2);
+                            SyncSaveRecords();
                             Game::Get().ShowNotice("밀수단 교전 돌입! 밀수 조직장과 경호원을 제압하세요!");
                         }
                         else if (choice == "negotiate")

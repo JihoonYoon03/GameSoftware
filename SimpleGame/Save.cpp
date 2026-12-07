@@ -1618,7 +1618,9 @@ void Validate(const Checkpoint &c)
     {
         Require(view.zoom >= .25f && view.zoom <= 32, "저장된 현장 지도 확대 값이 올바르지 않습니다.");
     }
-    if (!m.active && !w.IsInsideAny())
+    if (!m.active && !w.IsInsideAny() &&
+        c.storyArc.activeZone != story::OperationZone::GateInterior &&
+        c.storyArc.activeZone != story::OperationZone::GateCore)
     {
         auto p = G::ToLocal(c.origin, c.pose.origin, c.planet.radiusMeters);
         Require(std::hypot(p.x - w.playerPosition.x * 2, p.y - w.playerPosition.y * 2) < .2,
@@ -2205,7 +2207,8 @@ void MigrateParty(Checkpoint &c, const world::GeneratedPlanet &plan)
     for (size_t i = 0; i < c.party.members.size(); ++i)
     {
         auto &member = c.party.members[i];
-        member.joined = i == 0 ? c.mine.quest.IsRiaJoined() : c.chapter.kainJoined;
+        member.joined = i == 0 ? (c.mine.quest.IsRiaJoined() && c.storyArc.riaStatus != story::RiaStatus::Missing)
+                               : c.chapter.kainJoined;
         if (!member.joined)
         {
             continue;
@@ -2267,6 +2270,9 @@ void ValidateRegistry(const Checkpoint &c, const world::GeneratedPlanet &plan)
         const auto &position = *aircraft.position;
         const double height = plan.terrain.Height(position);
         world::ContentCollision hull;
+        hull.SetStructureFilter([](const world::GeneratedPlanet &pl, const world::SurfaceStructure &s) {
+            return Game::ShouldRenderAndCollideStructure(pl, s);
+        });
         auto center = position;
         center.altitudeMeters += PlayerAircraft::HeightMeters() / 2;
         double highestGround = height;
@@ -2705,7 +2711,7 @@ bool SaveSystem::SwitchPlanet(std::string_view id)
         Require(profile != nullptr, "알 수 없는 행성 프로필입니다.");
         auto &g = Game::Get();
         Require(!profile->SameWorld(g.surface->Planet()), "현재 탐사 중인 행성입니다.");
-        Require(!g.IsSurfaceMine() && !g.state.IsInsideAny() &&
+        Require(!g.IsSurfaceMine() && !g.state.IsInsideAny() && !story::StoryArc::Get().IsStandaloneInteriorActive() &&
                     !g.state.isBikeMounted && !g.state.relayPreparing,
                 "지상에서 바이크를 내리고 워프 이동을 마친 뒤 행성을 선택해 주세요.");
         auto source = SaveArchive::Capture();
@@ -2836,6 +2842,21 @@ void SaveSystem::Update()
         }
         if (!load.restored)
         {
+            // Validate RestorePose against the TARGET checkpoint's StoryArc/LossZone state rather than the
+            // currently live session so Pre-Act-4 <-> Post-Act-4 loads never falsely reject valid positions.
+            struct ScopedStoryArc
+            {
+                story::StoryArcState saved;
+                explicit ScopedStoryArc(const story::StoryArcState &target) : saved(story::StoryArc::Get().State())
+                {
+                    story::StoryArc::Get().State() = target;
+                }
+                ~ScopedStoryArc()
+                {
+                    story::StoryArc::Get().State() = std::move(saved);
+                }
+            } scopedArc(c.storyArc);
+            load.session->RefreshCollision();
             Require(load.session->RestorePose(c.pose, c.origin, c.game.isBikeMounted),
                     "저장 위치의 지형/충돌 조건이 맞지 않습니다.");
             load.restored = true;
@@ -2858,10 +2879,6 @@ void SaveSystem::Update()
         game::GameLevels::Mine().GetState() = std::move(record.mine);
         game::GameLevels::Chapter().GetState() = std::move(record.chapter);
         story::StoryArc::Get().State() = std::move(record.storyArc);
-        if (story::StoryArc::Get().IsActive())
-        {
-            story::StoryArc::Get().RebuildActiveZone();
-        }
         encounters::WorldEncounters::Get().State() = std::move(record.encounters);
         encounters::WorldEncounters::Get().State().live.clear();
         encounters::WorldEncounters::Get().State().worldKey.clear();
@@ -2869,6 +2886,11 @@ void SaveSystem::Update()
         PlanetSecurity::State() = std::move(record.security);
         Overworld::Flights() = std::move(record.flights);
         g.surface = std::move(ready->session);
+        g.RefreshSurfaceCollision();
+        if (story::StoryArc::Get().IsActive())
+        {
+            story::StoryArc::Get().RebuildActiveZone();
+        }
         campaign = std::move(ready->candidate);
         g.surfaceCities = std::move(cities);
         g.surfaceTraffic = std::move(ready->traffic);

@@ -61,8 +61,8 @@
       "channels": 3,
       "colorspace": "sRGB",
       "mapping": "repeat UV",
-      "bytes": 646778,
-      "sha256": "b17f0036495feeb009cf555d8eb33e7b6cc38cfd8a08d3f0847a164d9eaff13b"
+      "bytes": 474351,
+      "sha256": "3a2b3c55d4911de5b8262ef5dfe8f693a70bbbba7c5766d4cc6bc667c65e14ea"
     },
     "Colony_WeatheredCladding_Normal": {
       "path": "Export/Textures/ColonyV4/Colony_WeatheredCladding_Normal.png",
@@ -73,8 +73,8 @@
       "channels": 3,
       "colorspace": "linear",
       "mapping": "repeat UV",
-      "bytes": 1323174,
-      "sha256": "f9462fe2ed321775f2b119cc5feb9e1469ac7ff510979619edece33d85545f72"
+      "bytes": 820647,
+      "sha256": "dc488c9b84246a38c41db81e4b90fce4f35701dbb05f9a6df44d1581d8bcc100"
     },
     "Colony_WeatheredCladding_ORM": {
       "path": "Export/Textures/ColonyV4/Colony_WeatheredCladding_ORM.png",
@@ -85,8 +85,8 @@
       "channels": 3,
       "colorspace": "linear",
       "mapping": "repeat UV",
-      "bytes": 203361,
-      "sha256": "1edcf32e2ca2a599d5b4fc21831c3479ae653ac1d5c38e451c12312ac545dd4f"
+      "bytes": 181194,
+      "sha256": "62a4e1ee14fa7d79e3a661db516ddcbe32e98d72d7febcc0b4a06cf2e3a64c1f"
     },
     "Colony_WeatheredCladding_Emissive": {
       "path": "Export/Textures/ColonyV4/Colony_WeatheredCladding_Emissive.png",
@@ -399,6 +399,42 @@
       "mapping": "U radial / V azimuth",
       "bytes": 205989,
       "sha256": "17a243229a2dc0880a5da539f07e52985d81988ab8ec29e623f7d53b95dfbb71"
+    },
+    "Colony_RoofMembrane_BaseColor": {
+      "path": "Export/Textures/ColonyV4/Colony_RoofMembrane_BaseColor.png",
+      "size": [
+        512,
+        512
+      ],
+      "channels": 3,
+      "colorspace": "sRGB",
+      "mapping": "repeat UV",
+      "bytes": 177660,
+      "sha256": "a010a4f6e51faa512b243394e7c6c1c70ac0933f6d98019cf8600bc026c819ae"
+    },
+    "Colony_RoofMembrane_Normal": {
+      "path": "Export/Textures/ColonyV4/Colony_RoofMembrane_Normal.png",
+      "size": [
+        512,
+        512
+      ],
+      "channels": 3,
+      "colorspace": "linear",
+      "mapping": "repeat UV",
+      "bytes": 255890,
+      "sha256": "cbcd3ae21440dd275bb3d86d15b17f07ef14b0ff343eab012464d4b9db8870e7"
+    },
+    "Colony_RoofMembrane_ORM": {
+      "path": "Export/Textures/ColonyV4/Colony_RoofMembrane_ORM.png",
+      "size": [
+        512,
+        512
+      ],
+      "channels": 3,
+      "colorspace": "linear",
+      "mapping": "repeat UV",
+      "bytes": 44448,
+      "sha256": "d3e33561edabd06689da961ebea30a966b309abcc533c446edf98470099312e0"
     }
   }
 }

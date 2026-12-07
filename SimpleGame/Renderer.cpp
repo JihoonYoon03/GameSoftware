@@ -167,7 +167,8 @@ void main() {
         nrm = mat3(skin) * nrm;
     }
     vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
-    normal = normalize(rotate * (nrm / instanceScale.xyz));
+    vec3 safeScale = mix(instanceScale.xyz, vec3(1.0), lessThan(abs(instanceScale.xyz), vec3(1e-5)));
+    normal = normalize(rotate * (nrm / safeScale));
     localPosition = p;
     modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
@@ -207,7 +208,7 @@ void main() {
         float isoZ = uProjectionBasis.y > 1.0 ? uProjectionBasis.y : 44.0;
         screen = instanceAnchor.xy + vec2((p.x - p.y) * 36.0, (p.x + p.y) * isoY - p.z * isoZ);
         fragIsoPos = vec3(screen.x, screen.y + vertHeight * isoZ, vertHeight);
-        depth = instanceAnchor.z + (p.x + p.y) * 36.0 + p.z * (1296.0 / 44.0);
+        depth = instanceAnchor.z + (p.x + p.y) * 36.0 + p.z * (72.0 * isoY / max(isoZ, 1.0));
     }
     if (shadowPass != 0) {
         screen += shadowJitter;
@@ -290,7 +291,8 @@ void main() {
         nrm = mat3(skin) * nrm;
     }
     vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
-    normal = normalize(rotate * (nrm / instanceScale.xyz));
+    vec3 safeScale = mix(instanceScale.xyz, vec3(1.0), lessThan(abs(instanceScale.xyz), vec3(1e-5)));
+    normal = normalize(rotate * (nrm / safeScale));
     localPosition = p;
     modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
@@ -330,7 +332,7 @@ void main() {
         float isoZ = uProjectionBasis.y > 1.0 ? uProjectionBasis.y : 44.0;
         screen = instanceAnchor.xy + vec2((p.x - p.y) * 36.0, (p.x + p.y) * isoY - p.z * isoZ);
         fragIsoPos = vec3(screen.x, screen.y + vertHeight * isoZ, vertHeight);
-        depth = instanceAnchor.z + (p.x + p.y) * 36.0 + p.z * (1296.0 / 44.0);
+        depth = instanceAnchor.z + (p.x + p.y) * 36.0 + p.z * (72.0 * isoY / max(isoZ, 1.0));
     }
     if (shadowPass != 0) {
         screen += shadowJitter;
@@ -470,8 +472,9 @@ void main() {
         return;
     }
     // Stable ordered coverage preserves depth for the player, regardless of batch order.
-    // Faded glass also uses depth coverage: blending it while writing depth depended on batch order.
-    float depthCoverage = coverage < 0.5 ? min(coverage, tint.a) : coverage;
+    // Smooth Z-above fade (coverage in 0.0..0.99) uses screen-door Bayer dithering with opaque output alpha
+    // so there is no double-fading or depth-write alpha-sorting corruption during transitions.
+    float depthCoverage = coverage < 0.99 ? min(coverage, tint.a) : coverage;
     if (depthCoverage < 0.99) {
         vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
         float rank = mod(cell.x, 2.0) * 8.0 + mod(cell.y, 2.0) * 12.0;
@@ -671,7 +674,7 @@ const char *kMeshFragmentBodyB = R"GLSL(
     if (surface > 3.5 && surface < 4.5) {
         float emBoost = finish.z > 0.0 ? finish.z : 1.0;
         vec3 emissive = tint.rgb * (1.0 + emBoost * 0.35);
-        fragColor = vec4(emissive, coverage < 0.5 ? 1.0 : tint.a);
+        fragColor = vec4(emissive, coverage < 0.99 ? 1.0 : tint.a);
         return;
     }
     vec3 albedo = srgbToLinear(clamp(baseColor, 0.0, 1.0));
@@ -727,7 +730,7 @@ const char *kMeshFragmentBodyB = R"GLSL(
     }
 
     vec3 outColor = linearToSrgb(lit);
-    fragColor = vec4(outColor, coverage < 0.5 ? 1.0 : tint.a);
+    fragColor = vec4(outColor, coverage < 0.99 ? 1.0 : tint.a);
 }
 )GLSL";
 
@@ -838,12 +841,30 @@ uniform float seconds;
 uniform int effect;
 uniform sampler2D effectMasks;
 uniform sampler2D waterFlow;
+uniform sampler2D surfaceImage;
 uniform int hasEffectTex;
 in vec2 uv;
 in vec4 tint;
 out vec4 fragColor;
 void main() {
-    if (effect == 0) {
+    if (effect == 4) {
+        vec2 tile = uv * vec2(1.6, 3.2);
+        vec2 flow = texture(surfaceImage, tile).rg * 2.0 - 1.0;
+        float phase = fract(seconds * 0.23);
+        float a = texture(surfaceImage, tile - vec2(0.0, phase) + flow * phase * 0.15).b;
+        float b = texture(surfaceImage, tile - vec2(0.0, phase - 1.0) + flow * (phase - 1.0) * 0.15).b;
+        float foam = smoothstep(0.27, 0.80, mix(a, b, phase));
+        float bank = max(1.0 - smoothstep(0.0, 0.23, uv.x), smoothstep(0.77, 1.0, uv.x));
+        fragColor = vec4(mix(vec3(.06,.24,.32), vec3(.52,.86,.89), foam), .37 + foam * (.20 + .22 * bank));
+    } else if (effect == 5) {
+        vec2 tile = uv * vec2(1.8, 1.0) + vec2(seconds * .07, -seconds * .17);
+        vec2 flow = texture(surfaceImage, tile).rg * 2.0 - 1.0;
+        float veil = texture(surfaceImage, tile + flow * vec2(.17,.22)).a;
+        float edge = smoothstep(0.0, .13, uv.y) * (1.0 - smoothstep(.35, 1.0, uv.y));
+        float ends = smoothstep(0.0,.07,uv.x) * (1.0 - smoothstep(.93,1.0,uv.x));
+        fragColor = vec4(mix(vec3(.25,.07,.43), vec3(.94,.30,.64), veil),
+                         smoothstep(.25,.85,veil) * edge * ends * .48);
+    } else if (effect == 0) {
         float wave = sin(uv.x * 25.0 + uv.y * 13.0 - seconds * 2.2) * 0.5 + 0.5;
         float ripple = sin(length(uv - 0.5) * 48.0 - seconds * 3.0) * 0.5 + 0.5;
         float foam = pow(wave * ripple, 3.0);
@@ -1031,14 +1052,22 @@ struct Renderer::MeshData
     {
         size_t operator()(const MaterialKey &k) const noexcept
         {
-            // Bit-exact POD hash with zero heap allocation.
-            const auto *bytes = reinterpret_cast<const unsigned char *>(&k);
+            // Hash fields explicitly to avoid uninitialized struct padding bytes thrashing the material cache.
             size_t h = 1469598103934665603ULL;
-            for (size_t i = 0; i < sizeof(k); ++i)
-            {
-                h ^= bytes[i];
-                h *= 1099511628211ULL;
-            }
+            auto mix = [&](const void *ptr, size_t n) {
+                const auto *bytes = static_cast<const unsigned char *>(ptr);
+                for (size_t i = 0; i < n; ++i)
+                {
+                    h ^= bytes[i];
+                    h *= 1099511628211ULL;
+                }
+            };
+            mix(k.palette.body.data(), sizeof(k.palette.body));
+            mix(k.palette.accent.data(), sizeof(k.palette.accent));
+            mix(k.palette.emission.data(), sizeof(k.palette.emission));
+            mix(&k.roughness, sizeof(k.roughness));
+            mix(&k.metallic, sizeof(k.metallic));
+            mix(&k.ground, sizeof(k.ground));
             return h;
         }
     };
@@ -1910,8 +1939,11 @@ void Renderer::AddPointLight(const rendering::PointLight &light)
     {
         return;
     }
+    const float logicalW =
+        m_viewportHeight > 0 ? (std::max)(float(m_width), float(m_height) * float(m_viewportWidth) / float(m_viewportHeight))
+                             : float(m_width);
     const float margin = light.radiusUnits * 48.f + 160.f;
-    if (light.screenX < -margin || light.screenX > float(m_width) + margin || light.screenY < -margin ||
+    if (light.screenX < -margin || light.screenX > logicalW + margin || light.screenY < -margin ||
         light.screenY > float(m_height) + margin)
     {
         return;
@@ -1923,7 +1955,7 @@ void Renderer::AddPointLight(const rendering::PointLight &light)
         return;
     }
     auto score = [&](const rendering::PointLight &l) {
-        const float dx = l.screenX - float(m_width) * .5f;
+        const float dx = l.screenX - logicalW * .5f;
         const float dy = l.screenY - float(m_height) * .5f;
         return (l.intensity * l.radiusUnits) / (1.f + (dx * dx + dy * dy) * .00001f);
     };
@@ -2217,8 +2249,12 @@ void Renderer::DrawModels()
                 const size_t cmdBytes =
                     data.indirectCommands.size() * sizeof(MeshData::DrawElementsIndirectCommand);
                 glBindBuffer(GL_DRAW_INDIRECT_BUFFER, data.indirectBuffer);
-                glBufferData(GL_DRAW_INDIRECT_BUFFER, GLsizeiptr(cmdBytes), data.indirectCommands.data(),
-                             GL_STREAM_DRAW);
+                if (cmdBytes > data.indirectCapacity)
+                {
+                    data.indirectCapacity = (std::max)(cmdBytes, data.indirectCapacity * 2);
+                    glBufferData(GL_DRAW_INDIRECT_BUFFER, GLsizeiptr(data.indirectCapacity), nullptr, GL_STREAM_DRAW);
+                }
+                glBufferSubData(GL_DRAW_INDIRECT_BUFFER, 0, GLsizeiptr(cmdBytes), data.indirectCommands.data());
                 glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, nullptr,
                                             GLsizei(data.indirectCommands.size()), 0);
                 glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
@@ -2660,6 +2696,7 @@ Renderer::Renderer(int width, int height)
             m_meshes->shadowUniforms.Initialize(m_meshes->shadowComposite);
         }
         m_effectProgram = compileCore(kEffectVertexBody, kEffectFragmentBody);
+        m_authoredSurfaceEffects = m_effectProgram != 0;
         if (m_assets && m_assets->HasEffectTextures())
         {
             renderqueue::SetEffectTextures(m_assets->EffectMasksTexture(), m_assets->WaterFlowTexture());
@@ -3153,6 +3190,25 @@ void Renderer::DrawEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect
     {
         renderqueue::Effect(0, 0, 0);
     }
+}
+bool Renderer::DrawWorldSurfaceEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect, float seconds)
+{
+    if (!m_authoredSurfaceEffects || !m_assets)
+    {
+        return false;
+    }
+    const auto texture = effect == SurfaceEffect::WaterwayCurrent ? m_assets->WaterwayRipplesTexture()
+                       : effect == SurfaceEffect::LossZoneShear ? m_assets->LossZoneDistortionTexture() : 0;
+    if (!texture)
+    {
+        return false;
+    }
+    renderqueue::Depth(true, false);
+    renderqueue::Texture(texture);
+    DrawEffect(vertices, effect, seconds);
+    renderqueue::Texture(0);
+    renderqueue::Depth(false);
+    return true;
 }
 bool Renderer::HasEncounterEffects() const
 {

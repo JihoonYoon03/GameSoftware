@@ -28,6 +28,8 @@ PALETTE={
     "oxide_paint":((1,.56,.25),.52,.57,"Colony_WeatheredCladding",0),
     "dark":((.173,.229,.25),.69,.37,"Interior_Bulkhead",0),
     "grating":((.77,.81,.83),.52,.64,"Industrial_GratingTrim",0),
+    "roof_membrane":((.93,.99,1),.86,0,"Colony_RoofMembrane",0),
+    "equipment":((.42,.49,.51),.62,.38,"Pilot_PaintedAlloy",0),
     "bulkhead":((.89,.84,.73),.69,.23,"Interior_Bulkhead",0),
     "glass":((.61,.83,.99),.24,.63,"Colony_GlassCurtain",.18),
     "sign":((.61,.89,.92),.32,.38,"Storefront_SignageAtlas",.72),
@@ -167,12 +169,16 @@ def triangulate_ngons(mesh):
 
 
 def baked_parts(geometry,collection,mats,kind,tier):
-    exterior=collection.name.rsplit("_",1)[0] in EXTERIOR_UPDATES
+    exterior=kind=="Buildings"
     for role,faces in geometry.sections.items():
         by_position={}
         for vertices,material in faces:
-            if exterior and material=="grating" and role!="Service hardware":
-                material="armor" if role in {"Façade","Balconies","Roof HVAC"} else "clad"
+            if exterior and material=="grating" and role not in {"Service hardware","Open shutter"}:
+                material="equipment"
+            if exterior and role=="Roof" and material=="armor" and len(vertices)>=3:
+                a,b,c=map(Vector,vertices[:3])
+                if (b-a).cross(c-a).normalized().z>.82:
+                    material="roof_membrane"
             key=tuple(sorted(tuple(round(k,7) for k in p) for p in vertices))
             if len(set(key))<3:
                 continue
@@ -193,6 +199,8 @@ def baked_parts(geometry,collection,mats,kind,tier):
             key=mesh.materials[face.material_index].name.removeprefix("Colony_")
             family=PALETTE[key][3]
             factor=.48 if family in {"Colony_WeatheredCladding","Interior_Bulkhead"} and kind=="Buildings" else 1.
+            if key=="roof_membrane":
+                factor=.68
             if exterior and key=="grating":
                 grating_loops.extend(face.loop_indices)
             if key.startswith("rock_"):
@@ -248,7 +256,7 @@ def layer(parent,name):
     return collection
 
 
-def emit(groups,mats,category,asset,limit,geometry):
+def emit(groups,mats,category,asset,limit,geometry,reuse=None):
     export_root=OUT/category
     export_root.mkdir(parents=True,exist_ok=True)
     profiles=[]
@@ -258,19 +266,22 @@ def emit(groups,mats,category,asset,limit,geometry):
         group=layer(asset_group,asset+"_"+level)
         group["tier"]=tier
         chunk,parts=baked_parts(geometry(tier),group,mats,category,tier)
+        all_parts.append(group)
+        if reuse is not None:
+            profiles.append(reuse[level])
+            continue
         path=export_root/(asset+"_"+level+".glb")
         count=export(path,group,chunk)
         allowed=(limit,math.ceil(limit*.5),math.ceil(limit*.25),math.ceil(limit*.25))[tier]
         assert 0<count<=allowed,(asset,level,count,allowed)
         profiles.append(dict(file=path.relative_to(ROOT).as_posix(),triangles=count,budget=allowed,
                              bounds_m=bounds(chunk),parts=parts,sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-        all_parts.append(group)
         print(asset,level,count,flush=True)
     assert profiles[0]["triangles"]>=profiles[1]["triangles"]>=profiles[2]["triangles"],asset
     return dict(zip(TIERS,profiles)),all_parts
 
 
-def gallery(name,entries,columns,spacing,path):
+def gallery(name,entries,columns,spacing,path,render=True):
     scene=bpy.data.scenes.new(name)
     bpy.context.window.scene=scene
     scene.unit_settings.system="METRIC"
@@ -318,7 +329,8 @@ def gallery(name,entries,columns,spacing,path):
     scene.render.resolution_x,scene.render.resolution_y=1600,1100
     scene.render.resolution_percentage=100
     scene.render.filepath=str(path)
-    bpy.ops.render.render(write_still=True)
+    if render:
+        bpy.ops.render.render(write_still=True)
     scene.render.filepath="//../Preview/ColonyV4/"+path.name
     return scene
 
@@ -330,6 +342,8 @@ def main():
     work.unit_settings.system="METRIC"
     groups=layer(work.collection,"Colony V4 modular library")
     materials=make_materials()
+    buildings_only="--buildings-only" in sys.argv
+    existing=json.loads((ROOT/"Documentation/colony_v4_assets.json").read_text("utf-8")) if buildings_only else None
     previous=json.loads((ROOT/"Documentation/measured_buildings.json").read_text("utf-8"))["prefabs"]
     meshes={}
     buildings={}
@@ -342,6 +356,10 @@ def main():
             g,port_list,front=building(spec,0,prior)
             levels,chunks=emit(division,materials,"Buildings",spec.name,spec.budget,
                                lambda tier:g if tier==0 else building(spec,tier,prior)[0])
+            if existing:
+                old=existing["buildings"][spec.name]["levels"]
+                for level in TIERS:
+                    assert levels[level]["bounds_m"]==old[level]["bounds_m"],(spec.name,level,levels[level]["bounds_m"],old[level]["bounds_m"])
             if spec.exact:
                 for lod in levels.values():
                     low, high = lod["bounds_m"]
@@ -370,7 +388,8 @@ def main():
         division=layer(groups,category)
         for key in names:
             name=key+"_v4" if key=="convoy_wreck" else "prop_"+key+"_v4"
-            levels,chunks=emit(division,materials,"Props",name,limit,lambda tier:prop(key,tier,category))
+            reuse=existing["props"][name]["levels"] if existing else None
+            levels,chunks=emit(division,materials,"Props",name,limit,lambda tier:prop(key,tier,category),reuse)
             props[name]=dict(group=category,pivot_xyz_m=[0,0,0],levels=levels)
             meshes[name]=chunks[0]
     assert len(buildings)==38 and len(props)==26
@@ -385,7 +404,8 @@ def main():
     prop_display=["prop_wardrobe_bay_v4","prop_medpod_v4","convoy_wreck_v4",
                   "prop_vehicle_lift_v4","prop_market_booth_v4","prop_tree_erma_v4"]
     gallery("Building samples",[(n,meshes[n]) for n in building_display],3,(31,30),preview/"Buildings.png")
-    gallery("Prop samples",[(n,meshes[n]) for n in prop_display],3,(4.2,4.4),preview/"Props.png")
+    gallery("Prop samples",[(n,meshes[n]) for n in prop_display],3,(4.2,4.4),preview/"Props.png",
+            render=not buildings_only)
     # Show low-detail levels only when an artist opens them in the library scene.
     def deactivate(layers):
         for item in layers.children:

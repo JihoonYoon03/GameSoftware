@@ -75,7 +75,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Spaceport_Hangar_v4_LOD0.glb",
-          "triangles": 532,
+          "triangles": 556,
           "budget": 8000,
           "bounds_m": [
             [
@@ -99,7 +99,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 3000
             },
             "Open shutter": {
@@ -119,7 +119,7 @@
               "limit": 5000
             }
           },
-          "sha256": "fe2d6f4f343f1d836e18c505bca1974c682482c6edf1f8347aabc106fe9425ec"
+          "sha256": "bae63d59bfd9693ae8e543cf71773dd8bcc5577566a80a0ce4057cbc69727f61"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Spaceport_Hangar_v4_LOD1.glb",
@@ -167,7 +167,7 @@
               "limit": 2500
             }
           },
-          "sha256": "ee9f5822dee710364a6c2d4c3f12ff4edc5ba18b51d5d5e1cbb1bdd9b44334bf"
+          "sha256": "a49bd02d001ebad0dcd4985fd070b2cc35b0a635c2f44003a82d43cc17a6611d"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Spaceport_Hangar_v4_LOD2.glb",
@@ -203,7 +203,7 @@
               "limit": 1000
             }
           },
-          "sha256": "89d50a881fa3ff7557b0b20de4ed59662c47601420fefed45f9d33f2e49a21c4"
+          "sha256": "1ce1e66cd3f277201f61d7e2829ad7d2b78339331c43e7af1072e5a006d374f0"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Spaceport_Hangar_v4_ShadowProxy.glb",
@@ -239,7 +239,7 @@
               "limit": 1000
             }
           },
-          "sha256": "ee133905bd0220f366d39041733351a5bb7c2c98c582e6252de3159c2b911a60"
+          "sha256": "f886d496c1b532a8702d192eb8d92aa53ad6788af27498b2a76c003c9a322260"
         }
       }
     },
@@ -302,7 +302,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Spaceport_ControlTower_v4_LOD0.glb",
-          "triangles": 944,
+          "triangles": 968,
           "budget": 6500,
           "bounds_m": [
             [
@@ -326,7 +326,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Equipment deck": {
@@ -346,7 +346,7 @@
               "limit": 1500
             }
           },
-          "sha256": "77a6cf29008169a26805e1f106f7fceb30accdf20a61f2613df0ee75c28a7a69"
+          "sha256": "53b0b410c80ce756e472de82d448af1757bb4f091d08d544f843dafc9582fa0b"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Spaceport_ControlTower_v4_LOD1.glb",
@@ -394,7 +394,7 @@
               "limit": 750
             }
           },
-          "sha256": "b8c81705bb786f6a852d4e42f21547a7b9444868e9a56b1ffb2fde809638845c"
+          "sha256": "88cb7b1136f425e7c5e4893d88939ec144aa93d14a5662309bb49a379e600b21"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Spaceport_ControlTower_v4_LOD2.glb",
@@ -442,7 +442,7 @@
               "limit": 300
             }
           },
-          "sha256": "c7e6930f86265acec7089bbaed2a3a9c8ad9550911a3518751d1773f61df5eda"
+          "sha256": "96c6f802281be07f937a9c127a9bc5c118bee40ca5e74e190bfaf2cfb33cc2fb"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Spaceport_ControlTower_v4_ShadowProxy.glb",
@@ -490,7 +490,7 @@
               "limit": 300
             }
           },
-          "sha256": "2d2ab541553954f291ac96c99a69faad308a8ee26bacda52a1fa330a36e800e2"
+          "sha256": "9b0e300f8cb4efae4840cf446ec7fbdeaa8ad8d5210c5c343c4eda2269571a02"
         }
       }
     },
@@ -587,7 +587,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Security_Precinct_v4_LOD0.glb",
-          "triangles": 1266,
+          "triangles": 1946,
           "budget": 6500,
           "bounds_m": [
             [
@@ -611,11 +611,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 606,
+              "tris": 1238,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 3000
             },
             "Roof": {
@@ -631,7 +631,7 @@
               "limit": 3000
             }
           },
-          "sha256": "20a5ac4479a2ebb44bb5ec0b33b541f95ac6acaf82a87b7c46d70be51cde2aa2"
+          "sha256": "78129792991c30f5a201fd106281fa14e2f07d184e50caaba76b41d1dac6465f"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Security_Precinct_v4_LOD1.glb",
@@ -671,7 +671,7 @@
               "limit": 1500
             }
           },
-          "sha256": "63bb79c952a075731d467c0f7d287dd8a26b9f672ccc9bc03883d57d625422db"
+          "sha256": "252787529f006aff9f6b2fbc3201f8de375680c18215af2f355f9351e4707080"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Security_Precinct_v4_LOD2.glb",
@@ -711,7 +711,7 @@
               "limit": 600
             }
           },
-          "sha256": "2f55103e7f56f490ef0292887f0cb9e95ed74f14903e75d41e099b02d4e84175"
+          "sha256": "752778cdc6c3f663b2f19d25b93c6643e76b597fd1c0e8b46ca4bd2af32f2da8"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Security_Precinct_v4_ShadowProxy.glb",
@@ -747,7 +747,7 @@
               "limit": 600
             }
           },
-          "sha256": "c27528dfb154179e2b35b2e50592c7f854ac726d195db373588cfc89441153a3"
+          "sha256": "bc6dfdb868dc06a195fe9ca49b11fc4f5fff283e98d33597e0fdba012e28fe6b"
         }
       }
     },
@@ -810,7 +810,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_LOD0.glb",
-          "triangles": 2424,
+          "triangles": 3544,
           "budget": 6000,
           "bounds_m": [
             [
@@ -834,7 +834,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 1068,
+              "tris": 2164,
               "limit": 3000
             },
             "Balconies": {
@@ -842,7 +842,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -858,7 +858,7 @@
               "limit": 3000
             }
           },
-          "sha256": "a0c4f157c39339adfd1f7c467cb2badd26468f2af7dd582237e79c26b31bff8e"
+          "sha256": "5deac84929d6f6c1d72670904ae79fee3e1ebbb459ee36571b0874a5a98017f3"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_LOD1.glb",
@@ -898,7 +898,7 @@
               "limit": 1500
             }
           },
-          "sha256": "89110a13eb785347d6f01f4cac2df1b76c27385e0763afd9a8713de5c46d751b"
+          "sha256": "06149df405b2da2913696f63c74b9d83afe3b736f02a8c535e6dcc5619fd6a8e"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_LOD2.glb",
@@ -938,7 +938,7 @@
               "limit": 600
             }
           },
-          "sha256": "e4e5acc8aff81de7179d5fbe47cd7008644db5d2b1aa9898ff9244ecdca448c1"
+          "sha256": "baf4003e4a5b61bee050484f00ae542d889f61ed7f0e1d2a553e10bfb73b89fb"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_A_v4_ShadowProxy.glb",
@@ -974,7 +974,7 @@
               "limit": 600
             }
           },
-          "sha256": "bc9bc962eb93f29ea21857ea6b46390741b50e29610069e779c3ca01b6bd2088"
+          "sha256": "a58eeb4052452d4014dfacaf9382a5bab527eba4a376dd2bea4a07279f5bd1c3"
         }
       }
     },
@@ -1038,7 +1038,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_B_v4_LOD0.glb",
-          "triangles": 1948,
+          "triangles": 3300,
           "budget": 6000,
           "bounds_m": [
             [
@@ -1062,11 +1062,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 1292,
+              "tris": 2620,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -1086,7 +1086,7 @@
               "limit": 3000
             }
           },
-          "sha256": "b20781b568a1e6d1b1688f254f67ac4a8e161348e04fc6b57f9de4a20fef4991"
+          "sha256": "491dd4e1f47aed11c3b08088a386601d71a3e6ac1c691c1587662c35eacae2b5"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_B_v4_LOD1.glb",
@@ -1130,7 +1130,7 @@
               "limit": 1500
             }
           },
-          "sha256": "3516cbfee407ae3008ed112adf1466f4d166918a55d95236d78d049c26d463f8"
+          "sha256": "db65076553ed8217e3913e7de5e61fc0c9f914eb814f1ab0bcd343f804f6db3c"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_B_v4_LOD2.glb",
@@ -1174,7 +1174,7 @@
               "limit": 600
             }
           },
-          "sha256": "b73a86b3c38f96856533c1135e33de5feea01f7c4ed47ed2f08df036cd65134c"
+          "sha256": "e2b81f75bae57b7b99baf9dc301481634cc979a7f5c962ba20ed1242a2e2e5dd"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_B_v4_ShadowProxy.glb",
@@ -1210,7 +1210,7 @@
               "limit": 600
             }
           },
-          "sha256": "17c0e31b030c98f4572ee51d37d288ea5123d3c7c2527f3ba551f5bc7b103343"
+          "sha256": "b32f27bd136870a097986c68c4879280906c23b1ebe090437119223c5d7262d9"
         }
       }
     },
@@ -1274,7 +1274,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_C_v4_LOD0.glb",
-          "triangles": 2860,
+          "triangles": 4212,
           "budget": 6000,
           "bounds_m": [
             [
@@ -1298,7 +1298,7 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 1292,
+              "tris": 2620,
               "limit": 5000
             },
             "Balconies": {
@@ -1306,7 +1306,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -1322,7 +1322,7 @@
               "limit": 3000
             }
           },
-          "sha256": "298de8f2e5ebc7fdaf1f30c15af09eb66ae05bab7094c4542cdb979bd4af776a"
+          "sha256": "655243871c678f45ea675e21460d139db75e687b75dcb304040090440921548c"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_C_v4_LOD1.glb",
@@ -1362,7 +1362,7 @@
               "limit": 1500
             }
           },
-          "sha256": "22174dd61354c9ebe5ab2767387d796ac8e1095c0ad70fd6bf50a2197af8a7e6"
+          "sha256": "3d533cf0bce5cbd0d6ae9b58ae4d4c94e2c8ae085464d3652d5986c4ed65c0a8"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_C_v4_LOD2.glb",
@@ -1402,7 +1402,7 @@
               "limit": 600
             }
           },
-          "sha256": "6be58746632b6885ff708a6d04e6428861d9a24b58d8235cc2e8cfd5693e72c1"
+          "sha256": "bb246017959102179f6a73138d4776211f06a454854c4aa1bd3fe8347002c3ed"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_MidRise_Res_C_v4_ShadowProxy.glb",
@@ -1438,7 +1438,7 @@
               "limit": 600
             }
           },
-          "sha256": "944affc0b6d6c037ae3d728fd4e64ed8714884be784ce09fe3e8a2df0ff47508"
+          "sha256": "17a285b4128d6c21c9cd5c77e26dddc9c655a12a4e7551eeceb407693d43940b"
         }
       }
     },
@@ -1504,7 +1504,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_MarketArcade_v4_LOD0.glb",
-          "triangles": 1012,
+          "triangles": 1396,
           "budget": 5000,
           "bounds_m": [
             [
@@ -1528,11 +1528,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 340,
+              "tris": 700,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -1548,7 +1548,7 @@
               "limit": 3000
             }
           },
-          "sha256": "c711ec07efdce937d63590c17c9d15a2bc9e1376c4d0c811f6d194850ea0a58e"
+          "sha256": "446f7076bb9e501a9643e6c1bac9fe2f610659050783fcea67658112c1548833"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_MarketArcade_v4_LOD1.glb",
@@ -1588,7 +1588,7 @@
               "limit": 1500
             }
           },
-          "sha256": "b5f0c08034b6fe92c5280fece9eadbc0dfad3f23e8a25f0dea4c247b1f7c1a0e"
+          "sha256": "542197acfbc44171abc3f0637d9c0f28439e96acc4b0d83360ef86f37ec059db"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_MarketArcade_v4_LOD2.glb",
@@ -1628,7 +1628,7 @@
               "limit": 600
             }
           },
-          "sha256": "d7a2aff4619bfa4812ef6dd40012ef8601ebea2b43d4c3e8641b5d34f01f7205"
+          "sha256": "3ea5619f84d06bd7328416cd200e293c2524316b0922400dcb42229800a5e95f"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_MarketArcade_v4_ShadowProxy.glb",
@@ -1664,7 +1664,7 @@
               "limit": 600
             }
           },
-          "sha256": "bcce914e8cb270e4f29fd6a46fc60fbb5e85a3dcdef6331bcaff08fdfd0a4f18"
+          "sha256": "ea1370423fe4bcb5ac4bbe7b63285ba509cfc060157a2d86cd3ace1ffa6fb645"
         }
       }
     },
@@ -1729,7 +1729,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_KioskStrip_v4_LOD0.glb",
-          "triangles": 700,
+          "triangles": 724,
           "budget": 3500,
           "bounds_m": [
             [
@@ -1753,7 +1753,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -1769,7 +1769,7 @@
               "limit": 3000
             }
           },
-          "sha256": "6756e7a059eb4864449a26187c1334a0b68e817d96f09081dee1d032eaeca879"
+          "sha256": "5fd4748fcd67fbcad95e7c8176b2ae249e1beb0d9f375b6f3fbcf06339f41e84"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_KioskStrip_v4_LOD1.glb",
@@ -1809,7 +1809,7 @@
               "limit": 1500
             }
           },
-          "sha256": "fdcef8496dfd4c1b73132a025f0160903d6f3cfcb66b1be208c014ab8ab343b8"
+          "sha256": "b9147325098f4e007692575ee83541da62c14417e22682425b6a923d9c6af2be"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_KioskStrip_v4_LOD2.glb",
@@ -1849,7 +1849,7 @@
               "limit": 600
             }
           },
-          "sha256": "3b1190e36e5aac0e7926e588712e21ab0ff181ac089c3328f66e859bb14ca39d"
+          "sha256": "94bb8a9ec0afb519bef41899a1dc770fd06a68095e69818adb046cfe2870bf7c"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_KioskStrip_v4_ShadowProxy.glb",
@@ -1889,7 +1889,7 @@
               "limit": 600
             }
           },
-          "sha256": "631f80df80717600e036778c9a408cd30625caee45a73be70d44e56ef3a73208"
+          "sha256": "41b1e94fe13b528ee6f6b46c8a0f0ae803dacf3f072fe1a0a9ff88a6b1a30494"
         }
       }
     },
@@ -1950,7 +1950,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_AtmoRefinery_v4_LOD0.glb",
-          "triangles": 864,
+          "triangles": 888,
           "budget": 7000,
           "bounds_m": [
             [
@@ -1974,7 +1974,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Equipment deck": {
@@ -1990,7 +1990,7 @@
               "limit": 3000
             }
           },
-          "sha256": "22ba590c513f5a4a211b555c96ad238c2a8ea3a341edd1f77b1976d31390c7d0"
+          "sha256": "3b5ab3f4d9f2054a0a818152b5d2d213befaa7926d93f5bff340653f106133e9"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_AtmoRefinery_v4_LOD1.glb",
@@ -2034,7 +2034,7 @@
               "limit": 1500
             }
           },
-          "sha256": "6ab6cdb1a33337944c3b0bedc227c64d7b683a2a356982c2085da362eab5ea92"
+          "sha256": "373581c63d2f36b5da9f9ce63e81cfc3f21e008d4ca9707f11e9f6dadf8c7a35"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_AtmoRefinery_v4_LOD2.glb",
@@ -2078,7 +2078,7 @@
               "limit": 600
             }
           },
-          "sha256": "9a85332ecb22d9d95ce652f315026aa797b21e5b8b46d9839af9c2dc971c2a99"
+          "sha256": "497c7850cb11361feac84cb4b6991a5c95fe86478d4a9cd2a3d3330ab31f2bcc"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_AtmoRefinery_v4_ShadowProxy.glb",
@@ -2122,7 +2122,7 @@
               "limit": 600
             }
           },
-          "sha256": "a87f347d68e5de46d3a177756514a0dd7b228e84186a1994b7a17a705148b3f6"
+          "sha256": "2b6de065c287707dbee571f7cf7b88c01edbf384ce3542fc27838396f005c30a"
         }
       }
     },
@@ -2181,7 +2181,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Colony_Substation_v4_LOD0.glb",
-          "triangles": 732,
+          "triangles": 756,
           "budget": 4500,
           "bounds_m": [
             [
@@ -2205,7 +2205,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -2217,7 +2217,7 @@
               "limit": 1500
             }
           },
-          "sha256": "fa4d80eefd09d656d99fc8e26f4b68d7280eefff031ec26c55bfd479e857f17f"
+          "sha256": "90c90d7735e51cf653df11916324680c847f1af5443ff1c420905a14d1ba6229"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Colony_Substation_v4_LOD1.glb",
@@ -2257,7 +2257,7 @@
               "limit": 750
             }
           },
-          "sha256": "f4d5e548ca9905158101c7b1f2614209b6f4ed291bab286621f4b31b9a3083f2"
+          "sha256": "27df21a40760abfece679fba8f6b01a004a29953ef87e30024c073ddfc3348ec"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Colony_Substation_v4_LOD2.glb",
@@ -2297,7 +2297,7 @@
               "limit": 300
             }
           },
-          "sha256": "dc074b88ab69f81ce4bd35b438934ae266e9b98d80de7feff4442b4e4835b734"
+          "sha256": "e2ef39fe8a3b555fcc20b7a4cf13f53f7b9ad585c3f649569eaba3dc9fc5e623"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Colony_Substation_v4_ShadowProxy.glb",
@@ -2333,7 +2333,7 @@
               "limit": 600
             }
           },
-          "sha256": "c68ae7d2d0fc0f3107a3b076b6c43addae6834021612fbf0da1ab5eef6c92dec"
+          "sha256": "38fba9db44595be0e20932394156462eb043c78bfc7cbd595ff2a8fdd67fe69c"
         }
       }
     },
@@ -2393,7 +2393,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Halo_PlayerHome_v4_LOD0.glb",
-          "triangles": 1238,
+          "triangles": 1574,
           "budget": 6000,
           "bounds_m": [
             [
@@ -2417,7 +2417,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 298,
+              "tris": 610,
               "limit": 3000
             },
             "Balconies": {
@@ -2425,7 +2425,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -2441,7 +2441,7 @@
               "limit": 3000
             }
           },
-          "sha256": "3904f975637c805d8a166ddf84ab427a33ba9fb8dec55d18bc34b5043b0eefdd"
+          "sha256": "484212ff8f929424ed2ef731a0a691f3dbae58e1f807f47f0373ba83f341dcc7"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_PlayerHome_v4_LOD1.glb",
@@ -2481,7 +2481,7 @@
               "limit": 1500
             }
           },
-          "sha256": "a87aa6dd363da36b7f2be5e0f4b07f66a867464e3d9bb029ede9418e908e9c8c"
+          "sha256": "c43b06741a7c9781a5fe049a6834de6aaf4cf1e16c2fda9a78e953fa56005403"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_PlayerHome_v4_LOD2.glb",
@@ -2521,7 +2521,7 @@
               "limit": 600
             }
           },
-          "sha256": "740bd14cf70c3c35920a7a5352bcf96f5dff5b67129f14a443f6ae518b4547da"
+          "sha256": "8f4bf66e5976c58b5b6716c214d6f1346e8283056691dfdb6d4433761ee51ce1"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_PlayerHome_v4_ShadowProxy.glb",
@@ -2557,7 +2557,7 @@
               "limit": 600
             }
           },
-          "sha256": "7eba546d4ce93478fb4b9e06d59e62b096a00a369d88dae36187029348d3c42c"
+          "sha256": "27707951d99654065c9ccf2617aa220a3543a4215bb968b487a17a6859ea69c5"
         }
       }
     },
@@ -2619,7 +2619,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Halo_Observatory_v4_LOD0.glb",
-          "triangles": 1250,
+          "triangles": 1762,
           "budget": 8000,
           "bounds_m": [
             [
@@ -2643,11 +2643,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 592,
+              "tris": 1080,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Optical dome": {
@@ -2655,7 +2655,7 @@
               "limit": 3000
             }
           },
-          "sha256": "ab44da63f69e219c344145c413717ea0c067133c66a91d73095c7b3a49bcdc08"
+          "sha256": "54b0d369f47cd300477921a3749f73d9f10a7711240c217fc8806581643d38a8"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_Observatory_v4_LOD1.glb",
@@ -2695,7 +2695,7 @@
               "limit": 1500
             }
           },
-          "sha256": "a08eed35adddf9b15229176ecd7e2851abb049da7e774a3e3e55cbe75728b997"
+          "sha256": "aa6cd5fbf589a136bc19bea7de63177737dbca1808240c354d52ac75ac5753f4"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_Observatory_v4_LOD2.glb",
@@ -2735,7 +2735,7 @@
               "limit": 600
             }
           },
-          "sha256": "ec6b2be14a987a2292647ff92340e643de1cf2565526ef15c902bedc0bf78ba2"
+          "sha256": "6dbbaaff2114ff991089e693705ed5f36c8e8905e35cfb4543f7c078f87b63cf"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_Observatory_v4_ShadowProxy.glb",
@@ -2771,7 +2771,7 @@
               "limit": 600
             }
           },
-          "sha256": "05417b2a40d7e6b5a895bc4231f0867398738e343e2347d3d6b3fce5e926515b"
+          "sha256": "217d1ec0c959414c4bacd5688cfa849db1ccb74ab2951ba82a56b5e6f3cd5e24"
         }
       }
     },
@@ -2830,7 +2830,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Frontier_Bunker_v4_LOD0.glb",
-          "triangles": 228,
+          "triangles": 252,
           "budget": 4000,
           "bounds_m": [
             [
@@ -2854,7 +2854,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -2862,7 +2862,7 @@
               "limit": 3000
             }
           },
-          "sha256": "76da60f31dbebfc47e5e21a35fe16f10edd7c206ac67abea829499a46cc6845e"
+          "sha256": "afabed7d12c7b0a20f5d6a063bb375624a5812fc50f42fd1a1deb2096db4d480"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Frontier_Bunker_v4_LOD1.glb",
@@ -2898,7 +2898,7 @@
               "limit": 1500
             }
           },
-          "sha256": "d778db4859239b41a203c545f63864ebec878d25328dc7ddc17ce17502b59248"
+          "sha256": "597aeda59d2c1c38113129f658da85220c64d5ccac9b9af767822208cc6816ef"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Frontier_Bunker_v4_LOD2.glb",
@@ -2934,7 +2934,7 @@
               "limit": 600
             }
           },
-          "sha256": "237be447bbd68219873ab415a74a5d697bb3b668a14140cfdc047fa57cf766c4"
+          "sha256": "4f1c3ca3c530243441b0d511d11dab7d2e86f062b5d9764b072d105bfd546744"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Frontier_Bunker_v4_ShadowProxy.glb",
@@ -2970,7 +2970,7 @@
               "limit": 600
             }
           },
-          "sha256": "3059984d54e580b914acd1a56e8f4bf69e863b1432fe88e38b3a8cfc00e509a3"
+          "sha256": "5b8094cdcd27768f64a9ca0d2728e19a0c3e9bd25268d8ad2de595481ce67a50"
         }
       }
     },
@@ -3030,7 +3030,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Frontier_RelayTower_v4_LOD0.glb",
-          "triangles": 464,
+          "triangles": 488,
           "budget": 5000,
           "bounds_m": [
             [
@@ -3054,7 +3054,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Equipment deck": {
@@ -3070,7 +3070,7 @@
               "limit": 1500
             }
           },
-          "sha256": "56a34b81ca0572a7ac1e7f4bb71c26702a56ae186783cfb61700c7c364073a07"
+          "sha256": "d94044731b48bb80f55622cea965d06528654ff90cf823cbb1cd69edbd60167a"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Frontier_RelayTower_v4_LOD1.glb",
@@ -3114,7 +3114,7 @@
               "limit": 750
             }
           },
-          "sha256": "db5cab414d030a24de43c8505062f5e92b9fe3dfab3baba7dc8eefbd828650fd"
+          "sha256": "7a662e09f14afa5e8e2f65ab3ee73063371bc0464acb31f2f03a8ab1486e4726"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Frontier_RelayTower_v4_LOD2.glb",
@@ -3158,7 +3158,7 @@
               "limit": 150
             }
           },
-          "sha256": "d968d78345d2efdfe713ba79487c0466b441b0a00e5d7f2741cd379069e122a6"
+          "sha256": "043556404f78169b7c7bef99695d75e15238a0120f1b4084d4896e5c07379014"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Frontier_RelayTower_v4_ShadowProxy.glb",
@@ -3202,7 +3202,7 @@
               "limit": 150
             }
           },
-          "sha256": "3357c7d2da428cb6006c9b39d6955e7364427e8b19fd499ccdec0d935c03eb98"
+          "sha256": "42155c1e349f8a8bf5d713433506125fc0dc3d265dcdbcb7b67d0afa6f2d9011"
         }
       }
     },
@@ -3262,7 +3262,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/RibDome_6p5m_v4_LOD0.glb",
-          "triangles": 424,
+          "triangles": 448,
           "budget": 8000,
           "bounds_m": [
             [
@@ -3286,7 +3286,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Equipment deck": {
@@ -3298,7 +3298,7 @@
               "limit": 3000
             }
           },
-          "sha256": "ec85957491bf90e1fbf9d4ee5ec2a5fdb7e1e06b2eb398707f595b081d2eb046"
+          "sha256": "2605e758b8dab3aec48b21c2f24367c9c75ffa3cab6218dfde5919ac0a7efcfd"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/RibDome_6p5m_v4_LOD1.glb",
@@ -3338,7 +3338,7 @@
               "limit": 1500
             }
           },
-          "sha256": "301de39a28a96aa1f82192bc6c0254f64101b4948baba3c8b6c6b332e2937437"
+          "sha256": "85c52014e882234f9b54cd7208b8a61c1a149d5e74b5445f69f270533ce135ef"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/RibDome_6p5m_v4_LOD2.glb",
@@ -3378,7 +3378,7 @@
               "limit": 600
             }
           },
-          "sha256": "64ca1eb99f8e11ebfdec0b8616dfae8ce7ce85919ccd9a2ff6b86e1ab211be80"
+          "sha256": "13ae98e3ec98a5fd71a05b9a4a560a873ec03b1028831c924f262f35ff3e8530"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/RibDome_6p5m_v4_ShadowProxy.glb",
@@ -3418,7 +3418,7 @@
               "limit": 600
             }
           },
-          "sha256": "c1a2d2b34b893d369095f1381048bb5af2e83bb4156792fb40cd72ae3143c2fb"
+          "sha256": "f74f08295eab5dbc8321c51ee823664ae9317f9eef400b0cc02257b48d3df5a7"
         }
       }
     },
@@ -3479,7 +3479,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/TerracedPods_10p8m_v4_LOD0.glb",
-          "triangles": 1636,
+          "triangles": 2308,
           "budget": 8000,
           "bounds_m": [
             [
@@ -3503,7 +3503,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 620,
+              "tris": 1268,
               "limit": 3000
             },
             "Balconies": {
@@ -3511,7 +3511,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -3527,7 +3527,7 @@
               "limit": 3000
             }
           },
-          "sha256": "17a86ca6f5d46c9a73524e06ffd0d63c05b3afcfa779bd3cfab253981f76adb3"
+          "sha256": "c36e5385c8798c07eae6a78cabe6b19b3c6846a31c30e3d06091b562359884f2"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/TerracedPods_10p8m_v4_LOD1.glb",
@@ -3567,7 +3567,7 @@
               "limit": 1500
             }
           },
-          "sha256": "baba6dd01e9414c90ec2b2e3bdf9ca211e49186213d83e985047ab32b0e56099"
+          "sha256": "453c1c28373786633ed0f34f2b8229ea46c00cc2de4bd35d8543cad2ce6dab2b"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/TerracedPods_10p8m_v4_LOD2.glb",
@@ -3607,7 +3607,7 @@
               "limit": 600
             }
           },
-          "sha256": "8b7b46ae0211e9a7f73b82c3e29e92560b85d8fd63257818b804d7d5dbe7af61"
+          "sha256": "adf32bc81bf03e8bde2529a5ed8ec03e04136733b0c86b099bce9e61d61637e0"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/TerracedPods_10p8m_v4_ShadowProxy.glb",
@@ -3643,7 +3643,7 @@
               "limit": 600
             }
           },
-          "sha256": "a74b5712892e8c9ec0c24694bd1c6cd1a23a0a0a9a80ba6eb4f27a4c4606a0f1"
+          "sha256": "50f48c257c85ced52adb6a0fe86ac8537306d648ec82dbb57ad61fd594a0f70d"
         }
       }
     },
@@ -3703,7 +3703,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Habitat_7p2m_v4_LOD0.glb",
-          "triangles": 1250,
+          "triangles": 1586,
           "budget": 8000,
           "bounds_m": [
             [
@@ -3727,7 +3727,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 298,
+              "tris": 610,
               "limit": 3000
             },
             "Balconies": {
@@ -3735,7 +3735,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -3751,7 +3751,7 @@
               "limit": 3000
             }
           },
-          "sha256": "3cba1f1fc4e32976d9642df4523d58c02562f2ef6d925e4c0df3ceab2d893df8"
+          "sha256": "59387e58b92124a62df15fac504f32158ef2508c9524e7d46aaec43b6cdc9b28"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Habitat_7p2m_v4_LOD1.glb",
@@ -3791,7 +3791,7 @@
               "limit": 1500
             }
           },
-          "sha256": "b3b67450cda4f6ae5f41c49545955f2e3c4cec49392ca5fcf73e37c106f28419"
+          "sha256": "840d92e4e7a75c05905f10ae64697f565ce3cabb955a4d77edb9d721a18302c3"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Habitat_7p2m_v4_LOD2.glb",
@@ -3831,7 +3831,7 @@
               "limit": 600
             }
           },
-          "sha256": "99d8709238f93b5e604915d30899aba7239123fbb5d042207223e7d5974b0f3c"
+          "sha256": "9cb21e43f7e3c1961890bf204066f04c2d1376b1fe0bc778ec1a57df2776e2a2"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Habitat_7p2m_v4_ShadowProxy.glb",
@@ -3867,7 +3867,7 @@
               "limit": 600
             }
           },
-          "sha256": "7a2471ce5a127591b2cc45a5d52c4d0e59a945af27d0a5f4a5f72f06e0e81909"
+          "sha256": "d534e0592388d834a3fcbeeb1465c19f828c4789fb220ec8ecd5d1ce1712bd17"
         }
       }
     },
@@ -3927,7 +3927,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Workshop_5p4m_v4_LOD0.glb",
-          "triangles": 922,
+          "triangles": 1290,
           "budget": 8000,
           "bounds_m": [
             [
@@ -3951,11 +3951,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 326,
+              "tris": 670,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Open shutter": {
@@ -3975,7 +3975,7 @@
               "limit": 3000
             }
           },
-          "sha256": "e06b4ad7fa2614a7014b4cdda0a6a03bbaccc86864d5630eb0797999ca7bfcda"
+          "sha256": "7ca8513c1253b81fde7ed62ad7499c9b03d2b24257ec2fe3f0687996ae9b0993"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Workshop_5p4m_v4_LOD1.glb",
@@ -4019,7 +4019,7 @@
               "limit": 1500
             }
           },
-          "sha256": "923f0925457f37765d3602f70116308093f926d76673c115fed3d15b2a8ca8ef"
+          "sha256": "dada03ba4d71112e70480bfeaa96c53a6d1ed7a2468e0090774e3f612162482e"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Workshop_5p4m_v4_LOD2.glb",
@@ -4059,7 +4059,7 @@
               "limit": 600
             }
           },
-          "sha256": "68eace03ddc7bb92e89fe6aad238ebbac65d57b25ae15c3e644a563004569eb4"
+          "sha256": "27f2e81009c62961fdb5e7da830557a4a5de868bf11b4cd8c1737d1d119452e1"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Workshop_5p4m_v4_ShadowProxy.glb",
@@ -4095,7 +4095,7 @@
               "limit": 600
             }
           },
-          "sha256": "af2652319033ef56dbf346ca67f46f26f387f0e80f1c82d765d83f140c229872"
+          "sha256": "2bf085eaf833e9f65d1eac41afa7a4cb0dbe41b67cfe207b678f4b6bc4f359d9"
         }
       }
     },
@@ -4157,7 +4157,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Observatory_11p5m_v4_LOD0.glb",
-          "triangles": 1184,
+          "triangles": 1632,
           "budget": 8000,
           "bounds_m": [
             [
@@ -4181,11 +4181,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 526,
+              "tris": 950,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Optical dome": {
@@ -4193,7 +4193,7 @@
               "limit": 3000
             }
           },
-          "sha256": "2ed0edd9d748e5647b179cf3d4abbd4453053ef3300713a74ab8fd41004f23b4"
+          "sha256": "65b60479597ea2daf7f9f90fdba3674d9dcbc097170206387e5fe7b494a383d0"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Observatory_11p5m_v4_LOD1.glb",
@@ -4233,7 +4233,7 @@
               "limit": 1500
             }
           },
-          "sha256": "2afe8cddab8227ec89b3290e3059e465d82834ce5371d6d2f463bfb5e590a2bd"
+          "sha256": "91d51bff712d44b0722b1f64687d80e1b4edc9e68f05562f983c0df0c0fcdf63"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Observatory_11p5m_v4_LOD2.glb",
@@ -4273,7 +4273,7 @@
               "limit": 600
             }
           },
-          "sha256": "b3437d9cdbe236299964c62e74743d08300086f60a5893130ba96f558d1cc32a"
+          "sha256": "03ddeaee886d1dc3d75a3e1b51070cf57bae7c4e2ce6349abec2518cfe04f48c"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Observatory_11p5m_v4_ShadowProxy.glb",
@@ -4309,7 +4309,7 @@
               "limit": 600
             }
           },
-          "sha256": "f0b2c645400a571c908ba5fc0fbd981d51698504f5cc08163b57dc8900bfd34e"
+          "sha256": "a1efcee544857788500f01bc3b530e790526c3445bd14a4113d1a137c87a6c62"
         }
       }
     },
@@ -4379,7 +4379,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Spire_Helix_12F_v4_LOD0.glb",
-          "triangles": 3120,
+          "triangles": 3632,
           "budget": 10000,
           "bounds_m": [
             [
@@ -4403,11 +4403,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 2412,
+              "tris": 2900,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -4423,7 +4423,7 @@
               "limit": 5000
             }
           },
-          "sha256": "0380d833a9a000c556fbc434a1aec528eef7284aa6dd03aedc5fdb39be2f26ea"
+          "sha256": "848d1464c67a03e7b4b7b2a14d0bc75f2215309a0c011a7784a4ec3530364393"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Spire_Helix_12F_v4_LOD1.glb",
@@ -4467,7 +4467,7 @@
               "limit": 2500
             }
           },
-          "sha256": "7c87c197902909c06416ad3d20fed73b6fadf9e462887a0aebaecc08684730e8"
+          "sha256": "ffdc5712f72db84a252ef792e7af3ae481cb5fc7e46037baf6bde7b5721c6b05"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Spire_Helix_12F_v4_LOD2.glb",
@@ -4511,7 +4511,7 @@
               "limit": 1000
             }
           },
-          "sha256": "bab29b1d333d074d1ba0b09613248d8df64544c558859197b46329e0332f5f8c"
+          "sha256": "cd980fa4fbf0a0b818878e0a405ac261c90685ce17666714d58134ace68ed5b2"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Spire_Helix_12F_v4_ShadowProxy.glb",
@@ -4547,7 +4547,7 @@
               "limit": 600
             }
           },
-          "sha256": "8023648d73ee88ae7475415555b2972e92b4fb555617619c5b7a61b543ba6556"
+          "sha256": "f38a6e32ba10d029328d2a1ad22ee5db30dc49dad03d9c5d1f35e117c5845a1e"
         }
       }
     },
@@ -4621,7 +4621,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Tower_TwinBridge_16F_v4_LOD0.glb",
-          "triangles": 4866,
+          "triangles": 5134,
           "budget": 12000,
           "bounds_m": [
             [
@@ -4645,11 +4645,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 4014,
+              "tris": 4258,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Cross bridges": {
@@ -4661,7 +4661,7 @@
               "limit": 5000
             }
           },
-          "sha256": "d01869a8d190a3591ee6de7a264477be5ed4ab476448c18d1e16d54b06561299"
+          "sha256": "28065b2aa4f0522f219060d3e536155f417f678d59de0135358114d7cc483783"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Tower_TwinBridge_16F_v4_LOD1.glb",
@@ -4705,7 +4705,7 @@
               "limit": 2500
             }
           },
-          "sha256": "58ed7eed7069054dc58d985b2b1d8c95cd8bab10cb0052864c39bd03790279d0"
+          "sha256": "826a7496cf52ef355d19122a95de5f88ad93dc3a88ad1a3c5e92dccbf7f1a678"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Tower_TwinBridge_16F_v4_LOD2.glb",
@@ -4749,7 +4749,7 @@
               "limit": 1000
             }
           },
-          "sha256": "d957b0d4e011200c179bdbd3d59657cc8db2d4f7599e4417acd5634eb63a9aec"
+          "sha256": "b159346b078cbccb0c5fbbd768417ddb8adffeac35604e07878a238e5e386338"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Tower_TwinBridge_16F_v4_ShadowProxy.glb",
@@ -4789,7 +4789,7 @@
               "limit": 1000
             }
           },
-          "sha256": "76287fdaa5e9d7aed3b6c18fafdb764af84fe7cc658575f6a826b6490aac59d6"
+          "sha256": "8c8599628553ad1c863b97e801cb6ff1967ab839ffaedb36ffa117199270d9d1"
         }
       }
     },
@@ -4857,7 +4857,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Arcology_Terrace_10F_v4_LOD0.glb",
-          "triangles": 4752,
+          "triangles": 5264,
           "budget": 10000,
           "bounds_m": [
             [
@@ -4881,7 +4881,7 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 2468,
+              "tris": 2956,
               "limit": 5000
             },
             "Balconies": {
@@ -4889,7 +4889,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -4905,7 +4905,7 @@
               "limit": 3000
             }
           },
-          "sha256": "2b44a7d990d34a64790422b3b3d2092c113bdeadafad3878713fa396044c097d"
+          "sha256": "56da05ae731defedbfcdb3ae7f4b04ab77cb015868abebe77948cb70d1c8effc"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Arcology_Terrace_10F_v4_LOD1.glb",
@@ -4945,7 +4945,7 @@
               "limit": 2500
             }
           },
-          "sha256": "d31d4855969a5dd09928b51f736d7c78aa77fe30fe3aa5bdb07cf21f3ab1c04a"
+          "sha256": "4d9691624f89c3e8138bb104e223ab2cab4599959bf7fb24eeded1b594d83720"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Arcology_Terrace_10F_v4_LOD2.glb",
@@ -4985,7 +4985,7 @@
               "limit": 1000
             }
           },
-          "sha256": "d4daa8c5f8a3c847ec66e4d29d07ea99ef5e7b5251ac776aa1f99aa43f0fa803"
+          "sha256": "b5379358e9b97dc6fd9bb96337b38bf045071301342a27dfffb894858a50293b"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Arcology_Terrace_10F_v4_ShadowProxy.glb",
@@ -5021,7 +5021,7 @@
               "limit": 1000
             }
           },
-          "sha256": "b5314e6c5baa1283f6e8d4dad06c347626795a4fab53a177f883dc4695a8edf1"
+          "sha256": "5ee2f659475ae425dc51c1b94a9b21924a2da0f0f7c3f788d2d8a97bed49196a"
         }
       }
     },
@@ -5089,7 +5089,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Civic_TransitAtrium_4F_v4_LOD0.glb",
-          "triangles": 1544,
+          "triangles": 2568,
           "budget": 9000,
           "bounds_m": [
             [
@@ -5113,11 +5113,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 956,
+              "tris": 1956,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -5133,7 +5133,7 @@
               "limit": 3000
             }
           },
-          "sha256": "b7aa2510e9efa7f03c73b7e22316b2d07e0fe512499d48287d207c2f1b123751"
+          "sha256": "9dd911bfe69ec8be9026b55f24168271a362f92694b1f4d7f33184e0f60a6005"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Civic_TransitAtrium_4F_v4_LOD1.glb",
@@ -5177,7 +5177,7 @@
               "limit": 1500
             }
           },
-          "sha256": "68d773c07ca4d641b41bf5ef851388fd1e1b83bc3b54161978970003b8a4f446"
+          "sha256": "71f33c233cc250a011761520b01f0d2c7bec6bb95a316bd8d3c730018b6561d6"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Civic_TransitAtrium_4F_v4_LOD2.glb",
@@ -5221,7 +5221,7 @@
               "limit": 600
             }
           },
-          "sha256": "a753a95fe4d716906b6058f840b4178dcb477b0466702258fefc4cdfe30f2cf9"
+          "sha256": "d688a78bd88914ded9f7930ecf98af2e0cdd8d0bb4ad62be035ba623aa803cab"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Civic_TransitAtrium_4F_v4_ShadowProxy.glb",
@@ -5257,7 +5257,7 @@
               "limit": 600
             }
           },
-          "sha256": "be236590033ee6773479d5213534cc504ad4607aee0ccd28ab16c301904fd919"
+          "sha256": "97c6a6f8301d9166550853f84ce354048b7c1e703b3a201071f5c2602891b36e"
         }
       }
     },
@@ -5318,7 +5318,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Habitat_Courtyard_3F_v4_LOD0.glb",
-          "triangles": 1656,
+          "triangles": 2424,
           "budget": 8000,
           "bounds_m": [
             [
@@ -5342,7 +5342,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 648,
+              "tris": 1392,
               "limit": 3000
             },
             "Balconies": {
@@ -5350,7 +5350,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -5362,7 +5362,7 @@
               "limit": 3000
             }
           },
-          "sha256": "234d960a9fafc0f236b6eb427eac4840e68866983c75314169ee619b8cad59fa"
+          "sha256": "c5cf491669e20e32374bb8ba2c85af9d70785ef0b607e8288b4f511822b4fb46"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Habitat_Courtyard_3F_v4_LOD1.glb",
@@ -5402,7 +5402,7 @@
               "limit": 1500
             }
           },
-          "sha256": "9ca90f5bee46bebbf15eb32c3bc62231293774c4d5542f1098868a02d2febfef"
+          "sha256": "845dd6e7643e865592a7e7dfa44db483c0734315868a953bb747bab0b00c479f"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Habitat_Courtyard_3F_v4_LOD2.glb",
@@ -5442,7 +5442,7 @@
               "limit": 600
             }
           },
-          "sha256": "61db05c18e76e0f245387036710fd7a4467b5d32841a7f8d800dd2e59413a39a"
+          "sha256": "b5c4273f04be966dbf75f847a50fd3eb35fd259bf88068846e4bda31616e2295"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Habitat_Courtyard_3F_v4_ShadowProxy.glb",
@@ -5478,7 +5478,7 @@
               "limit": 600
             }
           },
-          "sha256": "892e51e7526d59931e38776dde2b842da1447dda38ea105dd69d13a3122a131c"
+          "sha256": "5d45495b08c90882814e1f8b1183630868b612904819f6d9912ce74eb4513edb"
         }
       }
     },
@@ -5545,7 +5545,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_LOD0.glb",
-          "triangles": 1428,
+          "triangles": 1908,
           "budget": 12000,
           "bounds_m": [
             [
@@ -5569,7 +5569,7 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 452,
+              "tris": 908,
               "limit": 3000
             },
             "Balconies": {
@@ -5577,7 +5577,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -5593,7 +5593,7 @@
               "limit": 3000
             }
           },
-          "sha256": "41fc6b3c7f014dc2c8e4a366e67df41dff43e6de2fb62db77933a48d1204ed14"
+          "sha256": "e2982a694081f154adf03930657de6196173f3c8d1f98d9154c0fb8bd994e704"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_LOD1.glb",
@@ -5633,7 +5633,7 @@
               "limit": 1500
             }
           },
-          "sha256": "290b282157292836443e5e1e6f4dfb06210faccdd016a30547aab7c203f2bc85"
+          "sha256": "c05e9bfa3cf9fac829a30291997a5bd9eff7e21df9ccef3cf7117552c0b0cf2e"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_LOD2.glb",
@@ -5673,7 +5673,7 @@
               "limit": 600
             }
           },
-          "sha256": "365f3476d1a3eb8bed48eac3fc3b10075f68d662fe6e53da456a7f47a25bf3ab"
+          "sha256": "4bac5d2bb686b852635151369055f60dc49f8011bf946446093b40bb1f3bd61d"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_Rowhouse_ShadowProxy.glb",
@@ -5709,7 +5709,7 @@
               "limit": 600
             }
           },
-          "sha256": "ada715b9b06a9a8509b15498eb8e7810a153421ef5a8bdb66ce3233dc569eec9"
+          "sha256": "91a5f43736a3244057bb35e6309e896af2d33e69cdf7006ccdf4022ebf46cc4c"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -5811,7 +5811,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Halo_ServiceShop_LOD0.glb",
-          "triangles": 858,
+          "triangles": 1096,
           "budget": 12000,
           "bounds_m": [
             [
@@ -5835,11 +5835,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 158,
+              "tris": 348,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 3000
             },
             "Open shutter": {
@@ -5859,7 +5859,7 @@
               "limit": 3000
             }
           },
-          "sha256": "a24fcd5a74f536faf2d90c0e777a1be7c103e4cf95de0ea6226a5665d9b04ed0"
+          "sha256": "50f932e6e1d11222e9c7c450eb80a8b97a5a1a21e0bef0d04533c27831d40e0e"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_ServiceShop_LOD1.glb",
@@ -5903,7 +5903,7 @@
               "limit": 1500
             }
           },
-          "sha256": "ddedb207f5cec760abb8a0af528236130a9f219354964e19348fe7ab32186467"
+          "sha256": "cb29a2b479a4335cef0911b08dc1ffa074313e27a09b94136857778864304be4"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_ServiceShop_LOD2.glb",
@@ -5943,7 +5943,7 @@
               "limit": 600
             }
           },
-          "sha256": "34f147855f54d482b1b9a3aaadc71870ed695ea9e98a1844baa8e83ff6b9fa08"
+          "sha256": "001f6588f2847b04dbc77450a624d6370ec24798ae1f070ea664ae017e4dd1a1"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_ServiceShop_ShadowProxy.glb",
@@ -5979,7 +5979,7 @@
               "limit": 600
             }
           },
-          "sha256": "33268beff4836966364504d8a4f7cef8d236748ec00ace34574748d5dce6bb72"
+          "sha256": "51df3b044ca27b4949b1ce3b2a23279f38104d2344f3e77e08a056e63a195fee"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -6046,7 +6046,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Halo_Clinic_LOD0.glb",
-          "triangles": 1054,
+          "triangles": 1510,
           "budget": 12000,
           "bounds_m": [
             [
@@ -6070,11 +6070,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 410,
+              "tris": 842,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -6090,7 +6090,7 @@
               "limit": 3000
             }
           },
-          "sha256": "56d7a3bf1837096a9240b0ccecaefe60ee1381250a548de32c5974d7759e8925"
+          "sha256": "d3b2b552f4fbcbb5ef38e057b7fb3c3ad5600ff5ee2e30104a6f5ebfa9ea53ef"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Halo_Clinic_LOD1.glb",
@@ -6130,7 +6130,7 @@
               "limit": 1500
             }
           },
-          "sha256": "b425b257687f343f01ac9ca056a31a3d88631fdadbe20d3cb05c5a0a5da646a4"
+          "sha256": "7a69ab13e768998bde742279b4d139b19cc66cd9ceff9197b389363ce72ef3ea"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Halo_Clinic_LOD2.glb",
@@ -6170,7 +6170,7 @@
               "limit": 600
             }
           },
-          "sha256": "6d25504b95752b3094c8e5a17dc5b2f2e4793b2f963074c421bda44a94b40f80"
+          "sha256": "07228d4719c648141dc52f2188e597d143452189323d5552a09a7ceba920fbee"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Halo_Clinic_ShadowProxy.glb",
@@ -6206,7 +6206,7 @@
               "limit": 600
             }
           },
-          "sha256": "c85b19bf48c209022d846fbea34f925bcb98f307065332c185d7bff1d3ac63ef"
+          "sha256": "b9477a9557c8c3579e50988309d8f1765368f57c5dfb57b24d39395c4e2e9cd1"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -6309,7 +6309,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Karden_Logistics_LOD0.glb",
-          "triangles": 640,
+          "triangles": 688,
           "budget": 12000,
           "bounds_m": [
             [
@@ -6333,7 +6333,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 3000
             },
             "Open shutter": {
@@ -6353,7 +6353,7 @@
               "limit": 5000
             }
           },
-          "sha256": "dada790881c54b0817b058b67a3a697c12697d2f3f5fb4560cf2c330844c3f94"
+          "sha256": "0382a887c438ab78966ca978ebb9f460816ccfd3f29749bf5faa4296b0166acb"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Karden_Logistics_LOD1.glb",
@@ -6401,7 +6401,7 @@
               "limit": 2500
             }
           },
-          "sha256": "a5d5634aa6c4d0377961c7cb5a8accbfbd9d8178fb7679024ec054399cd904dd"
+          "sha256": "fee794a201d8b98967c471155f71908be8f4c5eb9a10a3f8d23471fafb20cc64"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Karden_Logistics_LOD2.glb",
@@ -6437,7 +6437,7 @@
               "limit": 1000
             }
           },
-          "sha256": "872e6d4cee814f7019776b91c8a6143b7a0107eecf07cdef1cc978954adea19d"
+          "sha256": "89e8b26450b7840e1cd4b8539d677fbbffe2d4d27a5a23637b38590bb17ca4d8"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Karden_Logistics_ShadowProxy.glb",
@@ -6473,7 +6473,7 @@
               "limit": 1000
             }
           },
-          "sha256": "ccfb120456e0074d0b6083d5ede3a1334e49239034781c008b551814a8d972b6"
+          "sha256": "c6f02b319c23955f9fbda225f1b502b3ce9b991683cb965644fe8b9c56d11f44"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -6547,7 +6547,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Karden_TransitHall_LOD0.glb",
-          "triangles": 1260,
+          "triangles": 2028,
           "budget": 12000,
           "bounds_m": [
             [
@@ -6571,11 +6571,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 704,
+              "tris": 1448,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -6591,7 +6591,7 @@
               "limit": 3000
             }
           },
-          "sha256": "057e3e965c87c3953da89e0ebc9a4f8fe5f8c799be2441b3e56810bb94696bba"
+          "sha256": "abf67b3d3c42122a50c0c53c66b8b8f74405de59db95b15bfb1698557bbeabd0"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Karden_TransitHall_LOD1.glb",
@@ -6635,7 +6635,7 @@
               "limit": 1500
             }
           },
-          "sha256": "72cc4ec695da2b77fe65ab4ace9b17beceae2017929b9eab0b037e4d0d154924"
+          "sha256": "1270331558f519228541ca06bcdb891220441b023c831bb37c218fdb67d8eeec"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Karden_TransitHall_LOD2.glb",
@@ -6679,7 +6679,7 @@
               "limit": 600
             }
           },
-          "sha256": "c3753c25cbd24f498af2ddaeaa27cccffd757272769581240666d50409c3eeac"
+          "sha256": "279c91687a7e1f488737b7a0287176bbfb28a20e80d609f8e6898a46eb0c578b"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Karden_TransitHall_ShadowProxy.glb",
@@ -6715,7 +6715,7 @@
               "limit": 1000
             }
           },
-          "sha256": "66724da1a4544d019c4eeb232e8e9de5558e6f8844dd793daae09c1346b2b2bf"
+          "sha256": "3d1dd296dc3cda428ba448ef0dbed180f235f7693395d9ff82d9826bc0a4e3db"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -6788,7 +6788,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Karden_Market_LOD0.glb",
-          "triangles": 1108,
+          "triangles": 1620,
           "budget": 12000,
           "bounds_m": [
             [
@@ -6812,11 +6812,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 452,
+              "tris": 940,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -6832,7 +6832,7 @@
               "limit": 5000
             }
           },
-          "sha256": "c5a5ce45e2925a104ae4a08ed0d4e4d4628f719fb4b3f3b159e3984ce5dd46e5"
+          "sha256": "96dfaff19e3dcd5afed3508b956d9e0a89ada8c578c66a093d838ce468b14c3b"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Karden_Market_LOD1.glb",
@@ -6872,7 +6872,7 @@
               "limit": 1500
             }
           },
-          "sha256": "a01b8e941e4e4af11dc2b5bf161cebc542d278bb3b88964b30cfeaf6d303b55b"
+          "sha256": "324c963bcf0fbae6ab0201edc3dd038642c2470e4a288e6c9910cc6f4c4e5508"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Karden_Market_LOD2.glb",
@@ -6912,7 +6912,7 @@
               "limit": 600
             }
           },
-          "sha256": "f6c5eef7f189d1035f4f28477eeb8351e18091614b720ddac0ea7a9dd52edc2c"
+          "sha256": "737d70ca39d81483a5ac7029321c6ac5e00940eb9c170c7296536cd2bd0b9acd"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Karden_Market_ShadowProxy.glb",
@@ -6948,7 +6948,7 @@
               "limit": 600
             }
           },
-          "sha256": "674afcbfb4f6ae0131ce46b6257586cd9c5ede97968b420f38f30b66ed002378"
+          "sha256": "a82b0b47a04abd3bc6b0c94664fde8d5a47e1f60d34b1efe085bd1bfa21fee57"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -7025,7 +7025,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_LOD0.glb",
-          "triangles": 3708,
+          "triangles": 4220,
           "budget": 12000,
           "bounds_m": [
             [
@@ -7049,11 +7049,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 2972,
+              "tris": 3460,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -7073,7 +7073,7 @@
               "limit": 5000
             }
           },
-          "sha256": "908054df09ffc679f5b6f51463f07b498232de8794ec3983e37c8eafbb83bf91"
+          "sha256": "9e348a22dd21f6d0c7a401d132061e822c53cd566bc526cedc3dda8fa8f66895"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_LOD1.glb",
@@ -7117,7 +7117,7 @@
               "limit": 2500
             }
           },
-          "sha256": "358636091f77d13a84c73ab1ec3dfaa56bcbc5089d2f0adaa2d5de92b0258f59"
+          "sha256": "c73a57e8d09f772ed08b8b483d9aba3ebea3d91e651e6388c98ab17532d4a5cd"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_LOD2.glb",
@@ -7161,7 +7161,7 @@
               "limit": 1000
             }
           },
-          "sha256": "5b48ba379757708a58a069131d651c8cc37d9d431581f2f415d25c3cd9a4039e"
+          "sha256": "4deb730a7ecb345ab004f327df8ce0a2688bfae0cc1f227f550a2fa5b9e698d3"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Metro_MixedResidence_ShadowProxy.glb",
@@ -7197,7 +7197,7 @@
               "limit": 1000
             }
           },
-          "sha256": "d56b2287762f851f4efc4ab3e22cb0bf9f82798ed00dca0700a055d8350aa26b"
+          "sha256": "50ddd72069b23064f49b9371dddc6a1a997fd42b94198ca441119dc3f54cb590"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -7276,7 +7276,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Metro_CivicCommerce_LOD0.glb",
-          "triangles": 4224,
+          "triangles": 4736,
           "budget": 12000,
           "bounds_m": [
             [
@@ -7300,11 +7300,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 3476,
+              "tris": 3964,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Roof": {
@@ -7320,7 +7320,7 @@
               "limit": 5000
             }
           },
-          "sha256": "1ea82be0309dbef9ce15b2006f7c7cbf4aa0c4385df248729fc4d78838014805"
+          "sha256": "2ac0b8e559933e014e194328c445009e949379cb5998b0affe08b87535f7ab98"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Metro_CivicCommerce_LOD1.glb",
@@ -7364,7 +7364,7 @@
               "limit": 2500
             }
           },
-          "sha256": "a536d948e682cc7e90074c63c566b4b5fe1696cbc9b129fc8e65fb0d167ee917"
+          "sha256": "43792f2f375a494c8c70a19902316e5e326002555e40573fde9c2ecd1daa8582"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Metro_CivicCommerce_LOD2.glb",
@@ -7408,7 +7408,7 @@
               "limit": 1000
             }
           },
-          "sha256": "c4dfd73eeff5481c2a985cb9b8e713b55386311685acd7b1d24db37e4dc5e79e"
+          "sha256": "ec170d52816c00156cd7bc26f3270ba843b71641c2a1ca2ce1644f37224fff8e"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Metro_CivicCommerce_ShadowProxy.glb",
@@ -7444,7 +7444,7 @@
               "limit": 1000
             }
           },
-          "sha256": "70edc2dd36e3a677bd0593ef7c83b94833f66271c7bf8e0be7af0be948386366"
+          "sha256": "a5a86a92a2e9c26aa29925cda47b6c03b2d46e824317e4861610adec5ab31938"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -7525,7 +7525,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Capital_GateAdministration_LOD0.glb",
-          "triangles": 4954,
+          "triangles": 5222,
           "budget": 12000,
           "bounds_m": [
             [
@@ -7549,11 +7549,11 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 4118,
+              "tris": 4362,
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 3000
             },
             "Cross bridges": {
@@ -7565,7 +7565,7 @@
               "limit": 5000
             }
           },
-          "sha256": "df5d956984f7c2f2cf06f4a74a92d492fe744fa5d9e51c0e93d8476beaa234b6"
+          "sha256": "bc009e52a84b43cd1f1630c0c8752c50e3da5dcd1f3eb8c613a1e4e7ecd83ff9"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Capital_GateAdministration_LOD1.glb",
@@ -7609,7 +7609,7 @@
               "limit": 2500
             }
           },
-          "sha256": "deaadc63f39fbf4dfe43b009e02c9e38cc4973b927c036c6634d0b7a5ed489c6"
+          "sha256": "211194367efb08b6dcb30df7782defde7b4db89d0b691268160a4cda73d84d0e"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Capital_GateAdministration_LOD2.glb",
@@ -7653,7 +7653,7 @@
               "limit": 1000
             }
           },
-          "sha256": "6a7c3a4d697ff10b82b97b78af6ba20671be47c05bbf2f765f9f5b9771178c3d"
+          "sha256": "97e0eabe7f14f452d1f002a456f2a858535f8f088c714ecbe6f67532f35a6a50"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Capital_GateAdministration_ShadowProxy.glb",
@@ -7693,7 +7693,7 @@
               "limit": 1000
             }
           },
-          "sha256": "1a46e16d7dd8ed1e8bcbde77fdc361267cbce36d9c4956fca2d3ef916d25bd3b"
+          "sha256": "3d4272aa94cd13a1a470f67e64d3597a8509d30df9d146a9719bce5821210354"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -7762,7 +7762,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Capital_PublicForum_LOD0.glb",
-          "triangles": 2072,
+          "triangles": 3096,
           "budget": 12000,
           "bounds_m": [
             [
@@ -7786,7 +7786,7 @@
               "limit": 5000
             },
             "Fa\u00e7ade": {
-              "tris": 872,
+              "tris": 1872,
               "limit": 5000
             },
             "Balconies": {
@@ -7794,7 +7794,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 3000
             },
             "Roof": {
@@ -7806,7 +7806,7 @@
               "limit": 5000
             }
           },
-          "sha256": "f9d56d0b772267980a146861b60fec21fadf70a3d32f7aa2bd434a38f9905648"
+          "sha256": "319340489a42ff6e8181ba44f6ea477884fbb31f5746fee489922bbce7ea18e8"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Capital_PublicForum_LOD1.glb",
@@ -7846,7 +7846,7 @@
               "limit": 2500
             }
           },
-          "sha256": "e82f79d1f09633bdf58555bcf0afed8d279ff4e546e9e24a1b1bb72a50ef6530"
+          "sha256": "9bf8f44a3e8ee6ed39ac6e75a989eb8749bf10ab20b33ba1b669433b9426dceb"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Capital_PublicForum_LOD2.glb",
@@ -7886,7 +7886,7 @@
               "limit": 1000
             }
           },
-          "sha256": "c5b42d07c3dbca028c5486a14512055ae2218513c7b4b8191654fd753a49d06c"
+          "sha256": "25f250456725cd4acc765dfea76ad2344037d19125dca55060ee1e5480868233"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Capital_PublicForum_ShadowProxy.glb",
@@ -7922,7 +7922,7 @@
               "limit": 1000
             }
           },
-          "sha256": "25db2b11fe56dceff6051dab089c1ebece2df39684b62986425e4ebec704276a"
+          "sha256": "ce3b1f0e8a0720be77b2781504d70c373eab1318dee150edb31740e48685ef9c"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -8024,7 +8024,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Frontier_FieldWorkshop_LOD0.glb",
-          "triangles": 828,
+          "triangles": 1048,
           "budget": 12000,
           "bounds_m": [
             [
@@ -8048,11 +8048,11 @@
               "limit": 3000
             },
             "Fa\u00e7ade": {
-              "tris": 144,
+              "tris": 316,
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 1500
             },
             "Open shutter": {
@@ -8072,7 +8072,7 @@
               "limit": 3000
             }
           },
-          "sha256": "695829c9aed1648c5d767f51a3a5a8fe520666863a0b4b1f9a03dc7b6ff9f8f9"
+          "sha256": "0cd1edded0c45b5da2ff62dcfad7566b9decbe20a7015d39d3f07b2143f07afd"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Frontier_FieldWorkshop_LOD1.glb",
@@ -8116,7 +8116,7 @@
               "limit": 1500
             }
           },
-          "sha256": "04c33b946c918563bd60e24c5c3e0658aa7df6000dd1c30e54bdb6014fef7da7"
+          "sha256": "d814f6506edb87d7135e3e07c201b061448ed49a82b92610d042084f6544096c"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Frontier_FieldWorkshop_LOD2.glb",
@@ -8156,7 +8156,7 @@
               "limit": 600
             }
           },
-          "sha256": "9a4da9298937ecdd340da2d6801302d39161b3beb6450bf33728ae07d88c4ffc"
+          "sha256": "2581a474374daf58e88017ba35cd31a66d1eb6785d44308a4dddd638b5eb0ec3"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Frontier_FieldWorkshop_ShadowProxy.glb",
@@ -8192,7 +8192,7 @@
               "limit": 600
             }
           },
-          "sha256": "5b2a4358917220a41dfa094e4ebf0f89716117c7cda3aa622038d36d595f9e46"
+          "sha256": "5a16160240c7deca655b50fe7b780f465d930cb08dd5be28f6fccfa23397eb36"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -8295,7 +8295,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Frontier_FreightDepot_LOD0.glb",
-          "triangles": 640,
+          "triangles": 688,
           "budget": 12000,
           "bounds_m": [
             [
@@ -8319,7 +8319,7 @@
               "limit": 5000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 3000
             },
             "Open shutter": {
@@ -8339,7 +8339,7 @@
               "limit": 3000
             }
           },
-          "sha256": "4f272bd10045bf1945dd4780e67b3b38134500107c447ca5664b17a5469c142f"
+          "sha256": "8709bc9cf5aae8445d49184c79c42e2978f31722a05a57302c4bf04e7a77df51"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Frontier_FreightDepot_LOD1.glb",
@@ -8387,7 +8387,7 @@
               "limit": 1500
             }
           },
-          "sha256": "481ba47e4705b9ab6cfc24ab173ab7c4ba75eea30727d815d3991770865e17c6"
+          "sha256": "447397df590cecf0f4ba903a98b576940cf4eebcc74f01bcc68c7e78274a1c60"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Frontier_FreightDepot_LOD2.glb",
@@ -8423,7 +8423,7 @@
               "limit": 600
             }
           },
-          "sha256": "738fb280f0018cfcc0fc9ca8f44adc4c0b487e3bd2adb452d895bd38879832b5"
+          "sha256": "cbdd4f3811937a88c154345f165f6b89bd7aaa01bc424ef549d50568edecfe31"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Frontier_FreightDepot_ShadowProxy.glb",
@@ -8459,7 +8459,7 @@
               "limit": 600
             }
           },
-          "sha256": "908f2827090da587647f562b7783908eb7f2e902c79fc97dd1b7d1d199befdcd"
+          "sha256": "67f43c1c804dbed73c2d613f346eaffb68b9147110c6dd28c2381f7e88728b74"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -8525,7 +8525,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Frontier_DecommissionedRelay_LOD0.glb",
-          "triangles": 448,
+          "triangles": 472,
           "budget": 12000,
           "bounds_m": [
             [
@@ -8549,7 +8549,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 100,
+              "tris": 124,
               "limit": 1500
             },
             "Equipment deck": {
@@ -8565,7 +8565,7 @@
               "limit": 1500
             }
           },
-          "sha256": "6397f1a1ef5046ebf7dedb9e6f53d8192dfdcca0fa70f3ccf39aecd9740a02c3"
+          "sha256": "d3ab20229b6b75dc284801f5dc013dc0df03e73360b26ccc80d932be9f99eaf3"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Frontier_DecommissionedRelay_LOD1.glb",
@@ -8609,7 +8609,7 @@
               "limit": 750
             }
           },
-          "sha256": "ff1a41127f1b50dace625438129856954546ecc0737a892201f94552c620e95f"
+          "sha256": "4a8052864c544ab171f232d37e683c3216b0d1de316af81ffa4492751031f590"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Frontier_DecommissionedRelay_LOD2.glb",
@@ -8653,7 +8653,7 @@
               "limit": 150
             }
           },
-          "sha256": "8daef141284cf49d0ff64ab713b7c2a713ad1cab252e98724963ce17e88f7f60"
+          "sha256": "3c31337b10ad549d397e48e0a28aa90f5ea8723cf7434f73475bfd36e53d12ae"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Frontier_DecommissionedRelay_ShadowProxy.glb",
@@ -8697,7 +8697,7 @@
               "limit": 150
             }
           },
-          "sha256": "77809e5e55f5e938554194fc237a1939ce522ea163d6d6e65a47a75724d1203d"
+          "sha256": "cdd53a74bd133ef116c7863312ff612e84cc3b2e39b09e78fcfff4515e740fe0"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"
@@ -8799,7 +8799,7 @@
       "levels": {
         "LOD0": {
           "file": "Export/ColonyV4/Buildings/Mine_AccessSupport_LOD0.glb",
-          "triangles": 396,
+          "triangles": 444,
           "budget": 12000,
           "bounds_m": [
             [
@@ -8823,7 +8823,7 @@
               "limit": 3000
             },
             "Entrance modules": {
-              "tris": 200,
+              "tris": 248,
               "limit": 3000
             },
             "Open shutter": {
@@ -8835,7 +8835,7 @@
               "limit": 3000
             }
           },
-          "sha256": "0a4196b78430d1b1bac299148b438bf4038e5b3934885c0f317c44747b3b6022"
+          "sha256": "bc338a1f9950700721e9380ab239454706531d123c50fd73e6a0fe9bea308d79"
         },
         "LOD1": {
           "file": "Export/ColonyV4/Buildings/Mine_AccessSupport_LOD1.glb",
@@ -8875,7 +8875,7 @@
               "limit": 1500
             }
           },
-          "sha256": "ccebb70a047dff20dbc051687a361af70ad8bf40893106a5b1daa04e21c2a245"
+          "sha256": "08e25e3fbf572bdaa1fda3a5a14effb31d0a43f501e3adbfb5b80de99a387be1"
         },
         "LOD2": {
           "file": "Export/ColonyV4/Buildings/Mine_AccessSupport_LOD2.glb",
@@ -8911,7 +8911,7 @@
               "limit": 600
             }
           },
-          "sha256": "123f326f53b549c30ef36ccf609b9ad836bbc9b52246d289270874cf4b8d08d3"
+          "sha256": "422f9e92500aebcc02feae2a5f34e9bc29aff238d4e749445ab2768679735ef1"
         },
         "ShadowProxy": {
           "file": "Export/ColonyV4/Buildings/Mine_AccessSupport_ShadowProxy.glb",
@@ -8947,7 +8947,7 @@
               "limit": 600
             }
           },
-          "sha256": "0e678934fcdb2d4a2114375e065d7485d695b5a5ab656bfc16e3fd6f01dc8e41"
+          "sha256": "3526dac59978579c64ac0187d1f4f61a9f8f48764ba28a5cd87fbe4dfd0aad00"
         }
       },
       "collision_reference": "Documentation/measured_buildings.json"

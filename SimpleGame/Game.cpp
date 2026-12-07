@@ -1845,6 +1845,31 @@ bool Game::ShouldRenderAndCollideStructure(const world::GeneratedPlanet &planet,
     {
         return false;
     }
+    // Keep procedural AncientRuins structures/props permanently clear of all 3 N-0 Outskirts story sectors
+    // (Old Waterway, Cutoff Substation, Outer Control / Gate Threshold) from minute 0 while N-0 is intact.
+    if (structure.regionId == "n0_outskirts" && !story::StoryArc::Get().HasActiveLossZone() &&
+        !(structure.form == world::ContentForm::Scenery &&
+          structure.variant == unsigned(models::SceneryType::LandingPad)))
+    {
+        auto &arc = story::StoryArc::Get();
+        const struct SectorBox
+        {
+            story::OperationZone zone;
+            float w, h;
+        } kN0Sectors[3] = {{story::OperationZone::Waterway, 52.f, 44.f},
+                           {story::OperationZone::CutoffFacility, 50.f, 42.f},
+                           {story::OperationZone::OuterControl, 40.f, 32.f}};
+        for (const auto &sb : kN0Sectors)
+        {
+            if (auto zp = arc.SurfaceLocalFrom(structure.frame.origin, sb.zone))
+            {
+                if (zp->x >= -4.f && zp->x <= sb.w + 4.f && zp->y >= -4.f && zp->y <= sb.h + 4.f)
+                {
+                    return false;
+                }
+            }
+        }
+    }
     // Keep natural & decorative props (wild boulders, rocks, reeds, flora, crystals, salvage) from ever
     // overlapping active quest/encounter NPCs, community sensors, or outdoor StoryArc operation zones!
     const bool isNaturalOrProp =
@@ -2181,7 +2206,7 @@ bool WeaponWheel::Open()
     wheel.visible = true;
     wheel.qHeld = true;
     // Keep room to point in every direction, even when Q is pressed at a window edge.
-    wheel.origin = {Game::Clamp(w.cursorPosition.x, 96, kCanvasWidth - 96),
+    wheel.origin = {Game::Clamp(w.cursorPosition.x, 96, WorldCamera::LogicalWidth() - 96),
                     Game::Clamp(w.cursorPosition.y, 96, kCanvasHeight - 96)};
     wheel.offset = {};
     wheel.hovered = game::GameLevels::Mine().GetState().loadout.Selected();
@@ -2288,17 +2313,17 @@ void Game::KeyDown(unsigned char key, int, int)
     {
         return;
     }
+    if (FieldMinigame::Active())
+    {
+        FieldMinigame::HandleKey(key);
+        return;
+    }
     if (Hud::HandleKey(key))
     {
         if (key == 'e')
         {
             state.interactionHeld = true;
         }
-        return;
-    }
-    if (FieldMinigame::Active())
-    {
-        FieldMinigame::HandleKey(key);
         return;
     }
     if (key == 27 || key == 'q') // Escape or Q immediately exits open overlay screens
@@ -2436,6 +2461,10 @@ void Game::KeyDown(unsigned char key, int, int)
         }
         else if (key == 'f' && !repeated && !state.mapVisible && !state.IsInsideAny())
         {
+            if (story::StoryArc::Get().IsOutdoorSurfaceActive())
+            {
+                story::StoryArc::Get().TriggerSurfaceScanner();
+            }
             encounters::WorldEncounters::Get().TriggerScannerPing();
         }
         return;
@@ -3309,16 +3338,18 @@ bool Game::GroundVehicleBlocked(Vector2 position, float yaw, bool includePeople)
         {
             const Vector2 probe{position.x + c * front - s * side, position.y + s * front + c * side};
             auto point = surface->PointAt(probe.x * 2, probe.y * 2);
-            const auto contact = surface->ContactAt(probe.x * 2, probe.y * 2);
+            point.altitudeMeters =
+                state.car.position ? state.car.position->altitudeMeters : surface->Pose().origin.altitudeMeters;
+            const auto contact = surface->Stream().Contact(point);
             point.altitudeMeters = contact.heightMeters;
             if (!contact.land || contact.slope > .58 || state.aircraft.Contains(*surface, point, .32) ||
                 (!state.car.mounted && surfaceBike &&
                  world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, point, *surfaceBike) < .65) ||
                 surface->Blocked(probe.x * 2, probe.y * 2, false) ||
-                (surfaceCities && surfaceCities->Occupied(state, *surface, probe, -1, includePeople)) ||
+                game::GameLevels::Chapter().Surface().Blocked(probe, !includePeople) ||
+                (surfaceCities && surfaceCities->OccupiedAt(state, *surface, point, -1, includePeople)) ||
                 (surfaceTraffic && surfaceTraffic->Blocked(point, .16)) ||
-                (includePeople && (!SurfaceLandingClear(point, -1, true) ||
-                                   game::GameLevels::Chapter().Surface().Blocked(probe, false))))
+                (includePeople && !SurfaceLandingClear(point, -1, true)))
             {
                 return true;
             }
@@ -3622,7 +3653,8 @@ void Game::InteractGroundVehicle()
     const bool nearOwnedCar =
         car.position && car.health > 0 &&
         world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, surface->Pose().origin,
-                                         *car.position) < 4.6;
+                                         *car.position) < 4.6 &&
+        std::abs(car.position->altitudeMeters - surface->Pose().origin.altitudeMeters) < 1.3;
     bool commandeered = false;
     bool commandeeredOccupied = false;
     std::uint64_t commandeeredActorId = 0;
@@ -3634,11 +3666,28 @@ void Game::InteractGroundVehicle()
         if (surfaceTraffic->CommandeerNearest(surface->Pose().origin, 4.8, pos, heading, hp,
                                               commandeeredOccupied, &commandeeredActorId))
         {
-            car = {};
-            car.position = pos;
-            car.heading = heading;
-            car.health = hp;
-            commandeered = true;
+            // Verify line-of-sight/approach before hijacking so players cannot commandeer cars through walls.
+            const auto carLoc = surface->Local(pos);
+            const Vector2 cPos{float(carLoc.x / 2), float(carLoc.y / 2)};
+            bool wallBlocked = false;
+            for (float frac : {.3f, .6f})
+            {
+                const Vector2 p{state.playerPosition.x + (cPos.x - state.playerPosition.x) * frac,
+                                state.playerPosition.y + (cPos.y - state.playerPosition.y) * frac};
+                if (surface->Blocked(p.x * 2, p.y * 2, false))
+                {
+                    wallBlocked = true;
+                    break;
+                }
+            }
+            if (!wallBlocked)
+            {
+                car = {};
+                car.position = pos;
+                car.heading = heading;
+                car.health = hp;
+                commandeered = true;
+            }
         }
     }
     if (!car.position || car.health <= 0)
@@ -3647,7 +3696,7 @@ void Game::InteractGroundVehicle()
     }
     const auto local = surface->Local(*car.position);
     const Vector2 center{float(local.x / 2), float(local.y / 2)};
-    const float yaw = car.Yaw(surface->Origin());
+    float yaw = car.Yaw(surface->Origin());
     const auto approach = [&](float fraction) {
         const Vector2 p{state.playerPosition.x + (center.x - state.playerPosition.x) * fraction,
                         state.playerPosition.y + (center.y - state.playerPosition.y) * fraction};
@@ -3665,9 +3714,12 @@ void Game::InteractGroundVehicle()
     {
         if (!surface->RestorePose(world::SurfaceGeometry::Frame(*car.position), surface->Origin(), false))
         {
-            surface->Relocate(*car.position, .32, 3.0);
-            car.position = surface->Pose().origin;
+            if (surface->Relocate(*car.position, .32, 3.0))
+            {
+                car.position = surface->Pose().origin;
+            }
         }
+        yaw = car.Yaw(surface->Origin());
         if (commandeeredOccupied)
         {
             PlanetSecurity::Report(Offense::Assault, *car.position);
@@ -4205,7 +4257,8 @@ void Game::UpdateSurface(float dt)
         auto desired = state.playerPosition;
         if (!state.aircraft.mounted)
         {
-            surface->Move((desired.x - before.x) * 2, (desired.y - before.y) * 2, state.isBikeMounted);
+            surface->Move((desired.x - before.x) * 2, (desired.y - before.y) * 2, state.isBikeMounted,
+                          state.car.mounted ? 1.05 : -1.);
         }
         auto position = surface->Local(surface->Pose().origin);
         if (state.Mounted() && !state.aircraft.mounted)
@@ -4215,7 +4268,8 @@ void Game::UpdateSurface(float dt)
                                                                  previousVehicleYaw, std::fabs(speed));
             if (std::hypot(contact.x * 2 - position.x, contact.y * 2 - position.y) > .0001)
             {
-                surface->Move(contact.x * 2 - position.x, contact.y * 2 - position.y, state.isBikeMounted);
+                surface->Move(contact.x * 2 - position.x, contact.y * 2 - position.y, state.isBikeMounted,
+                              state.car.mounted ? 1.05 : -1.);
                 position = surface->Local(surface->Pose().origin);
                 if (state.isBikeMounted)
                 {
@@ -4314,9 +4368,9 @@ void Game::UpdateSurface(float dt)
             state.bikePosition = {float(bike.x / 2), float(bike.y / 2)};
             if (!state.isBikeMounted)
             {
-                auto ground = surface->ContactAt(bike.x, bike.y);
+                auto ground = surface->Stream().Contact(*surfaceBike);
                 surfaceBike->altitudeMeters =
-                    (std::max)(world::PlanetTerrain::SeaLevelMeters, ground.heightMeters);
+                    ground.land ? ground.heightMeters : (std::max)(world::PlanetTerrain::SeaLevelMeters, ground.heightMeters);
                 bike = surface->Local(*surfaceBike);
             }
             state.bikeElevation = float(bike.z / 2);
@@ -4339,7 +4393,7 @@ void Game::UpdateSurface(float dt)
                          dy = state.playerPosition.y * 2 - current.y;
             if (!state.aircraft.mounted && std::hypot(dx, dy) > .0001)
             {
-                surface->Move(dx, dy, state.isBikeMounted);
+                surface->Move(dx, dy, state.isBikeMounted, state.car.mounted ? 1.05 : -1.);
                 profiling::Count(profiling::Counter::CityContactCorrections);
             }
             const auto corrected = surface->Local(surface->Pose().origin);
@@ -4389,28 +4443,30 @@ void Game::UpdateSurface(float dt)
         // (depth >= 1.65 m below surrounding terrain), smoothly zoom in to fit the underground corridor
         // and open the overhead cutaway view; restore the previous zoom cleanly upon exiting.
         {
-            bool inUnderpass = false;
+            bool inUnderpassZoom = false;
+            float targetBlend = 0.f;
             if (!state.aircraft.mounted && !state.IsInsideAny())
             {
                 if (const auto snap = surface->Stream().Snapshot(); snap && snap->planet)
                 {
                     const double groundAlt = snap->planet->terrain.Sample(surface->Pose().origin).elevationMeters;
-                    inUnderpass = (groundAlt - surface->Pose().origin.altitudeMeters) >= 1.65;
+                    const double depth = groundAlt - surface->Pose().origin.altitudeMeters;
+                    inUnderpassZoom = depth >= 1.65;
+                    targetBlend = Clamp(float((depth - .35) / 1.85), 0.f, 1.f);
                 }
             }
-            const float targetBlend = inUnderpass ? 1.f : 0.f;
             state.underpassBlend += (targetBlend - state.underpassBlend) * (1.f - std::exp(-7.5f * dt));
             if (std::fabs(targetBlend - state.underpassBlend) < .002f)
             {
                 state.underpassBlend = targetBlend;
             }
-            if (inUnderpass && !state.underpassZoomActive && !Dialogue::Active())
+            if (inUnderpassZoom && !state.underpassZoomActive && !Dialogue::Active())
             {
                 state.preUnderpassZoom = WorldCamera::targetZoom;
                 state.underpassZoomActive = true;
                 WorldCamera::SetZoom((std::max)(WorldCamera::targetZoom, 1.85f));
             }
-            else if (!inUnderpass && state.underpassZoomActive)
+            else if (!inUnderpassZoom && state.underpassZoomActive)
             {
                 if (!Dialogue::Active())
                 {
@@ -5244,7 +5300,11 @@ bool Game::IsPositionBlocked(Vector2 position)
         }
         auto point = surface->PointAt(position.x * 2, position.y * 2);
         point.altitudeMeters = surface->Pose().origin.altitudeMeters;
-        point.altitudeMeters = surface->Stream().Contact(point).heightMeters;
+        const auto contact = surface->Stream().Contact(point);
+        if (std::abs(contact.heightMeters - point.altitudeMeters) <= 1.25)
+        {
+            point.altitudeMeters = contact.heightMeters;
+        }
         if (state.car.position && !state.car.mounted &&
             world::SurfaceGeometry::Distance(surface->Planet().radiusMeters, *state.car.position,
                                              surface->Pose().origin) < 25)
@@ -5254,19 +5314,21 @@ bool Game::IsPositionBlocked(Vector2 position)
                 return true;
             }
         }
-        const double clearance = state.isBikeMounted ? .5 : .32;
-        if (story::StoryArc::Get().SurfaceBlocked(position, state.isBikeMounted))
+        const bool vehicleMounted = state.isBikeMounted || state.car.mounted;
+        const double clearance = state.car.mounted ? 1.05 : (state.isBikeMounted ? .5 : .32);
+        if (story::StoryArc::Get().SurfaceBlocked(position, vehicleMounted))
         {
             return true;
         }
-        return surface->Blocked(position.x * 2, position.y * 2, state.isBikeMounted) ||
-               game::GameLevels::Chapter().Surface().Blocked(position, state.isBikeMounted) ||
+        return surface->Blocked(position.x * 2, position.y * 2, state.isBikeMounted,
+                                state.car.mounted ? 1.05 : -1.) ||
+               game::GameLevels::Chapter().Surface().Blocked(position, vehicleMounted) ||
                (surfaceCities &&
-                surfaceCities->OccupiedAt(state, *surface, point, -1, !state.isBikeMounted)) ||
-               (!state.isBikeMounted && surfaceParty && surfaceParty->Blocked(point, clearance)) ||
-               (!state.isBikeMounted && PlanetSecurity::OfficerBlocked(point, .32)) ||
+                surfaceCities->OccupiedAt(state, *surface, point, -1, !vehicleMounted)) ||
+               (!vehicleMounted && surfaceParty && surfaceParty->Blocked(point, clearance)) ||
+               (!vehicleMounted && PlanetSecurity::OfficerBlocked(point, .32)) ||
                (surfaceTraffic && surfaceTraffic->Blocked(point, clearance)) ||
-               (surfaceCommunity && surfaceCommunity->Blocked(point, clearance, !state.isBikeMounted));
+               (surfaceCommunity && surfaceCommunity->Blocked(point, clearance, !vehicleMounted));
     }
     if (game::GameLevels::Chapter().IsActive())
     {
@@ -5882,16 +5944,36 @@ void Game::InteractWithNearbyTarget()
         }
         else if (st.haloEvacuationComplete && !st.gateEntryReached)
         {
-            arc.EnterZone(story::OperationZone::OuterControl);
+            if (st.outerControlChecked)
+            {
+                arc.State().gateEntryReached = true;
+                arc.EnterZone(story::OperationZone::GateInterior);
+            }
+            else
+            {
+                arc.EnterZone(story::OperationZone::OuterControl, false);
+                ShowNotice("동쪽 N-0 외부 제어소에서 안전 거점 점검을 마친 뒤 관문 N-0 내부로 진입할 수 있습니다.");
+            }
+        }
+        else if (st.cutoffEchoTriggered && !st.haloEvacuationComplete)
+        {
+            ShowNotice("헤일로 07구역 대피가 진행 중입니다! 헤일로 07로 복귀해 주민 대피를 완료하세요.");
+            if (surface && surface->Ready())
+            {
+                state.planetDestination = surface->Stream().Snapshot()->planet->Region("halo_07").access.position;
+                ActivityJournal::TriggerGuidance();
+            }
         }
         else if (st.chapter2Reported && !st.cutoffEchoTriggered)
         {
             arc.State().chapter3Committed = true;
-            arc.EnterZone(story::OperationZone::CutoffFacility);
+            arc.EnterZone(story::OperationZone::CutoffFacility, false);
+            ShowNotice("N-0 북부 차단 변전소 작전이 활성화되었습니다. 북쪽 차단 설비로 이동하세요!");
         }
         else
         {
-            arc.EnterZone(story::OperationZone::Waterway);
+            arc.EnterZone(story::OperationZone::Waterway, false);
+            ShowNotice("N-0 외곽 옛 수로 조사를 진행하세요.");
         }
         return;
     }
@@ -7173,6 +7255,11 @@ bool Game::ResidenceRepairVehicles()
         state.aircraft.wreckSeconds = 0;
         state.aircraft.Stop();
         state.aircraft.grounded = true;
+        if (state.aircraft.position && surface && surface->Ready())
+        {
+            const auto contact = surface->Stream().Contact(*state.aircraft.position);
+            state.aircraft.position->altitudeMeters = contact.heightMeters;
+        }
     }
     ShowNotice("작업대 / 등록된 차량·비행체 내구도를 100%로 원격 복구했습니다.");
     return true;
@@ -7203,12 +7290,23 @@ bool Game::ResidenceRecallVehicles()
         }
         if (state.car.position && state.car.health > 0)
         {
-            if (auto pad = surfaceCities->Point(*surface, 0, {kHomeDoor.x + 3.5f, kHomeDoor.y - 3.f}))
+            // Place recalled car clearly separated from the JetBike bay (kJetBikePosition is at kHomeDoor + {-3.5, -2.5}).
+            const Vector2 carOffsets[] = {{kHomeDoor.x + 6.0f, kHomeDoor.y - 3.f},
+                                          {kHomeDoor.x + 3.5f, kHomeDoor.y - 6.f},
+                                          {kHomeDoor.x + 3.5f, kHomeDoor.y - 3.f}};
+            for (const auto &off : carOffsets)
             {
-                state.car.position = *pad;
-                state.car.SetYaw(0.f, world::SurfaceGeometry::Frame(*pad));
-                state.car.velocity = {};
-                state.car.speed = 0;
+                if (auto pad = surfaceCities->Point(*surface, 0, off))
+                {
+                    if (surface->LandingClear(*pad, 1.05) || &off == &carOffsets[2])
+                    {
+                        state.car.position = *pad;
+                        state.car.SetYaw(0.f, world::SurfaceGeometry::Frame(*pad));
+                        state.car.velocity = {};
+                        state.car.speed = 0;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -7444,7 +7542,7 @@ UrbanFacilityKind Game::EnterableUrbanFacility(const world::SurfaceStructure &st
         return UrbanFacilityKind::None;
     }
     if (story::StoryArc::Get().PointInLossZone(*planet, structure.frame.origin,
-                                               std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .35))
+                                               std::hypot(structure.sizeMeters.x, structure.sizeMeters.y) * .42))
     {
         return UrbanFacilityKind::None;
     }
@@ -7565,6 +7663,10 @@ bool Game::EnterFacilityInterior(const ActiveFacilityInterior &entry)
     state.facilityInterior = entry;
     state.isInsideHome = false;
     state.isInObservatory = false;
+    state.mouseAiming = state.mouseFiring = false;
+    WeaponWheel::Close();
+    CivicCombat::ClearProjectiles();
+    std::fill(std::begin(state.pressedKeys), std::end(state.pressedKeys), false);
     state.StopMotion();
     state.playerPosition = {2.05f, 1.55f};
     state.cameraPosition = {0, 0};
@@ -7583,13 +7685,21 @@ bool Game::ExitFacilityInterior()
     const float exitYaw = state.facilityInterior.returnYaw;
     const std::string label = state.facilityInterior.label;
     state.facilityInterior.Clear();
+    state.mouseAiming = state.mouseFiring = false;
+    std::fill(std::begin(state.pressedKeys), std::end(state.pressedKeys), false);
+    CivicCombat::ClearProjectiles();
     state.StopMotion();
     if (surface && surface->Ready())
     {
-        surface->Relocate(exitPoint, .32, 0);
+        surface->Relocate(exitPoint, .32, 4.0);
         const auto local = surface->Local(surface->Pose().origin);
         state.playerPosition = {float(local.x / 2), float(local.y / 2)};
         state.cameraPosition = state.playerPosition;
+        state.surfaceCameraHeight = float(local.z / 2);
+        if (surfaceParty)
+        {
+            surfaceParty->Arrive({surfaceParty->Joined(CompanionId::Ria), surfaceParty->Joined(CompanionId::Kain)});
+        }
     }
     state.facingYaw = exitYaw;
     ShowNotice(label + "에서 거리로 나왔습니다.");
@@ -7726,11 +7836,21 @@ bool Game::InteractFacilityStation(InteractionTarget target)
             {
                 state.car.health = GroundVehicle::MaxHealth;
                 state.car.wreckSeconds = 0;
+                state.car.speed = 0;
+                state.car.velocity = {};
             }
             if (state.aircraft.position)
             {
                 state.aircraft.health = PlayerAircraft::MaxHealth;
                 state.aircraft.wreckSeconds = 0;
+                state.aircraft.Stop();
+                state.aircraft.grounded = true;
+                if (surface && surface->Ready())
+                {
+                    state.aircraft.position->altitudeMeters =
+                        (std::max)(world::PlanetTerrain::SeaLevelMeters,
+                                   surface->Stream().Contact(*state.aircraft.position).heightMeters);
+                }
             }
             ShowNotice("정비소 · 공방 / 차량 및 비행체 정비를 완료했습니다.");
             return true;
@@ -7768,6 +7888,11 @@ bool Game::InteractFacilityStation(InteractionTarget target)
                 player.credits -= fine;
                 law.wanted = 0;
                 law.heat = 0;
+                law.officers.clear();
+                PlanetSecurity::State().officers.clear();
+                law.responseStarted = false;
+                law.identified = false;
+                law.sinceCrime = 1000.f;
                 ShowNotice("행정 · 치안 창구 / 벌금 " + std::to_string(fine) +
                            " Cr 납부 · 수배가 해제되었습니다.");
                 return true;

@@ -393,11 +393,11 @@ void DrawGeometry(const Geometry &geometry, GLuint buffer, const Transform &tran
                     glUniform1i(queueHasTexLoc, hasTex);
                     activeHasTex = hasTex;
                 }
-                if (st.texture != activeTexture)
-                {
-                    glBindTexture(GL_TEXTURE_2D, st.texture);
-                    activeTexture = st.texture;
-                }
+            }
+            if (st.texture != activeTexture)
+            {
+                glBindTexture(GL_TEXTURE_2D, st.texture);
+                activeTexture = st.texture;
             }
             glDrawArrays(GL_TRIANGLES, GLint(baseVertex + range.first), GLsizei(range.count));
             profiling::Count(profiling::Counter::DrawCalls);

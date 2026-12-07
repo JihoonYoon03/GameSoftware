@@ -23,7 +23,7 @@ class UiAtlasCatalog
 struct PbrTextureBudget
 {
     size_t residentBytes = 0;
-    size_t budgetBytes = 128u * 1024u * 1024u;
+    size_t budgetBytes = 256u * 1024u * 1024u;
     unsigned int pilotLayers = 0;
     unsigned int detailLayers = 0;
     bool immutableStorage = false;

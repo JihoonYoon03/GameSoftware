@@ -575,7 +575,7 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
     auto &renderer = GameRenderer::Get().Backend();
     const auto &budget = renderer.GetPbrTextureBudget();
     assert(budget.pilotLayers == 5);
-    assert(budget.detailLayers == 9);
+    assert(budget.detailLayers == 14);
     assert(ResourceAssets::MaterialTextures().layers > 0);
     assert(budget.immutableStorage);
     assert(budget.residentBytes > 0 && budget.residentBytes <= budget.budgetBytes);
@@ -1972,6 +1972,21 @@ void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
 }
 void CaptureStage3Visuals(const std::filesystem::path &output)
 {
+    auto &renderer = GameRenderer::Get().Backend();
+    auto verifyTexture = [](unsigned int texture, GLint expectedSize) {
+        assert(texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        GLint width = 0, height = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        assert(width == expectedSize && height == expectedSize);
+    };
+    verifyTexture(renderer.CloudCumulusTexture(), 1024);
+    verifyTexture(renderer.CloudWispsTexture(), 512);
+    verifyTexture(renderer.WaterwayRipplesTexture(), 512);
+    verifyTexture(renderer.LossZoneDistortionTexture(), 512);
+    assert(renderer.HasEncounterEffects());
     using G = world::SurfaceGeometry;
     auto &g = Game::Get();
     auto waitReady = [&]() {
@@ -2056,8 +2071,15 @@ void CaptureStage3Visuals(const std::filesystem::path &output)
         const double ry = len > 1e-6 ? loc.x / len : 1.;
         const auto standPt = G::FromLocal(f, {loc.x * frac + rx * sideOffset, loc.y * frac + ry * sideOffset, 0.}, radius);
         const auto lookPt = G::FromLocal(f, {loc.x * frac, loc.y * frac, 0.}, radius);
-        assert(g.RelocateSurfaceSurvey(standPt));
+        std::cout << "[stage3] snapAtStreet " << name << " relocating..." << std::endl;
+        if (!g.RelocateSurfaceSurvey(standPt))
+        {
+            std::cerr << "[stage3] RelocateSurfaceSurvey FAILED for " << name << std::endl;
+            assert(false);
+        }
+        std::cout << "[stage3] snapAtStreet " << name << " waiting detailed..." << std::endl;
         waitDetailed(lookPt);
+        std::cout << "[stage3] snapAtStreet " << name << " drawing..." << std::endl;
         const auto delta = g.Surface()->Local(lookPt);
         auto &w = g.GetState();
         w.cameraPosition = {float(delta.x * .5), float(delta.y * .5)};
@@ -2067,6 +2089,7 @@ void CaptureStage3Visuals(const std::filesystem::path &output)
         GameRenderer::Get().Backend().EndScene(2.5f);
         assert(glGetError() == GL_NO_ERROR);
         Save(output / name);
+        std::cout << "[stage3] saved " << name << std::endl;
     };
     if (elevatedRampSt)
     {
@@ -3513,6 +3536,9 @@ void BenchmarkQuality(const std::filesystem::path &output)
 } // namespace
 int main(int argc, char **argv)
 {
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    _set_error_mode(_OUT_TO_STDERR);
     useGlfwContext = argc > 2 && std::string(argv[argc - 1]) == "--glfw";
     if (argc > 2 && std::string(argv[1]) == "--encounter-delivery")
     {
@@ -3551,14 +3577,23 @@ int main(int argc, char **argv)
     }
     if (argc > 2 && std::string(argv[1]) == "--stage3-render")
     {
-        OffscreenContext context;
-        GameRenderer::Get().Initialize();
-        const std::filesystem::path output = argv[2];
-        std::filesystem::create_directories(output);
-        CaptureStage3Visuals(output);
-        GameRenderer::Get().Shutdown();
-        std::cout << "Stage 3 visual captures completed.\n";
-        return 0;
+        try
+        {
+            OffscreenContext context;
+            GameRenderer::Get().Initialize();
+            const std::filesystem::path output = argv[2];
+            std::filesystem::create_directories(output);
+            std::cout << "[stage3] starting CaptureStage3Visuals..." << std::endl;
+            CaptureStage3Visuals(output);
+            GameRenderer::Get().Shutdown();
+            std::cout << "Stage 3 visual captures completed.\n";
+            return 0;
+        }
+        catch (const std::exception &e)
+        {
+            std::cerr << "[stage3] exception: " << e.what() << std::endl;
+            return 2;
+        }
     }
     if (argc > 2 && std::string(argv[1]) == "--surface-signals")
     {

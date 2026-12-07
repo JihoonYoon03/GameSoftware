@@ -95,7 +95,9 @@ enum class SurfaceEffect
     Water,
     Flame,
     Pulse,
-    JetExhaust
+    JetExhaust,
+    WaterwayCurrent,
+    LossZoneShear
 };
 // Row-major order of the delivered encounter atlas.
 enum class EncounterEffect
@@ -125,6 +127,7 @@ class Renderer
     void DrawMaterial(const RenderPoint (&vertices)[4], SurfaceMaterial material);
     void DrawGlow(float x, float y, float size);
     void DrawEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect, float seconds);
+    bool DrawWorldSurfaceEffect(const RenderPoint (&vertices)[4], SurfaceEffect effect, float seconds);
     void DrawEncounterEffect(std::array<RenderPoint, 4> vertices, EncounterEffect effect,
                              std::array<float, 4> tint);
     bool HasEncounterEffects() const;
@@ -181,6 +184,7 @@ class Renderer
     int m_msaaSamples = 0;
     unsigned int m_postProgram = 0;
     unsigned int m_effectProgram = 0;
+    bool m_authoredSurfaceEffects = false;
     std::unique_ptr<RenderAssets> m_assets;
 };
 

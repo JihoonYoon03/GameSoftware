@@ -263,10 +263,11 @@ void Drawing::DrawEffectRectangle(Vector2 topLeft, float width, float height, Su
 void Drawing::DrawBackdrop()
 {
     auto &world = Game::Get().GetState();
-    DrawRectangle(0, 0, (float)kCanvasWidth, (float)kCanvasHeight, ColorRGBA(.025f, .045f, .085f));
+    const float canvasW = WorldCamera::LogicalWidth();
+    DrawRectangle(0, 0, canvasW, (float)kCanvasHeight, ColorRGBA(.025f, .045f, .085f));
     auto &backend = GameRenderer::Get().Backend();
     backend.DrawBackdropLayer("stars");
-    float gateX = kCanvasWidth * .76f, gateY = kCanvasHeight * .27f;
+    float gateX = canvasW * .76f, gateY = kCanvasHeight * .27f;
     backend.DrawBackdropLayer("gate_rings");
     for (int i = 0; i < 12; i++)
     {
@@ -285,8 +286,8 @@ void Drawing::DrawBackdrop()
     backend.DrawBackdropLayer("rail");
     for (int i = 0; i < 4; i++)
     {
-        float x = std::fmod(world.animationTimeSeconds * 115 + i * 360.f, kCanvasWidth + 300.f) - 150,
-              y = railY - x * 55 / kCanvasWidth - 12;
+        float x = std::fmod(world.animationTimeSeconds * 115 + i * 360.f, canvasW + 300.f) - 150,
+              y = railY - x * 55 / canvasW - 12;
         models::Palette palette;
         palette.body = {.38f + i * .09f, .54f, .7f - i * .08f, 1};
         palette.emission =
@@ -896,15 +897,26 @@ void Drawing::DrawVehicle(Vector2 center, float scale, models::VehicleType type,
 namespace
 {
 models::Palette OcclusionPalette(const models::Model &model, Vector2 position, float elevation, float yaw,
-                                 float roll, models::Palette palette)
+                                 float roll, models::Palette palette, float scale = 1.f)
 {
     if (!model.resourceId)
     {
         return palette;
     }
     const auto &world = Game::Get().GetState();
-    auto player = Drawing::WorldToScreen(world.playerPosition.x, world.playerPosition.y,
-                                         models::WorldScale::aimHeightPixels * .65f);
+    const float isoY = WorldCamera::IsoYScale();
+    const float isoZ = (std::max)(1.f, WorldCamera::IsoZScale());
+    const float depthZScale = 72.f * isoY / isoZ;
+    float playerZ = 0.f;
+    if (world.surfaceExploration)
+    {
+        if (const auto *s = Game::Get().Surface())
+        {
+            playerZ = float(s->Local(s->Pose().origin).z * .5);
+        }
+    }
+    const float playerAimZ = playerZ + models::WorldScale::aimHeightPixels * .65f / 44.f;
+    auto player = Drawing::WorldToScreen(world.playerPosition.x, world.playerPosition.y, playerAimZ * isoZ);
     auto anchor = Drawing::WorldToScreen(position.x, position.y);
     const auto &mesh = models::ResourceAssets::Get(model.resourceId);
     models::Transform3D transform;
@@ -914,21 +926,23 @@ models::Palette OcclusionPalette(const models::Model &model, Vector2 position, f
     float minX = 1.e9f, minY = 1.e9f, maxX = -1.e9f, maxY = -1.e9f, front = -1.e9f;
     for (int corner = 0; corner < 8; ++corner)
     {
-        auto p = transform.Apply({corner & 1 ? mesh.maximum.x : mesh.minimum.x,
-                                  corner & 2 ? mesh.maximum.y : mesh.minimum.y,
-                                  corner & 4 ? mesh.maximum.z : mesh.minimum.z});
-        float x = anchor.x + (p.x - p.y) * 36;
-        float y = anchor.y + (p.x + p.y) * WorldCamera::IsoYScale() - p.z * WorldCamera::IsoZScale();
+        auto p = transform.Apply({(corner & 1 ? mesh.maximum.x : mesh.minimum.x) * scale,
+                                  (corner & 2 ? mesh.maximum.y : mesh.minimum.y) * scale,
+                                  (corner & 4 ? mesh.maximum.z : mesh.minimum.z) * scale});
+        float x = anchor.x + (p.x - p.y) * 36.f;
+        float y = anchor.y + (p.x + p.y) * isoY - p.z * isoZ;
         minX = (std::min)(minX, x);
         maxX = (std::max)(maxX, x);
         minY = (std::min)(minY, y);
         maxY = (std::max)(maxY, y);
-        front = (std::max)(front, (position.x + position.y + p.x + p.y) * 36 + p.z * (1296.f / 44));
+        front = (std::max)(front, (position.x + position.y + p.x + p.y) * 36.f + p.z * depthZScale);
     }
-    float playerDepth = (world.playerPosition.x + world.playerPosition.y) * 36 +
-                        models::WorldScale::aimHeightPixels * .65f * (1296.f / 1936);
-    if (front > playerDepth && player.x >= minX - 10 && player.x <= maxX + 10 && player.y >= minY - 8 &&
-        player.y <= maxY + 8)
+    float playerDepth = (world.playerPosition.x + world.playerPosition.y) * 36.f + playerAimZ * depthZScale;
+    const bool overheadZ = elevation > playerZ + .75f;
+    const float padX = overheadZ ? 24.f : 10.f;
+    const float padY = overheadZ ? 22.f : 8.f;
+    if ((front > playerDepth || overheadZ) && player.x >= minX - padX && player.x <= maxX + padX &&
+        player.y >= minY - padY && player.y <= maxY + padY)
     {
         palette.body[3] *= .28f;
         palette.accent[3] *= .28f;
@@ -942,20 +956,24 @@ void Drawing::DrawWorldVehicle(Vector2 position, float altitude, float scale, mo
                                bool playerDriven, float damage)
 {
     const auto &vehicle = models::ModelLibrary::Get().vehicles.at(size_t(type));
+    const float isoY = WorldCamera::IsoYScale();
+    const float isoZ = (std::max)(1.f, WorldCamera::IsoZScale());
+    const float elevUnits = altitude / isoZ;
+    const float depthZ = elevUnits * (72.f * isoY / isoZ);
     auto screen = WorldToScreen(position.x, position.y, altitude);
     models::Transform3D rotation;
     rotation.yaw = yaw;
     auto pose = models::ModelRig::Pose(Game::Get().GetState().animationTimeSeconds * 10, throttle > .2f);
     auto visiblePalette = playerDriven || type == models::VehicleType::JetBike
                               ? palette
-                              : OcclusionPalette(vehicle.body, position, altitude / 44, yaw, 0, palette);
+                              : OcclusionPalette(vehicle.body, position, elevUnits, yaw, 0, palette, scale);
     if (!wreck)
     {
         VehicleEffects(vehicle.exhausts, vehicle.headlights, screen, scale, rotation, visiblePalette,
-                       throttle, (position.x + position.y) * 36 + altitude * (1296.f / 1936));
+                       throttle, (position.x + position.y) * 36.f + depthZ);
     }
     DrawModel3D(vehicle.body, screen, {scale, scale, scale}, rotation,
-                (position.x + position.y) * 36 + altitude * (1296.f / 1936), visiblePalette, &pose, 0,
+                (position.x + position.y) * 36.f + depthZ, visiblePalette, &pose, 0,
                 wreck ? 1.f : damage);
 }
 void Drawing::DrawProp(const models::Model &model, Vector2 position, models::Point scale,
@@ -1022,18 +1040,21 @@ void Drawing::DrawWorldBike(Vector2 position, float yaw, float throttle, bool mo
     const auto &vehicle = models::ModelLibrary::Get().vehicles[size_t(models::VehicleType::JetBike)];
     const auto &world = Game::Get().GetState();
     auto screen = WorldToScreen(position.x, position.y, altitude);
-    float depth = (position.x + position.y) * 36 + altitude * (1296.f / (44.f * (std::max)(1.f, isoZ)));
+    const float isoY = WorldCamera::IsoYScale();
+    float depth = (position.x + position.y) * 36.f + (altitude / (std::max)(1.f, isoZ)) * (72.f * isoY / (std::max)(1.f, isoZ));
     constexpr float bodyScale = models::WorldScale::characterScale;
     models::Transform3D rotation;
     rotation.yaw = yaw;
     rotation.position = rotation.Apply({vehicle.seat.x, vehicle.seat.y, vehicle.seat.z - .17f * bodyScale});
     auto pose = models::ModelRig::Pose(0, false, false, 0, true, world.playerGender);
+    const auto outfit = Game::Get().EquippedOutfit();
     models::Palette clothing;
     clothing.body = {.55f, .68f, .72f, 1};
-    DrawModel3D(models::ModelLibrary::Character(models::CharacterType::Explorer, world.playerGender), screen,
-                {bodyScale, bodyScale, bodyScale}, rotation, depth, clothing, &pose);
+    int sharedSkinSlot = -1;
+    DrawModel3D(models::ModelLibrary::Character(outfit, world.playerGender), screen,
+                {bodyScale, bodyScale, bodyScale}, rotation, depth, clothing, &pose, 0, 0, &sharedSkinSlot);
     DrawHair(screen, {bodyScale, bodyScale, bodyScale}, rotation, depth, pose,
-             models::CharacterType::Explorer, world.playerGender, world.playerHair);
+             outfit, world.playerGender, world.playerHair, sharedSkinSlot >= 0 ? &sharedSkinSlot : nullptr);
 }
 void Drawing::DrawBuilding(Building building)
 {
@@ -1041,10 +1062,11 @@ void Drawing::DrawBuilding(Building building)
     auto center = WorldToScreen(building.x + building.width * .5f, building.y + building.depth * .5f);
     auto player = WorldToScreen(world.playerPosition.x, world.playerPosition.y);
     auto palette = building.palette;
+    const float heightPx = building.height * (WorldCamera::IsoZScale() / 44.f);
     if (building.x + building.y + building.width + building.depth >
             world.playerPosition.x + world.playerPosition.y &&
         std::fabs(center.x - player.x) < (building.width + building.depth) * 22 &&
-        player.y > center.y - building.height * 1.2f - 25 && player.y < center.y + 35)
+        player.y > center.y - heightPx * 1.2f - 25 && player.y < center.y + 8)
     {
         palette.body[3] = palette.accent[3] = palette.emission[3] = .28f;
     }

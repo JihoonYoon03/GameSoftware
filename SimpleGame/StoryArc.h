@@ -358,8 +358,8 @@ class StoryArc
     std::optional<world::SurfacePoint> SafePerimeterPoint(const world::GeneratedPlanet &plan,
                                                           const world::SurfacePoint &pt) const;
 
-    // Operation zone lifecycle
-    bool EnterZone(OperationZone zone);
+    // Operation zone lifecycle (allowOutdoorTeleport is true only for dev stage-jump & medevac recovery).
+    bool EnterZone(OperationZone zone, bool allowOutdoorTeleport = false);
     void LeaveZoneToHalo(bool preserveResume = true);
     void RebuildActiveZone();
 

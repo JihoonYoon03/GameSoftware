@@ -328,10 +328,12 @@
   <Target Name="CopyGameResourcePack" AfterTargets="Build" DependsOnTargets="PrepareGameResources">
     <ItemGroup>
       <GameResourcePack Include="$(ProjectDir)..\Resource\Runtime\game-assets.bin;$(ProjectDir)..\Resource\Runtime\manifest.json" />
-      <EncounterEffectAtlas Include="$(ProjectDir)..\Resource\Export\Textures\SharedEffects\Encounter_Opacity.png;$(ProjectDir)..\Resource\Export\Textures\SharedEffects\Encounter_Emissive.png" />
+      <SharedEffectTexture Include="$(ProjectDir)..\Resource\Export\Textures\SharedEffects\*.png" />
+      <OpenWorldTexture Include="$(ProjectDir)..\Resource\Export\Textures\OpenWorldV4\*.png" />
     </ItemGroup>
     <Copy SourceFiles="@(GameResourcePack)" DestinationFolder="$(OutDir)Resource\Runtime\" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(EncounterEffectAtlas)" DestinationFolder="$(OutDir)Resource\Export\Textures\SharedEffects\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SharedEffectTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\SharedEffects\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(OpenWorldTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\OpenWorldV4\" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyGameUiResources" AfterTargets="Build">
     <ItemGroup>

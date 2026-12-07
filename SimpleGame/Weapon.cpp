@@ -167,6 +167,12 @@ void Firearm::TopUpRounds(int amount)
     {
         return;
     }
+    if (amount >= settings.magazineSize)
+    {
+        reloadRemaining = 0.f;
+        rounds = settings.magazineSize;
+        return;
+    }
     if (reloadRemaining > 0)
     {
         reloadRemaining = (std::max)(0.f, reloadRemaining - .35f);

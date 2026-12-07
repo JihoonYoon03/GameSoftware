@@ -1,7 +1,7 @@
 {
   "Colony_MidRise_Res_A_v4": {
     "LOD0": {
-      "grating_surface_fraction": 0.001068,
+      "grating_surface_fraction": 0.00106,
       "max_grating_uv_span": 5.509
     },
     "LOD1": {
@@ -19,7 +19,7 @@
   },
   "Halo_Rowhouse": {
     "LOD0": {
-      "grating_surface_fraction": 0.001996,
+      "grating_surface_fraction": 0.00198,
       "max_grating_uv_span": 5.659
     },
     "LOD1": {

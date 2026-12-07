@@ -1802,7 +1802,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 // Open-cut U-ramps (grade <= 6.8%) into a short -5.4m box culvert under the civic crossing (0, 0).
                 if (key.x == -1)
                 {
-                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, trimHA, 0., 0., 0., -5.4);
+                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, elevA ? 0. : trimHA, 0., 0., 0., -5.4);
                 }
                 else if (key.x == 0)
                 {
@@ -1810,7 +1810,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 }
                 else
                 {
-                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, 0., trimHB, 0., -5.4, 0.);
+                    EmitRev5Street(result, p, r, a, b, 4, StreetKind::UnderpassRamp, 0., elevB ? 0. : trimHB, 0., -5.4, 0.);
                 }
             }
             else if (bottomOnRing)
@@ -3039,9 +3039,18 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             it->second = GenerateCell(p, {regionIndex, x, y}, nullptr, true);
         return it->second;
     };
-    std::map<std::pair<std::int64_t, std::int64_t>, unsigned> nodeMap;
-    auto nodeId = [&](std::int64_t gx, std::int64_t gy) {
-        auto [it, inserted] = nodeMap.emplace(std::make_pair(gx, gy), unsigned(nodeMap.size()));
+    struct TrafficNodeKey
+    {
+        std::int64_t x = 0, y = 0;
+        int tier = 0; // -1: underpass, 0: surface, +1: elevated viaduct
+        bool operator<(const TrafficNodeKey &o) const
+        {
+            return std::tie(x, y, tier) < std::tie(o.x, o.y, o.tier);
+        }
+    };
+    std::map<TrafficNodeKey, unsigned> nodeMap;
+    auto nodeId = [&](std::int64_t gx, std::int64_t gy, int tier = 0) {
+        auto [it, inserted] = nodeMap.emplace(TrafficNodeKey{gx, gy, tier}, unsigned(nodeMap.size()));
         return it->second;
     };
 
@@ -3068,14 +3077,15 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
         }
         std::vector<SurfacePoint> pts;
         std::int64_t segStartX = x0, segStartY = y0;
+        int segStartTier = 0, segEndTier = 0;
         unsigned subIdx = 0;
-        auto flush = [&](std::int64_t endX, std::int64_t endY) {
+        auto flush = [&](std::int64_t endX, std::int64_t endY, int endTier) {
             if (pts.size() >= 2)
             {
                 UrbanTrafficRoute tr;
                 tr.suffix = tag + "." + std::to_string(subIdx++);
-                tr.fromNode = nodeId(segStartX, segStartY);
-                tr.toNode = nodeId(endX, endY);
+                tr.fromNode = nodeId(segStartX, segStartY, segStartTier);
+                tr.toNode = nodeId(endX, endY, endTier);
                 tr.lanes = lanes;
                 tr.points = std::move(pts);
                 routes.push_back(std::move(tr));
@@ -3112,61 +3122,84 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             if (blockedCore || !insideFootprint || pa.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1. ||
                 pb.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1.)
             {
-                flush(cx, cy);
+                flush(cx, cy, segEndTier);
                 segStartX = nx;
                 segStartY = ny;
+                segStartTier = segEndTier = 0;
                 continue;
             }
-            // Match Rev 5 grade-separated corridors (+8.4m viaduct on x == 2, -5.4m underpass on y == 0).
+            // Match Rev 5 grade-separated corridors (+8.4m viaduct on x == 2, -5.4m underpass on y == 0)
+            // and keep their endpoints on separate 3D graph tiers so cars never jump vertically between layers.
+            double offA = 0., offB = 0.;
+            int tierA = 0, tierB = 0;
             if (r.definition.tier >= SettlementTier::Metropolis && dx == 0 && cx == 2)
             {
                 const std::int64_t minY = (std::min)(cy, ny);
                 if (minY == -1)
                 {
-                    pa.altitudeMeters += (cy == 0 ? 8.4 : 0.);
-                    pb.altitudeMeters += (ny == 0 ? 8.4 : 0.);
+                    offA = (cy == 0 ? 8.4 : 0.);
+                    offB = (ny == 0 ? 8.4 : 0.);
                 }
                 else if (minY == 0)
                 {
-                    pa.altitudeMeters += 8.4;
-                    pb.altitudeMeters += 8.4;
+                    offA = 8.4;
+                    offB = 8.4;
                 }
                 else if (minY == 1)
                 {
-                    pa.altitudeMeters += (cy == 1 ? 8.4 : 0.);
-                    pb.altitudeMeters += (ny == 1 ? 8.4 : 0.);
+                    offA = (cy == 1 ? 8.4 : 0.);
+                    offB = (ny == 1 ? 8.4 : 0.);
                 }
+                tierA = offA > 1. ? 1 : 0;
+                tierB = offB > 1. ? 1 : 0;
             }
             else if (r.definition.tier >= SettlementTier::Metropolis && dy == 0 && cy == 0)
             {
                 const std::int64_t minX = (std::min)(cx, nx);
                 if (minX == -1)
                 {
-                    pa.altitudeMeters += (cx == 0 ? -5.4 : 0.);
-                    pb.altitudeMeters += (nx == 0 ? -5.4 : 0.);
+                    offA = (cx == 0 ? -5.4 : 0.);
+                    offB = (nx == 0 ? -5.4 : 0.);
                 }
                 else if (minX == 0)
                 {
-                    pa.altitudeMeters += -5.4;
-                    pb.altitudeMeters += -5.4;
+                    offA = -5.4;
+                    offB = -5.4;
                 }
                 else if (minX == 1)
                 {
-                    pa.altitudeMeters += (cx == 1 ? -5.4 : 0.);
-                    pb.altitudeMeters += (nx == 1 ? -5.4 : 0.);
+                    offA = (cx == 1 ? -5.4 : 0.);
+                    offB = (nx == 1 ? -5.4 : 0.);
                 }
+                tierA = offA < -1. ? -1 : 0;
+                tierB = offB < -1. ? -1 : 0;
             }
-            if (pts.empty())
+            pa.altitudeMeters += offA;
+            pb.altitudeMeters += offB;
+            segStartX = cx;
+            segStartY = cy;
+            segStartTier = tierA;
+            segEndTier = tierB;
+            pts.push_back(pa);
+            // Subdivide sloped ramps with the exact S-curve (3t^2 - 2t^3) used by EmitRev5Street so
+            // traffic altitude never drifts away from the ramp deck contact layer.
+            if (std::abs(offB - offA) > 0.5)
             {
-                segStartX = cx;
-                segStartY = cy;
-                pts.push_back(pa);
+                const int subDiv = (std::max)(4, int(std::ceil(length / 12.)));
+                for (int k = 1; k < subDiv; ++k)
+                {
+                    const double t = double(k) / double(subDiv);
+                    const double sCurve = t * t * (3. - 2. * t);
+                    auto pm = At(p, r, Add(la, Mul(delta, t)));
+                    pm.altitudeMeters += offA + (offB - offA) * sCurve;
+                    pts.push_back(pm);
+                }
             }
             pts.push_back(pb);
             // Every paved block ends at a graph node, including local crossings along long arterials.
-            flush(nx, ny);
+            flush(nx, ny, tierB);
         }
-        flush(x1, y1);
+        flush(x1, y1, segEndTier);
     };
 
     // Emit all horizontal and vertical Ring Road + major arterial segments between shared arterial junctions.
@@ -3237,7 +3270,11 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
     std::vector<double> roundabouts(nodeMap.size());
     for (const auto &[coordinates, index] : nodeMap)
     {
-        const auto &cell = cellAt(coordinates.first, coordinates.second);
+        if (coordinates.tier != 0)
+        {
+            continue;
+        }
+        const auto &cell = cellAt(coordinates.x, coordinates.y);
         for (const auto &inter : cell.intersections)
             if (inter.control == IntersectionControl::Roundabout)
             {
@@ -3332,7 +3369,9 @@ void ContentCollision::BuildCellGrid(const GeneratedPlanet &p, Entry &entry) con
     for (std::size_t i = 0; i < entry.cell.structures.size(); ++i)
     {
         const auto &s = entry.cell.structures[i];
-        if (!s.solid || (structureFilter && !structureFilter(p, s)))
+        // Index all solid structures in the cell grid and evaluate dynamic structureFilter at query time
+        // so loss-zone creation, story transitions, and save/load never leave stale ghost or missing walls.
+        if (!s.solid)
         {
             continue;
         }
@@ -3601,7 +3640,7 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
             }
             if (inter.control == IntersectionControl::Roundabout && inter.islandRadiusMeters > 1.5)
             {
-                const double planterR = (std::min)(inter.islandRadiusMeters * .55, 2.2);
+                const double planterR = (std::max)(2.2, inter.islandRadiusMeters - .3);
                 const bool zOk = !heightAware ||
                                  (point.altitudeMeters >= inter.center.altitudeMeters - 1. - vertical &&
                                   point.altitudeMeters <= inter.center.altitudeMeters + 2.8 + vertical);
@@ -3690,8 +3729,12 @@ bool ContentCollision::Blocked(const GeneratedPlanet &p, const SurfacePoint &poi
                     const double t = length > .0001 ? std::clamp(-(a.x * dx + a.y * dy) / length, 0., 1.) : 0;
                     const double altitude =
                         street.points[i - 1].altitudeMeters * (1 - t) + street.points[i].altitudeMeters * t;
-                    if (std::hypot(a.x + dx * t, a.y + dy * t) < street.widthMeters / 2 + clearance &&
-                        std::abs(point.altitudeMeters - altitude) < vertical + .2)
+                    const double deckHalf = street.widthMeters * .5 + street.sidewalkMeters + clearance;
+                    const double girderDepth = kindElevated ? 1.35 : .2;
+                    const double parapetTop = kindElevated ? .85 : .2;
+                    if (std::hypot(a.x + dx * t, a.y + dy * t) < deckHalf &&
+                        point.altitudeMeters >= altitude - girderDepth - vertical &&
+                        point.altitudeMeters <= altitude + parapetTop + vertical)
                     {
                         if (!kindElevated)
                         {

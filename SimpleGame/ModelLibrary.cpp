@@ -551,6 +551,9 @@ const Model *ModelLibrary::ColonyV4(const std::string &name)
     {
         return nullptr;
     }
+    model->ground = name == "Public_AircraftPad_v4" || name == "Waterway_Footbridge_v4" ||
+                    name == "GateN0_InteriorFloor_v4" || name == "Roundabout_Modular_v4_1Lane" ||
+                    name == "Roundabout_Modular_v4_2Lane";
     const Model *ptr = model.get();
     modules.emplace(name, std::move(model));
     return ptr;

@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import sys
 import numpy as np
 
 from build_shared_effect_textures import noise
@@ -51,10 +52,12 @@ def normal(height, power, lat=None):
     return .5+.5*np.stack((nx*z,ny*z,z),axis=-1)
 
 
-def surfaces():
+def surfaces(only=None):
     samples=(np.arange(1024,dtype=np.float32)+.5)/1024
     u,v=np.meshgrid(samples,samples)
     for i,name in enumerate(FAMILIES):
+        if only is not None and name not in only:
+            continue
         rng=np.random.default_rng(589+i)
         grain=noise(rng,u,v,161,157)-.5
         patch=noise(rng,u,v,12,8)
@@ -69,9 +72,14 @@ def surfaces():
             emit=.18*(1-seams)*step(.64,.84,patch)
             metal,rough=.45,.23
         elif i==1:
-            height=-.15*seams+.027*grain+.037*patch
-            base=blend(rgb((92,92,86)),rgb((190,191,181)),.58*patch+.22*streak)
-            metal,rough=.58,.57
+            # Broad coated panels with staggered end joints and rain deposits.
+            joints=step(.961,.999,np.cos(TAU*v))
+            lap=step(.95,.999,np.cos(TAU*(u+.50*np.cos(TAU*v))))
+            seams=np.maximum(joints,.48*lap)
+            runoff=step(.51,.78,.55*streak+.45*patch)
+            height=-.046*seams+.014*grain+.017*patch
+            base=blend(rgb((109,112,109)),rgb((176,179,173)),.23+.38*patch-.27*runoff)
+            metal,rough=.24,.73
         elif i==2:
             bars=.5+.5*np.cos(TAU*(18*u+36*v))
             kerf=step(.55,.94,bars)*step(.25,.55,.5+.5*np.cos(TAU*(18*u-36*v)))
@@ -99,12 +107,32 @@ def surfaces():
             height=.086*furrow+.021*grain+.029*patch
             base=blend(rgb((43,42,38)),rgb((125,117,92)),.57*furrow+.32*patch)
             metal,rough=0,.77
-        base=np.clip(base*(1-.28*seams[...,None])+grain[...,None]*.028,0,1)
-        orm=np.stack((1-.35*seams-.15*(1-patch),rough+.12*(patch-.5),np.full_like(u,metal)),axis=-1)
+        seam_tone=.08 if i==1 else .28
+        occlusion=.13 if i==1 else .35
+        base=np.clip(base*(1-seam_tone*seams[...,None])+grain[...,None]*.028,0,1)
+        orm=np.stack((1-occlusion*seams-.15*(1-patch),rough+.12*(patch-.5),np.full_like(u,metal)),axis=-1)
         emission=emit[...,None]*rgb((99,231,218))
         for suffix,img,space in (("BaseColor",base,"sRGB"),("Normal",normal(height,26),"linear"),
                                  ("ORM",orm,"linear"),("Emissive",emission,"sRGB")):
             save(name+"_"+suffix,img,space,"2x2 atlas" if i==4 else "repeat UV")
+
+
+def roof_membrane():
+    uv = (np.arange(512,dtype=np.float32)+.5)/512
+    u,v = np.meshgrid(uv,uv)
+    rng = np.random.default_rng(5937)
+    patch = noise(rng,u,v,7,9)
+    grain = noise(rng,u,v,98,104)
+    splice = step(.974,.999,np.cos(TAU*(u+.08*np.cos(TAU*v))))
+    stain = step(.45,.79,.75*patch+.25*noise(rng,u,v,19,8))
+    base = blend(rgb((43,53,57)),rgb((94,107,107)),.23+.31*grain-.20*stain)
+    orm = np.stack((.94-.14*splice,.80+.13*patch,np.zeros_like(u)),axis=-1)
+    for suffix,pixels,color in (
+        ("BaseColor",base*(1-.095*splice[...,None]),"sRGB"),
+        ("Normal",normal(.027*splice + .013*grain,28),"linear"),
+        ("ORM",orm,"linear"),
+    ):
+        save("Colony_RoofMembrane_"+suffix,pixels,color,"repeat UV")
 
 
 def spherical_field(x,y,z,freq,seed,count):
@@ -183,12 +211,20 @@ def sky():
 
 if __name__=="__main__":
     MAPS.mkdir(parents=True,exist_ok=True)
-    surfaces()
-    for name,w,h,seed in (("Erma",4096,2048,40617),("Seira",2048,1024,3857),("Orren",2048,1024,772)):
-        planet(name,w,h,seed)
-    sky()
-    assert len(RECORDS)==33
-    manifest=dict(request="7.6.2", max_texture_bytes=100_000_000, orm="R occlusion / G roughness / B metallic",
-                  planetary_role="presentation; not the gameplay elevation or navigation grid",textures=RECORDS)
-    (ROOT/"Documentation/colony_v4_textures.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
+    destination=ROOT/"Documentation/colony_v4_textures.json"
+    if "--exteriors-only" in sys.argv:
+        manifest=json.loads(destination.read_text(encoding="utf-8"))
+        surfaces({"Colony_WeatheredCladding"})
+        roof_membrane()
+        manifest["textures"].update(RECORDS)
+    else:
+        surfaces()
+        roof_membrane()
+        for name,w,h,seed in (("Erma",4096,2048,40617),("Seira",2048,1024,3857),("Orren",2048,1024,772)):
+            planet(name,w,h,seed)
+        sky()
+        assert len(RECORDS)==36
+        manifest=dict(request="7.6.2", max_texture_bytes=100_000_000, orm="R occlusion / G roughness / B metallic",
+                      planetary_role="presentation; not the gameplay elevation or navigation grid",textures=RECORDS)
+    destination.write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     print(f"Wrote {len(RECORDS)} maps; largest {max(row['bytes'] for row in RECORDS.values())} bytes")

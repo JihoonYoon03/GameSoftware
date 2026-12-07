@@ -126,7 +126,7 @@ void TriggerExtractionStrike()
         {
             onMiss();
         }
-        if (gState.active && gState.misses >= 3)
+        if (gState.active && (gState.priorFailures + gState.misses) >= 3)
         {
             Finish(false, false, false);
         }
@@ -297,7 +297,7 @@ void FieldMinigame::Update(float deltaSeconds)
     else if (gState.kind == FieldMinigameKind::SignalTuner)
     {
         const float sync = SignalSyncRatio();
-        if (sync >= 0.90f)
+        if (sync >= 0.88f)
         {
             gState.syncHoldSeconds += deltaSeconds;
             if (gState.syncHoldSeconds >= 0.55f)

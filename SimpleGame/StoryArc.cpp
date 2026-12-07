@@ -154,8 +154,9 @@ OperationZone StoryArc::ExpectedOutdoorZone() const
     {
         return OperationZone::HaloEvacuation;
     }
-    if (state.haloEvacuationComplete && !state.allSurvivorsReceived)
+    if (state.haloEvacuationComplete)
     {
+        // Keep OuterControl active through Act 4 until sectorLossTriggered so GateCore medevac never vanishes.
         return OperationZone::OuterControl;
     }
     return OperationZone::None;
@@ -210,16 +211,24 @@ std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
     {
         return std::nullopt;
     }
+    // Non-overlapping permanent spatial sub-sectors at N-0 Outskirts so Waterway, Cutoff Substation,
+    // and Outer Control / Gate Threshold coexist permanently in the open world from minute 0.
     Vector2 origin{6.5f, 22.f};
+    double eastM = 14.0;
+    double northM = 0.0;
     if (zone == OperationZone::CutoffFacility)
     {
         origin = {6.f, 21.f};
+        eastM = 14.0;
+        northM = 104.0;
     }
     else if (zone == OperationZone::OuterControl)
     {
         origin = {8.f, 16.f};
+        eastM = 128.0;
+        northM = 0.0;
     }
-    return OutdoorAnchor{world::SurfaceGeometry::Frame(n0->access.position), origin, 14.0, 0.0, R};
+    return OutdoorAnchor{world::SurfaceGeometry::Frame(n0->access.position), origin, eastM, northM, R};
 }
 
 bool gObservingStorySurface = false;
@@ -244,23 +253,36 @@ void ObserveStorySurface(const std::function<void()> &op)
         return;
     }
     const auto &session = *g.Surface();
+    const auto prevPose = session.Pose().origin;
     struct Restore
     {
         GameState &w;
         bool &flag;
         Vector2 player, camera, cursor;
         float yaw, camHeight;
+        world::SurfacePoint prevPose;
         ~Restore()
         {
+            flag = false;
+            // Never clobber playerPosition/camera if op() transitioned into instanced GateInterior/GateCore
+            // or relocated the surface session!
+            if (StoryArc::Get().IsStandaloneInteriorActive())
+            {
+                return;
+            }
+            if (auto *s = Game::Get().Surface(); s && s->Ready() &&
+                world::SurfaceGeometry::Distance(s->Planet().radiusMeters, prevPose, s->Pose().origin) > 1.5)
+            {
+                return;
+            }
             w.playerPosition = player;
             w.cameraPosition = camera;
             w.cursorPosition = cursor;
             w.facingYaw = yaw;
             w.surfaceCameraHeight = camHeight;
-            flag = false;
         }
     } restore{w, gObservingStorySurface, w.playerPosition, w.cameraPosition, w.cursorPosition,
-              w.facingYaw, w.surfaceCameraHeight};
+              w.facingYaw, w.surfaceCameraHeight, prevPose};
     const auto localZone = arc.SurfaceLocalFrom(session.Pose().origin, arc.State().activeZone);
     if (!localZone)
     {
@@ -430,45 +452,51 @@ bool StoryArc::TriggerSurfaceScanner()
 
 bool StoryArc::SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering) const
 {
-    if (!IsOutdoorSurfaceActive())
-    {
-        return false;
-    }
     auto *surf = Game::Get().Surface();
     if (!surf || !surf->Ready())
     {
         return false;
     }
+    const float radius = hovering ? .55f : .32f;
     const auto worldPt = surf->PointAt(surfaceLocalPos.x * 2., surfaceLocalPos.y * 2.);
+    // Permanent N-0 Outskirts Waterway canal troughs ALWAYS collide in the open world (from minute 0
+    // until Act 4 Loss Zone shears N-0 away), matching the permanent concrete Waterway_CanalWall_v4 geometry!
+    if (!HasActiveLossZone())
+    {
+        if (auto wwPos = SurfaceLocalFrom(worldPt, OperationZone::Waterway))
+        {
+            if (wwPos->x >= 14.f && wwPos->x <= 42.f && wwPos->y >= 2.f && wwPos->y <= 42.f)
+            {
+                static constexpr std::array<std::array<float, 4>, 4> kCanalTroughs = {{
+                    {16.55f, 3.8f, 22.95f, 17.55f},
+                    {16.55f, 26.45f, 22.95f, 40.2f},
+                    {33.55f, 3.8f, 39.95f, 17.55f},
+                    {33.55f, 26.45f, 39.95f, 40.2f},
+                }};
+                for (const auto &trough : kCanalTroughs)
+                {
+                    if (CircleIntersectsRect(*wwPos, radius, {trough[0], trough[1]}, {trough[2], trough[3]}))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    if (!IsOutdoorSurfaceActive())
+    {
+        return false;
+    }
     const auto zonePos = SurfaceLocalFrom(worldPt, state.activeZone);
     if (!zonePos)
     {
         return false;
     }
-    const float radius = hovering ? .55f : .32f;
     for (const auto &obs : state.obstacles)
     {
         if (CircleIntersectsRect(*zonePos, radius, obs.min, obs.max))
         {
             return true;
-        }
-    }
-    if (state.activeZone == OperationZone::Waterway)
-    {
-        // Deep concrete canal troughs block ground traversal; players and NPCs cross over the concrete footbridges
-        // along the central causeway (y = 17.5..26.5) or outer banks.
-        static constexpr std::array<std::array<float, 4>, 4> kCanalTroughs = {{
-            {17.15f, 4.1f, 22.35f, 17.25f},
-            {17.15f, 26.75f, 22.35f, 39.9f},
-            {34.15f, 4.1f, 39.35f, 17.25f},
-            {34.15f, 26.75f, 39.35f, 39.9f},
-        }};
-        for (const auto &trough : kCanalTroughs)
-        {
-            if (CircleIntersectsRect(*zonePos, radius, {trough[0], trough[1]}, {trough[2], trough[3]}))
-            {
-                return true;
-            }
         }
     }
     // Solid small pedestal footprint on structural story nodes so actors walk around pillars/consoles cleanly.
@@ -509,6 +537,7 @@ bool StoryArc::TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool pla
     {
         return false;
     }
+    const double shotAlt = surf->Origin().origin.altitudeMeters + double(surfaceLocalPos.z) * 2.0;
     for (auto &e : state.enemies)
     {
         if (!e.active || e.health <= 0)
@@ -517,6 +546,13 @@ bool StoryArc::TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool pla
         }
         if (Game::Distance(*zonePos, e.position) <= e.radius + .42f)
         {
+            if (auto ep = SurfacePointFor(e.position, state.activeZone))
+            {
+                if (std::abs(shotAlt - (ep->altitudeMeters + 1.0)) > 2.4)
+                {
+                    continue;
+                }
+            }
             DamageEnemy(e, damage, *zonePos);
             return true;
         }
@@ -791,6 +827,22 @@ bool StoryArc::IsPositionBlocked(Vector2 position, float radius) const
             return true;
         }
     }
+    if (state.activeZone == OperationZone::Waterway)
+    {
+        static constexpr std::array<std::array<float, 4>, 4> kCanalTroughs = {{
+            {16.55f, 3.8f, 22.95f, 17.55f},
+            {16.55f, 26.45f, 22.95f, 40.2f},
+            {33.55f, 3.8f, 39.95f, 17.55f},
+            {33.55f, 26.45f, 39.95f, 40.2f},
+        }};
+        for (const auto &trough : kCanalTroughs)
+        {
+            if (CircleIntersectsRect(position, radius, {trough[0], trough[1]}, {trough[2], trough[3]}))
+            {
+                return true;
+            }
+        }
+    }
     return false;
 }
 
@@ -863,7 +915,7 @@ void StoryArc::RebuildActiveZone()
     RefreshNodeStates();
 }
 
-bool StoryArc::EnterZone(OperationZone zone)
+bool StoryArc::EnterZone(OperationZone zone, bool allowOutdoorTeleport)
 {
     if (zone == OperationZone::None || zone == OperationZone::Count)
     {
@@ -879,7 +931,7 @@ bool StoryArc::EnterZone(OperationZone zone)
     w.guidanceOverrideTarget.reset();
     w.guidanceLabel.clear();
 
-    // Outdoor Acts 2-3 mount directly onto the open-world SurfaceSession (no portal dungeon box!).
+    // Outdoor Acts 2-3 mount directly onto the open-world SurfaceSession (no portal dungeon box and no forced teleport!).
     if (w.surfaceExploration && IsOutdoorZone(zone) && g.Surface() && g.Surface()->Ready())
     {
         state.activeZone = zone;
@@ -891,13 +943,18 @@ bool StoryArc::EnterZone(OperationZone zone)
         {
             const double dist = world::SurfaceGeometry::Distance(
                 g.Surface()->Planet().radiusMeters, g.Surface()->Pose().origin, *spawn);
-            if (dist > 36.0)
+            if (allowOutdoorTeleport && dist > 36.0)
             {
                 w.isBikeMounted = false;
                 w.car.mounted = false;
                 w.aircraft.mounted = false;
                 w.StopMotion();
                 g.RelocateSurfaceSurvey(*spawn);
+            }
+            else if (dist > 36.0)
+            {
+                w.planetDestination = *spawn;
+                ActivityJournal::TriggerGuidance();
             }
         }
         g.RefreshSurfaceCollision();
@@ -972,17 +1029,18 @@ void StoryArc::BuildWaterwayZone()
     state.obstacles = {
         {{12.f, 16.5f}, {14.5f, 19.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
         {{12.f, 24.5f}, {14.5f, 27.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
-        {{21.f, 18.8f}, {23.2f, 20.6f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
-        {{21.f, 23.4f}, {23.2f, 25.2f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
+        // Keep cover blocks on solid causeway aprons strictly outside footbridge spans (16.2..23.3 & 33.2..40.3).
+        {{24.2f, 18.6f}, {26.2f, 20.4f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
+        {{24.2f, 23.6f}, {26.2f, 25.4f}, 1.5f, {.28f, .33f, .36f}, {.38f, .78f, .86f}, false},
         {{22.f, 4.f}, {33.f, 6.2f}, 3.6f, {.26f, .30f, .35f}, {.92f, .64f, .30f}, true},
         {{22.f, 13.5f}, {26.5f, 15.2f}, 3.2f, {.26f, .30f, .35f}, {.92f, .64f, .30f}, true},
         {{22.f, 36.f}, {33.f, 38.2f}, 2.4f, {.25f, .29f, .32f}, {.76f, .64f, .44f}, true},
-        {{32.5f, 17.5f}, {34.8f, 19.6f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
-        {{32.5f, 24.4f}, {34.8f, 26.5f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
+        {{30.6f, 17.8f}, {32.4f, 19.8f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
+        {{30.6f, 24.2f}, {32.4f, 26.2f}, 1.8f, {.24f, .30f, .34f}, {.42f, .84f, .92f}, false},
         {{38.f, 14.5f}, {48.f, 16.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{38.f, 27.5f}, {48.f, 29.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{46.5f, 16.5f}, {48.5f, 27.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
-        {{28.f, 20.5f}, {31.f, 23.5f}, 1.6f, {.28f, .33f, .35f}, {.42f, .54f, .62f}, false},
+        {{27.6f, 20.6f}, {29.6f, 23.4f}, 1.6f, {.28f, .33f, .35f}, {.42f, .54f, .62f}, false},
     };
 
     state.anomalies = {
@@ -1001,17 +1059,19 @@ void StoryArc::BuildWaterwayZone()
     state.nodes.push_back({OpNodeKind::ReturnGate, 0, {3.8f, 22.f}, 2.2f, "헤일로 복귀", {.44f, .92f, .78f, 1.f}, false, true});
     state.nodes.push_back({OpNodeKind::WaterwayBeacon, 0, {10.5f, 22.f}, 2.2f, "수로 입구에 귀환 표식 설치",
                            {1.f, .86f, .38f, 1.f}, state.returnBeaconPlaced, true});
-    state.nodes.push_back({OpNodeKind::DistortionPylon, 0, {19.75f, 18.4f}, 2.3f, "북쪽 왜곡 보정 표식 정렬",
+    // Place distortion pylons on solid canal bank aprons beside the western footbridge entrance.
+    state.nodes.push_back({OpNodeKind::DistortionPylon, 0, {15.4f, 18.4f}, 2.3f, "북쪽 왜곡 보정 표식 정렬",
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 1, true});
-    state.nodes.push_back({OpNodeKind::DistortionPylon, 1, {19.75f, 25.6f}, 2.3f, "남쪽 왜곡 보정 표식 정렬",
+    state.nodes.push_back({OpNodeKind::DistortionPylon, 1, {15.4f, 25.6f}, 2.3f, "남쪽 왜곡 보정 표식 정렬",
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 2, true});
     state.nodes.push_back({OpNodeKind::SurveyTerminal, 0, {28.5f, 9.5f}, 2.4f, "폐측량소 점검 단말 · 배전 대조",
                            {1.f, .74f, .36f, 1.f}, state.surveyStationInvestigated, true});
     state.nodes.push_back({OpNodeKind::OldCampRollCall, 0, {28.5f, 33.f}, 2.4f, "옛 야영지 점호 기록 확인 · 카인과 대화",
                            {.96f, .72f, .48f, 1.f}, state.oldCampInvestigated && state.kainRetreatRevealed, true});
-    state.nodes.push_back({OpNodeKind::RelaySwitch, 0, {36.5f, 13.f}, 2.1f, "중계실 북쪽 보조 전원 복구",
+    // Place relay switches on the solid concrete embankment west of the eastern canal (not submerged in water!).
+    state.nodes.push_back({OpNodeKind::RelaySwitch, 0, {32.2f, 13.f}, 2.2f, "중계실 북쪽 보조 전원 복구",
                            {.42f, .96f, .64f, 1.f}, state.relaySwitchesRestored >= 1, true});
-    state.nodes.push_back({OpNodeKind::RelaySwitch, 1, {36.5f, 31.f}, 2.1f, "중계실 남쪽 보조 전원 복구",
+    state.nodes.push_back({OpNodeKind::RelaySwitch, 1, {32.2f, 31.f}, 2.2f, "중계실 남쪽 보조 전원 복구",
                            {.42f, .96f, .64f, 1.f}, state.relaySwitchesRestored >= 2, true});
     state.nodes.push_back({OpNodeKind::VeilVaultTerminal, 0, {43.5f, 22.f}, 2.5f, "봉쇄 중계실 도식 · 관측국 문서 대조",
                            {.32f, .92f, 1.f, 1.f}, state.veilHypothesisFound && state.observatoryDocsFound, true});
@@ -1065,7 +1125,7 @@ void StoryArc::BuildCutoffFacilityZone()
 
     state.npcs.push_back({"ria", "리아", models::CharacterType::Researcher, models::Gender::Female,
                           models::HairStyle::Ponytail, {.36f, .70f, .86f, 1.f}, {4.8f, 19.6f}, {4.8f, 19.6f}, 0.f, 0.f,
-                          -1, true, false, true});
+                          -1, true, false, state.riaStatus == RiaStatus::Available});
     state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male,
                           models::HairStyle::SidePart, {.38f, .44f, .50f, 1.f}, {4.8f, 22.4f}, {4.8f, 22.4f}, 0.f, 0.f,
                           -1, true, false, true});
@@ -1116,13 +1176,13 @@ void StoryArc::BuildHaloEvacuationZone()
 
     state.npcs.push_back({"ria", "리아", models::CharacterType::Researcher, models::Gender::Female,
                           models::HairStyle::Ponytail, {.36f, .70f, .86f, 1.f}, {7.5f, 20.5f}, {7.5f, 20.5f}, 0.f, 0.f,
-                          -1, true, false, true});
+                          -1, true, false, state.riaStatus == RiaStatus::Available});
     state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male,
                           models::HairStyle::SidePart, {.38f, .44f, .50f, 1.f}, {7.5f, 23.5f}, {7.5f, 23.5f}, 0.f, 0.f,
                           -1, true, false, true});
     state.npcs.push_back({"mara", "마라", models::CharacterType::Civilian, models::Gender::Female,
                           models::HairStyle::Bob, {.74f, .54f, .38f, 1.f}, {11.f, 18.f}, {11.f, 18.f}, .3f, 0.f, -1,
-                          false, false, true});
+                          false, false, !Game::Get().GetState().surfaceExploration});
     state.npcs.push_back({"trapped_0", "거주자 · 07구역", models::CharacterType::Civilian, models::Gender::Female,
                           models::HairStyle::Bob, {.52f, .60f, .66f, 1.f}, {40.f, 30.f}, {12.f, 21.f}, 3.1f, 0.f, -1,
                           false, state.evacSideRescueDone, true});
@@ -1183,7 +1243,7 @@ void StoryArc::BuildOuterControlZone()
 
     state.npcs.push_back({"ria", "리아", models::CharacterType::Researcher, models::Gender::Female,
                           models::HairStyle::Ponytail, {.36f, .70f, .86f, 1.f}, {19.5f, 13.5f}, {19.5f, 13.5f}, 1.4f,
-                          0.f, -1, false, false, state.riaStatus == RiaStatus::Available});
+                          0.f, -1, true, false, state.riaStatus == RiaStatus::Available});
     state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male,
                           models::HairStyle::SidePart, {.38f, .44f, .50f, 1.f}, {10.5f, 17.5f}, {10.5f, 17.5f}, 0.f,
                           0.f, -1, true, false, true});
@@ -1622,6 +1682,12 @@ void StoryArc::UpdateNpcs(float dt)
         npc.walking = false;
         if (npc.isCompanion)
         {
+            // In outdoor open-world zones, PlanetParty owns and renders live companions; skip invisible
+            // StoryArc companion duplicates so they never fire phantom bullets/tracers from empty air.
+            if (IsOutdoorSurfaceActive())
+            {
+                continue;
+            }
             const float side = npc.id == "ria" ? -1.4f : 1.4f;
             const Vector2 follow{w.playerPosition.x - std::cos(w.facingYaw) * 1.6f - std::sin(w.facingYaw) * side,
                                  w.playerPosition.y - std::sin(w.facingYaw) * 1.6f + std::cos(w.facingYaw) * side};
@@ -1785,14 +1851,28 @@ void StoryArc::UpdateBullets(float dt)
 
 void StoryArc::DamagePlayer(int amount)
 {
-    if (state.invulnerability > 0.f || HospitalRecovery::Active())
+    auto &w = Game::Get().GetState();
+    if (state.invulnerability > 0.f || HospitalRecovery::Active() || w.playerMotion.mobility.Invulnerable())
     {
+        return;
+    }
+    if (w.car.mounted && w.car.health > 0)
+    {
+        w.car.health = (std::max)(0, w.car.health - (std::max)(1, amount / 2));
+        if (w.car.health == 0)
+        {
+            w.car.mounted = false;
+            w.car.velocity = {};
+            w.car.speed = 0;
+            w.car.wreckSeconds = (std::max)(w.car.wreckSeconds, .01f);
+        }
+        state.invulnerability = .35f;
         return;
     }
     auto &player = Game::Get().Player();
     const int reduced = (std::max)(1, amount - player.defense / 3);
     player.health = (std::max)(0, player.health - reduced);
-    Game::Get().GetState().InterruptDodge();
+    w.InterruptDodge();
     state.invulnerability = .45f;
     if (player.health <= 0)
     {
@@ -1895,7 +1975,8 @@ bool StoryArc::TryAttack(Vector2 origin, Vector2 target)
         shot.angle = fireAngle + (shot.angle - fireAngle) * .45f;
     }
     const auto &player = game.Player();
-    const int dmg = int((shot.damage + (player.level - 1) * 4) * (focused ? 1.3f : 1.f));
+    const int attackBonus = (std::max)(0, player.attack - 18);
+    const int dmg = int((shot.damage + attackBonus) * (focused ? 1.3f : 1.f));
     const Vector2 dir = game::MineLevel::GetAimDirection(shot.angle);
     const float speed = (std::max)(22.f, shot.speed);
     const float life = (std::max)(.45f, shot.range / speed);
@@ -1924,7 +2005,8 @@ bool StoryArc::TryMelee(Vector2 origin, float yaw)
     auto &game = Game::Get();
     const bool focused = game.GetState().playerMotion.mobility.ConsumeFocus();
     const auto &player = game.Player();
-    const int meleeDmg = int((30 + (player.level - 1) * 4) * (focused ? 1.3f : 1.f));
+    const int attackBonus = (std::max)(0, player.attack - 18);
+    const int meleeDmg = int((30 + attackBonus) * (focused ? 1.3f : 1.f));
     bool hit = false;
     for (auto &e : state.enemies)
     {
@@ -1979,8 +2061,10 @@ bool StoryArc::TriggerScanner()
 
 const OpNode *StoryArc::NearbyNode(Vector2 position, float maxDistance) const
 {
-    const OpNode *best = nullptr;
-    float bestDist = maxDistance;
+    const OpNode *bestActive = nullptr;
+    float bestActiveDist = maxDistance;
+    const OpNode *bestCompleted = nullptr;
+    float bestCompletedDist = maxDistance;
     for (const auto &n : state.nodes)
     {
         if (!n.visible)
@@ -1988,13 +2072,26 @@ const OpNode *StoryArc::NearbyNode(Vector2 position, float maxDistance) const
             continue;
         }
         const float d = Game::Distance(position, n.position);
-        if (d <= (std::max)(maxDistance, n.radius) && d < bestDist)
+        if (d > (std::max)(maxDistance, n.radius))
         {
-            best = &n;
-            bestDist = d;
+            continue;
+        }
+        // Always prioritize uncompleted actionable nodes over completed nodes (e.g. SurvivorExtract over BoundaryTestConsole).
+        if (!n.completed)
+        {
+            if (d < bestActiveDist)
+            {
+                bestActive = &n;
+                bestActiveDist = d;
+            }
+        }
+        else if (d < bestCompletedDist)
+        {
+            bestCompleted = &n;
+            bestCompletedDist = d;
         }
     }
-    return best;
+    return bestActive ? bestActive : bestCompleted;
 }
 
 std::string StoryArc::NearbyInteractionLabel(Vector2 position) const
@@ -2081,19 +2178,35 @@ void StoryArc::OpenS25CommitChoice()
           "점검하십시오. 준비되시면 바로 움직이죠.",
           {{"depart", "외곽 차단 설비로 출발한다"}, {"prepare", "조금 더 준비한다"}}}},
         [this](const std::string &choice) {
+            auto &g = Game::Get();
+            auto &w = g.GetState();
             if (choice == "depart")
             {
                 state.chapter3Committed = true;
-                EnterZone(OperationZone::CutoffFacility);
+                if (w.surfaceExploration && g.Surface() && g.Surface()->Ready())
+                {
+                    // Never teleport in open-world mode: activate Cutoff Substation & guide the player there.
+                    EnterZone(OperationZone::CutoffFacility, false);
+                    g.ShowNotice("3장 시작 — N-0 외곽 북부 차단 변전소 좌표를 표시했습니다. 비행체·차량·중계환으로 이동하세요! (V 경로 안내)");
+                }
+                else
+                {
+                    EnterZone(OperationZone::CutoffFacility);
+                }
             }
             else
             {
-                auto &g = Game::Get();
-                auto &w = g.GetState();
                 if (w.surfaceExploration && g.Surface() && g.Surface()->Ready())
                 {
-                    w.planetDestination =
-                        g.Surface()->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+                    if (auto dest = SurfacePointFor({6.f, 21.f}, OperationZone::CutoffFacility))
+                    {
+                        w.planetDestination = *dest;
+                    }
+                    else
+                    {
+                        w.planetDestination =
+                            g.Surface()->Stream().Snapshot()->planet->Region("n0_outskirts").access.position;
+                    }
                     ActivityJournal::TriggerGuidance();
                 }
                 g.ShowNotice(
@@ -2137,6 +2250,7 @@ void StoryArc::TriggerSectorLossSequence()
     state.sectorLossTriggered = true;
     state.riaStatus = RiaStatus::Missing;
     state.cityPhase = CityPhase::Recovery;
+    Game::Get().RefreshSurfaceCollision();
     LeaveZoneToHalo(false);
     Dialogue::Start(
         "MQ04C/sector-loss",
@@ -2176,7 +2290,22 @@ bool StoryArc::Interact()
                 Game::Get().ShowNotice("집결로 확보, 측면 구조, 예비 전원 연결을 먼저 완료하세요.");
                 return true;
             }
-            EnterZone(OperationZone::OuterControl);
+            EnterZone(OperationZone::OuterControl, false);
+            if (w.surfaceExploration)
+            {
+                Game::Get().ShowNotice("헤일로 대피 완료 — N-0 동부 외부 제어소 좌표를 표시했습니다. 비행체나 차량으로 이동하세요! (V 경로 안내)");
+            }
+            return true;
+        }
+        if (w.surfaceExploration)
+        {
+            if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
+            {
+                Game::Get().GetState().planetDestination =
+                    surf->Stream().Snapshot()->planet->Region("halo_07").access.position;
+                ActivityJournal::TriggerGuidance();
+            }
+            Game::Get().ShowNotice("헤일로 07 귀환 좌표를 표시했습니다. 비행체·차량·국지 중계환으로 자유롭게 복귀하세요!");
             return true;
         }
         LeaveZoneToHalo(true);
@@ -2184,6 +2313,11 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::WaterwayBeacon:
+        if (state.returnBeaconPlaced)
+        {
+            Game::Get().ShowNotice("수로 입구 교각에 이미 귀환 표식이 설치되어 있습니다.");
+            return true;
+        }
         state.returnBeaconPlaced = true;
         Dialogue::Start(
             "MQ02A/beacon",
@@ -2205,7 +2339,7 @@ bool StoryArc::Interact()
             state.stabilizedPylons = (std::min)(2, state.stabilizedPylons + 1);
             for (size_t i = 0; i < state.anomalies.size(); ++i)
             {
-                if (int(i) <= state.stabilizedPylons)
+                if (int(i) < state.stabilizedPylons || (state.stabilizedPylons >= 2 && i == 2))
                 {
                     state.anomalies[i].stabilized = true;
                 }
@@ -2216,6 +2350,11 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::SurveyTerminal:
+        if (state.surveyStationInvestigated)
+        {
+            Game::Get().ShowNotice("폐측량소 점검 단말 조사를 이미 마쳤습니다.");
+            return true;
+        }
         if (HasNearbyHostiles(node->position, 8.f))
         {
             Game::Get().ShowNotice("주변 관측국 경비 드론을 먼저 제압해야 단말을 조사할 수 있습니다.");
@@ -2234,6 +2373,11 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::OldCampRollCall:
+        if (state.oldCampInvestigated && state.kainRetreatRevealed)
+        {
+            Game::Get().ShowNotice("옛 야영지 점호 기록 확인과 카인 대화를 이미 마쳤습니다.");
+            return true;
+        }
         if (HasNearbyHostiles(node->position, 8.f))
         {
             Game::Get().ShowNotice("야영지 주변의 위협을 먼저 정리하세요.");
@@ -2303,6 +2447,11 @@ bool StoryArc::Interact()
         return true;
 
     case OpNodeKind::MainPowerBreaker:
+        if (state.cutoffEchoTriggered)
+        {
+            Game::Get().ShowNotice("주 차단기는 이미 내려갔습니다. 헤일로 07 대피를 지원하세요!");
+            return true;
+        }
         if (state.cutoffRelaysDisabled < 3)
         {
             Game::Get().ShowNotice("외곽 기동기 선로 3곳을 먼저 차단하세요.");
@@ -2323,10 +2472,21 @@ bool StoryArc::Interact()
              {"s30_3", "카인", "현장",
               "방금 건 책임자 본인의 목소리가 되돌아온 겁니다… 저기, 헤일로 쪽 하늘과 통로가 뒤틀리고 "
               "있습니다. 관문보다 주민들부터 빼내야 합니다!"}},
-            [this](const std::string &) { EnterZone(OperationZone::HaloEvacuation); });
+            [this](const std::string &) {
+                EnterZone(OperationZone::HaloEvacuation, false);
+                if (Game::Get().GetState().surfaceExploration)
+                {
+                    Game::Get().ShowNotice("긴급 경보 — 헤일로 07구역 대피 좌표를 표시했습니다! 비행체·중계환으로 급히 복귀하세요!");
+                }
+            });
         return true;
 
     case OpNodeKind::EvacDebrisBarricade:
+        if (state.evacRouteSecured)
+        {
+            Game::Get().ShowNotice("광장 집결로는 이미 확보되었습니다.");
+            return true;
+        }
         if (HasNearbyHostiles(node->position, 8.f))
         {
             Game::Get().ShowNotice("집결로를 막은 드론과 이상 개체를 먼저 제압하세요.");
@@ -2633,6 +2793,12 @@ bool StoryArc::InteractHaloReceiver()
                                           : state.haloEvacuationComplete ? OperationZone::OuterControl
                                           : state.cutoffEchoTriggered    ? OperationZone::HaloEvacuation
                                                                          : OperationZone::CutoffFacility);
+        if (Game::Get().GetState().surfaceExploration && IsOutdoorZone(next))
+        {
+            EnterZone(next, false);
+            Game::Get().ShowNotice("현재 3장 목표 구역 좌표를 지도에 표시했습니다. 비행체·차량·중계환으로 이동하세요! (V 경로 안내)");
+            return true;
+        }
         EnterZone(next);
         return true;
     }
@@ -2655,16 +2821,20 @@ bool StoryArc::InteractHaloReceiver()
     Dialogue::Start(
         "MQ02A/depart-waterway",
         {{"s20_hub", "리아 · 카인", "2장 출발 브리핑",
-          "N-0 외곽 옛 수로는 협곡 너머 약 4 km 떨어져 있어 걸어가기엔 멀어. 공용 비행체(Courier)가 해금되어 "
-          "근처 착륙 구역에 대기 중이니 비행체를 타고 직접 N-0 외곽으로 날아가거나, 여기서 바로 진입 경로로 합류하자! "
-          "(E 탑승 · Space 이륙 · Shift+W 고속 비행 · C/E 착륙)",
-          {{"waterway", "2장 · 외곽 수로 진입로로 바로 이동"},
-           {"revisit", "1장 빛나는 개척지 재방문"},
-           {"stay", "공용 비행체로 직접 N-0 외곽까지 이동 (목적지·경로 표시)"}}}},
+          "N-0 외곽 옛 수로는 협곡 너머에 있어. 공용 비행체(Courier)나 차량, 국지 중계환을 이용해 직접 "
+          "N-0 외곽 수로까지 이동해 조사하자! (E 탑승 · Space 이륙 · Shift+W 고속 비행 · V 경로 안내)",
+          {{"waterway", "2장 · 외곽 수로 조사 시작 (좌표·경로 안내)"},
+           {"revisit", "1장 빛나는 개척지 좌표 표시"},
+           {"stay", "나중에 출발한다"}}}},
         [this](const std::string &choice) {
             if (choice == "waterway")
             {
-                EnterZone(OperationZone::Waterway);
+                EnterZone(OperationZone::Waterway, false);
+                if (Game::Get().GetState().surfaceExploration)
+                {
+                    Game::Get().ShowNotice(
+                        "2장 시작 — N-0 외곽 수로 좌표를 지도에 표시했습니다. 비행체·차량·중계환으로 이동하세요! (V 경로 안내)");
+                }
             }
             else if (choice == "revisit")
             {
@@ -2704,6 +2874,12 @@ bool StoryArc::InteractHaloReceiver()
 
 bool StoryArc::InteractHaloMara()
 {
+    // Never softlock Mara's unfinished residential side quest during Act 2-4 / Epilogue!
+    if (Game::Get().GetState().missions.Status(MissionId::Mara) != MissionStatus::Completed &&
+        !Game::Get().GetState().isPowerRestored)
+    {
+        return false;
+    }
     if (state.sectorLossTriggered && !state.chapter4Complete)
     {
         return InteractHaloReceiver();
@@ -2885,7 +3061,7 @@ bool StoryArc::HandleMedevacRecovery()
     if (state.outerControlChecked &&
         (state.activeZone == OperationZone::GateInterior || state.activeZone == OperationZone::GateCore))
     {
-        EnterZone(OperationZone::OuterControl);
+        EnterZone(OperationZone::OuterControl, true);
         Game::Get().ShowNotice("외부 제어소 안전 거점 의료소에서 회복했습니다. 진행한 인수와 제어 상태는 유지됩니다.");
         return true;
     }
@@ -2905,7 +3081,7 @@ void StoryArc::PrepareActTwoEntry()
     ch.recordsCompared = true;
     ch.waterwayUnlocked = true;
     Game::Get().GetState().missions.Complete(MissionId::Frontier);
-    EnterZone(OperationZone::Waterway);
+    EnterZone(OperationZone::Waterway, true);
 }
 
 void StoryArc::PrepareActThreeEntry()
@@ -2923,7 +3099,7 @@ void StoryArc::PrepareActThreeEntry()
     state.chapter2Reported = true;
     state.chapter3Committed = true;
     state.cityPhase = CityPhase::Uneasy;
-    EnterZone(OperationZone::CutoffFacility);
+    EnterZone(OperationZone::CutoffFacility, true);
 }
 
 void StoryArc::PrepareActFourEntry()

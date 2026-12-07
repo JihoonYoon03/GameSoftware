@@ -136,6 +136,7 @@ void Focus(GLFWwindow *, int focused)
     {
         scrollRemainder = 0;
         // Cancel open weapon wheel / pointer drags before releasing held keys so 'q' never commits on focus loss.
+        tutorial::WeaponWheel::Close(false);
         tutorial::GameCallbacks::MouseEntry(GLFW_FALSE);
         for (auto &key : heldKeys)
         {
@@ -485,12 +486,8 @@ bool ApplyDisplayMode(int width, int height, bool fullscreen)
         int x = 0, y = 0, workWidth = monitorWidth, workHeight = monitorHeight;
         if (monitor)
             glfwGetMonitorWorkarea(monitor, &x, &y, &workWidth, &workHeight);
-        if (fullscreenMonitor)
-        {
-            workWidth = monitorWidth;
-            workHeight = monitorHeight;
-        }
-        int left = x + (workWidth - width) / 2, top = y + (workHeight - height) / 2;
+        int left = x + (std::max)(0, (workWidth - width) / 2);
+        int top = y + (std::max)(0, (workHeight - height) / 2);
         if (!fullscreenMonitor)
         {
             glfwGetWindowPos(window, &left, &top);

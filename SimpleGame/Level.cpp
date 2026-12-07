@@ -2155,9 +2155,10 @@ void MineLevel::AddExperience(int amount)
     {
         ++stats.level;
     }
-    stats.maxHealth = 100 + (stats.level - 1) * 20;
-    stats.attack = 18 + (stats.level - 1) * 4;
-    stats.defense = 2 + (stats.level - 1) * 2;
+    const auto &res = tutorial::Game::Get().GetState().residence;
+    stats.maxHealth = 100 + (stats.level - 1) * 20 + res.armorTier * 20;
+    stats.attack = 18 + (stats.level - 1) * 4 + res.weaponTier * 4;
+    stats.defense = 2 + (stats.level - 1) * 2 + res.armorTier * 2;
     if (old != stats.level)
     {
         stats.health = stats.maxHealth;
@@ -2472,6 +2473,7 @@ void MineLevel::Interact()
     {
         if (state.quest.Advance(MineQuestStage::InvestigateGlyph))
         {
+            state.glyphRecorded = true;
             tell("리아 / 이 문양, 너랑 닮았네. 그래도 널 새긴 거라고 단정하진 "
                  "말자. 기록해 둘게. 안쪽 단말도 확인해 보자.");
         }
@@ -2488,6 +2490,7 @@ void MineLevel::Interact()
     {
         if (state.quest.Advance(MineQuestStage::CollectCoordinates))
         {
+            state.coordinatesRecorded = true;
             tell("중계 좌표 저장 / 신호가 거쳐 간 좌표를 확보했습니다. 광산 입구로 나가 바이크로 헤일로에 "
                  "돌아가세요. 광장 수신망에서 좌표를 대조할 수 있습니다.");
         }
@@ -3338,6 +3341,32 @@ bool FrontierSurface::Blocked(tutorial::Vector2 position, bool driving) const
     {
         return true;
     }
+    // Match DrawSurfaceFrontier v4 construction frames, convoy wreckage, high-voltage pillars & rubble.
+    if (!state.convoyRescued)
+    {
+        const float pad = driving ? .45f : .25f;
+        auto hitBox = [&](float cx, float cy, float hx, float hy) {
+            return std::fabs(p.x - cx) < hx + pad && std::fabs(p.y - cy) < hy + pad;
+        };
+        // Frontier_ConstructionFrame_v4_8x8 at {16.5, 6.5} & 12x10 at {19.5, 28.5} (world units = meters / 2).
+        if (hitBox(16.5f, 6.5f, 2.0f, 2.0f) || hitBox(19.5f, 28.5f, 3.0f, 2.5f))
+        {
+            return true;
+        }
+        // convoy_wreck_v4 at {27.6, 15.8}.
+        if (tutorial::Game::Distance(p, {27.6f, 15.8f}) < 1.35f + pad)
+        {
+            return true;
+        }
+        constexpr tutorial::Vector2 kPillars[4] = {{13.5f, 8.2f}, {13.5f, 23.8f}, {27.5f, 8.2f}, {27.5f, 23.8f}};
+        for (const auto &pp : kPillars)
+        {
+            if (tutorial::Game::Distance(p, pp) < .55f + pad)
+            {
+                return true;
+            }
+        }
+    }
     // A mounted bike resolves people through the swept contact pass, after static geometry.
     if (driving)
     {
@@ -3835,14 +3864,29 @@ std::vector<ChapterInteraction> ChapterOneLevel::Interactions() const
             tutorial::MissionStatus::Completed)
     {
         std::vector<ChapterInteraction> records = {
-            {ChapterAction::Mission, kFrontierEntry, "현장 조사 / 제안·재개 [E]"},
-            {ChapterAction::Generator, {10.5f, 10.5f}, "발전기 기록 / 사전 조사 [E]"},
-            {ChapterAction::Receiver, {33.5f, 9.5f}, "수신기 기록 / 사전 조사 [E]"},
-            {ChapterAction::TradeProof, {24.5f, 30.5f}, "거래 흔적 / 사전 조사 [E]"}};
+            {ChapterAction::Mission, kFrontierEntry, "현장 조사 / 제안·재개 [E]"}};
+        if ((state.observedRecords & (1u << 0)) == 0)
+        {
+            records.push_back({ChapterAction::Generator, {10.5f, 10.5f}, "발전기 기록 / 사전 조사 [E]"});
+        }
+        if ((state.observedRecords & (1u << 1)) == 0)
+        {
+            records.push_back({ChapterAction::Receiver, {33.5f, 9.5f}, "수신기 기록 / 사전 조사 [E]"});
+        }
+        if ((state.observedRecords & (1u << 2)) == 0)
+        {
+            records.push_back({ChapterAction::TradeProof, {24.5f, 30.5f}, "거래 흔적 / 사전 조사 [E]"});
+        }
         if (RelayClear())
         {
-            records.push_back({ChapterAction::Ledger, {33.5f, 32.5f}, "장부 / 사전 기록 [E]"});
-            records.push_back({ChapterAction::DetailLedger, {35.5f, 33.5f}, "상세 장부 / 사전 기록 [E]"});
+            if ((state.observedRecords & (1u << 3)) == 0)
+            {
+                records.push_back({ChapterAction::Ledger, {33.5f, 32.5f}, "장부 / 사전 기록 [E]"});
+            }
+            if ((state.observedRecords & (1u << 4)) == 0)
+            {
+                records.push_back({ChapterAction::DetailLedger, {35.5f, 33.5f}, "상세 장부 / 사전 기록 [E]"});
+            }
         }
         appendConversations(records);
         return records;

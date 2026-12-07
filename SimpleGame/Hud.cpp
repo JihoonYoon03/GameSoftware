@@ -117,14 +117,14 @@ void DrawFullscreenDim(ColorRGBA color)
     const float cxOff = WorldCamera::CenterOffsetX();
     Drawing::DrawRectangle(-cxOff, 0, WorldCamera::LogicalWidth(), float(kCanvasHeight), color);
 }
-void Button(const UiControl &control, int index, const char *overrideIcon = nullptr)
+void Button(const UiControl &control, int index, const char *overrideIcon = nullptr, bool forceSelected = false)
 {
     const auto &world = Game::Get().GetState();
     const auto cursor = CenteredCursor();
     bool hover = world.cursorInsideViewport && cursor.x >= control.position.x &&
                  cursor.y >= control.position.y && cursor.x <= control.position.x + control.size.x &&
                  cursor.y <= control.position.y + control.size.y;
-    bool selected = index == world.ui.focus;
+    bool selected = forceSelected || (index >= 0 && index == world.ui.focus);
     if (control.action == UiAction::Choice)
     {
         selected = world.dialogue.selection == control.choice;
@@ -137,11 +137,11 @@ void Button(const UiControl &control, int index, const char *overrideIcon = null
     {
         selected = ActivityJournal::Current().mission == MissionId(control.choice);
     }
-    std::string state = !control.enabled            ? "disabled"
-                        : world.ui.pressed == index ? "pressed"
-                        : hover                     ? "hover"
-                        : selected                  ? "selected"
-                                                    : "default";
+    std::string state = !control.enabled                            ? "disabled"
+                        : (index >= 0 && world.ui.pressed == index) ? "pressed"
+                        : hover                                     ? "hover"
+                        : selected                                  ? "selected"
+                                                                    : "default";
     // Disabled/warning PNGs contain symbols; use the stretchable base and separate symbols.
     if (!control.enabled)
     {
@@ -590,20 +590,13 @@ struct MapLabelBounds
 };
 std::vector<MapLabelBounds> mapLabels;
 void MapLabel(Vector2 anchor, const char *label, ColorRGBA color, bool allowSuppress = true,
-              Vector2 boundsMin = kMapMinimum, Vector2 boundsMax = kMapMaximum)
+              Vector2 boundsMin = kMapMinimum, Vector2 boundsMax = kMapMaximum, bool outline = false)
 {
     if (!label || !*label)
     {
         return;
     }
-    float width = 0;
-    for (const unsigned char *p = reinterpret_cast<const unsigned char *>(label); *p;)
-    {
-        unsigned char lead = *p;
-        int bytes = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-        width += bytes == 1 ? 8 : 15;
-        p += bytes;
-    }
+    const float width = RenderAssets::MeasureUtf8(label, static_cast<int>(LabelFont::Normal));
     const Vector2 offsets[] = {{12, 5},         {12, 25},         {12, -15},
                                {-width - 12, 5}, {-width - 12, 25}, {-width - 12, -15},
                                {12, 45},        {12, -35}};
@@ -637,7 +630,7 @@ void MapLabel(Vector2 anchor, const char *label, ColorRGBA color, bool allowSupp
         const float leaderX = position.x < anchor.x ? position.x + width + 3 : position.x - 3;
         Drawing::DrawLine(anchor, {leaderX, position.y - 6}, {.45f, .6f, .5f, .7f});
     }
-    Drawing::DrawLabel(position.x, position.y, label, color);
+    UiText(position.x, position.y, label, static_cast<int>(LabelFont::Normal), color, outline);
 }
 void MapPin(const SchematicView &view, Vector2 position, ColorRGBA color, const char *label, bool full,
             float size = 5)
@@ -1635,7 +1628,7 @@ void DrawSpaceSystemMap(const world::SurfaceSession &session)
         UiControl card{UiAction::Continue, {820.f, y}, {370.f, 44.f},
                        std::string(b.name) + (cur ? "  · 현재" : b.playable ? "  · 착륙 가능" : "  · 신호 추적"),
                        true, int(i)};
-        Button(card, sel ? 0 : -1);
+        Button(card, -1, nullptr, sel);
     }
 
     HudCard(820.f, 412.f, 370.f, 186.f, selectedBody->rimColor, false);
@@ -2070,14 +2063,18 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
             {
                 if (w.mapSpaceMode)
                 {
-                    for (const auto &body : kSpaceBodies)
+                    if (pt.x >= 92.f && pt.x <= 792.f && pt.y >= 160.f && pt.y <= 648.f)
                     {
-                        const Vector2 bpos = ProjectSpaceOrbit(body.orbitPx, body.baseAngle, w.mapSpaceYaw,
-                                                               w.mapSpacePitch, w.mapSpaceZoom);
-                        if (Game::Distance(bpos, pt) <= body.bodyRadius + 14.f)
+                        const float zoomScale = Game::Clamp(w.mapSpaceZoom, 0.65f, 1.45f);
+                        for (const auto &body : kSpaceBodies)
                         {
-                            w.mapSelectedPlanetId = body.id;
-                            return true;
+                            const Vector2 bpos = ProjectSpaceOrbit(body.orbitPx, body.baseAngle, w.mapSpaceYaw,
+                                                                   w.mapSpacePitch, w.mapSpaceZoom);
+                            if (Game::Distance(bpos, pt) <= body.bodyRadius * zoomScale + 14.f)
+                            {
+                                w.mapSelectedPlanetId = body.id;
+                                return true;
+                            }
                         }
                     }
                 }
@@ -2233,26 +2230,31 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
     {
         if (w.mapSpaceMode)
         {
-            for (const auto &body : kSpaceBodies)
+            if (pt.x >= 92.f && pt.x <= 792.f && pt.y >= 160.f && pt.y <= 648.f)
             {
-                const Vector2 bpos = ProjectSpaceOrbit(body.orbitPx, body.baseAngle, w.mapSpaceYaw,
-                                                       w.mapSpacePitch, w.mapSpaceZoom);
-                if (Game::Distance(bpos, pt) <= body.bodyRadius + 14.f)
+                const float zoomScale = Game::Clamp(w.mapSpaceZoom, 0.65f, 1.45f);
+                for (const auto &body : kSpaceBodies)
                 {
-                    if (w.mapTargetPlanetId == body.id)
+                    const Vector2 bpos = ProjectSpaceOrbit(body.orbitPx, body.baseAngle, w.mapSpaceYaw,
+                                                           w.mapSpacePitch, w.mapSpaceZoom);
+                    if (Game::Distance(bpos, pt) <= body.bodyRadius * zoomScale + 14.f)
                     {
-                        w.mapTargetPlanetId.clear();
+                        if (w.mapTargetPlanetId == body.id)
+                        {
+                            w.mapTargetPlanetId.clear();
+                        }
+                        else
+                        {
+                            w.mapTargetPlanetId = body.id;
+                            w.mapSelectedPlanetId = body.id;
+                        }
+                        return true;
                     }
-                    else
-                    {
-                        w.mapTargetPlanetId = body.id;
-                        w.mapSelectedPlanetId = body.id;
-                    }
-                    return true;
                 }
+                w.mapTargetPlanetId.clear();
+                return true;
             }
-            w.mapTargetPlanetId.clear();
-            return true;
+            return false;
         }
         if (w.relayPreparing || !Contains(pt, true))
         {
@@ -2744,27 +2746,32 @@ void Hud::DrawNoticePanel()
                                   displayText.find("투항") != std::string::npos ||
                                   displayText.find("벌금") != std::string::npos ||
                                   displayText.find("보안") != std::string::npos;
-    const auto pages = TextPages(displayText, 294, 16, 4);
+    const bool compact = Game::Get().IsAiming() && !isWarningNotice && !isSecurityNotice;
+    const int font = compact ? 14 : 16;
+    const float rowHeight = compact ? 20.f : 24.f;
+    const auto pages = TextPages(displayText, 294, font, compact ? 2 : 4);
     const float secondsPerPage = (std::max)(1.f, w.noticeDurationSeconds / pages.size());
     const auto page = (std::min)(pages.size() - 1,
                                  size_t((std::max)(0.f, w.noticeDurationSeconds - w.noticeSecondsRemaining) /
                                         secondsPerPage));
     const auto &rows = pages[page];
-    const float cardH = 34.f + float(rows.size()) * 24.f + (pages.size() > 1 ? 22.f : 0.f);
+    const float cardH = (compact ? 22.f : 34.f) + float(rows.size()) * rowHeight + (pages.size() > 1 ? 22.f : 0.f);
     const ColorRGBA accent = isWarningNotice    ? ColorRGBA(1.f, .64f, .32f)
                              : isSecurityNotice ? ColorRGBA(1.f, .44f, .36f)
                                                 : ColorRGBA(.36f, .90f, .80f);
     HudShift shift(WorldCamera::RightOffsetX());
-    HudCard(902.f, 266.f, 358.f, cardH, accent);
-    Icon(isWarningNotice ? "warning" : isSecurityNotice ? "security" : "check", 918, 282, 22, true,
+    HudCard(902.f, 266.f, 358.f, cardH, accent, !compact);
+    const float textTop = compact ? 291.f : 302.f;
+    Icon(isWarningNotice ? "warning" : isSecurityNotice ? "security" : "check", 918, compact ? 275.f : 282.f,
+         compact ? 18.f : 22.f, true,
          isWarningNotice ? ColorRGBA(1, .78f, .4f) : ColorRGBA(1, 1, 1));
     for (size_t i = 0; i < rows.size(); ++i)
     {
-        UiText(954, 302 + float(i) * 24, rows[i], 16, kUiInk, true);
+        UiText(954, textTop + float(i) * rowHeight, rows[i], font, kUiInk, true);
     }
     if (pages.size() > 1)
     {
-        UiText(954, 306 + float(rows.size()) * 24,
+        UiText(954, textTop + 4 + float(rows.size()) * rowHeight,
                std::to_string(page + 1) + " / " + std::to_string(pages.size()) + " · 자동 다음", 14,
                {.72f, .86f, .84f}, true);
     }
@@ -2810,18 +2817,18 @@ void Hud::DrawInteraction(const std::string &label)
     {
         return;
     }
-    auto rows = Dialogue::Wrap(label, 286, 17);
-    const float h = (std::max)(50.f, 24.f + float(rows.size()) * 22.f);
+    const auto rows = Dialogue::Wrap(label, 324, 18);
+    const float h = (std::max)(48.f, 20.f + float(rows.size()) * 23.f);
+    constexpr float top = 575.f;
     HudShift shift(WorldCamera::CenterOffsetX());
-    Panel(450, 514, 380, h);
-    Drawing::DrawRectangle(456.f, 522.f, 3.f, (std::max)(8.f, h - 16.f), {.38f, .92f, .86f, .92f});
+    HudCard(438.f, top, 404.f, h, {.50f, 1.f, .92f});
+    const float keyY = top + (h - 30.f) * .5f;
+    Sprite("Components/keycap", 452.f, keyY, 30.f, 30.f, {.52f, 1.f, .92f});
+    UiText(461.f, keyY + 22.f, "E", 19, kUiInk, true);
     for (size_t i = 0; i < rows.size(); ++i)
     {
-        UiText(470, 544 + float(i) * 22, rows[i], 17);
+        UiText(494.f, top + 31.f + float(i) * 23.f, rows[i], 18, kUiInk, true);
     }
-    const float keyY = 514.f + (h - 28.f) * .5f;
-    Sprite("Components/keycap", 788, keyY, 28, 28);
-    UiText(797, keyY + 20.f, "E", 17);
 }
 void Hud::DrawObjective(const std::string &objective, const std::string &context)
 {
@@ -2832,7 +2839,8 @@ void Hud::DrawObjective(const std::string &objective, const std::string &context
     const auto pages = TextPages(objective, 412, 18, 2);
     const auto page = size_t((std::max)(0.f, Game::Get().GetState().playTimeSeconds) / 5) % pages.size();
     const auto &rows = pages[page];
-    const auto detail = context + (pages.size() > 1 ? " · " + std::to_string(page + 1) + "/" +
+    const auto detail = (Game::Get().IsAiming() ? std::string("J 조사 기록") : context) +
+                                  (pages.size() > 1 ? " · " + std::to_string(page + 1) + "/" +
                                                           std::to_string(pages.size()) + " · J 전체 목표"
                                                     : "");
     const auto detailPages = TextPages(detail, 412, 14, 2);
@@ -3034,7 +3042,8 @@ void MineHud::DrawScanner()
         }
         direction.x /= length;
         direction.y /= length;
-        constexpr Vector2 center = {kCanvasWidth * .5f, kCanvasHeight * .5f};
+        const float logicalW = WorldCamera::LogicalWidth();
+        const Vector2 center = {logicalW * .5f, kCanvasHeight * .5f};
         float rayX = std::fabs(direction.x) > .0001f ? (center.x - 35) / std::fabs(direction.x) : 1.e8f;
         float rayY = std::fabs(direction.y) > .0001f ? (center.y - 52) / std::fabs(direction.y) : 1.e8f;
         float ray = (std::min)(rayX, rayY);
@@ -3046,7 +3055,7 @@ void MineHud::DrawScanner()
         std::snprintf(distance, sizeof(distance), "구조 약 %.0f m",
                       Game::Distance(world.playerPosition, contact.position) *
                           models::WorldScale::metersPerUnit);
-        float textX = Game::Clamp(position.x - 32, 12, kCanvasWidth - 104.f);
+        float textX = Game::Clamp(position.x - 32, 12, logicalW - 104.f);
         float textY = position.y < 100 ? position.y + 36 : position.y - 24;
         Drawing::DrawLabel(textX, textY, distance, {.65f, 1, .8f, alpha});
     }
@@ -3061,7 +3070,8 @@ void MineHud::DrawScanner()
         }
         direction.x /= length;
         direction.y /= length;
-        constexpr Vector2 center = {kCanvasWidth * .5f, kCanvasHeight * .5f};
+        const float logicalW = WorldCamera::LogicalWidth();
+        const Vector2 center = {logicalW * .5f, kCanvasHeight * .5f};
         float rayX = std::fabs(direction.x) > .0001f ? (center.x - 42) / std::fabs(direction.x) : 1.e8f;
         float rayY = std::fabs(direction.y) > .0001f ? (center.y - 58) / std::fabs(direction.y) : 1.e8f;
         float ray = (std::min)(rayX, rayY);
@@ -3078,7 +3088,7 @@ void MineHud::DrawScanner()
                       : ping.kind == game::MineNodeKind::SupplyCrate  ? "보급함"
                                                                       : "광맥",
                       Game::Distance(world.playerPosition, ping.position) * models::WorldScale::metersPerUnit);
-        float textX = Game::Clamp(position.x - 28, 12, kCanvasWidth - 96.f);
+        float textX = Game::Clamp(position.x - 28, 12, logicalW - 96.f);
         float textY = position.y < 100 ? position.y + 30 : position.y - 22;
         Drawing::DrawLabel(textX, textY, label, col);
     }
@@ -3883,7 +3893,11 @@ void Hud::DrawVitals()
         {
             const float hpRatio = Game::Clamp(float(w.car.health) / float(GroundVehicle::MaxHealth), 0, 1);
             const ColorRGBA hpInk = hpRatio < .3f ? ColorRGBA(1, .88f, .65f) : ColorRGBA(.65f, .9f, .81f);
-            UiText(1248, 672, "방탄 차체 · 험지 주행 · 동승", 14, {.65f, .9f, .88f}, true, true);
+            const bool carModeBadge = driveSpeed < -.01f || (w.pressedKeys[' '] && w.car.speed > 0);
+            if (!carModeBadge)
+            {
+                UiText(1248, 672, "방탄 차체 · 험지 주행 · 동승", 14, {.65f, .9f, .88f}, true, true);
+            }
             UiText(1248, 700,
                    "장갑 " + std::to_string(w.car.health) + " / " + std::to_string(GroundVehicle::MaxHealth),
                    15, hpInk, true, true);
@@ -3980,7 +3994,7 @@ void Hud::DrawVitals()
         UiText(1246, 736, "맨손", 25, kUiInk, true, true);
         UiText(1246, 764, "좌클릭 근접 · Q 홀드 무기 선택", 15, kUiInk, true, true);
     }
-    if (combat && !Game::Get().IsAiming() && w.cursorInsideViewport && !w.weaponWheel.visible)
+    if (!w.Mounted() && combat && !Game::Get().IsAiming() && w.cursorInsideViewport && !w.weaponWheel.visible)
     {
         auto p = w.cursorPosition;
         Sprite(mine.loadout.IsFirearmEquipped() ? "Components/cursor_hip" : "Components/cursor_unarmed",
@@ -4003,32 +4017,26 @@ void Hud::DrawVitals()
             std::any_of(law.officers.begin(), law.officers.end(),
                         [](const auto &o) { return o.health > 0 && !o.departing; });
         const bool hasSubLine = canSurrender || (law.responseStarted && !law.identified);
-        const float cardH = hasSubLine ? 120.f : 98.f;
+        const float cardH = hasSubLine ? 78.f : 56.f;
         const ColorRGBA alertCol =
             airborneInterceptor ? ColorRGBA(1.f, .40f, .34f) : ColorRGBA(1.f, .74f, .34f);
-        HudCard(508.f, 20.f, 276.f, cardH, alertCol);
-        Icon("security", 522, 36, 21, true, {1, .78f, .4f});
-        for (int i = 0; i < 5; ++i)
-        {
-            UiText(554 + i * 35, 58, i < law.wanted ? "★" : "☆", 25, {1, .78f, .4f}, true);
-        }
-        Sprite("Components/hud_heat_track", 552, 69, 169, 10);
-        Sprite("Components/hud_heat_fill", 554, 71, 165, 6, {1, .78f, .4f},
+        HudCard(508.f, 20.f, 276.f, cardH, alertCol, airborneInterceptor);
+        Icon("security", 520, 29, 20, true, alertCol);
+        UiText(549, 45, "수배 " + std::to_string(law.wanted) + " / 5", 16, alertCol, true);
+        UiText(772, 45, airborneInterceptor ? "대공 요격 경계" : law.identified ? "보안망 추적 중" : "수색 · 미식별",
+               14, alertCol, true, true);
+        Sprite("Components/hud_heat_track", 522, 55, 248, 9);
+        Sprite("Components/hud_heat_fill", 524, 57, 244, 5, alertCol,
                Game::Clamp(law.heat / CivicJustice::kMaximumHeat, 0, 1));
-        UiText(524, 104,
-               airborneInterceptor ? "대공 요격 경계 · 보안망 추적 중"
-               : law.identified    ? "보안망 추적 중"
-                                   : "수색 중 · 미식별",
-               15, airborneInterceptor ? ColorRGBA(1, .56f, .44f) : ColorRGBA(1, .78f, .4f), true);
         if (canSurrender)
         {
-            UiText(524, 126, "비무장 투항 가능 · 맨손 정지", 14, {.65f, .9f, .81f}, true);
+            UiText(524, 85, "비무장 투항 가능 · 맨손 정지", 14, {.65f, .9f, .81f}, true);
         }
         else if (law.responseStarted && !law.identified)
         {
             int remaining = int(std::ceil(
                 (std::max)(0.f, CivicJustice::kUnidentifiedEscapeSeconds - law.initialUnseenSeconds)));
-            UiText(524, 126, "미발각 해제까지 " + std::to_string(remaining) + "초", 14, {.87f, .88f, .76f},
+            UiText(524, 85, "미발각 해제까지 " + std::to_string(remaining) + "초", 14, {.87f, .88f, .76f},
                    true);
         }
     }
@@ -4095,10 +4103,10 @@ std::vector<UiControl> Hud::Controls()
     std::vector<UiControl> controls;
     auto row = [&](UiAction action, const std::string &label, bool enabled = true) {
         const bool title = screen == UiScreen::Title, pause = screen == UiScreen::Pause;
-        const Vector2 origin = title ? Vector2{96, 366} : pause ? Vector2{408, 178} : Vector2{440, 220};
-        const Vector2 size = title ? Vector2{430, 52} : pause ? Vector2{464, 52} : Vector2{400, 46};
+        const Vector2 origin = title ? Vector2{96, 366} : pause ? Vector2{408, 152} : Vector2{440, 220};
+        const Vector2 size = title ? Vector2{430, 52} : pause ? Vector2{464, 48} : Vector2{400, 46};
         controls.push_back({action,
-                            {origin.x, origin.y + float(controls.size()) * (pause ? 64 : 58)},
+                            {origin.x, origin.y + float(controls.size()) * (pause ? 56 : 58)},
                             size,
                             label,
                             enabled});
@@ -4507,7 +4515,7 @@ void Hud::Activate(const UiControl &control, int direction)
         {
             ActivityJournal::TriggerGuidance();
             g.ShowNotice(std::string("목표 추적 / ") + QuestParticipation::Name(MissionId(control.choice)) +
-                         " · 3D 경로 안내 [N]");
+                         " · 3D 경로 안내 [V]");
         }
         break;
     case UiAction::SelectActivity:
@@ -6022,6 +6030,20 @@ void PlanetHud::DrawMap(bool full)
     const world::SurfacePoint focus =
         full ? CurrentGlobeCenter(*session) : session->PointAt(view.worldCenter.x, view.worldCenter.y);
     mapLabels.clear();
+    struct GlobeLabel
+    {
+        Vector2 anchor;
+        std::string text;
+        ColorRGBA color;
+        int priority;
+    };
+    std::vector<GlobeLabel> globeLabels;
+    auto queueGlobeLabel = [&](Vector2 point, const char *label, ColorRGBA color, int priority) {
+        if (full && label && *label && Game::Distance(point, center) < radius - 12.f)
+        {
+            globeLabels.push_back({point, label, color, priority});
+        }
+    };
     const double planetRadius = session->Planet().radiusMeters;
     const auto &originFrame = session->Origin();
     const auto &minimapFrame = session->Pose();
@@ -6076,7 +6098,7 @@ void PlanetHud::DrawMap(bool full)
         Drawing::DrawLine({a.x + dx * t0, a.y + dy * t0}, {a.x + dx * t1, a.y + dy * t1}, color, width);
     };
     auto drawSurfacePin = [&](const world::SurfacePoint &pt, ColorRGBA color, const char *label,
-                              bool showLabel, float pinRadius) {
+                              bool showLabel, float pinRadius, int priority = 1) {
         bool front = false;
         const Vector2 sp = toScreen(pt, &front);
         if (!front || !insideDisc(sp, pinRadius + 3.f))
@@ -6085,9 +6107,9 @@ void PlanetHud::DrawMap(bool full)
         }
         Drawing::DrawEllipse(sp.x, sp.y, pinRadius + 1.5f, pinRadius + 1.5f, {.02f, .05f, .07f, .86f});
         Drawing::DrawEllipse(sp.x, sp.y, pinRadius, pinRadius, color);
-        if (showLabel && label && *label && sp.y < center.y + radius - 20.f && sp.y > center.y - radius + 18.f)
+        if (showLabel)
         {
-            MapLabel(sp, label, color, false);
+            queueGlobeLabel(sp, label, color, priority);
         }
     };
     auto drawSurfaceDot = [&](const world::SurfacePoint &pt, ColorRGBA color, float dotRadius) {
@@ -6555,11 +6577,11 @@ void PlanetHud::DrawMap(bool full)
             continue;
         }
         const bool visited = w.relayNetwork.RegionVisited(region.definition.id);
-        const bool showName = full && (visited || range <= 120000.f);
+        const bool showName = full && (visited || range <= 12000.f);
         drawSurfacePin(region.access.position,
                        region.center.space == world::SpaceKind::Subsurface ? ColorRGBA(.65f, .81f, 1)
                                                                            : ColorRGBA(.73f, .92f, .80f),
-                       visited ? region.definition.name.c_str() : "미확인 지역", showName, full ? 4.f : 3.f);
+                       visited ? region.definition.name.c_str() : "미확인 지역", showName, full ? 4.f : 3.f, 2);
     }
     for (const auto &relay : snapshot->planet->relays)
     {
@@ -6581,8 +6603,11 @@ void PlanetHud::DrawMap(bool full)
             const float iconSize = selected ? 20.f : 16.f;
             Icon("relay", projected.x - iconSize * .5f, projected.y - iconSize * .5f, iconSize, false,
                  registered ? ColorRGBA(.35f, 1, .9f) : ColorRGBA(.65f, .69f, .75f));
-            MapLabel(projected, registered ? "등록 워프 스테이션" : "발견 · E 등록",
-                     registered ? ColorRGBA(.35f, 1, .9f) : ColorRGBA(.65f, .69f, .75f), true);
+            if (selected || range <= 12000.f)
+            {
+                queueGlobeLabel(projected, registered ? "등록 워프 스테이션" : "발견 · E 등록",
+                                registered ? ColorRGBA(.35f, 1, .9f) : ColorRGBA(.65f, .69f, .75f), selected ? 5 : 2);
+            }
         }
         else if (front)
         {
@@ -6664,7 +6689,7 @@ void PlanetHud::DrawMap(bool full)
                                site.task == CommunityTaskProgress::Accepted
                                    ? PlanetCommunity::ZoneTaskName(site, planetPtr)
                                    : "현장 기록 제출",
-                               full, 5.f);
+                               range <= 35000.f, 5.f, 3);
             }
             else if (site.task == CommunityTaskProgress::Offered && range < 6000)
             {
@@ -6699,7 +6724,7 @@ void PlanetHud::DrawMap(bool full)
         }
         if (world::SurfaceGeometry::Distance(planetRadius, enc.surfaceAnchor, focus) <= range * 1.25)
         {
-            const bool showEncLabel = full && (active || range <= 35000.f);
+            const bool showEncLabel = full && (active || range <= 6000.f);
             if (full && !active)
             {
                 bool front = false;
@@ -6708,9 +6733,9 @@ void PlanetHud::DrawMap(bool full)
                 {
                     Sprite("Icons/map_cluster_subquest", sp.x - 10.f, sp.y - 10.f, 20.f, 20.f,
                            {1.f, .64f, .28f, .96f});
-                    if (showEncLabel && sp.y < center.y + radius - 20.f && sp.y > center.y - radius + 18.f)
+                    if (showEncLabel)
                     {
-                        MapLabel(sp, enc.title.c_str(), ColorRGBA(1.f, .56f, .24f), false);
+                        queueGlobeLabel(sp, enc.title.c_str(), {1.f, .56f, .24f}, 1);
                     }
                 }
             }
@@ -6718,7 +6743,7 @@ void PlanetHud::DrawMap(bool full)
             {
                 drawSurfacePin(enc.surfaceAnchor,
                                active ? ColorRGBA(1.f, .86f, .30f) : ColorRGBA(1.f, .56f, .24f),
-                               showEncLabel ? enc.title.c_str() : nullptr, showEncLabel, active ? 6.f : 4.f);
+                               enc.title.c_str(), showEncLabel, active ? 6.f : 4.f, active ? 3 : 1);
             }
         }
     }
@@ -6775,19 +6800,31 @@ void PlanetHud::DrawMap(bool full)
             }
             if (projR < 10.0f)
             {
-                drawSurfacePin(voidCenter, pinCol, label, true, 6.f);
+                drawSurfacePin(voidCenter, pinCol, label, true, 6.f, 4);
                 return;
             }
             std::vector<Vector2> screenPts;
             screenPts.reserve(boundaryPts.size());
-            bool allFront = true;
+            bool anyFront = false;
             for (const auto &pt : boundaryPts)
             {
-                bool front = false;
-                screenPts.push_back(globe.Project(pt, &front));
-                allFront = allFront && front;
+                const double x = world::SurfaceGeometry::Dot(pt.normal, globe.east);
+                const double y = world::SurfaceGeometry::Dot(pt.normal, globe.north);
+                const double z = world::SurfaceGeometry::Dot(pt.normal, globe.forward);
+                if (z > 0.0)
+                {
+                    anyFront = true;
+                    screenPts.push_back({globe.center.x + float((x / globe.sinHalf) * double(globe.radius)),
+                                         globe.center.y - float((y / globe.sinHalf) * double(globe.radius))});
+                }
+                else
+                {
+                    const double len = (std::max)(1e-6, std::hypot(x, y));
+                    screenPts.push_back({globe.center.x + float((x / len / globe.sinHalf) * double(globe.radius)),
+                                         globe.center.y - float((y / len / globe.sinHalf) * double(globe.radius))});
+                }
             }
-            if (allFront && screenPts.size() >= 3)
+            if (anyFront && screenPts.size() >= 3)
             {
                 MapPolygonData(clipView, screenPts.data(), screenPts.size(), fillCol);
                 for (size_t k = 0; k < screenPts.size(); ++k)
@@ -6799,7 +6836,7 @@ void PlanetHud::DrawMap(bool full)
             const Vector2 ctrScr = globe.Project(voidCenter, &centerFront);
             if (centerFront && insideDisc(ctrScr, 14.f) && label && *label)
             {
-                MapLabel(ctrScr, label, edgeCol, true);
+                queueGlobeLabel(ctrScr, label, edgeCol, 4);
             }
         };
 
@@ -6850,7 +6887,7 @@ void PlanetHud::DrawMap(bool full)
             {
                 Drawing::DrawGlow(sp, 14.f, {1.f, .82f, .28f, .52f});
                 Icon("destination", sp.x - 9.f, sp.y - 9.f, 18.f, false, {1.f, .88f, .34f});
-                MapLabel(sp, goal.title.c_str(), {1.f, .90f, .42f}, true);
+                queueGlobeLabel(sp, goal.title.c_str(), {1.f, .90f, .42f}, 6);
             }
             else
             {
@@ -6920,19 +6957,32 @@ void PlanetHud::DrawMap(bool full)
                 continue;
             }
             std::vector<Vector2> cone{at};
+            bool coneValid = true;
             for (int i = 0; i <= 8; ++i)
             {
                 float angle = officer.facing.yaw - CivicJustice::kSightHalfAngle +
                               2 * CivicJustice::kSightHalfAngle * i / 8;
                 const auto rimPt = session->PointAt((officer.position.x + std::cos(angle) * CivicJustice::kSightRange) * 2,
                                                     (officer.position.y + std::sin(angle) * CivicJustice::kSightRange) * 2);
-                cone.push_back(toScreen(rimPt));
+                bool rimFront = false;
+                const auto rimScr = toScreen(rimPt, &rimFront);
+                if (!rimFront)
+                {
+                    coneValid = false;
+                    break;
+                }
+                cone.push_back(rimScr);
             }
-            MapPolygonData(clipView, cone.data(), cone.size(), {1, .5f, .2f, .15f});
+            if (coneValid && cone.size() >= 3)
+            {
+                MapPolygonData(clipView, cone.data(), cone.size(), {1, .5f, .2f, .15f});
+            }
             const auto aheadPt = session->PointAt((officer.position.x + std::cos(officer.facing.yaw)) * 2,
                                                   (officer.position.y + std::sin(officer.facing.yaw)) * 2);
-            const auto ahead = toScreen(aheadPt);
-            DirectionArrow(at, std::atan2(ahead.y - at.y, ahead.x - at.x), 5, {1, .65f, .3f});
+            bool aheadFront = false;
+            const auto ahead = toScreen(aheadPt, &aheadFront);
+            const float officerAngle = aheadFront ? std::atan2(ahead.y - at.y, ahead.x - at.x) : officer.facing.yaw;
+            DirectionArrow(at, officerAngle, 5, {1, .65f, .3f});
         }
     }
     if (w.planetDestination)
@@ -6944,7 +6994,7 @@ void PlanetHud::DrawMap(bool full)
             if (full)
             {
                 Icon("destination", point.x - 9, point.y - 9, 18, false, {1, .78f, .3f});
-                MapLabel(point, "목적지", {1, .78f, .3f}, false);
+                queueGlobeLabel(point, "목적지", {1.f, .78f, .30f}, 6);
             }
             else
             {
@@ -6993,12 +7043,28 @@ void PlanetHud::DrawMap(bool full)
                                                                     : w.facingYaw;
         const auto aheadPt =
             session->PointAt(local.x + std::cos(yaw) * 4.0, local.y + std::sin(yaw) * 4.0);
-        const auto ahead = toScreen(aheadPt);
-        const float playerAngle = std::atan2(ahead.y - player.y, ahead.x - player.x);
+        bool aheadFront = false;
+        const auto ahead = toScreen(aheadPt, &aheadFront);
+        const float playerAngle =
+            aheadFront ? std::atan2(ahead.y - player.y, ahead.x - player.x) : yaw;
         DirectionArrow(player, playerAngle, full ? 12 : 8, {.3f, .95f, .88f});
     }
     if (full)
     {
+        std::stable_sort(globeLabels.begin(), globeLabels.end(), [&](const GlobeLabel &a, const GlobeLabel &b) {
+            return a.priority != b.priority ? a.priority > b.priority
+                                            : Game::Distance(a.anchor, center) < Game::Distance(b.anchor, center);
+        });
+        const size_t labelLimit = range > 200000.f ? 4 : range > 4000.f ? 6 : 9;
+        for (const auto &label : globeLabels)
+        {
+            if (mapLabels.size() >= labelLimit)
+            {
+                break;
+            }
+            MapLabel(label.anchor, label.text.c_str(), label.color, true, {88.f, 188.f}, {732.f, 645.f},
+                     label.priority >= 4);
+        }
         auto controls = RelayControls();
         for (size_t i = 0; i < controls.size(); ++i)
         {
@@ -7013,7 +7079,7 @@ void PlanetHud::DrawMap(bool full)
         const size_t page = size_t((std::max)(0, w.lastUpdateMilliseconds) / 5000) % pages.size();
         for (size_t i = 0; i < pages[page].size(); ++i)
         {
-            UiText(820, (w.relayPreparing ? 608.f : 586.f) + float(i) * 22, pages[page][i], 15,
+            UiText(820, (w.relayPreparing ? 592.f : 580.f) + float(i) * 19.f, pages[page][i], 15,
                    {.76f, .87f, .82f});
         }
         Drawing::DrawLine({96, 652}, {790, 652}, {.32f, .52f, .54f, .45f}, 1.f);
@@ -7039,13 +7105,15 @@ void PlanetHud::DrawMap(bool full)
                Game::Get().IsSurfaceMine() ? "Tab 지하/지상 전환 · G 우주 지도 · M 닫기"
                                            : "좌클릭 드래그 회전 · 우클릭 목적지 지정 · G 우주 지도 · M 닫기",
                13, {.70f, .82f, .82f});
-        const float meters = range * .5f;
+        // Scale bar width is 114 px out of the 244 px globe radius.
+        const float meters = float((114.0 / double(globe.radius)) * globe.planetRadius * globe.sinHalf);
         Drawing::DrawLine({576, 707}, {690, 707}, {.7f, .88f, .87f}, 2);
         char distance[64];
         std::snprintf(distance, sizeof(distance), meters >= 1000 ? "%.1f km" : "%.0f m",
                       meters >= 1000 ? meters / 1000 : meters);
         UiText(700, 712, distance, 14, {.80f, .92f, .90f});
-        // Display "N" directly on the 3D North Pole {0, 0, 1} whenever it is visible on the front hemisphere.
+        // Display "N" directly on the 3D North Pole {0, 0, 1} whenever it is visible on the front hemisphere,
+        // or show a subtle rim compass indicator pointing toward geographic North when zoomed away from the pole.
         bool northPoleFront = false;
         const Vector2 northPoleScr = globe.Project(world::SurfacePoint{{0., 0., 1.}, 0.}, &northPoleFront);
         if (northPoleFront && insideDisc(northPoleScr, 8.f))
@@ -7054,6 +7122,19 @@ void PlanetHud::DrawMap(bool full)
             Drawing::DrawEllipse(northPoleScr.x, northPoleScr.y, 12.f, 12.f, {.42f, .96f, .92f, .92f});
             Drawing::DrawEllipse(northPoleScr.x, northPoleScr.y, 10.f, 10.f, {.03f, .07f, .09f, .95f});
             UiText(northPoleScr.x - 4.5f, northPoleScr.y + 4.5f, "N", 12, {.66f, 1.f, .96f}, true);
+        }
+        else
+        {
+            const double nx = world::SurfaceGeometry::Dot(globe.geoNorth, globe.east);
+            const double ny = world::SurfaceGeometry::Dot(globe.geoNorth, globe.north);
+            if (std::hypot(nx, ny) > 1e-4)
+            {
+                const float nAng = float(std::atan2(-ny, nx));
+                const Vector2 rimN{center.x + std::cos(nAng) * (radius - 13.f),
+                                   center.y + std::sin(nAng) * (radius - 13.f)};
+                Drawing::DrawEllipse(rimN.x, rimN.y, 10.f, 10.f, {.03f, .07f, .09f, .86f});
+                UiText(rimN.x - 4.5f, rimN.y + 4.5f, "N", 12, {.54f, .94f, .90f, .86f}, true);
+            }
         }
     }
     else
@@ -7077,10 +7158,10 @@ void PlanetHud::DrawMap(bool full)
                           {.48f, .96f, .92f, .90f}, 2.f);
         Drawing::DrawEllipse(northPos.x, northPos.y, 9.f, 9.f, {.03f, .07f, .09f, .92f});
         UiText(northPos.x - 4.5f, northPos.y + 4.5f, "N", 12, {.52f, .96f, .90f}, true);
-        HudCard(1042.f, 218.f, 218.f, 26.f, {.36f, .84f, .82f}, false);
+        HudCard(1042.f, 228.f, 218.f, 26.f, {.36f, .84f, .82f}, false);
         auto miniKey = [](float x, ColorRGBA c, const char *name) {
-            Drawing::DrawEllipse(x, 231.f, 3.5f, 3.5f, c);
-            UiText(x + 7.f, 236.f, name, 12, {.78f, .90f, .88f}, true);
+            Drawing::DrawEllipse(x, 241.f, 3.5f, 3.5f, c);
+            UiText(x + 7.f, 246.f, name, 12, {.78f, .90f, .88f}, true);
         };
         miniKey(1054.f, {.28f, .94f, .64f}, "상점");
         miniKey(1106.f, {.32f, .94f, 1.f}, "의료");
@@ -7108,52 +7189,55 @@ void Hud::Render()
             const auto &st = arc.State();
             DrawObjective(arc.CurrentObjectiveAction(), arc.ActiveZoneTitle() + " · F 스캔 · Q 무기 · R 재장전 · G 회복");
             // Compact tactical zone minimap in top-right corner so player sees objectives, obstacles, companions & enemies.
-            const float mx = 1094.f, my = 32.f, mw = 158.f, mh = 128.f;
-            HudCard(mx, my, mw, mh, {.34f, .86f, .88f}, false);
-            const float worldW = (std::max)(1.f, st.worldSize.x);
-            const float worldH = (std::max)(1.f, st.worldSize.y);
-            auto toMini = [&](Vector2 p) -> Vector2 {
-                return {mx + 8.f + (p.x / worldW) * (mw - 16.f), my + 8.f + (p.y / worldH) * (mh - 16.f)};
-            };
-            for (const auto &obs : st.obstacles)
             {
-                const Vector2 p0 = toMini(obs.min);
-                const Vector2 p1 = toMini(obs.max);
-                Drawing::DrawRectangle(p0.x, p0.y, (std::max)(2.f, p1.x - p0.x), (std::max)(2.f, p1.y - p0.y),
-                                       {.26f, .34f, .40f, .78f});
-            }
-            for (const auto &n : st.nodes)
-            {
-                if (!n.visible)
+                HudShift shift(WorldCamera::RightOffsetX());
+                const float mx = 1094.f, my = 32.f, mw = 158.f, mh = 128.f;
+                HudCard(mx, my, mw, mh, {.34f, .86f, .88f}, false);
+                const float worldW = (std::max)(1.f, st.worldSize.x);
+                const float worldH = (std::max)(1.f, st.worldSize.y);
+                auto toMini = [&](Vector2 p) -> Vector2 {
+                    return {mx + 8.f + (p.x / worldW) * (mw - 16.f), my + 8.f + (p.y / worldH) * (mh - 16.f)};
+                };
+                for (const auto &obs : st.obstacles)
                 {
-                    continue;
+                    const Vector2 p0 = toMini(obs.min);
+                    const Vector2 p1 = toMini(obs.max);
+                    Drawing::DrawRectangle(p0.x, p0.y, (std::max)(2.f, p1.x - p0.x), (std::max)(2.f, p1.y - p0.y),
+                                           {.26f, .34f, .40f, .78f});
                 }
-                const Vector2 np = toMini(n.position);
-                Drawing::DrawEllipse(np.x, np.y, n.completed ? 2.5f : 4.f, n.completed ? 2.5f : 4.f,
-                                     n.completed ? ColorRGBA(.36f, .86f, .64f, .7f) : n.glow);
-            }
-            for (const auto &e : st.enemies)
-            {
-                if (!e.active || e.health <= 0)
+                for (const auto &n : st.nodes)
                 {
-                    continue;
+                    if (!n.visible)
+                    {
+                        continue;
+                    }
+                    const Vector2 np = toMini(n.position);
+                    Drawing::DrawEllipse(np.x, np.y, n.completed ? 2.5f : 4.f, n.completed ? 2.5f : 4.f,
+                                         n.completed ? ColorRGBA(.36f, .86f, .64f, .7f) : n.glow);
                 }
-                const Vector2 ep = toMini(e.position);
-                Drawing::DrawEllipse(ep.x, ep.y, 3.f, 3.f, {.98f, .32f, .28f, .95f});
-            }
-            for (const auto &npc : st.npcs)
-            {
-                if (!npc.visible)
+                for (const auto &e : st.enemies)
                 {
-                    continue;
+                    if (!e.active || e.health <= 0)
+                    {
+                        continue;
+                    }
+                    const Vector2 ep = toMini(e.position);
+                    Drawing::DrawEllipse(ep.x, ep.y, 3.f, 3.f, {.98f, .32f, .28f, .95f});
                 }
-                const Vector2 cp = toMini(npc.position);
-                Drawing::DrawEllipse(cp.x, cp.y, 3.f, 3.f,
-                                     npc.isCompanion ? ColorRGBA(.42f, .96f, .82f, .95f)
-                                                     : ColorRGBA(.88f, .86f, .52f, .88f));
+                for (const auto &npc : st.npcs)
+                {
+                    if (!npc.visible)
+                    {
+                        continue;
+                    }
+                    const Vector2 cp = toMini(npc.position);
+                    Drawing::DrawEllipse(cp.x, cp.y, 3.f, 3.f,
+                                         npc.isCompanion ? ColorRGBA(.42f, .96f, .82f, .95f)
+                                                         : ColorRGBA(.88f, .86f, .52f, .88f));
+                }
+                const Vector2 pp = toMini(w.playerPosition);
+                DirectionArrow(pp, w.facingYaw, 6.f, {1.f, .94f, .42f});
             }
-            const Vector2 pp = toMini(w.playerPosition);
-            DirectionArrow(pp, w.facingYaw, 6.f, {1.f, .94f, .42f});
             const std::string prompt = arc.NearbyInteractionLabel(w.playerPosition);
             if (!prompt.empty())
             {

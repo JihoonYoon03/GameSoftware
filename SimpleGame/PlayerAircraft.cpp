@@ -303,7 +303,7 @@ void PlayerAircraftController::Interact(Game &g)
         {
             const double groundH = g.surface->Stream().Contact(*a.position).heightMeters;
             const double agl = (std::max)(0., a.position->altitudeMeters - groundH);
-            if (!a.landingRequested && agl < .35 && std::hypot(a.velocity.x, a.velocity.y) < 1.0)
+            if (!a.landingRequested && agl < .35 && std::hypot(a.velocity.x, a.velocity.y) < 1.0 && CanLand(g))
             {
                 a.grounded = true;
                 a.Stop();
@@ -505,6 +505,7 @@ void PlayerAircraftController::Update(Game &g, float dt)
         {
             const double floorHeight = g.surface->Stream().Contact(*a.position).heightMeters;
             const double previousAlt = a.position->altitudeMeters;
+            const float preImpactSpeed = a.fallSpeed + 12.f * dt;
             const double nextAlt = VehicleWreck::Fall(previousAlt, a.fallSpeed, floorHeight, 12., dt);
             const double drop = (std::max)(0., previousAlt - nextAlt);
             if (a.mounted)
@@ -536,8 +537,8 @@ void PlayerAircraftController::Update(Game &g, float dt)
                 return;
             }
             profiling::Count(profiling::Counter::AircraftCrashes);
-            // Crash blast radius damages nearby units on hard impact.
-            if (a.fallSpeed > 6.f && a.position)
+            // Crash blast radius damages nearby units on hard impact (use preImpactSpeed since Fall zeroes fallSpeed).
+            if (preImpactSpeed > 6.f && a.position)
             {
                 const auto impactLocal = PlanetSecurity::Local(*a.position);
                 const float impactZ = PlanetSecurity::Elevation(*a.position) + .5f;

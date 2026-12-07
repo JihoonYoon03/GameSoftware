@@ -351,6 +351,23 @@ std::vector<unsigned char> DecodePng(IWICImagingFactory *factory, const std::fil
                  "PNG decoding " + path.u8string());
     return pixels;
 }
+std::vector<unsigned char> DecodeOptionalPng(IWICImagingFactory *factory, const std::filesystem::path &path, int size)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec))
+    {
+        return {};
+    }
+    try
+    {
+        return DecodePng(factory, path, size, size);
+    }
+    catch (const std::runtime_error &error)
+    {
+        OutputDebugStringA((std::string(error.what()) + "\n").c_str());
+        return {};
+    }
+}
 std::vector<unsigned char> DecodePngScaled(IWICImagingFactory *factory, const std::filesystem::path &path,
                                            int maxWidth, int maxHeight, int &outW, int &outH)
 {
@@ -1032,8 +1049,7 @@ RenderAssets::RenderAssets() : m_data(new Data())
                 fs::path p = prefixes[size_t(layer)];
                 p += suffix;
                 int width = size, height = size;
-                auto px = downsample ? DecodePngScaled(factory.Get(), p, size, size, width, height)
-                                     : DecodePng(factory.Get(), p, size, size);
+                auto px = DecodePngScaled(factory.Get(), p, size, size, width, height);
                 if (px.empty() || width != size || height != size)
                 {
                     glDeleteTextures(1, &tex);
@@ -1103,7 +1119,8 @@ RenderAssets::RenderAssets() : m_data(new Data())
                     pickPrefix(owV4Dir / "Terrain_CliffBasalt_v4", texturesDir / "Rock_Mine")};
                 bool imm0 = false, imm1 = false, imm2 = false;
                 size_t b0 = 0, b1 = 0, b2 = 0;
-                const size_t optionalBytes = arrayMipBytes(512, 2) + arrayMipBytes(256, 1);
+                const size_t optionalBytes = arrayMipBytes(512, 5) + arrayMipBytes(256, 1) +
+                                             arrayMipBytes(1024, 1) + 1024u * 1024u * 4u;
                 const size_t combined = m_data->pbrBudget.residentBytes + authoredBytes + optionalBytes +
                                         3 * arrayMipBytes(512, int(detailPrefixes.size()));
                 const bool downsample = combined > m_data->pbrBudget.budgetBytes;
@@ -1128,10 +1145,8 @@ RenderAssets::RenderAssets() : m_data(new Data())
                     if (ormArr) glDeleteTextures(1, &ormArr);
                 }
             }
-            std::error_code ec;
-            if (fs::is_regular_file(damagePath, ec))
+            if (auto px = DecodeOptionalPng(factory.Get(), damagePath, 256); !px.empty())
             {
-                auto px = DecodePng(factory.Get(), damagePath, 256, 256);
                 GLuint tex = 0;
                 glGenTextures(1, &tex);
                 glBindTexture(GL_TEXTURE_2D, tex);
@@ -1155,48 +1170,8 @@ RenderAssets::RenderAssets() : m_data(new Data())
                 profiling::Count(profiling::Counter::TextureUploadBytes, dmgBytes);
                 m_data->damageMaskTex = tex;
             }
-            auto loadRepeat2d = [&](const fs::path &texPath, int size) -> GLuint {
-                std::error_code tec;
-                if (!fs::is_regular_file(texPath, tec))
-                {
-                    return 0;
-                }
-                auto px = DecodePng(factory.Get(), texPath, size, size);
-                GLuint tex = 0;
-                glGenTextures(1, &tex);
-                glBindTexture(GL_TEXTURE_2D, tex);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-                if (glTexStorage2D != nullptr)
-                {
-                    glTexStorage2D(GL_TEXTURE_2D, mipLevels(size), GL_RGBA8, size, size);
-                    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size, size, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-                }
-                else
-                {
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-                }
-                glGenerateMipmap(GL_TEXTURE_2D);
-                glBindTexture(GL_TEXTURE_2D, 0);
-                const size_t bytes = arrayMipBytes(size, 1);
-                m_data->pbrBudget.residentBytes += bytes;
-                profiling::Count(profiling::Counter::TextureUploadBytes, bytes);
-                return tex;
-            };
-            m_data->effectMasksTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Effects_Masks.png", 512);
-            m_data->waterFlowTex = loadRepeat2d(texturesDir / "SharedEffects" / "Frontier_Water_Flow.png", 512);
-            const fs::path owV4TexDir = texturesDir / "OpenWorldV4";
-            m_data->waterwayRipplesTex = loadRepeat2d(owV4TexDir / "Waterway_FlowRipples_Tex.png", 512);
-            m_data->lossZoneDistortionTex = loadRepeat2d(owV4TexDir / "LossZone_Distortion_Noise.png", 512);
-            auto loadClamped2d = [&](const fs::path &texPath, int size) -> GLuint {
-                std::error_code tec;
-                if (!fs::is_regular_file(texPath, tec))
-                {
-                    return 0;
-                }
-                auto px = DecodePng(factory.Get(), texPath, size, size);
+            auto loadEffect2d = [&](const fs::path &texPath, int size, GLenum wrap, GLenum format) -> GLuint {
+                auto px = DecodeOptionalPng(factory.Get(), texPath, size);
                 if (px.empty())
                 {
                     return 0;
@@ -1206,16 +1181,16 @@ RenderAssets::RenderAssets() : m_data(new Data())
                 glBindTexture(GL_TEXTURE_2D, tex);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
                 if (glTexStorage2D != nullptr)
                 {
-                    glTexStorage2D(GL_TEXTURE_2D, mipLevels(size), GL_RGBA8, size, size);
+                    glTexStorage2D(GL_TEXTURE_2D, mipLevels(size), format, size, size);
                     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size, size, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
                 }
                 else
                 {
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                    glTexImage2D(GL_TEXTURE_2D, 0, format, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
                 }
                 glGenerateMipmap(GL_TEXTURE_2D);
                 glBindTexture(GL_TEXTURE_2D, 0);
@@ -1224,16 +1199,21 @@ RenderAssets::RenderAssets() : m_data(new Data())
                 profiling::Count(profiling::Counter::TextureUploadBytes, bytes);
                 return tex;
             };
-            m_data->cloudCumulusTex = loadClamped2d(owV4TexDir / "Cloud_Cumulus_Soft_Atlas.png", 512);
-            m_data->cloudWispsTex = loadClamped2d(owV4TexDir / "Sky_CloudWisps_v4.png", 512);
             const auto sharedEffects = texturesDir / "SharedEffects";
+            m_data->effectMasksTex = loadEffect2d(sharedEffects / "Frontier_Effects_Masks.png", 512, GL_REPEAT, GL_RGBA8);
+            m_data->waterFlowTex = loadEffect2d(sharedEffects / "Frontier_Water_Flow.png", 512, GL_REPEAT, GL_RGBA8);
+            const fs::path owV4TexDir = texturesDir / "OpenWorldV4";
+            m_data->waterwayRipplesTex = loadEffect2d(owV4TexDir / "Waterway_FlowRipples_Tex.png", 512, GL_REPEAT, GL_RGBA8);
+            m_data->lossZoneDistortionTex = loadEffect2d(owV4TexDir / "LossZone_Distortion_Noise.png", 512, GL_REPEAT, GL_RGBA8);
+            m_data->cloudCumulusTex = loadEffect2d(owV4TexDir / "Cloud_Cumulus_Soft_Atlas.png", 1024, GL_CLAMP_TO_EDGE, GL_RGBA8);
+            m_data->cloudWispsTex = loadEffect2d(owV4TexDir / "Sky_CloudWisps_v4.png", 512, GL_CLAMP_TO_EDGE, GL_RGBA8);
             const auto opacityPath = sharedEffects / "Encounter_Opacity.png";
             const auto emissivePath = sharedEffects / "Encounter_Emissive.png";
             if (fs::is_regular_file(opacityPath) && fs::is_regular_file(emissivePath))
             {
                 constexpr int size = 1024;
-                auto pixels = DecodePng(factory.Get(), opacityPath, size, size);
-                const auto light = DecodePng(factory.Get(), emissivePath, size, size);
+                auto pixels = DecodeOptionalPng(factory.Get(), opacityPath, size);
+                const auto light = DecodeOptionalPng(factory.Get(), emissivePath, size);
                 if (!pixels.empty() && light.size() == pixels.size())
                 {
                     // Merge colour and coverage for one depth-tested draw per sprite.

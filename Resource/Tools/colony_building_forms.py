@@ -122,7 +122,7 @@ def shell(g, lo, hi, span, a,z0,z1,mat):
         g.block(hi-.12,(right+span-.22)/2,(z0+z1)/2,.24,span-.22-right,z1-z0,mat)
 
 
-def facade(g, dx,dy,z,rise,style,tier,cx=0,cy=0):
+def facade(g, dx,dy,z,rise,style,tier,cx=0,cy=0,*,frames=True):
     g.section="Façade"
     for axis,a,b in ((0,dx,dy),(1,dy,dx)):
         bays=1 if tier==2 else max(2,min(4 if tier==0 else 3,round(b/(1.75 if tier==0 else 3.0))))
@@ -146,8 +146,28 @@ def facade(g, dx,dy,z,rise,style,tier,cx=0,cy=0):
                     surface=y+side*.028
                     coords=((x+width/2,surface,center-h/2),(x-width/2,surface,center-h/2),
                             (x-width/2,surface,center+h/2),(x+width/2,surface,center+h/2))
-                g.face(coords if side>0 else coords[::-1],GLASS if tier<2 else DARK)
-                if tier==0 and (style!="twin" or j%2==0):
+                detailed=tier==0 and (style!="twin" or j%2==0)
+                if detailed and frames:
+                    # Fold the frame into the glass opening; the sill already sets the outer depth.
+                    coords=coords if side>0 else coords[::-1]
+                    glass=[]
+                    rim=[]
+                    for q in coords:
+                        dx0,dy0,dz0=q[0]-x,q[1]-y,q[2]-center
+                        edge=([q[0]+side*.052,y+dy0*.944,center+dz0*.92] if axis==0 else
+                              [x+dx0*.944,q[1]+side*.052,center+dz0*.92])
+                        pane=([q[0]-side*.003,y+dy0*.905,center+dz0*.864] if axis==0 else
+                              [x+dx0*.905,q[1]-side*.003,center+dz0*.864])
+                        rim.append(edge)
+                        glass.append(pane)
+                    for i in range(4):
+                        k=(i+1)%4
+                        g.face((coords[i],coords[k],rim[k],rim[i]),"equipment")
+                        g.face((rim[i],rim[k],glass[k],glass[i]),DARK)
+                    g.face(glass,GLASS)
+                else:
+                    g.face(coords if side>0 else coords[::-1],GLASS if tier<2 else DARK)
+                if detailed:
                     q=.065*side
                     g.block(x+(q if not axis else 0),y+(q if axis else 0),center-h*.52,
                             sx+.10,sy+.085,.095,TRIM)
@@ -225,6 +245,8 @@ def building(spec,tier,prior=None):
         side=.10 if smaller else .18
         for k in (a-side/2,b+side/2):
             g.block(front-.04,k,(top+floor)/2,.42 if not smaller else .26,side,top-floor,ARMOR)
+            if tier==0:
+                g.block(front+.143,k,(top+floor)/2,.054,side*.61,top-floor-.14,"equipment")
         g.block(front+.065,y,top+.106,.45,b-a+side*2,.20,TRIM)
         roof_x=(front+ext)/2
         g.block(roof_x,y,top+.27,ext-front,b-a+.47,.17,ARMOR,.1)
@@ -265,7 +287,8 @@ def building(spec,tier,prior=None):
                 for sign in (-1,1):
                     g.block(core_x,sign*split,(bottom+top)/2,2*xdim,ydim*.77,top-bottom,shell_material,.22 if tier<2 else 0)
                     if tier<3 and (tier<2 or i%3==0):
-                        facade(g,xdim,ydim*.385,bottom,top-bottom,style,tier,core_x,sign*split)
+                        facade(g,xdim,ydim*.385,bottom,top-bottom,style,tier,core_x,sign*split,
+                               frames=len(levels)<=9 or i==1)
                 if i in {4,8,12,15}:
                     g.section="Cross bridges"
                     g.block(core_x,0,(bottom+top)/2,xdim*1.18,ydim*.70,(top-bottom)*.72,GLASS,.2)
@@ -275,11 +298,11 @@ def building(spec,tier,prior=None):
                     g.block(core_x,direction*ydim*.75,(bottom+top)/2,2*xdim,ydim*.50,top-bottom,shell_material,.16)
                 g.block(core_x-xdim*.81,0,(bottom+top)/2,xdim*.38,ydim,top-bottom,shell_material,.12)
                 if tier<3:
-                    facade(g,xdim,ydim,bottom,top-bottom,style,tier,core_x)
+                    facade(g,xdim,ydim,bottom,top-bottom,style,tier,core_x,frames=len(levels)<=9 or i==1)
             else:
                 g.block(core_x+shift,0,(bottom+top)/2,2*xdim,2*ydim,top-bottom,shell_material,.19 if tier<2 else 0)
                 if tier<3 and (tier<2 or i%3==0):
-                    facade(g,xdim,ydim,bottom,top-bottom,style,tier,core_x+shift)
+                    facade(g,xdim,ydim,bottom,top-bottom,style,tier,core_x+shift,frames=len(levels)<=9 or i==1)
             if style!="court" and tier<2 and (tier==0 or i%2==0):
                 g.section="Façade"
                 band=BLUE if (style in {"res_b","atrium","home"} and i%2==1) else TRIM
@@ -351,7 +374,7 @@ def roofplant(g,h,depth,dx,dy,style,tier):
         return
     width=dx*(.78 if style=="atrium" else .59)
     lateral=dy*(1.45 if style in {"atrium","workshop"} else .57)
-    g.block(0,dy*.12,h-depth/2,width,lateral,depth,GLASS if style in {"clinic","atrium"} else DARK,.20 if tier<2 else 0)
+    g.block(0,dy*.12,h-depth/2,width,lateral,depth,GLASS if style in {"clinic","atrium"} else "equipment",.20 if tier<2 else 0)
     if tier==0:
         g.section="Roof HVAC"
         for i in range(5):
