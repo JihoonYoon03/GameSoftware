@@ -1,0 +1,322 @@
+{
+  "asset": "Coupe_Prototype",
+  "source": "Source/Prototypes/Coupe_Prototype.blend",
+  "skeleton_count": 16,
+  "lods": {
+    "LOD0": {
+      "file": "Export/Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype_LOD0.glb",
+      "triangles": 3542,
+      "assembly_cap": 12000,
+      "max_inverse_bind_delta": 4.76837158203125e-07,
+      "parts": {
+        "chassis": {
+          "triangles": 392,
+          "part_cap": 1500,
+          "diagonal_m": 4.0023
+        },
+        "nose": {
+          "triangles": 172,
+          "part_cap": 800,
+          "diagonal_m": 1.5788
+        },
+        "canopy": {
+          "triangles": 286,
+          "part_cap": 1500,
+          "diagonal_m": 2.4486
+        },
+        "cargo": {
+          "triangles": 164,
+          "part_cap": 800,
+          "diagonal_m": 1.4543
+        },
+        "cabin_console": {
+          "triangles": 112,
+          "part_cap": 800,
+          "diagonal_m": 0.7291
+        },
+        "undertray": {
+          "triangles": 176,
+          "part_cap": 800,
+          "diagonal_m": 1.1913
+        },
+        "sill.R": {
+          "triangles": 64,
+          "part_cap": 1500,
+          "diagonal_m": 3.1093
+        },
+        "cabin_seats": {
+          "triangles": 96,
+          "part_cap": 800,
+          "diagonal_m": 1.2443
+        },
+        "engine.R": {
+          "triangles": 344,
+          "part_cap": 800,
+          "diagonal_m": 0.775
+        },
+        "frontpod.R": {
+          "triangles": 332,
+          "part_cap": 800,
+          "diagonal_m": 1.2165
+        },
+        "rearpod.R": {
+          "triangles": 332,
+          "part_cap": 800,
+          "diagonal_m": 1.2165
+        },
+        "sill.L": {
+          "triangles": 64,
+          "part_cap": 1500,
+          "diagonal_m": 3.1093
+        },
+        "engine.L": {
+          "triangles": 344,
+          "part_cap": 800,
+          "diagonal_m": 0.775
+        },
+        "frontpod.L": {
+          "triangles": 332,
+          "part_cap": 800,
+          "diagonal_m": 1.2165
+        },
+        "rearpod.L": {
+          "triangles": 332,
+          "part_cap": 800,
+          "diagonal_m": 1.2165
+        }
+      }
+    },
+    "LOD1": {
+      "file": "Export/Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype_LOD1.glb",
+      "triangles": 2138,
+      "assembly_cap": 5500,
+      "max_inverse_bind_delta": 4.76837158203125e-07,
+      "parts": {
+        "chassis": {
+          "triangles": 212,
+          "part_cap": 750,
+          "diagonal_m": 3.9934
+        },
+        "nose": {
+          "triangles": 172,
+          "part_cap": 400,
+          "diagonal_m": 1.5788
+        },
+        "canopy": {
+          "triangles": 198,
+          "part_cap": 750,
+          "diagonal_m": 2.4486
+        },
+        "cargo": {
+          "triangles": 164,
+          "part_cap": 400,
+          "diagonal_m": 1.4543
+        },
+        "cabin_console": {
+          "triangles": 84,
+          "part_cap": 400,
+          "diagonal_m": 0.7291
+        },
+        "undertray": {
+          "triangles": 116,
+          "part_cap": 400,
+          "diagonal_m": 1.1727
+        },
+        "sill.R": {
+          "triangles": 64,
+          "part_cap": 750,
+          "diagonal_m": 3.1093
+        },
+        "cabin_seats": {
+          "triangles": 96,
+          "part_cap": 400,
+          "diagonal_m": 1.2443
+        },
+        "engine.R": {
+          "triangles": 220,
+          "part_cap": 400,
+          "diagonal_m": 0.7721
+        },
+        "frontpod.R": {
+          "triangles": 132,
+          "part_cap": 400,
+          "diagonal_m": 1.2137
+        },
+        "rearpod.R": {
+          "triangles": 132,
+          "part_cap": 400,
+          "diagonal_m": 1.2137
+        },
+        "sill.L": {
+          "triangles": 64,
+          "part_cap": 750,
+          "diagonal_m": 3.1093
+        },
+        "engine.L": {
+          "triangles": 220,
+          "part_cap": 400,
+          "diagonal_m": 0.7721
+        },
+        "frontpod.L": {
+          "triangles": 132,
+          "part_cap": 400,
+          "diagonal_m": 1.2137
+        },
+        "rearpod.L": {
+          "triangles": 132,
+          "part_cap": 400,
+          "diagonal_m": 1.2137
+        }
+      }
+    },
+    "LOD2": {
+      "file": "Export/Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype_LOD2.glb",
+      "triangles": 1474,
+      "assembly_cap": 2000,
+      "max_inverse_bind_delta": 4.76837158203125e-07,
+      "parts": {
+        "chassis": {
+          "triangles": 212,
+          "part_cap": 300,
+          "diagonal_m": 3.9934
+        },
+        "nose": {
+          "triangles": 116,
+          "part_cap": 150,
+          "diagonal_m": 1.5786
+        },
+        "canopy": {
+          "triangles": 94,
+          "part_cap": 300,
+          "diagonal_m": 2.4449
+        },
+        "cargo": {
+          "triangles": 136,
+          "part_cap": 150,
+          "diagonal_m": 1.4534
+        },
+        "undertray": {
+          "triangles": 92,
+          "part_cap": 150,
+          "diagonal_m": 1.1551
+        },
+        "sill.R": {
+          "triangles": 64,
+          "part_cap": 300,
+          "diagonal_m": 3.1093
+        },
+        "engine.R": {
+          "triangles": 140,
+          "part_cap": 150,
+          "diagonal_m": 0.7686
+        },
+        "frontpod.R": {
+          "triangles": 104,
+          "part_cap": 150,
+          "diagonal_m": 1.2048
+        },
+        "rearpod.R": {
+          "triangles": 104,
+          "part_cap": 150,
+          "diagonal_m": 1.2048
+        },
+        "sill.L": {
+          "triangles": 64,
+          "part_cap": 300,
+          "diagonal_m": 3.1093
+        },
+        "engine.L": {
+          "triangles": 140,
+          "part_cap": 150,
+          "diagonal_m": 0.7686
+        },
+        "frontpod.L": {
+          "triangles": 104,
+          "part_cap": 150,
+          "diagonal_m": 1.2048
+        },
+        "rearpod.L": {
+          "triangles": 104,
+          "part_cap": 150,
+          "diagonal_m": 1.2048
+        }
+      }
+    },
+    "ShadowProxy": {
+      "file": "Export/Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype_ShadowProxy.glb",
+      "triangles": 1222,
+      "assembly_cap": 2000,
+      "max_inverse_bind_delta": 4.76837158203125e-07,
+      "parts": {
+        "chassis": {
+          "triangles": 212,
+          "part_cap": 300,
+          "diagonal_m": 3.9934
+        },
+        "nose": {
+          "triangles": 80,
+          "part_cap": 150,
+          "diagonal_m": 1.5758
+        },
+        "canopy": {
+          "triangles": 94,
+          "part_cap": 300,
+          "diagonal_m": 2.4449
+        },
+        "cargo": {
+          "triangles": 136,
+          "part_cap": 150,
+          "diagonal_m": 1.4534
+        },
+        "undertray": {
+          "triangles": 44,
+          "part_cap": 150,
+          "diagonal_m": 1.1903
+        },
+        "sill.R": {
+          "triangles": 36,
+          "part_cap": 150,
+          "diagonal_m": 1.9551
+        },
+        "engine.R": {
+          "triangles": 108,
+          "part_cap": 150,
+          "diagonal_m": 0.775
+        },
+        "frontpod.R": {
+          "triangles": 92,
+          "part_cap": 150,
+          "diagonal_m": 1.203
+        },
+        "rearpod.R": {
+          "triangles": 92,
+          "part_cap": 150,
+          "diagonal_m": 1.203
+        },
+        "sill.L": {
+          "triangles": 36,
+          "part_cap": 150,
+          "diagonal_m": 1.9551
+        },
+        "engine.L": {
+          "triangles": 108,
+          "part_cap": 150,
+          "diagonal_m": 0.775
+        },
+        "frontpod.L": {
+          "triangles": 92,
+          "part_cap": 150,
+          "diagonal_m": 1.203
+        },
+        "rearpod.L": {
+          "triangles": 92,
+          "part_cap": 150,
+          "diagonal_m": 1.203
+        }
+      }
+    }
+  },
+  "baseline": "Export/Vehicles/Coupe.glb",
+  "units": "metres; GLB Y-up",
+  "comparison": "Preview/Prototypes/Coupe_Prototype_Comparison.png"
+}
