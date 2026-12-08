@@ -2890,7 +2890,7 @@ void CaptureDeliveredUi(const std::filesystem::path &output)
     auto &chapter = game::GameLevels::Chapter();
     chapter.Enter(true);
     chapter.GetState().convoyRescued = true;
-    w.playerPosition = w.cameraPosition = {24.5f, 20.5f};
+    w.playerPosition = w.cameraPosition = {21.4f, 23.0f};
     mine.player.salvage = 10;
     Hud::OpenMenu(UiScreen::Supply);
     draw("ui-supply.bmp");

@@ -733,10 +733,20 @@ void InteriorScene::Draw()
                                   Drawing::DrawLabel(label.x - 50, label.y, "보관함 · 옷장",
                                                      ColorRGBA(1, .86f, .55f));
                               });
-        scene.PlaceWorldActor("terminal-label", 1, -1.2f, WorldBounds(1, -1.2f, 0, 0, 80, 80), 3, 0,
+        scene.PlaceWorldActor("terminal-label", 1, -1.2f, WorldBounds(1, -1.2f, 0, 0, 120, 120), 3, 0,
                               [this]() {
-                                  Vector2 label = Drawing::WorldToScreen(1, -1.2f, 65);
-                                  Drawing::DrawLabel(label.x - 30, label.y, "단말");
+                                  const auto &st = Game::Get().GetState();
+                                  if (!st.homeMessageRead ||
+                                      Game::Get().IsQuestInteraction(InteractionTarget::HomeTerminal))
+                                  {
+                                      Drawing::DrawInteractionMarker({1.f, -1.2f}, "단말 · 미확인 수신 기록",
+                                                                     {.96f, .82f, .38f});
+                                  }
+                                  else
+                                  {
+                                      Vector2 label = Drawing::WorldToScreen(1, -1.2f, 65);
+                                      Drawing::DrawLabel(label.x - 30, label.y, "단말");
+                                  }
                               });
         scene.PlaceWorldActor("door-label", 2.4f, 2.4f, WorldBounds(2.4f, 2.4f, 0, 0, 0, 80), 3, 0, [this]() {
             Vector2 label = Drawing::WorldToScreen(2.4f, 2.4f);
@@ -1943,6 +1953,7 @@ void ObservatoryScene::Draw()
             "lia", kObservatoryLiaPosition.x, kObservatoryLiaPosition.y,
             WorldBounds(kObservatoryLiaPosition.x, kObservatoryLiaPosition.y, 0, 0, 95), 3, -2.5f, [this]() {
                 if (story::StoryArc::Get().IsRiaMissing() ||
+                    Game::Get().GetState().surfaceExploration ||
                     Game::Get().GetState().hasDescendedObservatory ||
                     (Game::Get().SurfaceParty() && Game::Get().SurfaceParty()->Joined(CompanionId::Ria)))
                 {
@@ -6126,17 +6137,9 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
             Drawing::DrawGlow(Drawing::WorldToScreen(p->x, p->y, height(authored) * 44 + z), radius, color);
         }
     };
-    // Kain's distress flare column + burning convoy flames + ColonyV4 collapsed fault gorge wreckage & high-voltage arcs!
-    if (!state.convoyRescued)
+    // Delivered ColonyV4 tilted high-voltage pillars, canyon wreckage, rubble & construction frames stay
+    // persistently on the open-world Frontier terrain (never popping out upon convoy rescue!).
     {
-        const float animT = Game::Get().GetState().animationTimeSeconds;
-        const float pulse = 0.72f + 0.28f * std::sin(animT * 4.5f);
-        // Burning/sparking convoy vehicles visually sell the siege peril.
-        for (const Vector2 wreck : {Vector2{32.5f, 9.5f}, Vector2{36.0f, 9.5f}})
-        {
-            glow(wreck, 26.f, 22.f * pulse, {1.f, .42f, .16f, .62f});
-        }
-        // Delivered ColonyV4 tilted high-voltage pillars & canyon wreckage along the collapsed L-shaped fault rim.
         if (const auto *hvPillar = models::ModelLibrary::ColonyV4("prop_high_voltage_pillar_v4"))
         {
             constexpr Vector2 kPillars[4] = {{26.2f, 8.2f}, {26.2f, 13.8f}, {30.5f, 15.2f}, {36.8f, 15.2f}};
@@ -6205,26 +6208,37 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
             }
             if (const auto *frame8 = models::ModelLibrary::ColonyV4("Frontier_ConstructionFrame_v4_8x8"))
             {
-                if (auto fp = surface.Project({16.5f, 6.5f}))
+                if (auto fp = surface.Project({14.5f, 14.5f}))
                 {
                     models::Transform3D tr;
                     tr.yaw = surface.Yaw(0.f);
-                    tr.position.z = height({16.5f, 6.5f}) + 0.02f;
+                    tr.position.z = height({14.5f, 14.5f}) + 0.02f;
                     Drawing::DrawModel3D(*frame8, Drawing::WorldToScreen(fp->x, fp->y), {1.f, 1.f, 1.f}, tr,
                                          (fp->x + fp->y) * 36.f, {});
                 }
             }
             if (const auto *frame12 = models::ModelLibrary::ColonyV4("Frontier_ConstructionFrame_v4_12x10"))
             {
-                if (auto fp = surface.Project({19.5f, 28.5f}))
+                if (auto fp = surface.Project({29.5f, 36.5f}))
                 {
                     models::Transform3D tr;
                     tr.yaw = surface.Yaw(kPi * .5f);
-                    tr.position.z = height({19.5f, 28.5f}) + 0.02f;
+                    tr.position.z = height({29.5f, 36.5f}) + 0.02f;
                     Drawing::DrawModel3D(*frame12, Drawing::WorldToScreen(fp->x, fp->y), {1.f, 1.f, 1.f}, tr,
                                          (fp->x + fp->y) * 36.f, {});
                 }
             }
+        }
+    }
+    // Kain's distress flare column + burning convoy flames + high-voltage arcs while canyon siege is active.
+    if (!state.convoyRescued)
+    {
+        const float animT = Game::Get().GetState().animationTimeSeconds;
+        const float pulse = 0.72f + 0.28f * std::sin(animT * 4.5f);
+        // Burning/sparking convoy vehicles visually sell the siege peril.
+        for (const Vector2 wreck : {Vector2{32.5f, 9.5f}, Vector2{36.0f, 9.5f}})
+        {
+            glow(wreck, 26.f, 22.f * pulse, {1.f, .42f, .16f, .62f});
         }
         // Jagged animated high-voltage electrical arc bolts jumping across the sunken 3D canyon walls!
         struct ArcSpan
@@ -6323,13 +6337,31 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
             Drawing::DrawLine(s0, s1, {.76f, 1.f, .94f, .85f}, 1.5f);
         }
     }
+    if (state.generatorRestored)
+    {
+        // "멈추지 않는 바늘": isolated N-0 breaker gauge keeps pulsing faintly even after restoration.
+        const float gaugePulse = .45f + .55f * std::fabs(std::sin(Game::Get().GetState().animationTimeSeconds * 2.8f));
+        glow({13.5f, 10.5f}, 30, 12 + gaugePulse * 6.f, {.42f, .92f, 1.f, .55f + .35f * gaugePulse});
+        if (auto gp = surface.Project({10.5f, 9.7f}))
+        {
+            Drawing::AddPointLight(*gp, height({10.5f, 9.7f}) + 1.2f, 9.f, {.38f, .92f, .86f}, 1.15f);
+        }
+    }
     if (state.portableLightRepaired)
     {
         glow({9.5f, 13.5f}, 35, 18, {1, .82f, .5f});
-        glow({24.5f, 21.6f}, 37, 26, {1, .82f, .5f});
+        glow({21.4f, 23.0f}, 37, 24, {1, .82f, .5f});
+        if (auto lp = surface.Project({21.4f, 23.0f}))
+        {
+            Drawing::AddPointLight(*lp, height({21.4f, 23.0f}) + 1.1f, 8.5f, {1.f, .82f, .48f}, 1.25f);
+        }
     }
-    // Show tooltips cleanly in linear quest order without overlapping piles; hide completed optional
-    // conversation tooltips while keeping E interaction available.
+    if (state.vehicleRepaired)
+    {
+        glow({23.0f, 19.2f}, 24, 14, {.38f, .96f, .86f, .72f});
+    }
+    // Show floating world markers for ALL active uncompleted Frontier sites (true free-order Sites A/B/C!)
+    // while keeping non-overlapping nearest/nearby optional markers clean.
     auto optionalDone = [&](ChapterAction action) {
         const char *id = action == ChapterAction::RiaTalk    ? "chapter1/followup/ria"
                          : action == ChapterAction::KainTalk ? "chapter1/followup/kain"
@@ -6346,9 +6378,28 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
     ChapterInteraction nearestAct{};
     const bool hasNearestAct = level.NearestInteraction(nearestAct);
     const auto clues = level.Interactions();
-    const ChapterInteraction *chosen = nullptr;
-    int chosenRank = 999;
-    float chosenDist = 1.e9f;
+    std::vector<const ChapterInteraction *> drawnMarkers;
+    auto pushMarker = [&](const ChapterInteraction &clue) {
+        for (const auto *existing : drawnMarkers)
+        {
+            if (Game::Distance(existing->position, clue.position) < 4.5f)
+            {
+                return;
+            }
+        }
+        drawnMarkers.push_back(&clue);
+    };
+    if (hasNearestAct && nearestAct.action != ChapterAction::Exit && !optionalDone(nearestAct.action))
+    {
+        for (const auto &clue : clues)
+        {
+            if (clue.action == nearestAct.action && Game::Distance(clue.position, nearestAct.position) < .5f)
+            {
+                pushMarker(clue);
+                break;
+            }
+        }
+    }
     for (const auto &clue : clues)
     {
         if (clue.action == ChapterAction::Exit || clue.action == ChapterAction::ConvoySupply ||
@@ -6365,61 +6416,24 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         {
             continue;
         }
-        int rank = isOpt ? 40 : 10;
-        if (hasNearestAct && nearestAct.action == clue.action &&
-            Game::Distance(nearestAct.position, clue.position) < .5f)
+        if (!isOpt && dist <= 28.f)
         {
-            rank = 0;
+            pushMarker(clue);
         }
-        else if (clue.action == ChapterAction::CompareRecords)
+        else if (isOpt)
         {
-            rank = 5;
-        }
-        else if (clue.action == ChapterAction::Generator || clue.action == ChapterAction::IsolateLine)
-        {
-            rank = 11;
-        }
-        else if (clue.action == ChapterAction::Kain)
-        {
-            rank = 12;
-        }
-        else if (clue.action == ChapterAction::Receiver)
-        {
-            rank = state.convoyBriefed ? 13 : 20;
-        }
-        else if (clue.action == ChapterAction::SurveyOne || clue.action == ChapterAction::SurveyTwo ||
-                 clue.action == ChapterAction::SurveyThree || clue.action == ChapterAction::Escort)
-        {
-            rank = 14;
-        }
-        else if (clue.action == ChapterAction::TradeProof)
-        {
-            rank = 15;
-        }
-        else if (clue.action == ChapterAction::Scrappers)
-        {
-            rank = state.tradeProofFound ? 16 : 22;
-        }
-        else if (clue.action == ChapterAction::Ledger)
-        {
-            rank = 17;
-        }
-        if (rank < chosenRank || (rank == chosenRank && dist < chosenDist))
-        {
-            chosenRank = rank;
-            chosenDist = dist;
-            chosen = &clue;
+            pushMarker(clue);
         }
     }
-    if (chosen)
+    for (const auto *m : drawnMarkers)
     {
-        if (auto p = surface.Project(chosen->position))
+        if (auto p = surface.Project(m->position))
         {
-            float z = height(chosen->position);
+            float z = height(m->position);
             renderqueue::PushMatrix();
             renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44));
-            Drawing::DrawInteractionMarker(*p, chosen->label,
-                                           ChapterOneLevel::IsOptionalConversation(chosen->action)
+            Drawing::DrawInteractionMarker(*p, m->label,
+                                           ChapterOneLevel::IsOptionalConversation(m->action)
                                                ? ColorRGBA(.4f, .85f, .8f)
                                                : ColorRGBA(.9f, .78f, .4f));
             renderqueue::PopMatrix();
@@ -7673,10 +7687,11 @@ void PlanetScene::Draw()
                 }
             }
         }
-        // Open-world mounted outdoor Acts 2-3 (Waterway, CutoffFacility, HaloEvacuation, OuterControl):
-        // render tactical cover props, busbars, anomalies, nodes, animated enemies, NPCs & tracers
-        // directly onto true 3D planet terrain!
-        if (story::StoryArc::Get().IsOutdoorSurfaceActive())
+    }
+    // Open-world mounted outdoor StoryArc operations (Erma Acts 2-3, Nereus Ch 2, Arka Ch 3):
+    // render tactical cover props, busbars, anomalies, nodes, animated enemies, NPCs & tracers
+    // directly onto true 3D planet terrain!
+    if (story::StoryArc::Get().IsOutdoorSurfaceActive())
         {
             const auto &arc = story::StoryArc::Get().State();
             const float animT = w.animationTimeSeconds;
@@ -7961,7 +7976,6 @@ void PlanetScene::Draw()
                 }
             }
         }
-    }
     DrawSurfaceCities(*session);
     DrawPlanetCommunity(*session);
     {
@@ -8560,8 +8574,8 @@ void PlanetScene::Draw()
                     }
                     renderqueue::PopMatrix();
                 }
-                if (GameLevels::Chapter().GetState().portableLightRepaired)
                 {
+                    const bool lampRepaired = GameLevels::Chapter().GetState().portableLightRepaired;
                     if (auto lp = haloLocal({kMaraPosition.x + 1.6f, kMaraPosition.y}))
                     {
                         const float h = float(lp->z / 2);
@@ -8570,15 +8584,19 @@ void PlanetScene::Draw()
                         renderqueue::Translate(0, -h * WorldCamera::IsoZScale(), h * (1296.f / 44));
                         Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ChargePost),
                                           base, {.7f, .7f, .7f}, {}, 0.f);
-                        if (arc.shelterLampOn)
+                        if (lampRepaired && arc.shelterLampOn)
                         {
                             Drawing::AddPointLight(base, 0.9f, 4.5f, {1.f, .86f, .46f}, 1.15f);
                             Drawing::DrawGlow(Drawing::WorldToScreen(base.x, base.y, 24.f), 18.f,
                                               {1.f, .88f, .46f, .62f});
                         }
-                        Drawing::DrawInteractionMarker(
-                            base, arc.shelterLampOn ? "대피소 휴대 조명 (켜짐) [E]" : "대피소 휴대 조명 (꺼짐) [E]",
-                            arc.shelterLampOn ? ColorRGBA(1.f, .88f, .46f) : ColorRGBA(.56f, .64f, .70f));
+                        const char *lampPrompt = !lampRepaired      ? "대피소 비상 조명 수리 [E]"
+                                                 : arc.shelterLampOn ? "대피소 휴대 조명 (켜짐) [E]"
+                                                                     : "대피소 휴대 조명 (꺼짐) [E]";
+                        const ColorRGBA lampColor = !lampRepaired      ? ColorRGBA(1.f, .78f, .36f)
+                                                    : arc.shelterLampOn ? ColorRGBA(1.f, .88f, .46f)
+                                                                        : ColorRGBA(.56f, .64f, .70f);
+                        Drawing::DrawInteractionMarker(base, lampPrompt, lampColor);
                         renderqueue::PopMatrix();
                     }
                 }
@@ -9051,6 +9069,22 @@ void StoryOperationScene::Draw()
         pathCol = {.22f, .20f, .28f, 1.f};
         accentCol = {.92f, .36f, .40f, .65f};
         break;
+    case story::OperationZone::N4SubmergedCore:
+        light.keyColor = {.56f, .92f, 1.08f};
+        light.skyColor = {.18f, .44f, .68f};
+        light.groundColor = {.10f, .24f, .34f};
+        groundBase = {.08f, .18f, .26f, 1.f};
+        pathCol = {.16f, .28f, .36f, 1.f};
+        accentCol = {.28f, .86f, 1.f, .68f};
+        break;
+    case story::OperationZone::N00OriginDome:
+        light.keyColor = {1.02f, .92f, .76f};
+        light.skyColor = {.24f, .26f, .48f};
+        light.groundColor = {.14f, .16f, .26f};
+        groundBase = {.09f, .10f, .17f, 1.f};
+        pathCol = {.18f, .20f, .30f, 1.f};
+        accentCol = {.96f, .82f, .44f, .72f};
+        break;
     default:
         break;
     }
@@ -9172,6 +9206,43 @@ void StoryOperationScene::Draw()
                 Drawing::DrawGlow(toScreen({x, 22.f}), 20.f, lineCol);
             }
         }
+    }
+    else if (arc.activeZone == story::OperationZone::N4SubmergedCore)
+    {
+        // Submerged ocean dome causeway, refracted abyssal water caustics, and Halo street echo strips
+        const float wave = .025f * std::sin(animT * 2.1f);
+        drawQuad(2.f, 2.f, maxX - 2.f, 12.f, {.05f + wave, .22f + wave, .34f + wave, .86f});
+        drawQuad(2.f, 24.f, maxX - 2.f, maxY - 2.f, {.05f + wave, .22f + wave, .34f + wave, .86f});
+        drawQuad(3.f, 13.f, maxX - 3.f, 23.f, pathCol);
+        Drawing::DrawLine(toScreen({3.f, 18.f}), toScreen({maxX - 3.f, 18.f}), {.32f, .92f, 1.f, .52f}, 2.4f);
+        for (float x = 10.f; x <= 40.f; x += 6.f)
+        {
+            Drawing::DrawGlow(toScreen({x, 13.5f}), 14.f, {.34f, .88f, 1.f, .42f});
+            Drawing::DrawGlow(toScreen({x, 22.5f}), 14.f, {.34f, .88f, 1.f, .42f});
+        }
+    }
+    else if (arc.activeZone == story::OperationZone::N00OriginDome)
+    {
+        // Grand Origin Gate N-00 Astronomical Dome + S90-S91 Constellation = City Street Map Climax!
+        drawQuad(3.f, 16.f, maxX - 3.f, 26.f, pathCol);
+        drawQuad(18.f, 6.f, 44.f, maxY - 6.f, {.12f, .14f, .24f, .92f});
+        const float starAlpha = arc.ch3SkyClimaxSeen ? .88f : .34f;
+        const ColorRGBA starCol{.98f, .86f, .48f, starAlpha};
+        const ColorRGBA cyanCol{.44f, .92f, 1.f, starAlpha * .78f};
+        // Constellation street grid lines (Halo 07 + Brina + Solis overlaid onto astronomical star lines)
+        const Vector2 stars[] = {{10.f, 10.f}, {18.f, 14.f}, {27.f, 12.f}, {36.f, 14.f}, {44.f, 10.f},
+                                 {14.f, 21.f}, {27.f, 21.f}, {40.f, 21.f},
+                                 {10.f, 32.f}, {18.f, 28.f}, {27.f, 30.f}, {36.f, 28.f}, {44.f, 32.f}};
+        for (size_t i = 0; i + 1 < std::size(stars); ++i)
+        {
+            Drawing::DrawLine(toScreen(stars[i], 4.f), toScreen(stars[i + 1], 4.f),
+                              (i % 2 == 0) ? starCol : cyanCol, arc.ch3SkyClimaxSeen ? 2.2f : 1.2f);
+        }
+        for (const auto &sp : stars)
+        {
+            Drawing::DrawGlow(toScreen(sp, 6.f), arc.ch3SkyClimaxSeen ? 22.f : 12.f, starCol);
+        }
+        Drawing::DrawLine(toScreen({6.f, 21.f}), toScreen({42.f, 21.f}), starCol, 2.6f);
     }
 
     // Perimeter framing border

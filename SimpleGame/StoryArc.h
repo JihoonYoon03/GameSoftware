@@ -61,15 +61,39 @@ enum class SurvivorStatus : int
     Count
 };
 
+enum class NereusChannelChoice : int
+{
+    None = 0,
+    CloseChannel,
+    KeepEcho,
+    Count
+};
+
+enum class SagaEnding : int
+{
+    None = 0,
+    SilentRoutes,   // END-01 (S95) 침묵의 항로
+    OpenRecord,     // END-02 (S96) 열린 기록
+    NamelessAnchor, // END-03 (S97) 이름 없는 기준점
+    BeyondBoundary, // END-04 (S98) 경계 너머
+    Count
+};
+
 enum class OperationZone : int
 {
     None = 0,
-    Waterway,       // Act 2 (S20-S23)
-    CutoffFacility, // Act 3 (S30)
-    HaloEvacuation, // Act 3 (S31-S33)
-    OuterControl,   // Act 3 (S34)
-    GateInterior,   // Act 3-4 (S35-S41)
-    GateCore,       // Act 4 (S42-S43)
+    Waterway,        // Part 1 Act 2 (S20-S23)
+    CutoffFacility,  // Part 1 Act 3 (S30)
+    HaloEvacuation,  // Part 1 Act 3 (S31-S33)
+    OuterControl,    // Part 1 Act 3 (S34)
+    GateInterior,    // Part 1 Act 3-4 (S35-S41) [Standalone Interior]
+    GateCore,        // Part 1 Act 4 (S42-S43) [Standalone Interior]
+    BrinaHarbor,     // Part 2 Ch 2-1 (S60-S63) on Nereus
+    N4HaloReef,      // Part 2 Ch 2-2 (S64-S67) on Nereus
+    N4SubmergedCore, // Part 2 Ch 2-3..4 (S68-S74) [Standalone Interior]
+    SolisPort,       // Part 3 Ch 3-1 (S80-S83) on Arka
+    UnnamedN00,      // Part 3 Ch 3-2 (S84-S87) on Arka
+    N00OriginDome,   // Part 3 Ch 3-3..4 (S88-S98) [Standalone Interior]
     Count
 };
 
@@ -86,13 +110,16 @@ enum class OpEnemyKind : int
 enum class OpNodeKind : int
 {
     ReturnGate = 0,
-    // Act 2: Waterway
+    // Act 2: Waterway & Companion Side Quests
     WaterwayBeacon,
     DistortionPylon,
+    SurveySensorArray,
     SurveyTerminal,
     OldCampRollCall,
     RelaySwitch,
     VeilVaultTerminal,
+    SideEmergencyGrid,
+    SideMissingBelongings,
     // Act 3: Cutoff Facility
     CutoffActuator,
     MainPowerBreaker,
@@ -114,6 +141,33 @@ enum class OpNodeKind : int
     // Act 4: Gate Core
     CoreControlPoint,
     CoreReturnLine,
+    // Epilogue interactive recovery
+    EpilogueRecoveryNode,
+    // Part 2 (Chapter 2: Nereus, S60-S74)
+    BrinaArrival,
+    TidalBuoyRepair,
+    SubseaCableScan,
+    HaloReefInspect,
+    DuplicateLampCheck,
+    OrinMeet,
+    N4BulkheadPortal,
+    N4VoiceTerminal,
+    N4SyncOverride,
+    N4OrinLockdown,
+    // Part 3 (Chapter 3: Arka, S80-S98)
+    SolisPortInspect,
+    VeraControlMeet,
+    ArkaDescentShuttle,
+    UnnamedArchive,
+    N00AnchorTerminal,
+    N00DomePortal,
+    N00OrinConfront,
+    N00EndingConsole,
+    // Companion Personal Quests (§11.3)
+    PersonalKainRollCall,
+    PersonalSeraLighthouse,
+    PersonalOrinFootnotes,
+    PersonalVera47Ships,
     Count
 };
 
@@ -212,15 +266,18 @@ struct StoryArcState
     KainChoice kainChoice = KainChoice::None;
     EvacuationPriority evacPriority = EvacuationPriority::None;
 
-    // Act 2 (MQ02A-D, S20-S25)
+    // Act 2 (MQ02A-D, S20-S25) + Companion Side Quests
     bool returnBeaconPlaced = false;
     int stabilizedPylons = 0;
+    bool surveySensorsInspected = false;
     bool surveyStationInvestigated = false;
     bool oldCampInvestigated = false;
     bool kainRetreatRevealed = false;
     int relaySwitchesRestored = 0;
     bool veilHypothesisFound = false;
     bool observatoryDocsFound = false;
+    bool sideEmergencyGridReady = false;
+    bool sideMissingBelongingsDelivered = false;
     bool chapter2Reported = false;
     bool chapter3Committed = false;
 
@@ -262,6 +319,38 @@ struct StoryArcState
     bool shelterLampOn = true;
     bool epilogueDaySkipped = false;
     bool nereusSignalReceived = false;
+
+    // Part 2 — Chapter 2 《물 위의 메아리》 (Nereus, S60-S74)
+    bool ch2BrinaArrived = false;
+    bool ch2BuoyRepaired = false;
+    bool ch2CableScanned = false;
+    bool ch2SeraJoined = false;
+    bool ch2HaloReefFound = false;
+    bool ch2LampSerialChecked = false;
+    bool ch2OrinJoined = false;
+    bool ch2N4VoiceVerified = false;
+    bool ch2HardlinersDefeated = false;
+    NereusChannelChoice ch2ChannelChoice = NereusChannelChoice::None;
+    bool ch2OrinDefected = false;
+    bool chapter2NereusComplete = false;
+
+    // Part 3 — Chapter 3 《관측되지 않는 자리》 (Arka / Solis / The Unnamed / N-00, S80-S98, END-01..04)
+    bool ch3SolisArrived = false;
+    bool ch3PortInfiltrated = false;
+    bool ch3VeraJoined = false;
+    bool ch3UnnamedDescended = false;
+    bool ch3ArchiveDecoded = false;
+    bool ch3AnchorVoiceTriggered = false;
+    bool ch3OrinConfronted = false;
+    bool ch3SkyClimaxSeen = false;
+    SagaEnding sagaEnding = SagaEnding::None;
+    bool chapter3ArkaComplete = false;
+
+    // Companion Personal Quests (§11.3)
+    bool personalKainRollCallDone = false;
+    bool personalSeraLighthouseDone = false;
+    bool personalOrinFootnotesDone = false;
+    bool personalVera47ShipsDone = false;
 
     // Active zone & live tactical runtime (not required in base archive; zone rebuilt on load)
     OperationZone activeZone = OperationZone::None;
@@ -318,7 +407,9 @@ class StoryArc
     static bool IsOutdoorZone(OperationZone zone)
     {
         return zone == OperationZone::Waterway || zone == OperationZone::CutoffFacility ||
-               zone == OperationZone::HaloEvacuation || zone == OperationZone::OuterControl;
+               zone == OperationZone::HaloEvacuation || zone == OperationZone::OuterControl ||
+               zone == OperationZone::BrinaHarbor || zone == OperationZone::N4HaloReef ||
+               zone == OperationZone::SolisPort || zone == OperationZone::UnnamedN00;
     }
     bool IsStandaloneInteriorActive() const;
     bool IsOutdoorSurfaceActive() const;
@@ -333,6 +424,14 @@ class StoryArc
     }
     bool IsActTwoUnlocked() const;
     bool IsPostActOneArcActive() const;
+    bool IsChapterTwoUnlocked() const
+    {
+        return state.nereusSignalReceived || state.ch2BrinaArrived || state.chapter2NereusComplete;
+    }
+    bool IsChapterThreeUnlocked() const
+    {
+        return state.chapter2NereusComplete || state.ch3SolisArrived || state.chapter3ArkaComplete;
+    }
 
     // Open-world surface mounting for outdoor Acts 2-3 (Waterway, CutoffFacility, HaloEvacuation, OuterControl)
     std::optional<world::SurfacePoint> SurfacePointFor(Vector2 zonePos, OperationZone zone = OperationZone::None) const;
@@ -387,11 +486,17 @@ class StoryArc
     // Medevac safe-base clinic & ops resume (never reverts received survivors, core shutdown, or missing status)
     bool HandleMedevacRecovery();
 
-    // Stage-select / test entry helpers (deterministic jump into Acts 2, 3, 4, Epilogue)
+    // Stage-select / test entry helpers (deterministic jump into Acts 2-4, Epilogue, Saga Ch2 Nereus & Ch3 Arka)
     void PrepareActTwoEntry();
     void PrepareActThreeEntry();
     void PrepareActFourEntry();
     void PrepareEpilogueEntry();
+    void PrepareChapterTwoNereusEntry();
+    void PrepareChapterThreeArkaEntry();
+    void OpenS25CommitChoice();
+    void OpenS73ChannelChoice();
+    void OpenS92EndingChoice();
+    void TriggerSagaEnding(SagaEnding ending);
 
     // HUD & Journal read-only projections
     std::string CurrentObjectiveTitle() const;
@@ -404,6 +509,7 @@ class StoryArc
     static const char *EvacPriorityKey(EvacuationPriority priority);
     static const char *ZoneKey(OperationZone zone);
     static const char *SurvivorStatusKey(SurvivorStatus status);
+    static const char *EndingTitle(SagaEnding ending);
 
     // Check if an enemy is alive within range (blocks non-safe dialogue choices)
     bool HasNearbyHostiles(Vector2 position, float range = 11.f) const;
@@ -419,6 +525,12 @@ class StoryArc
     void BuildOuterControlZone();
     void BuildGateInteriorZone();
     void BuildGateCoreZone();
+    void BuildBrinaHarborZone();
+    void BuildN4HaloReefZone();
+    void BuildN4SubmergedCoreZone();
+    void BuildSolisPortZone();
+    void BuildUnnamedN00Zone();
+    void BuildN00OriginDomeZone();
     void UpdateEnemies(float dt);
     void UpdateNpcs(float dt);
     void UpdateBullets(float dt);
@@ -430,7 +542,6 @@ class StoryArc
     void TriggerSectorLossSequence();
     void OpenS22KainConfession();
     void OpenS23VeilComparison();
-    void OpenS25CommitChoice();
     void OpenS33BackupPowerChoice();
     void OpenS52NereusChoice();
 };

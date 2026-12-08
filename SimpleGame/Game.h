@@ -565,6 +565,8 @@ enum class TestStage
     ActThreeCrisis,
     ActFourGateCore,
     EpilogueRecovery,
+    ChapterTwoNereus,
+    ChapterThreeArka,
     SurfaceSurvey,
     Count
 };

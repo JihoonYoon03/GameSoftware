@@ -96,8 +96,15 @@ bool StoryArcState::IsDefaultClean() const
            !controlPointsDisabled[1] && couplingsDestroyed == 0 && !coreStopped && !returnConfirmed &&
            !sectorLossTriggered && !safetyLineChecked && !supportLogsRecovered && !missingFiled && !chapter4Complete &&
            !epilogueShelterVisited && !epilogueClinicVisited && !epilogueWorkshopVisited && !epilogueRecoveryTaskDone &&
-           !epilogueDaySkipped && !nereusSignalReceived && activeZone == OperationZone::None &&
-           resumeZone == OperationZone::None;
+           !epilogueDaySkipped && !nereusSignalReceived && !surveySensorsInspected && !sideEmergencyGridReady &&
+           !sideMissingBelongingsDelivered && !ch2BrinaArrived && !ch2BuoyRepaired && !ch2CableScanned &&
+           !ch2SeraJoined && !ch2HaloReefFound && !ch2LampSerialChecked && !ch2OrinJoined && !ch2N4VoiceVerified &&
+           !ch2HardlinersDefeated && ch2ChannelChoice == NereusChannelChoice::None && !ch2OrinDefected &&
+           !chapter2NereusComplete && !ch3SolisArrived && !ch3PortInfiltrated && !ch3VeraJoined &&
+           !ch3UnnamedDescended && !ch3ArchiveDecoded && !ch3AnchorVoiceTriggered && !ch3OrinConfronted &&
+           !ch3SkyClimaxSeen && sagaEnding == SagaEnding::None && !chapter3ArkaComplete &&
+           !personalKainRollCallDone && !personalSeraLighthouseDone && !personalOrinFootnotesDone &&
+           !personalVera47ShipsDone && activeZone == OperationZone::None && resumeZone == OperationZone::None;
 }
 
 StoryArc &StoryArc::Get()
@@ -119,7 +126,7 @@ bool StoryArc::IsActTwoUnlocked() const
 
 bool StoryArc::IsPostActOneArcActive() const
 {
-    return IsActTwoUnlocked() && !state.nereusSignalReceived;
+    return IsActTwoUnlocked() && !state.chapter3ArkaComplete;
 }
 
 bool StoryArc::IsStandaloneInteriorActive() const
@@ -138,6 +145,73 @@ bool StoryArc::IsOutdoorSurfaceActive() const
 
 OperationZone StoryArc::ExpectedOutdoorZone() const
 {
+    const auto &g = Game::Get();
+    if (g.Surface() && g.Surface()->Ready())
+    {
+        const auto &pid = g.Surface()->Planet().id;
+        if (pid == "nereus")
+        {
+            const auto snap = g.Surface()->Stream().Snapshot();
+            if (snap && snap->planet)
+            {
+                const double R = g.Surface()->Planet().radiusMeters;
+                double distBrina = 1e9, distReef = 1e9;
+                for (const auto &reg : snap->planet->regions)
+                {
+                    if (reg.definition.id == "brina")
+                    {
+                        distBrina = world::SurfaceGeometry::Distance(R, g.Surface()->Pose().origin, reg.access.position);
+                    }
+                    else if (reg.definition.id == "n4_submerged")
+                    {
+                        distReef = world::SurfaceGeometry::Distance(R, g.Surface()->Pose().origin, reg.access.position);
+                    }
+                }
+                if (distReef < 220.0)
+                {
+                    return OperationZone::N4HaloReef;
+                }
+                if (distBrina < 220.0)
+                {
+                    return OperationZone::BrinaHarbor;
+                }
+            }
+            return state.ch2SeraJoined ? OperationZone::N4HaloReef : OperationZone::BrinaHarbor;
+        }
+        if (pid == "arka")
+        {
+            const auto snap = g.Surface()->Stream().Snapshot();
+            if (snap && snap->planet)
+            {
+                const double R = g.Surface()->Planet().radiusMeters;
+                double distSolis = 1e9, distUnnamed = 1e9;
+                for (const auto &reg : snap->planet->regions)
+                {
+                    if (reg.definition.id == "solis")
+                    {
+                        distSolis = world::SurfaceGeometry::Distance(R, g.Surface()->Pose().origin, reg.access.position);
+                    }
+                    else if (reg.definition.id == "unnamed_n00")
+                    {
+                        distUnnamed = world::SurfaceGeometry::Distance(R, g.Surface()->Pose().origin, reg.access.position);
+                    }
+                }
+                if (distUnnamed < 220.0)
+                {
+                    return OperationZone::UnnamedN00;
+                }
+                if (distSolis < 220.0)
+                {
+                    return OperationZone::SolisPort;
+                }
+            }
+            return state.ch3VeraJoined ? OperationZone::UnnamedN00 : OperationZone::SolisPort;
+        }
+        if (!g.IsStoryWorld())
+        {
+            return OperationZone::None;
+        }
+    }
     if (!IsActTwoUnlocked() || state.sectorLossTriggered || state.chapter4Complete)
     {
         return OperationZone::None;
@@ -197,6 +271,42 @@ std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
         }
         return nullptr;
     };
+    if (zone == OperationZone::BrinaHarbor)
+    {
+        const auto *brina = findReg("brina");
+        if (!brina)
+        {
+            return std::nullopt;
+        }
+        return OutdoorAnchor{world::SurfaceGeometry::Frame(brina->access.position), {6.f, 20.f}, 14.0, 0.0, R};
+    }
+    if (zone == OperationZone::N4HaloReef)
+    {
+        const auto *reef = findReg("n4_submerged");
+        if (!reef)
+        {
+            return std::nullopt;
+        }
+        return OutdoorAnchor{world::SurfaceGeometry::Frame(reef->access.position), {6.f, 20.f}, 14.0, 0.0, R};
+    }
+    if (zone == OperationZone::SolisPort)
+    {
+        const auto *solis = findReg("solis");
+        if (!solis)
+        {
+            return std::nullopt;
+        }
+        return OutdoorAnchor{world::SurfaceGeometry::Frame(solis->access.position), {6.f, 20.f}, 14.0, 0.0, R};
+    }
+    if (zone == OperationZone::UnnamedN00)
+    {
+        const auto *unnamed = findReg("unnamed_n00");
+        if (!unnamed)
+        {
+            return std::nullopt;
+        }
+        return OutdoorAnchor{world::SurfaceGeometry::Frame(unnamed->access.position), {6.f, 20.f}, 14.0, 0.0, R};
+    }
     if (zone == OperationZone::HaloEvacuation)
     {
         const auto *halo = findReg("halo_07");
@@ -374,9 +484,21 @@ void StoryArc::RefreshSurfaceOperation()
 {
     auto &g = Game::Get();
     const auto &w = g.GetState();
-    if (!w.surfaceExploration || !g.IsStoryWorld() || !g.Surface() || !g.Surface()->Ready() ||
+    if (!w.surfaceExploration || !g.Surface() || !g.Surface()->Ready() ||
         IsStandaloneInteriorActive() || g.IsSurfaceMine() || w.IsInsideAny())
     {
+        return;
+    }
+    const auto &pid = g.Surface()->Planet().id;
+    const bool sagaPlanet = g.IsStoryWorld() || pid == "nereus" || pid == "arka";
+    if (!sagaPlanet)
+    {
+        if (IsOutdoorSurfaceActive())
+        {
+            state.activeZone = OperationZone::None;
+            state.bullets.clear();
+            state.tracers.clear();
+        }
         return;
     }
     const OperationZone expected = ExpectedOutdoorZone();
@@ -394,6 +516,9 @@ void StoryArc::RefreshSurfaceOperation()
         expected == OperationZone::CutoffFacility   ? Vector2{24.f, 21.f}
         : expected == OperationZone::HaloEvacuation ? Vector2{26.f, 22.f}
         : expected == OperationZone::OuterControl   ? Vector2{20.f, 16.f}
+        : expected == OperationZone::BrinaHarbor || expected == OperationZone::N4HaloReef ||
+          expected == OperationZone::SolisPort || expected == OperationZone::UnnamedN00
+                                                    ? Vector2{22.f, 20.f}
                                                     : Vector2{24.f, 22.f},
         expected);
     if (!anchorPt)
@@ -744,6 +869,18 @@ const char *StoryArc::ZoneKey(OperationZone zone)
         return "gate_interior";
     case OperationZone::GateCore:
         return "gate_core";
+    case OperationZone::BrinaHarbor:
+        return "brina_harbor";
+    case OperationZone::N4HaloReef:
+        return "n4_halo_reef";
+    case OperationZone::N4SubmergedCore:
+        return "n4_submerged_core";
+    case OperationZone::SolisPort:
+        return "solis_port";
+    case OperationZone::UnnamedN00:
+        return "unnamed_n00";
+    case OperationZone::N00OriginDome:
+        return "n00_origin_dome";
     default:
         return "none";
     }
@@ -909,6 +1046,24 @@ void StoryArc::RebuildActiveZone()
     case OperationZone::GateCore:
         BuildGateCoreZone();
         break;
+    case OperationZone::BrinaHarbor:
+        BuildBrinaHarborZone();
+        break;
+    case OperationZone::N4HaloReef:
+        BuildN4HaloReefZone();
+        break;
+    case OperationZone::N4SubmergedCore:
+        BuildN4SubmergedCoreZone();
+        break;
+    case OperationZone::SolisPort:
+        BuildSolisPortZone();
+        break;
+    case OperationZone::UnnamedN00:
+        BuildUnnamedN00Zone();
+        break;
+    case OperationZone::N00OriginDome:
+        BuildN00OriginDomeZone();
+        break;
     default:
         break;
     }
@@ -958,6 +1113,10 @@ bool StoryArc::EnterZone(OperationZone zone, bool allowOutdoorTeleport)
             }
         }
         g.RefreshSurfaceCollision();
+        const auto surfLocal = g.Surface()->Local(g.Surface()->Pose().origin);
+        w.playerPosition = {float(surfLocal.x * .5), float(surfLocal.y * .5)};
+        w.cameraPosition = w.playerPosition;
+        w.surfaceCameraHeight = float(surfLocal.z * .5);
         return true;
     }
 
@@ -1064,10 +1223,25 @@ void StoryArc::BuildWaterwayZone()
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 1, true});
     state.nodes.push_back({OpNodeKind::DistortionPylon, 1, {15.4f, 25.6f}, 2.3f, "남쪽 왜곡 보정 표식 정렬",
                            {.34f, .92f, .98f, 1.f}, state.stabilizedPylons >= 2, true});
+    state.nodes.push_back({OpNodeKind::SurveySensorArray, 0, {25.5f, 9.2f}, 2.3f, "폐측량소 외벽 파손 센서 점검",
+                           {.88f, .78f, .42f, 1.f}, state.surveySensorsInspected, true});
     state.nodes.push_back({OpNodeKind::SurveyTerminal, 0, {28.5f, 9.5f}, 2.4f, "폐측량소 점검 단말 · 배전 대조",
                            {1.f, .74f, .36f, 1.f}, state.surveyStationInvestigated, true});
     state.nodes.push_back({OpNodeKind::OldCampRollCall, 0, {28.5f, 33.f}, 2.4f, "옛 야영지 점호 기록 확인 · 카인과 대화",
                            {.96f, .72f, .48f, 1.f}, state.oldCampInvestigated && state.kainRetreatRevealed, true});
+    // Act 2 optional companion side quests (리아의 공동 비상 전력망 & 카인의 실종자 유류품 전달)
+    if (state.returnBeaconPlaced && !state.sideEmergencyGridReady)
+    {
+        state.nodes.push_back({OpNodeKind::SideEmergencyGrid, 0, {12.5f, 13.5f}, 2.3f,
+                               "동료 선택 의뢰 · 리아의 공동 비상 전력망 연결", {.38f, .96f, .78f, 1.f},
+                               state.sideEmergencyGridReady, true});
+    }
+    if (state.kainRetreatRevealed && !state.sideMissingBelongingsDelivered)
+    {
+        state.nodes.push_back({OpNodeKind::SideMissingBelongings, 0, {12.5f, 30.5f}, 2.3f,
+                               "동료 선택 의뢰 · 카인의 실종자 유류품 회수·전달", {.92f, .80f, .54f, 1.f},
+                               state.sideMissingBelongingsDelivered, true});
+    }
     // Place relay switches on the solid concrete embankment west of the eastern canal (not submerged in water!).
     state.nodes.push_back({OpNodeKind::RelaySwitch, 0, {32.2f, 13.f}, 2.2f, "중계실 북쪽 보조 전원 복구",
                            {.42f, .96f, .64f, 1.f}, state.relaySwitchesRestored >= 1, true});
@@ -1131,6 +1305,9 @@ void StoryArc::BuildCutoffFacilityZone()
                           -1, true, false, true});
     state.npcs.push_back({"obs_director", "관측국 현장 책임자", models::CharacterType::Researcher, models::Gender::Male,
                           models::HairStyle::SidePart, {.22f, .30f, .46f, 1.f}, {42.5f, 21.f}, {42.5f, 21.f}, 3.14f,
+                          0.f, -1, false, false, true});
+    state.npcs.push_back({"obs_field_tech", "관측국 현장 기술자", models::CharacterType::Engineer, models::Gender::Female,
+                          models::HairStyle::Bob, {.32f, .42f, .54f, 1.f}, {39.5f, 23.5f}, {39.5f, 23.5f}, 2.8f,
                           0.f, -1, false, false, true});
 
     state.nodes.push_back({OpNodeKind::CutoffActuator, 0, {21.5f, 11.5f}, 2.2f, "북부 기동기 선로 차단",
@@ -1296,6 +1473,9 @@ void StoryArc::BuildGateInteriorZone()
                               0.f, i, false, state.survivors[size_t(i)] == SurvivorStatus::Crossing, !alreadyOut});
     }
 
+    // Voluntary exit back to Outer Control safe base so player is never trapped inside GateInterior.
+    state.nodes.push_back({OpNodeKind::ReturnGate, 0, {4.5f, 22.f}, 2.4f, "외부 제어소로 잠시 철수 (안전 거점)",
+                           {.44f, .92f, .78f, 1.f}, false, true});
     state.nodes.push_back({OpNodeKind::ProofMarker, 0, {34.5f, 19.5f}, 2.4f,
                            "증거 1/3 · 새 표식 번호 직접 확인", {.38f, .92f, .98f, 1.f}, state.proofMarkerRead, true});
     state.nodes.push_back({OpNodeKind::ProofRadio, 0, {35.5f, 22.0f}, 2.4f,
@@ -1393,6 +1573,273 @@ void StoryArc::BuildGateCoreZone()
     }
 }
 
+void StoryArc::BuildBrinaHarborZone()
+{
+    state.worldSize = {48.f, 40.f};
+    state.playerStart = {6.f, 20.f};
+
+    // Sea-pylon harbor piers, buoy rigging, and cable depot structures
+    state.obstacles.push_back({{15.f, 10.f}, {20.f, 13.f}, 2.8f, {.22f, .34f, .42f, 1.f}, {.34f, .86f, .96f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 16.f}, {33.f, 19.f}, 2.4f, {.24f, .36f, .44f, 1.f}, {.38f, .88f, .96f, 1.f}, true});
+    state.obstacles.push_back({{16.f, 26.f}, {21.f, 28.5f}, 2.2f, {.26f, .38f, .46f, 1.f}, {.92f, .74f, .34f, 1.f}, true});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {9.f, 21.f}, {9.f, 21.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {14.5f, 20.5f}, {14.5f, 20.5f}, 3.14f, 0.f, -1, state.ch2SeraJoined,
+                          false, true, false});
+
+    state.nodes.push_back({OpNodeKind::BrinaArrival, 0, {13.5f, 20.f}, 2.6f,
+                           "브리나 해상 부두 · 세라와 조우 (S60)", {.36f, .92f, 1.f, 1.f},
+                           state.ch2BrinaArrived, true});
+    state.nodes.push_back({OpNodeKind::TidalBuoyRepair, 0, {24.f, 14.f}, 2.5f,
+                           "간조 중계 부표 수리 (S61)", {.98f, .82f, .34f, 1.f},
+                           state.ch2BuoyRepaired, true});
+    state.nodes.push_back({OpNodeKind::SubseaCableScan, 0, {34.f, 25.f}, 2.5f,
+                           "해저 전선 · 무인 중계 케이블 추적 (S62-63)", {.34f, .96f, .88f, 1.f},
+                           state.ch2CableScanned, true});
+    state.nodes.push_back({OpNodeKind::PersonalSeraLighthouse, 0, {20.f, 30.f}, 2.4f,
+                           "[동료 의뢰] 세라 · 가라앉은 신호등", {.56f, .92f, 1.f, 1.f},
+                           state.personalSeraLighthouseDone, state.ch2SeraJoined});
+    state.nodes.push_back({OpNodeKind::PersonalKainRollCall, 0, {10.5f, 25.5f}, 2.4f,
+                           "[동료 의뢰] 카인 · 지워진 점호부", {.96f, .78f, .42f, 1.f},
+                           state.personalKainRollCallDone, state.chapter4Complete});
+
+    int eid = 1;
+    if (!state.ch2CableScanned)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {26.f, 13.f}, {26.f, 13.f}, 3.14f, .46f, 70, 70});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {32.f, 22.f}, {32.f, 22.f}, 3.14f, .46f, 70, 70});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {35.f, 27.f}, {35.f, 27.f}, 3.14f, .48f, 82, 82});
+    }
+}
+
+void StoryArc::BuildN4HaloReefZone()
+{
+    state.worldSize = {48.f, 40.f};
+    state.playerStart = {6.f, 20.f};
+
+    // Submerged Halo-07 eastern facade fragments protruding above the reef tide
+    state.obstacles.push_back({{16.f, 12.f}, {20.f, 15.f}, 3.0f, {.26f, .36f, .44f, 1.f}, {.34f, .90f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{24.f, 25.f}, {29.f, 28.f}, 2.6f, {.24f, .34f, .42f, 1.f}, {.92f, .78f, .36f, 1.f}, true});
+    state.obstacles.push_back({{33.f, 14.f}, {36.f, 18.f}, 3.2f, {.20f, .28f, .38f, 1.f}, {.62f, .74f, 1.f, 1.f}, true});
+
+    state.anomalies.push_back({{19.f, 20.f}, 3.2f, .4f, true, state.ch2HaloReefFound});
+    state.anomalies.push_back({{31.f, 21.f}, 3.6f, 1.9f, true, state.ch2OrinJoined});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {8.5f, 21.f}, {8.5f, 21.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {8.5f, 19.f}, {8.5f, 19.f}, 0.f, 0.f, -1, true, false, true, false});
+    if (!state.ch2OrinDefected)
+    {
+        state.npcs.push_back({"orin", "오린", models::CharacterType::Researcher, models::Gender::Male, models::HairStyle::SidePart,
+                              {.54f, .58f, .72f, 1.f}, {28.5f, 21.5f}, {28.5f, 21.5f}, 3.14f, 0.f, -1, state.ch2OrinJoined,
+                              false, true, false});
+    }
+
+    state.nodes.push_back({OpNodeKind::HaloReefInspect, 0, {15.f, 20.f}, 2.6f,
+                           "수몰된 헤일로 07구역 단면 조사 (S64-65)", {.36f, .92f, 1.f, 1.f},
+                           state.ch2HaloReefFound, true});
+    state.nodes.push_back({OpNodeKind::DuplicateLampCheck, 0, {22.f, 15.f}, 2.5f,
+                           "동일 일련번호 휴대 조명 대조 (S66)", {.98f, .86f, .38f, 1.f},
+                           state.ch2LampSerialChecked, true});
+    state.nodes.push_back({OpNodeKind::OrinMeet, 0, {28.f, 21.5f}, 2.6f,
+                           "관측국 전직 기록관 오린과 합류 (S67)", {.72f, .84f, 1.f, 1.f},
+                           state.ch2OrinJoined, !state.ch2OrinDefected});
+    state.nodes.push_back({OpNodeKind::PersonalOrinFootnotes, 0, {25.f, 29.5f}, 2.4f,
+                           "[동료 의뢰] 오린 · 삭제된 각주", {.76f, .74f, 1.f, 1.f},
+                           state.personalOrinFootnotesDone, state.ch2OrinJoined && !state.ch2OrinDefected});
+    state.nodes.push_back({OpNodeKind::N4BulkheadPortal, 0, {38.f, 20.f}, 2.8f,
+                           "수몰 관문 N-4 심부 격벽 진입 (S68)", {.32f, 1.f, .86f, 1.f},
+                           false, true});
+
+    int eid = 1;
+    if (!state.ch2HardlinersDefeated)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {21.f, 24.f}, {21.f, 24.f}, 3.14f, .48f, 88, 88});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {34.f, 23.f}, {34.f, 23.f}, 3.14f, .48f, 88, 88});
+        state.enemies.push_back({eid++, OpEnemyKind::RuinStalker, {35.f, 16.f}, {35.f, 16.f}, 3.14f, .50f, 94, 94});
+    }
+}
+
+void StoryArc::BuildN4SubmergedCoreZone()
+{
+    state.worldSize = {48.f, 36.f};
+    state.playerStart = {6.f, 18.f};
+
+    // Pressurized underwater dome ribs and central acoustic echo chamber
+    state.obstacles.push_back({{0.f, 0.f}, {48.f, 2.f}, 3.6f, {.12f, .18f, .26f, 1.f}, {.26f, .76f, .92f, 1.f}, true});
+    state.obstacles.push_back({{0.f, 34.f}, {48.f, 36.f}, 3.6f, {.12f, .18f, .26f, 1.f}, {.26f, .76f, .92f, 1.f}, true});
+    state.obstacles.push_back({{0.f, 0.f}, {2.f, 36.f}, 3.6f, {.12f, .18f, .26f, 1.f}, {.26f, .76f, .92f, 1.f}, true});
+    state.obstacles.push_back({{46.f, 0.f}, {48.f, 36.f}, 3.6f, {.12f, .18f, .26f, 1.f}, {.26f, .76f, .92f, 1.f}, true});
+    state.obstacles.push_back({{14.f, 10.f}, {17.f, 14.f}, 2.4f, {.18f, .28f, .38f, 1.f}, {.34f, .88f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{14.f, 22.f}, {17.f, 26.f}, 2.4f, {.18f, .28f, .38f, 1.f}, {.34f, .88f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 11.f}, {31.f, 14.5f}, 2.4f, {.18f, .28f, .38f, 1.f}, {.34f, .88f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 21.5f}, {31.f, 25.f}, 2.4f, {.18f, .28f, .38f, 1.f}, {.34f, .88f, 1.f, 1.f}, true});
+
+    state.anomalies.push_back({{24.f, 18.f}, 4.2f, .8f, true, state.ch2ChannelChoice != NereusChannelChoice::None});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {8.5f, 19.5f}, {8.5f, 19.5f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {8.5f, 16.5f}, {8.5f, 16.5f}, 0.f, 0.f, -1, true, false, true, false});
+    if (!state.ch2OrinDefected)
+    {
+        state.npcs.push_back({"orin", "오린", models::CharacterType::Researcher, models::Gender::Male, models::HairStyle::SidePart,
+                              {.54f, .58f, .72f, 1.f}, {38.f, 18.f}, {38.f, 18.f}, 3.14f, 0.f, -1, true, false, true, false});
+    }
+
+    state.nodes.push_back({OpNodeKind::ReturnGate, 0, {5.f, 18.f}, 2.6f,
+                           "해수면 부상 · N-4 암초 복귀", {.44f, .92f, .72f, 1.f}, false, true});
+    state.nodes.push_back({OpNodeKind::N4VoiceTerminal, 0, {20.f, 18.f}, 2.6f,
+                           "N-4 잔향 음성 검증 단말 (S69-70)", {.36f, .94f, 1.f, 1.f},
+                           state.ch2N4VoiceVerified, true});
+    state.nodes.push_back({OpNodeKind::N4SyncOverride, 0, {33.f, 18.f}, 2.6f,
+                           "수몰 관문 N-4 동조 채널 제어 (S71-73)", {.98f, .80f, .34f, 1.f},
+                           state.ch2ChannelChoice != NereusChannelChoice::None, true});
+    state.nodes.push_back({OpNodeKind::N4OrinLockdown, 0, {40.f, 18.f}, 2.6f,
+                           "격벽 비상 해제 · 오린 추적 (S74)", {1.f, .52f, .44f, 1.f},
+                           state.chapter2NereusComplete, state.ch2ChannelChoice != NereusChannelChoice::None});
+
+    int eid = 1;
+    if (!state.ch2HardlinersDefeated)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {23.f, 13.f}, {23.f, 13.f}, 3.14f, .48f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {23.f, 23.f}, {23.f, 23.f}, 3.14f, .48f, 92, 92});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {34.f, 13.f}, {34.f, 13.f}, 3.14f, .46f, 78, 78});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {34.f, 23.f}, {34.f, 23.f}, 3.14f, .50f, 104, 104});
+    }
+}
+
+void StoryArc::BuildSolisPortZone()
+{
+    state.worldSize = {50.f, 40.f};
+    state.playerStart = {6.f, 20.f};
+
+    // Frozen freighter berths, customs gantries, and orbital traffic tower
+    state.obstacles.push_back({{15.f, 11.f}, {21.f, 14.f}, 3.2f, {.30f, .32f, .38f, 1.f}, {.96f, .80f, .42f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 12.f}, {34.f, 15.f}, 3.2f, {.30f, .32f, .38f, 1.f}, {.96f, .80f, .42f, 1.f}, true});
+    state.obstacles.push_back({{17.f, 25.f}, {23.f, 28.f}, 2.8f, {.28f, .30f, .36f, 1.f}, {.56f, .84f, 1.f, 1.f}, true});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {8.5f, 21.f}, {8.5f, 21.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {8.5f, 19.f}, {8.5f, 19.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"vera", "베라", models::CharacterType::Pilot, models::Gender::Female, models::HairStyle::Bob,
+                          {.72f, .58f, .32f, 1.f}, {26.5f, 20.f}, {26.5f, 20.f}, 3.14f, 0.f, -1, state.ch3VeraJoined,
+                          false, true, false});
+
+    state.nodes.push_back({OpNodeKind::SolisPortInspect, 0, {14.f, 20.f}, 2.6f,
+                           "솔리스 정지 화물선 47척 도크 조사 (S80-81)", {.98f, .82f, .44f, 1.f},
+                           state.ch3PortInfiltrated, true});
+    state.nodes.push_back({OpNodeKind::VeraControlMeet, 0, {26.f, 20.f}, 2.6f,
+                           "항만 관제관 베라와 접촉 (S82)", {.42f, .92f, 1.f, 1.f},
+                           state.ch3VeraJoined, true});
+    state.nodes.push_back({OpNodeKind::PersonalVera47Ships, 0, {20.f, 29.5f}, 2.4f,
+                           "[동료 의뢰] 베라 · 도착하지 않은 47척", {1.f, .86f, .48f, 1.f},
+                           state.personalVera47ShipsDone, state.ch3VeraJoined});
+    state.nodes.push_back({OpNodeKind::ArkaDescentShuttle, 0, {38.f, 20.f}, 2.8f,
+                           "무명지 봉쇄 구역 강하 경로 확보 (S83)", {.56f, .96f, .78f, 1.f},
+                           state.ch3UnnamedDescended, state.ch3VeraJoined});
+
+    int eid = 1;
+    if (!state.ch3VeraJoined)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {21.f, 17.f}, {21.f, 17.f}, 3.14f, .48f, 94, 94});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {32.f, 22.f}, {32.f, 22.f}, 3.14f, .48f, 94, 94});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {35.f, 17.f}, {35.f, 17.f}, 3.14f, .46f, 80, 80});
+    }
+}
+
+void StoryArc::BuildUnnamedN00Zone()
+{
+    state.worldSize = {52.f, 40.f};
+    state.playerStart = {6.f, 20.f};
+
+    // Nameless obsidian monolith avenues flanking the sealed Origin Gate N-00
+    state.obstacles.push_back({{15.f, 11.f}, {18.f, 15.f}, 4.2f, {.16f, .16f, .24f, 1.f}, {.92f, .78f, .42f, 1.f}, true});
+    state.obstacles.push_back({{15.f, 25.f}, {18.f, 29.f}, 4.2f, {.16f, .16f, .24f, 1.f}, {.92f, .78f, .42f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 11.f}, {31.f, 15.f}, 4.4f, {.16f, .16f, .24f, 1.f}, {.58f, .80f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{28.f, 25.f}, {31.f, 29.f}, 4.4f, {.16f, .16f, .24f, 1.f}, {.58f, .80f, 1.f, 1.f}, true});
+
+    state.anomalies.push_back({{23.f, 14.f}, 3.4f, .5f, true, state.ch3ArchiveDecoded});
+    state.anomalies.push_back({{23.f, 26.f}, 3.4f, 2.2f, true, state.ch3AnchorVoiceTriggered});
+    state.anomalies.push_back({{36.f, 20.f}, 4.0f, 1.1f, true, state.chapter3ArkaComplete});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {8.5f, 21.f}, {8.5f, 21.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {8.5f, 19.f}, {8.5f, 19.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"vera", "베라", models::CharacterType::Pilot, models::Gender::Female, models::HairStyle::Bob,
+                          {.72f, .58f, .32f, 1.f}, {10.5f, 20.f}, {10.5f, 20.f}, 0.f, 0.f, -1, true, false, true, false});
+
+    state.nodes.push_back({OpNodeKind::UnnamedArchive, 0, {19.f, 20.f}, 2.6f,
+                           "무명지 원점 기록고 해독 (S84-86)", {.72f, .86f, 1.f, 1.f},
+                           state.ch3ArchiveDecoded, true});
+    state.nodes.push_back({OpNodeKind::N00AnchorTerminal, 0, {30.f, 20.f}, 2.6f,
+                           "관측자 문양 · 기준점 기록 대조 (S87)", {.98f, .84f, .38f, 1.f},
+                           state.ch3AnchorVoiceTriggered, true});
+    state.nodes.push_back({OpNodeKind::N00DomePortal, 0, {41.f, 20.f}, 2.8f,
+                           "원점 관문 N-00 돔 진입 (S88)", {.46f, 1.f, .92f, 1.f},
+                           false, true});
+
+    int eid = 1;
+    if (!state.chapter3ArkaComplete)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 17.f}, {24.f, 17.f}, 3.14f, .50f, 108, 108});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {24.f, 23.f}, {24.f, 23.f}, 3.14f, .50f, 108, 108});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {35.f, 15.f}, {35.f, 15.f}, 3.14f, .48f, 96, 96});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryGuard, {35.f, 25.f}, {35.f, 25.f}, 3.14f, .48f, 96, 96});
+    }
+}
+
+void StoryArc::BuildN00OriginDomeZone()
+{
+    state.worldSize = {54.f, 42.f};
+    state.playerStart = {6.f, 21.f};
+
+    // Grand circular star-map dome walls & luminous astronomical pillars
+    state.obstacles.push_back({{0.f, 0.f}, {54.f, 2.f}, 4.5f, {.10f, .12f, .20f, 1.f}, {.92f, .82f, .48f, 1.f}, true});
+    state.obstacles.push_back({{0.f, 40.f}, {54.f, 42.f}, 4.5f, {.10f, .12f, .20f, 1.f}, {.92f, .82f, .48f, 1.f}, true});
+    state.obstacles.push_back({{0.f, 0.f}, {2.f, 42.f}, 4.5f, {.10f, .12f, .20f, 1.f}, {.92f, .82f, .48f, 1.f}, true});
+    state.obstacles.push_back({{52.f, 0.f}, {54.f, 42.f}, 4.5f, {.10f, .12f, .20f, 1.f}, {.92f, .82f, .48f, 1.f}, true});
+    state.obstacles.push_back({{15.f, 12.f}, {18.f, 15.f}, 3.4f, {.14f, .18f, .28f, 1.f}, {.56f, .86f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{15.f, 27.f}, {18.f, 30.f}, 3.4f, {.14f, .18f, .28f, 1.f}, {.56f, .86f, 1.f, 1.f}, true});
+    state.obstacles.push_back({{32.f, 12.f}, {35.f, 15.f}, 3.4f, {.14f, .18f, .28f, 1.f}, {.98f, .84f, .44f, 1.f}, true});
+    state.obstacles.push_back({{32.f, 27.f}, {35.f, 30.f}, 3.4f, {.14f, .18f, .28f, 1.f}, {.98f, .84f, .44f, 1.f}, true});
+
+    state.anomalies.push_back({{27.f, 21.f}, 6.0f, 0.f, true, state.ch3SkyClimaxSeen});
+    state.anomalies.push_back({{40.f, 21.f}, 4.5f, 1.57f, true, state.chapter3ArkaComplete});
+
+    state.npcs.push_back({"kain", "카인", models::CharacterType::Guard, models::Gender::Male, models::HairStyle::Buzz,
+                          {.36f, .52f, .64f, 1.f}, {9.f, 22.5f}, {9.f, 22.5f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"sera", "세라", models::CharacterType::Engineer, models::Gender::Female, models::HairStyle::Ponytail,
+                          {.22f, .66f, .76f, 1.f}, {9.f, 19.5f}, {9.f, 19.5f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"vera", "베라", models::CharacterType::Pilot, models::Gender::Female, models::HairStyle::Bob,
+                          {.72f, .58f, .32f, 1.f}, {11.f, 21.f}, {11.f, 21.f}, 0.f, 0.f, -1, true, false, true, false});
+    state.npcs.push_back({"orin", "오린", models::CharacterType::Researcher, models::Gender::Male, models::HairStyle::SidePart,
+                          {.54f, .58f, .72f, 1.f}, {25.5f, 21.f}, {25.5f, 21.f}, 3.14f, 0.f, -1, false, false, true, false});
+
+    state.nodes.push_back({OpNodeKind::ReturnGate, 0, {5.f, 21.f}, 2.6f,
+                           "무명지 지표로 복귀", {.44f, .92f, .72f, 1.f}, false, true});
+    state.nodes.push_back({OpNodeKind::N00OrinConfront, 0, {24.f, 21.f}, 2.8f,
+                           "오린과 대면 · 밤하늘 성도 개방 (S89-91)", {.98f, .86f, .44f, 1.f},
+                           state.ch3SkyClimaxSeen, true});
+    state.nodes.push_back({OpNodeKind::N00EndingConsole, 0, {40.f, 21.f}, 2.8f,
+                           "원점 관문 N-00 최종 결정 콘솔 (S92-98)", {.42f, 1.f, .96f, 1.f},
+                           state.chapter3ArkaComplete, state.ch3SkyClimaxSeen});
+
+    int eid = 1;
+    if (!state.ch3OrinConfronted && !state.chapter3ArkaComplete)
+    {
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {19.f, 16.f}, {19.f, 16.f}, 3.14f, .50f, 112, 112});
+        state.enemies.push_back({eid++, OpEnemyKind::VoidSentinel, {19.f, 26.f}, {19.f, 26.f}, 3.14f, .50f, 112, 112});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {34.f, 17.f}, {34.f, 17.f}, 3.14f, .46f, 84, 84});
+        state.enemies.push_back({eid++, OpEnemyKind::ObservatoryDrone, {34.f, 25.f}, {34.f, 25.f}, 3.14f, .46f, 84, 84});
+    }
+}
+
 void StoryArc::RefreshNodeStates()
 {
     for (auto &n : state.nodes)
@@ -1408,6 +1855,15 @@ void StoryArc::RefreshNodeStates()
                            std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
                                return o.kind == OpNodeKind::DistortionPylon && o.completed;
                            }));
+            break;
+        case OpNodeKind::SurveySensorArray:
+            n.completed = state.surveySensorsInspected;
+            break;
+        case OpNodeKind::SideEmergencyGrid:
+            n.completed = state.sideEmergencyGridReady;
+            break;
+        case OpNodeKind::SideMissingBelongings:
+            n.completed = state.sideMissingBelongingsDelivered;
             break;
         case OpNodeKind::SurveyTerminal:
             n.completed = state.surveyStationInvestigated;
@@ -1489,6 +1945,74 @@ void StoryArc::RefreshNodeStates()
             {
                 n.visible = state.haloEvacuationComplete;
             }
+            break;
+        case OpNodeKind::BrinaArrival:
+            n.completed = state.ch2BrinaArrived;
+            break;
+        case OpNodeKind::TidalBuoyRepair:
+            n.completed = state.ch2BuoyRepaired;
+            break;
+        case OpNodeKind::SubseaCableScan:
+            n.completed = state.ch2CableScanned && state.ch2SeraJoined;
+            break;
+        case OpNodeKind::HaloReefInspect:
+            n.completed = state.ch2HaloReefFound;
+            break;
+        case OpNodeKind::DuplicateLampCheck:
+            n.completed = state.ch2LampSerialChecked;
+            break;
+        case OpNodeKind::OrinMeet:
+            n.completed = state.ch2OrinJoined;
+            n.visible = !state.ch2OrinDefected;
+            break;
+        case OpNodeKind::N4VoiceTerminal:
+            n.completed = state.ch2N4VoiceVerified;
+            break;
+        case OpNodeKind::N4SyncOverride:
+            n.completed = state.ch2ChannelChoice != NereusChannelChoice::None;
+            break;
+        case OpNodeKind::N4OrinLockdown:
+            n.completed = state.chapter2NereusComplete;
+            n.visible = state.ch2ChannelChoice != NereusChannelChoice::None;
+            break;
+        case OpNodeKind::SolisPortInspect:
+            n.completed = state.ch3PortInfiltrated;
+            break;
+        case OpNodeKind::VeraControlMeet:
+            n.completed = state.ch3VeraJoined;
+            break;
+        case OpNodeKind::ArkaDescentShuttle:
+            n.completed = state.ch3UnnamedDescended;
+            n.visible = state.ch3VeraJoined;
+            break;
+        case OpNodeKind::UnnamedArchive:
+            n.completed = state.ch3ArchiveDecoded;
+            break;
+        case OpNodeKind::N00AnchorTerminal:
+            n.completed = state.ch3AnchorVoiceTriggered;
+            break;
+        case OpNodeKind::N00OrinConfront:
+            n.completed = state.ch3SkyClimaxSeen;
+            break;
+        case OpNodeKind::N00EndingConsole:
+            n.completed = state.chapter3ArkaComplete;
+            n.visible = state.ch3SkyClimaxSeen;
+            break;
+        case OpNodeKind::PersonalKainRollCall:
+            n.completed = state.personalKainRollCallDone;
+            n.visible = state.chapter4Complete;
+            break;
+        case OpNodeKind::PersonalSeraLighthouse:
+            n.completed = state.personalSeraLighthouseDone;
+            n.visible = state.ch2SeraJoined;
+            break;
+        case OpNodeKind::PersonalOrinFootnotes:
+            n.completed = state.personalOrinFootnotesDone;
+            n.visible = state.ch2OrinJoined && !state.ch2OrinDefected;
+            break;
+        case OpNodeKind::PersonalVera47Ships:
+            n.completed = state.personalVera47ShipsDone;
+            n.visible = state.ch3VeraJoined;
             break;
         default:
             break;
@@ -2147,14 +2671,16 @@ void StoryArc::OpenS23VeilComparison()
           "잠깐만, 이 고대 도식 좀 봐… 목적지를 가리키는 화살표가 아니야. 텅 빈 구역의 테두리를 따라 "
           "선이 빙 둘러쳐져 있어. 출력을 올릴 때마다 주변 좌표가 틀어졌고."},
          {"s23_2", "리아", "현장",
-          "어딘가로 보내는 문이 아니라… 바깥과 이곳 사이를 가려 두는 장막일 수도 있겠어. 아직 가설이지만, "
+          "그럼 이건 문이 아니라… 바깥과 이곳 사이를 가려 두는 장막일 수도 있겠어. 아직 가설이지만, "
           "문을 억지로 열수록 그 경계가 얇아지는 거라면—"},
+         {"s23_2b", "단말 기록", "탐사대 로그",
+          "[실종 탐사대 마지막 전송 로그] '구획 바깥 계측기가 전부 0을 찍는다. 돌아갈 좌표가 접혀 있다. 출력 상승을 멈춰라.'"},
          {"s23_3", "단말 기록", "관측국 문서",
           "[심연 관측국 / 실종 구역 재고정 시험] 실종자를 되찾겠다며 도시 전력망을 시험에 끌어다 쓴 기록이다. "
           "원본에 있던 '확대 가동 즉시 중단 권고'는 최종 승인본에서 말끔히 삭제되어 있다."},
          {"s23_4", "카인", "현장",
-          "경고를 못 본 게 아닙니다. 보고도 밀어붙인 겁니다. 지금 당장 헤일로 수신망에 원본을 올리고 "
-          "마라 씨에게도 알려야 합니다."}},
+          "경고를 못 본 게 아닙니다. 보고도 밀어붙인 겁니다. 제 기억과 지금 지형이 다른 이유도 이것과 무관하지 않습니다. "
+          "지금 당장 헤일로로 돌아가 원본을 공유하고 마라 씨에게도 알려야 합니다."}},
         [this](const std::string &) {
             state.veilHypothesisFound = true;
             state.observatoryDocsFound = true;
@@ -2174,8 +2700,8 @@ void StoryArc::OpenS25CommitChoice()
           "관측국 놈들, 또 출력을 올릴 모양이야. 외곽 차단 설비로 가서 도시 쪽 전력 선로부터 끊어 놓자. "
           "그것만 막아도 다음 시험은 늦출 수 있어."},
          {"s25_2", "카인", "현장",
-          "출발하면 한동안 헤일로 시내로 돌아오기 어려워집니다. 탄약과 회복 키트, 남은 볼일부터 "
-          "점검하십시오. 준비되시면 바로 움직이죠.",
+          "[3장 진입 안내] 차단 설비 작전을 시작하면 도시 대피가 끝날 때까지 일부 헤일로 일상 의뢰·상점이 "
+          "제한될 수 있습니다. 탄약·회복 키트와 동료 의뢰를 먼저 점검하시겠습니까?",
           {{"depart", "외곽 차단 설비로 출발한다"}, {"prepare", "조금 더 준비한다"}}}},
         [this](const std::string &choice) {
             auto &g = Game::Get();
@@ -2234,6 +2760,24 @@ void StoryArc::OpenS33BackupPowerChoice()
             if (state.evacRouteSecured && state.evacSideRescueDone && state.evacCommsConnected)
             {
                 state.haloEvacuationComplete = true;
+            }
+            Dialogue::Start(
+                "MQ03B/backup-after",
+                choice == "shelter_power"
+                    ? std::vector<DialogueLine>{
+                          {"s33_a1", "마라", "무전",
+                           "대피소 난방이랑 조명이 한꺼번에 들어왔어요! 아이들이 이제 울음을 그쳤습니다. 고마워요!"},
+                          {"s33_a2", "카인", "현장",
+                           "수신 기록 일부가 끊겼지만 핵심 좌표는 확보했습니다. 이제 동쪽 외부 제어소로 이동합시다."}}
+                    : std::vector<DialogueLine>{
+                          {"s33_b1", "카인", "현장",
+                           "관문 원시 수신 로그 사본을 전부 내려받았습니다. 내부 구조를 파악할 핵심 자료입니다."},
+                          {"s33_b2", "마라", "무전",
+                           state.sideEmergencyGridReady
+                               ? "리아 씨가 미리 묶어 둔 비상 전력망 덕분에 대피소 불빛도 꺼지지 않았어요! 안심하고 다녀오세요."
+                               : "대피소는 비상등으로 버티고 있어요. 꼭 무사히 돌아오셔야 해요!"}});
+            if (state.haloEvacuationComplete)
+            {
                 Game::Get().ShowNotice("헤일로 07구역 대피 완료 — 동쪽 외부 제어소로 이동할 수 있습니다.");
             }
             RefreshNodeStates();
@@ -2283,6 +2827,24 @@ bool StoryArc::Interact()
     switch (kind)
     {
     case OpNodeKind::ReturnGate:
+        if (state.activeZone == OperationZone::GateInterior)
+        {
+            EnterZone(OperationZone::OuterControl, false);
+            Game::Get().ShowNotice("외부 제어소 지표로 복귀했습니다. 준비가 끝나면 언제든 관문 내부로 재진입할 수 있습니다.");
+            return true;
+        }
+        if (state.activeZone == OperationZone::N4SubmergedCore)
+        {
+            EnterZone(OperationZone::N4HaloReef, false);
+            Game::Get().ShowNotice("수몰 관문 N-4 해수면 암초(브리나 수역)로 부상했습니다.");
+            return true;
+        }
+        if (state.activeZone == OperationZone::N00OriginDome)
+        {
+            EnterZone(OperationZone::UnnamedN00, false);
+            Game::Get().ShowNotice("무명지 봉쇄 구역 지표로 복귀했습니다.");
+            return true;
+        }
         if (state.activeZone == OperationZone::HaloEvacuation)
         {
             if (!state.haloEvacuationComplete)
@@ -2347,6 +2909,54 @@ bool StoryArc::Interact()
             Game::Get().ShowNotice("왜곡 보정 표식 정렬 완료 (" + std::to_string(state.stabilizedPylons) + "/2)");
             RefreshNodeStates();
         }
+        return true;
+
+    case OpNodeKind::SurveySensorArray:
+        if (state.surveySensorsInspected)
+        {
+            Game::Get().ShowNotice("외벽 파손 센서 점검을 이미 마쳤습니다. 내부 단말과 대조하세요.");
+            return true;
+        }
+        state.surveySensorsInspected = true;
+        Dialogue::Start(
+            "MQ02A/survey-sensors",
+            {{"s21_s1", "나", "현장 관찰",
+              "외벽 계측 센서는 케이스가 찌그러져 있고 배선도 삭아 끊어져 있다. 최소 몇 년은 신호를 보낼 수 없는 상태다."},
+             {"s21_s2", "리아", "현장",
+              "센서가 저 지경인데 안쪽 단말에 전원이 들어와 있네? 들어가서 로그 시각부터 대조해 보자."}});
+        RefreshNodeStates();
+        return true;
+
+    case OpNodeKind::SideEmergencyGrid:
+        if (state.sideEmergencyGridReady)
+        {
+            return true;
+        }
+        state.sideEmergencyGridReady = true;
+        Game::Get().Player().credits += 120;
+        Dialogue::Start(
+            "MQ02/side-emergency-grid",
+            {{"sq2_1", "리아", "동료 의뢰",
+              "좋아, 수로 외곽 보조 모선을 헤일로 07구역 대피소 비상선으로 직결해 뒀어. "
+              "혹시 본선이 통째로 떨어져도 아이들 방 불빛은 안 꺼질 거야."}});
+        Game::Get().ShowNotice("동료 선택 의뢰 완료 / 리아의 공동 비상 전력망 구축 (+120 Cr)");
+        RefreshNodeStates();
+        return true;
+
+    case OpNodeKind::SideMissingBelongings:
+        if (state.sideMissingBelongingsDelivered)
+        {
+            return true;
+        }
+        state.sideMissingBelongingsDelivered = true;
+        Game::Get().Player().credits += 120;
+        Dialogue::Start(
+            "MQ02/side-belongings",
+            {{"sq2_2", "카인", "동료 의뢰",
+              "옛 탐사대원 인식표와 수첩 두 권을 회수했습니다. 헤일로에 남은 가족분들께 직접 전해 드리겠습니다. "
+              "사고사가 아니라 끝까지 기다리는 실종 기록으로 남겨야 합니다."}});
+        Game::Get().ShowNotice("동료 선택 의뢰 완료 / 카인의 실종자 유류품 회수·전달 (+120 Cr)");
+        RefreshNodeStates();
         return true;
 
     case OpNodeKind::SurveyTerminal:
@@ -2465,12 +3075,16 @@ bool StoryArc::Interact()
         }
         Dialogue::Start(
             "MQ03A/forced-activation",
-            {{"s30_1", "관측국 현장 책임자", "현장",
+            {{"s30_0", "관측국 현장 책임자", "현장",
+              "멈추라니요! 계측판의 탐사대 생체 파형을 보십시오. 여기서 출력을 내리면 안쪽 사람들이 영영 끊깁니다!"},
+             {"s30_0b", "관측국 현장 기술자", "현장",
+              "책임자님, 안 됩니다! 도시 전력선이 이미 역류하고 있어요— 비상 차단기를 내려야 합니다!"},
+             {"s30_1", "관측국 현장 책임자", "현장",
               "도시 전력은 끊겼지만 늦었습니다! 독립 전원으로 이미 내부에 명령이 넘어갔습니다— 본부, "
               "확대 가동을 중단합니다. 응답하십시오!"},
              {"s30_2", "수신기 · 메아리", "수신 기록", "본부, 확대 가동을 중단합니다. 응답하십시오!"},
              {"s30_3", "카인", "현장",
-              "방금 건 책임자 본인의 목소리가 되돌아온 겁니다… 저기, 헤일로 쪽 하늘과 통로가 뒤틀리고 "
+              "방금 건 책임자 본인의 목소리가 되돌아온 겁니다… 저기, 헤일로 쪽 밤하늘과 통로가 뒤틀리고 "
               "있습니다. 관문보다 주민들부터 빼내야 합니다!"}},
             [this](const std::string &) {
                 EnterZone(OperationZone::HaloEvacuation, false);
@@ -2576,8 +3190,10 @@ bool StoryArc::Interact()
         Dialogue::Start(
             "MQ03C/outer-control",
             {{"s34_1", "현장 지원 기술자", "현장",
-              "예비 전원이랑 통신 중계기, 철수 표식까지 전부 잡아 뒀습니다. 안쪽이 흔들리면 주저 말고 "
-              "바로 빼십시오. 뒤는 저희가 받습니다."},
+              "예비 전원이랑 통신 중계기, 철수 표식까지 전부 잡아 뒀습니다. 솔직히 말씀드리면… "
+              "관측국 내부 도면에는 관문 핵심에 동시 차단 제어점이 두 곳 있다고 적혀 있었습니다. 사본을 넘겨 드리겠습니다."},
+             {"s34_1b", "카인", "현장",
+              "도면 확인했습니다. 안쪽 생존자를 먼저 확인하고, 필요하면 내부와 외부에서 동시에 핵심을 멈추겠습니다."},
              {"s34_2", "리아", "현장",
               "바깥 좌표는 내가 붙들고 있을게. 이상하면 나도 바로 무전 칠 거니까… 들어가서 본 걸 그대로 "
               "말해 줘. 이해는 돌아와서 같이 하자."}});
@@ -2670,8 +3286,11 @@ bool StoryArc::Interact()
                     npc.target = {10.5f, 22.f};
                 }
             }
-            Game::Get().ShowNotice(
-                std::string(kSurvivorNames[nextIdx]) + " 현재 응답 좌표 연동 시작 — 경계까지 엄호하세요!");
+            static constexpr const char *kExtractLines[3] = {
+                "윤서진: '현재 시각과 바람 표식 확인! 리아 씨 무전 따라 경계로 이동합니다!'",
+                "강도현: '카인 씨, 뒤를 부탁합니다! 외부 안전선 불빛이 보입니다!'",
+                "박민재: '마지막 인원 이동 시작! 전부 빠져나가면 핵심 차단 신호를 보내겠습니다!'"};
+            Game::Get().ShowNotice(kExtractLines[nextIdx]);
             if (nextIdx == 1)
             {
                 int eid = int(state.enemies.size()) + 20;
@@ -2688,7 +3307,14 @@ bool StoryArc::Interact()
     }
 
     case OpNodeKind::AdvanceToCore:
-        EnterZone(OperationZone::GateCore);
+        Dialogue::Start(
+            "MQ04B/core-brief",
+            {{"s42_1", "리아", "외부 무전",
+              "생존자 세 명 전부 안전선 뒤로 넘겼어! 외부 예비 전원이랑 지원팀은 내가 묶어 둘게. "
+              "안쪽 제어점 두 곳을 끊으면 핵심 결합부 차폐가 열릴 거야."},
+             {"s42_2", "카인", "현장",
+              "귀환 표식과 탈출선 확인했습니다. 두 제어점을 해제하고 결합부 4곳을 멈춘 뒤 즉시 빠져나옵시다."}},
+            [this](const std::string &) { EnterZone(OperationZone::GateCore); });
         return true;
 
     case OpNodeKind::CoreControlPoint:
@@ -2715,6 +3341,409 @@ bool StoryArc::Interact()
             return true;
         }
         TriggerSectorLossSequence();
+        return true;
+
+    // ------------------------------------------------------------------------
+    // Part 2 — Chapter 2 《물 위의 메아리》 (Nereus, S60-S74)
+    // ------------------------------------------------------------------------
+    case OpNodeKind::BrinaArrival:
+        state.ch2BrinaArrived = true;
+        Dialogue::Start(
+            "CH2/s60-brina",
+            {{"s60_1", "세라", "브리나 해상 부두",
+              "외곽에서 온 개척선 맞지? 난 브리나 해양 정비공 세라야. 네레우스 바다는 요즘 간조 때마다 "
+              "이상한 저주파를 토해 내고 있어."},
+             {"s60_2", "카인", "현장",
+              "에르마 N-0 폐쇄 17일 뒤에 잡힌 리아의 잔류 신호가 이 해역으로 이어졌습니다. "
+              "해저 중계선과 간조 부표를 먼저 점검하겠습니다."},
+             {"s60_3", "세라", "현장",
+              "좋아. 먼저 북동쪽 간조 부표를 고쳐서 관측국 감시 드론 잡음을 걷어 내자. 그다음 해저 전선 분기점으로 가면 돼."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("제2챕터 · 브리나 합류 — 간조 중계 부표(S61)와 해저 전선(S62)을 조사하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::TidalBuoyRepair:
+        state.ch2BuoyRepaired = true;
+        Dialogue::Start(
+            "CH2/s61-buoy",
+            {{"s61_1", "세라", "간조 부표",
+              "부표 배터리랑 접지선을 새로 물렸어! 파형이 잡힌다… 잠깐, 이건 해양 관측 주파수가 아니야."},
+             {"s61_2", "카인", "현장",
+              "에르마 헤일로 07구역 비상 중계망과 완전히 같은 대역입니다. 해저 전선이 남동쪽 분기점에서 북동 암초 해역으로 뻗어 있습니다."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("간조 중계 부표 수리 완료 — 해저 전선 분기점을 추적하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::SubseaCableScan:
+        if (!state.ch2BuoyRepaired)
+        {
+            Game::Get().ShowNotice("먼저 간조 중계 부표를 수리해 수신 잡음을 제거하세요.");
+            return true;
+        }
+        state.ch2CableScanned = true;
+        state.ch2SeraJoined = true;
+        Dialogue::Start(
+            "CH2/s62-cable",
+            {{"s62_1", "세라", "해저 케이블 분기점",
+              "관측국이 수면 아래로 깔아 둔 비공식 중계선이야. 끝점 좌표가… 북동쪽 얕은 암초 지대, '수몰 관문 N-4'로 찍혀."},
+             {"s62_2", "세라", "합류",
+              "나도 같이 갈게. 몇 년 전 사라진 오빠 구조등 신호도 저쪽 해역에서 마지막으로 끊겼거든. 내 배와 장비면 N-4 격벽까지 뚫을 수 있어."},
+             {"s62_3", "카인", "현장",
+              "세라 씨 합류 감사합니다. 북동쪽 수몰 관문 N-4 암초 좌표를 지도에 표시했습니다."}},
+            [this](const std::string &) {
+                if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
+                {
+                    const auto &plan = *surf->Stream().Snapshot()->planet;
+                    for (const auto &reg : plan.regions)
+                    {
+                        if (reg.definition.id == "n4_submerged")
+                        {
+                            Game::Get().GetState().planetDestination = reg.access.position;
+                            ActivityJournal::TriggerGuidance();
+                            break;
+                        }
+                    }
+                }
+                Game::Get().ShowNotice("세라 합류 완료! 북동쪽 수몰 관문 N-4 암초로 이동하세요. (세라 개인 의뢰 해금)");
+                RebuildActiveZone();
+            });
+        return true;
+
+    case OpNodeKind::HaloReefInspect:
+        state.ch2HaloReefFound = true;
+        Dialogue::Start(
+            "CH2/s64-reef",
+            {{"s64_1", "카인", "수몰 암초",
+              "…말도 안 됩니다. 이 콘크리트 보행로와 횡단보도 경계석, 에르마 헤일로 07구역 동부 소실 구획과 똑같습니다."},
+             {"s64_2", "세라", "현장",
+              "소실돼서 여기로 떨어진 게 아니야. 산호와 해조류가 붙은 두께를 봐… 이건 헤일로가 깎이기 훨씬 전부터 이미 여기 겹쳐져 있었어."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("헤일로 07구역 동부 단면 확인 — 인근 휴대 조명 일련번호(S66)를 대조하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::DuplicateLampCheck:
+        state.ch2LampSerialChecked = true;
+        Dialogue::Start(
+            "CH2/s66-lamp",
+            {{"s66_1", "현장 기록", "수몰 가로등 · 휴대 조명",
+              "기판 각인 번호 [HL-07-0419]. 에르마 헤일로 대피소에 남아 있는 휴대 조명과 소수점 하나 다르지 않은 동일 일련번호다."},
+             {"s66_2", "카인", "현장",
+              "이동이 아니라 '복제 중첩'입니다. 관문은 물질을 옮기는 문이 아니라 서로 다른 두 장소를 같은 좌표로 겹쳐 버리는 장치였습니다."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("동일 일련번호 확인(중첩 증명) — 암초 안쪽의 기록관 오린과 접촉하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::OrinMeet:
+        state.ch2OrinJoined = true;
+        Dialogue::Start(
+            "CH2/s67-orin",
+            {{"s67_1", "오린", "관측국 전직 기록관",
+              "드디어 헤일로에서 온 생존자가 도착했군. 난 관측국 기록관 오린이다. N-0과 N-4는 개별 유적이 아니라 "
+              "중심 성계 아르카의 원점 관문 'N-00'에 종속된 보정 앵커다."},
+             {"s67_2", "세라", "현장",
+              "관측국 사람이 왜 여기서 숨어 있어? 우리 바다에 남의 도시 조각을 가라앉혀 놓고!"},
+             {"s67_3", "오린", "현장",
+              "나도 진실을 확인하러 내려온 거다. 리아의 음성이 갇힌 N-4 심부 격벽 보안 코드를 열어 주지. 동쪽 격벽으로 들어가자."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("오린 합류 — 수몰 관문 N-4 심부 격벽(S68)으로 진입하세요. (오린 개인 의뢰 해금)");
+                RebuildActiveZone();
+            });
+        return true;
+
+    case OpNodeKind::N4BulkheadPortal:
+        if (!state.ch2HaloReefFound || !state.ch2LampSerialChecked || !state.ch2OrinJoined)
+        {
+            Game::Get().ShowNotice("헤일로 단면 조사, 휴대 조명 대조, 오린 합류를 먼저 완료하세요.");
+            return true;
+        }
+        EnterZone(OperationZone::N4SubmergedCore);
+        Game::Get().ShowNotice("수몰 관문 N-4 심부 진입 — 관측국 강경파를 제압하고 잔향 음성 단말을 확인하세요.");
+        return true;
+
+    case OpNodeKind::N4VoiceTerminal:
+        state.ch2N4VoiceVerified = true;
+        Dialogue::Start(
+            "CH2/s69-voice",
+            {{"s69_1", "N-4 잔향 음성 · 리아", "시각 미확인",
+              "…수신 확인. 여기 조명이 하나 켜졌어. 혹시 카인? 그리고… 아직 안 물어본 질문에 미리 답할게. "
+              "문은 닫혀도 지도는 하늘에 그대로 남아 있어."},
+             {"s69_2", "카인", "현장",
+              "우리가 아직 묻지 않은 질문에 답하고 있습니다. 리아 본인의 실시간 무전이 아니라 관문이 시간 차를 두고 되비춘 잔향(메아리)입니다."},
+             {"s69_3", "세라", "현장",
+              "강경파가 동조 제어실을 노리고 있어! 남은 경비대를 정리하고 중앙 동조 채널을 결정하자."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("N-4 잔향 음성 검증 완료 — 중앙 동조 채널 제어 단말(S73)로 이동하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::N4SyncOverride:
+    {
+        if (!state.ch2N4VoiceVerified)
+        {
+            Game::Get().ShowNotice("먼저 N-4 잔향 음성 검증 단말을 확인하세요.");
+            return true;
+        }
+        const bool anyHostile = std::any_of(state.enemies.begin(), state.enemies.end(),
+                                            [](const OpEnemy &e) { return e.active && e.health > 0; });
+        if (anyHostile)
+        {
+            Game::Get().ShowNotice("남은 관측국 강경파 경비대를 먼저 모두 제압하세요.");
+            return true;
+        }
+        state.ch2HardlinersDefeated = true;
+        if (state.ch2ChannelChoice == NereusChannelChoice::None)
+        {
+            OpenS73ChannelChoice();
+        }
+        else
+        {
+            Game::Get().ShowNotice("동조 채널 결정 완료 — 동쪽 격벽에서 오린의 움직임을 확인하세요.");
+        }
+        return true;
+    }
+
+    case OpNodeKind::N4OrinLockdown:
+        if (state.ch2ChannelChoice == NereusChannelChoice::None)
+        {
+            Game::Get().ShowNotice("먼저 N-4 동조 채널 제어를 완료하세요.");
+            return true;
+        }
+        state.ch2OrinDefected = true;
+        state.chapter2NereusComplete = true;
+        Dialogue::Start(
+            "CH2/s74-orin-defect",
+            {{"s74_1", "오린", "격벽 너머 무전",
+              "미안하군. 너희가 보듯 N-4는 끝이 아니다. 원점 관문 N-00의 열쇠는 중심 성계 '아르카(Arka)'에 있다. "
+              "관측국 본부가 N-00을 영구 봉인하기 전에 내가 먼저 기준점을 손에 넣겠다."},
+             {"s74_2", "세라", "현장",
+              "저 인간, N-00 접근 키를 들고 잠수정을 띄웠어! 그래도 항로 좌표는 내 단말에 그대로 남았어 — '아르카 성계 · 솔리스 궤도 항만'이야."},
+             {"s74_3", "카인", "현장",
+              "오린을 막고 리아와 모든 실종 구획의 진실을 확인하려면 아르카로 가야 합니다. 해수면으로 부상한 뒤 우주 지도(M → G)에서 아르카로 항해합시다."}},
+            [this](const std::string &) {
+                EnterZone(OperationZone::N4HaloReef, false);
+                Game::Get().ShowNotice("제2챕터 완료! 우주 지도(M → G)에서 중심 성계 '아르카(Arka)'로 이동해 제3챕터를 시작하세요!");
+                RefreshNodeStates();
+            });
+        return true;
+
+    // ------------------------------------------------------------------------
+    // Part 3 — Chapter 3 《관측되지 않는 자리》 (Arka / Solis / Unnamed N-00, S80-S98)
+    // ------------------------------------------------------------------------
+    case OpNodeKind::SolisPortInspect:
+        state.ch3SolisArrived = true;
+        state.ch3PortInfiltrated = true;
+        Dialogue::Start(
+            "CH3/s80-solis",
+            {{"s80_1", "카인", "솔리스 궤도 항만",
+              "항만 전체가 비상 정지 상태입니다. 정박 도크에 화물선 47척이 전력을 켠 채 그대로 멈춰 있는데… 승무원 명부가 전부 비어 있습니다."},
+             {"s80_2", "세라", "현장",
+              "관측국 본부가 아르카 전체의 관문 진동을 숨기려고 항만을 통째로 묶어 둔 거야. 중앙 관제탑에 아직 통신을 열어 둔 관제관이 있어."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("솔리스 정지 도크 확인 — 중앙 관제탑의 베라(S82)와 접촉하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::VeraControlMeet:
+        state.ch3VeraJoined = true;
+        Dialogue::Start(
+            "CH3/s82-vera",
+            {{"s82_1", "베라", "솔리스 항만 관제관",
+              "외곽 성계에서 여기까지 뚫고 온 건 당신들이 처음이에요. 난 관제관 베라. "
+              "오린이라는 기록관이 방금 강하 허가 코드를 탈취해 지표 봉쇄 구역 '무명지(The Unnamed)'로 내려갔어요."},
+             {"s82_2", "카인", "현장",
+              "무명지에 원점 관문 N-00이 있습니까?"},
+             {"s82_3", "베라", "합류",
+              "지도에 이름조차 지워진 구역이죠. 제 관제 권한으로 봉쇄선 우회 코드를 열어 드리겠습니다. 저도 동행할게요 — 저 47척에 탄 사람들이 어디로 갔는지 끝까지 봐야 하니까요."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("베라 합류 완료! 동쪽 강하 경로 단말(S83)을 확보하세요. (베라 개인 의뢰 해금)");
+                RebuildActiveZone();
+            });
+        return true;
+
+    case OpNodeKind::ArkaDescentShuttle:
+        if (!state.ch3VeraJoined)
+        {
+            Game::Get().ShowNotice("먼저 항만 관제관 베라와 접촉해 봉쇄선 우회 코드를 확보하세요.");
+            return true;
+        }
+        state.ch3UnnamedDescended = true;
+        Dialogue::Start(
+            "CH3/s83-descent",
+            {{"s83_1", "베라", "강하 관제 단말",
+              "무명지 대공 봉쇄망을 해제했습니다! 이제 북동쪽 '무명지 · 원점 관문 N-00' 구역까지 자유롭게 진입할 수 있어요."},
+             {"s83_2", "세라", "현장",
+              "좌표 받았어. 바이크든 비행체든 바로 무명지로 가자!"}},
+            [this](const std::string &) {
+                if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
+                {
+                    const auto &plan = *surf->Stream().Snapshot()->planet;
+                    for (const auto &reg : plan.regions)
+                    {
+                        if (reg.definition.id == "unnamed_n00")
+                        {
+                            Game::Get().GetState().planetDestination = reg.access.position;
+                            ActivityJournal::TriggerGuidance();
+                            break;
+                        }
+                    }
+                }
+                Game::Get().ShowNotice("무명지 봉쇄 해제! 북동쪽 '무명지 · 원점 관문 N-00'으로 이동하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::UnnamedArchive:
+        state.ch3ArchiveDecoded = true;
+        Dialogue::Start(
+            "CH3/s85-archive",
+            {{"s85_1", "원점 기록고", "1차 봉인 문서",
+              "[기밀 프로젝트 · 관측 좌표망] N-0(에르마), N-4(네레우스), N-00(아르카)은 초공간 도약문이 아니다. "
+              "우주의 서로 다른 좌표를 단일 기준점에 겹쳐 항로를 고정하는 '공간 투영 앵커'다."},
+             {"s85_2", "베라", "현장",
+              "그래서 헤일로 동부 구획이 네레우스 바다에 겹쳐 있었고, 솔리스 47척의 승무원들도 좌표 틈새에 묶인 거군요…"},
+             {"s85_3", "카인", "현장",
+              "앞쪽 기준점 단말에 서장 오르딘 광산에서 보았던 문양과 동일한 각인이 있습니다. 대조해 보겠습니다."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("무명지 원점 기록고 해독 완료 — 기준점 문양 단말(S87)을 확인하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::N00AnchorTerminal:
+        state.ch3AnchorVoiceTriggered = true;
+        Dialogue::Start(
+            "CH3/s87-twist",
+            {{"s87_1", "기준점 단말 · 최초 발신 기록", "관측자 문양 일치 100%",
+              "[재생] …들려? 여기 헤일로 전망대야. 아니, 광산 안쪽인가… 누군가 이 좌표를 보고 있다면, 문을 닫지 말고 하늘을 봐."},
+             {"s87_2", "카인", "충격",
+              "잠깐… 서장 헤일로 전망대에서 들렸던 그 희미한 목소리와 광산 바닥의 관측자 문양은 외계 신호가 아니었습니다. "
+              "원점 관문 N-00이 최초 관측자의 시선을 시간 역순으로 되비춘 잔향 — 바로 우리 여정 자체의 반사음이었습니다!"},
+             {"s87_3", "세라", "현장",
+              "오린이 지금 돔 안쪽에서 N-00 기준점을 재기록하고 있어. 동쪽 원점 관문 N-00 돔으로 들어가자!"}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("관측자 문양 진실 확인(S87) — 원점 관문 N-00 돔(S88)으로 진입하세요.");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::N00DomePortal:
+        if (!state.ch3ArchiveDecoded || !state.ch3AnchorVoiceTriggered)
+        {
+            Game::Get().ShowNotice("무명지 원점 기록고 해독과 관측자 문양 대조를 먼저 완료하세요.");
+            return true;
+        }
+        EnterZone(OperationZone::N00OriginDome);
+        Game::Get().ShowNotice("원점 관문 N-00 돔 진입 — 방어체를 돌파하고 중앙의 오린과 대면하세요.");
+        return true;
+
+    case OpNodeKind::N00OrinConfront:
+    {
+        const bool anyHostile = std::any_of(state.enemies.begin(), state.enemies.end(),
+                                            [](const OpEnemy &e) { return e.active && e.health > 0; });
+        if (anyHostile)
+        {
+            Game::Get().ShowNotice("오린을 보호하는 방어체들을 먼저 모두 제압하세요.");
+            return true;
+        }
+        state.ch3OrinConfronted = true;
+        state.ch3SkyClimaxSeen = true;
+        std::vector<DialogueLine> lines = {
+            {"s89_1", "오린", "원점 관문 N-00 중앙",
+             "결국 여기까지 왔군. 위를 올려다봐라 — 관측국이 수십 년간 숨겨 온 진짜 천장이다."},
+            {"s90_1", "별자리 성도 개방", "클라이맥스 · S90~S91",
+             "돔의 천장이 열리며 쏟아진 밤하늘의 별자리 선들이 그대로 내려앉는다 — "
+             "에르마 헤일로의 가로망, 브리나의 해상 철탑, 솔리스의 47개 도크가 별자리와 완벽히 포개진 하나의 거리 지도였다."},
+            {"s91_1", "오린", "현장",
+             state.personalOrinFootnotesDone
+                 ? "네가 내 삭제된 각주까지 읽어 낸 걸 알고 있다. 관측국이 버린 이름들을 되찾으려면 누군가는 이 자리를 쥐어야 해."
+                 : "누군가 관측하지 않으면 이 모든 좌표는 흩어진다. 이제 결정은 네 몫이다 — 동쪽 원점 콘솔에서 마지막 명령을 내려라."}};
+        Dialogue::Start("CH3/s90-sky-climax", lines, [this](const std::string &) {
+            Game::Get().ShowNotice("밤하늘 성도 개방 완료 — 동쪽 원점 관문 N-00 최종 결정 콘솔(S92)로 이동하세요.");
+            RefreshNodeStates();
+        });
+        return true;
+    }
+
+    case OpNodeKind::N00EndingConsole:
+        if (!state.ch3SkyClimaxSeen)
+        {
+            Game::Get().ShowNotice("먼저 중앙에서 오린과 대면해 밤하늘 성도를 개방하세요.");
+            return true;
+        }
+        OpenS92EndingChoice();
+        return true;
+
+    // ------------------------------------------------------------------------
+    // Companion Personal Quests (§11.3)
+    // ------------------------------------------------------------------------
+    case OpNodeKind::PersonalKainRollCall:
+        state.personalKainRollCallDone = true;
+        Dialogue::Start(
+            "PQ/kain-rollcall",
+            {{"pq_k1", "카인", "지워진 점호부",
+              "제가 1차 조사 때 끝까지 챙기지 못했던 대원들의 점호부 사본입니다. "
+              "관측국 보고서엔 전부 '행방불명'으로 묶여 있었지만, 여기엔 각자의 귀환 주소와 가족 이름이 적혀 있습니다."},
+             {"pq_k2", "카인", "다짐",
+              "이제는 도망치지 않고 끝까지 기록하겠습니다. 함께 확인해 주셔서 감사합니다."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("동료 개인 의뢰 완료 — 카인 《지워진 점호부》");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::PersonalSeraLighthouse:
+        state.personalSeraLighthouseDone = true;
+        Dialogue::Start(
+            "PQ/sera-lighthouse",
+            {{"pq_s1", "세라", "가라앉은 신호등",
+              "오빠가 마지막으로 정비했던 외해 등대 발신기야. 녹이 슬었지만 아직 3초 간격으로 불이 깜빡이고 있었어."},
+             {"pq_s2", "세라", "결심",
+              "이제야 알겠어. 오빠는 사고로 떠난 게 아니라 암초 쪽 이상 파형을 경고하려고 끝까지 불을 켜 둔 거야. "
+              "이 신호등, 브리나 부두에 다시 세워 둘게."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("동료 개인 의뢰 완료 — 세라 《가라앉은 신호등》");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::PersonalOrinFootnotes:
+        state.personalOrinFootnotesDone = true;
+        Dialogue::Start(
+            "PQ/orin-footnotes",
+            {{"pq_o1", "오린", "삭제된 각주",
+              "관측국 공식 연대기에서 도려낸 14쪽의 각주다. 에르마 이전에도 세 개의 외곽 정착지가 "
+              "관문 보정 오차로 지도에서 지워졌다는 기록이지."},
+             {"pq_o2", "오린", "독백",
+              "네가 이 각주를 기억해 둔다면… 나중에 우리가 서로 다른 선택을 하더라도 진실만큼은 사라지지 않겠군."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("동료 개인 의뢰 완료 — 오린 《삭제된 각주》");
+                RefreshNodeStates();
+            });
+        return true;
+
+    case OpNodeKind::PersonalVera47Ships:
+        state.personalVera47ShipsDone = true;
+        Dialogue::Start(
+            "PQ/vera-47ships",
+            {{"pq_v1", "베라", "도착하지 않은 47척",
+              "47척의 항해 기록을 전부 복원했어요. 배들은 모두 제시간에 솔리스에 입항했지만, "
+              "승무원들은 관문 위상 지연 때문에 0.4초 뒤의 좌표에 묶여 멈춰 있었던 거예요."},
+             {"pq_v2", "베라", "결심",
+              "원점 관문 N-00의 위상만 바로잡으면 이 배들의 선원들도 돌아올 수 있어요. 반드시 끝까지 가야 합니다."}},
+            [this](const std::string &) {
+                Game::Get().ShowNotice("동료 개인 의뢰 완료 — 베라 《도착하지 않은 47척》");
+                RefreshNodeStates();
+            });
         return true;
 
     default:
@@ -2874,12 +3903,8 @@ bool StoryArc::InteractHaloReceiver()
 
 bool StoryArc::InteractHaloMara()
 {
-    // Never softlock Mara's unfinished residential side quest during Act 2-4 / Epilogue!
-    if (Game::Get().GetState().missions.Status(MissionId::Mara) != MissionStatus::Completed &&
-        !Game::Get().GetState().isPowerRestored)
-    {
-        return false;
-    }
+    // Main story progression (S24, S44, Epilogue S50-S52) NEVER softlocks when Mara's optional Act 0
+    // residential quest is unfinished (GAME_DOCUMENTATION.md §5.2: optional quests never block main story).
     if (state.sectorLossTriggered && !state.chapter4Complete)
     {
         return InteractHaloReceiver();
@@ -2893,9 +3918,9 @@ bool StoryArc::InteractHaloMara()
             {"s50_m1", "마라", "대피소",
              "늘 놓던 자리에 컵을 하나 더 꺼냈어요. 치우려다… 그냥 뒀어요."},
             {"s50_m2", "마라", "대피소",
-             w.isPowerRestored
-                 ? "그때 고쳐 주신 집 창문 불빛 덕분에 사람들이 광장까지 헤매지 않았어요."
-                 : "대피소 아이들 방 조명이 자꾸 깜빡여서 예비 부품으로 다시 손을 봐야 해요."},
+             (w.isPowerRestored || state.sideEmergencyGridReady)
+                 ? "그때 고쳐 주신 집 창문 불빛과 비상 전력망 덕분에 사람들이 광장까지 헤매지 않았어요."
+                 : "대피소 아이들 방 조명이 자꾸 깜빡여서 예비 부품으로 다시 손을 봐야 해요. 옆 탁자에서 조명을 손봐 주실 수 있나요?"},
         };
         if (ch.portableLightRepaired)
         {
@@ -2912,10 +3937,10 @@ bool StoryArc::InteractHaloMara()
             "MQ02D/mara-date",
             {{"s24_m1", "마라", "현장",
               "어라, 벌써 또 나가세요? 어제도 같은 장비를 메고 수로 쪽으로 가시던데… 잠깐, 제 장부에 "
-              "같은 물건을 두 번 산 줄이 왜 적혀 있죠? 제가 날짜를 헷갈렸나 봐요."},
+              "같은 물건을 두 번 산 줄이 왜 적혀 있죠? 광장 상인분도 오늘 아침 배송 시각이 두 번 찍혔다던데, 제가 날짜를 헷갈렸나 봐요."},
              {"s24_m2", "리아", "현장",
-              "마라 씨 착각이 아닐 수도 있어. 이쪽 시간까지 어긋나기 시작했네… 준비 끝나면 수신망에서 "
-              "차단 설비로 바로 출발하자."}},
+              "마라 씨 착각이 아닐 수도 있어. 이쪽 시간까지 어긋나기 시작했네… 준비 끝나면 나나 카인에게 말 걸거나 "
+              "N-0 외곽 차단 설비로 바로 출발하자."}},
             {}, true);
         return true;
     }
@@ -2985,9 +4010,23 @@ bool StoryArc::InteractHaloSafetyLine()
 
 bool StoryArc::InteractHaloShelterLamp()
 {
-    if (!state.chapter4Complete || !game::GameLevels::Chapter().GetState().portableLightRepaired)
+    if (!state.chapter4Complete)
     {
         return false;
+    }
+    auto &ch = game::GameLevels::Chapter().GetState();
+    if (!ch.portableLightRepaired)
+    {
+        // Post-incident converted quest: repair Mara's shelter lamp if Frontier portable light wasn't repaired.
+        ch.portableLightRepaired = true;
+        state.shelterLampOn = true;
+        state.epilogueRecoveryTaskDone = true;
+        Dialogue::Start(
+            "MQE01/shelter-lamp-repair",
+            {{"s50_lr1", "마라", "대피소",
+              "접점을 갈아 끼우니 대피소 탁자 조명이 환하게 들어왔어요! 아이들이 밤에 무서워하지 않겠네요. 정말 고마워요."}});
+        Game::Get().ShowNotice("복구 의뢰 완료 / 대피소 비상 조명 수리 및 점등");
+        return true;
     }
     state.shelterLampOn = !state.shelterLampOn;
     Game::Get().ShowNotice(state.shelterLampOn ? "대피소 휴대 조명을 켰습니다." : "대피소 휴대 조명을 껐습니다.");
@@ -3043,8 +4082,162 @@ void StoryArc::OpenS52NereusChoice()
                      {"s52_5", "카인", "현장",
                       "예. 오늘 처음 수신됐습니다. 어디서 온 건지부터 확인하죠."}},
                     [](const std::string &) {
-                        Game::Get().ShowNotice("에필로그 완료 — 새 목표: 네레우스 신호의 경로를 조사할 준비를 한다");
+                        Game::Get().ShowNotice(
+                            "제1부 에필로그 완료 — 제2챕터 해금! 우주 지도(M → G)에서 해양 행성 '네레우스(Nereus)'로 출발하세요!");
                     });
+            }
+        },
+        true);
+}
+
+void StoryArc::OpenS73ChannelChoice()
+{
+    Dialogue::Start(
+        "CH2/s73-channel-choice",
+        {{"s73_q", "수몰 관문 N-4 동조 콘솔", "중요 결정 · S73",
+          "관문 N-4의 동조 채널이 에르마와 아르카 양쪽에 잔향을 뿜어내고 있다. 이 메아리 회선을 어떻게 처리할까?",
+          {{"close_channel", "채널을 폐쇄한다 (브리나 해역 안정화 · 리아의 잔향 차단)"},
+           {"keep_echo", "메아리 회선을 유지한다 (잔류 파형 보존 · 관문 위상 불안정 감수)"}}}},
+        [this](const std::string &choice) {
+            if (choice == "close_channel")
+            {
+                state.ch2ChannelChoice = NereusChannelChoice::CloseChannel;
+                Dialogue::Start(
+                    "CH2/s73-close",
+                    {{"s73_c1", "세라", "현장",
+                      "파형이 뚝 떨어졌어! 브리나 항만 조위 경보가 해제되고 있어. 리아의 잔향은 끊겼지만… 바다는 지켰어."},
+                     {"s73_c2", "카인", "현장",
+                      "잠깐 — 오린이 동쪽 격벽 비상 밸브를 잠그고 있습니다! 막아야 합니다!"}});
+            }
+            else if (choice == "keep_echo")
+            {
+                state.ch2ChannelChoice = NereusChannelChoice::KeepEcho;
+                Dialogue::Start(
+                    "CH2/s73-keep",
+                    {{"s73_k1", "카인", "현장",
+                      "최소 출력으로 메아리 회선을 고정했습니다. 리아의 주파수가 아직 살아 있습니다… 끝까지 놓지 않겠습니다."},
+                     {"s73_k2", "세라", "현장",
+                      "위험하지만 네 선택을 존중해. 어, 잠깐! 오린이 동쪽 격벽에서 잠수정 발진 코드를 넣고 있어!"}});
+            }
+            RefreshNodeStates();
+        },
+        true);
+}
+
+const char *StoryArc::EndingTitle(SagaEnding ending)
+{
+    switch (ending)
+    {
+    case SagaEnding::SilentRoutes:
+        return "END-01 · 침묵의 항로";
+    case SagaEnding::OpenRecord:
+        return "END-02 · 열린 기록";
+    case SagaEnding::NamelessAnchor:
+        return "END-03 · 이름 없는 기준점";
+    case SagaEnding::BeyondBoundary:
+        return "END-04 · 경계 너머";
+    default:
+        return "미결정";
+    }
+}
+
+void StoryArc::TriggerSagaEnding(SagaEnding ending)
+{
+    if (ending == SagaEnding::None || ending == SagaEnding::Count)
+    {
+        return;
+    }
+    state.sagaEnding = ending;
+    state.chapter3ArkaComplete = true;
+    const int personalDone = (state.personalKainRollCallDone ? 1 : 0) + (state.personalSeraLighthouseDone ? 1 : 0) +
+                             (state.personalOrinFootnotesDone ? 1 : 0) + (state.personalVera47ShipsDone ? 1 : 0);
+
+    std::vector<DialogueLine> lines;
+    if (ending == SagaEnding::SilentRoutes)
+    {
+        lines = {
+            {"end1_1", "END-01 · 침묵의 항로", "결말 · S95",
+             "원점 관문 N-00의 영구 차단 스위치를 내리자 은하 관문망이 완전히 멈춘다. "
+             "밤하늘의 별자리 투영이 천천히 걷히며 장막이 강제 복원되고, 에르마·네레우스·아르카 전역의 잔향과 중첩이 일제히 침묵한다."},
+            {"end1_2", "카인", "에필로그",
+             "리아의 마지막 메아리도 멈췄습니다. 행성들은 다시 멀어졌지만, 더 이상 어느 도시의 거리도 지도에서 지워지지 않을 겁니다."},
+            {"end1_3", "세라 · 베라", "에필로그",
+             "브리나의 파도는 고요해졌고, 솔리스 항만 관제탑도 시민들의 손으로 넘어갔어. 각자의 땅에서 우리가 지킨 현재를 살아가자."}};
+    }
+    else if (ending == SagaEnding::OpenRecord)
+    {
+        lines = {
+            {"end2_1", "END-02 · 열린 기록", "결말 · S96",
+             "항로청 기밀과 장막의 진실을 은하 전역에 송출하고 관문 출력을 최소 안전선으로 분산 제한한다. "
+             "관측국의 독점은 그 순간 붕괴하고, 혼란 속에서도 인류는 숨겨진 기록을 정면으로 감당하기로 한다."},
+            {"end2_2", "베라", "에필로그",
+             "47척의 화물선 선원들이 위상 지연에서 풀려나 솔리스 도크로 돌아오고 있어요! "
+             "이제 누구도 하늘과 항로의 진실을 감출 수 없어요."},
+            {"end2_3", "오린", "에필로그",
+             "네가 열어젖힌 기록은 인류에게 무거운 짐이 되겠지. 그래도… 지워지지 않을 역사로 남겠군."}};
+    }
+    else if (ending == SagaEnding::NamelessAnchor)
+    {
+        lines = {
+            {"end3_1", "END-03 · 이름 없는 기준점", "결말 · S97",
+             "플레이어는 스스로 원점 관문 N-00의 영구 기준점이 되어 장막과 모든 도시를 지킨다. "
+             "에르마와 네레우스, 아르카의 소실된 좌표들이 평온을 되찾는 대신 나의 이름과 기억은 세계의 모든 기록에서 조용히 지워진다."},
+            {"end3_2", "카인", "에필로그",
+             state.ch2ChannelChoice == NereusChannelChoice::KeepEcho
+                 ? "점호부 맨 첫 줄이 비어 있습니다. 누군가 우리와 함께 걸었던 기억만… 휴대 조명의 불빛처럼 남아 있습니다."
+                 : "이 자리에 분명 누군가 서 있었는데, 이름이 떠오르지 않습니다. 그래도 그 사람이 지킨 거리 위에서 계속 살아가겠습니다."},
+            {"end3_3", "빈 채널 · 수신 기록", "송신 시각 미확인",
+             "…수신 확인. 여기 조명이 하나 켜졌어. 네가 지켜 준 덕분에."}};
+    }
+    else
+    {
+        lines = {
+            {"end4_1", "END-04 · 경계 너머", "결말 · S98",
+             "오린의 제안을 받아들여 N-00의 차폐를 해제하고 경계 너머의 현상과 동조한다. "
+             "솔리스와 브리나, 그리고 에르마 헤일로의 하늘이 새벽빛 속에 겹쳐지며 인류는 관측의 경계 너머로 첫발을 내딛는다."},
+            {"end4_2", "카인 · 세라 · 베라", "에필로그",
+             personalDone >= 2
+                 ? "점호부와 등대, 삭제된 각주, 그리고 47척의 항해록까지 — 우리가 기억한 모든 이름이 새 하늘 아래 하나로 이어졌습니다."
+                 : "더 이상 숨어 지내지 않아. 겹쳐진 새벽 하늘 너머에 무엇이 있든 우리가 직접 걸어가서 기록하자."},
+            {"end4_3", "헤일로 전망대 · 새벽", "최종 장",
+             "겹쳐진 별자리 아래, 에르마 전망대 난간 옆에 익숙한 발소리가 멈춰 선다. "
+             "\"오래 기다렸지? 이제 진짜 지도를 그려 보자.\""}};
+    }
+
+    Dialogue::Start("CH3/ending-sequence", lines, [this, ending](const std::string &) {
+        EnterZone(OperationZone::UnnamedN00, false);
+        Game::Get().ShowNotice(std::string("전체 스토리 완결 — ") + EndingTitle(ending) +
+                               " · 이제 5개 행성 전역을 자유롭게 탐사할 수 있습니다!");
+        RefreshNodeStates();
+    });
+}
+
+void StoryArc::OpenS92EndingChoice()
+{
+    Dialogue::Start(
+        "CH3/s92-ending-choice",
+        {{"s92_q", "원점 관문 N-00 최종 결정 콘솔", "최종 분기 · S92",
+          "밤하늘의 별자리와 모든 도시의 거리가 눈앞의 기준점에 맞물려 있다. 관문 N-00의 운명을 어떻게 결정할까?",
+          {{"end01", "END-01 · 침묵의 항로 (관문망 영구 차단 · 장막 강제 복원)"},
+           {"end02", "END-02 · 열린 기록 (기밀 전역 송출 · 관문 최소 출력 분산 제한)"},
+           {"end03", "END-03 · 이름 없는 기준점 (스스로 N-00 기준점이 되어 도시를 지킨다)"},
+           {"end04", "END-04 · 경계 너머 (차폐 해제 · 경계 너머 현상과 동조)"}}}},
+        [this](const std::string &choice) {
+            if (choice == "end01")
+            {
+                TriggerSagaEnding(SagaEnding::SilentRoutes);
+            }
+            else if (choice == "end02")
+            {
+                TriggerSagaEnding(SagaEnding::OpenRecord);
+            }
+            else if (choice == "end03")
+            {
+                TriggerSagaEnding(SagaEnding::NamelessAnchor);
+            }
+            else if (choice == "end04")
+            {
+                TriggerSagaEnding(SagaEnding::BeyondBoundary);
             }
         },
         true);
@@ -3058,6 +4251,18 @@ bool StoryArc::HandleMedevacRecovery()
     }
     state.bullets.clear();
     state.tracers.clear();
+    if (state.activeZone == OperationZone::N4SubmergedCore)
+    {
+        EnterZone(OperationZone::N4HaloReef, true);
+        Game::Get().ShowNotice("수몰 관문 N-4 암초 부상 거점에서 회복했습니다. 진행 상태는 유지됩니다.");
+        return true;
+    }
+    if (state.activeZone == OperationZone::N00OriginDome)
+    {
+        EnterZone(OperationZone::UnnamedN00, true);
+        Game::Get().ShowNotice("무명지 전진 거점에서 회복했습니다. 진행 상태는 유지됩니다.");
+        return true;
+    }
     if (state.outerControlChecked &&
         (state.activeZone == OperationZone::GateInterior || state.activeZone == OperationZone::GateCore))
     {
@@ -3141,6 +4346,34 @@ void StoryArc::PrepareEpilogueEntry()
     LeaveZoneToHalo(false);
 }
 
+void StoryArc::PrepareChapterTwoNereusEntry()
+{
+    PrepareEpilogueEntry();
+    state.epilogueShelterVisited = true;
+    state.epilogueClinicVisited = true;
+    state.epilogueWorkshopVisited = true;
+    state.epilogueRecoveryTaskDone = true;
+    state.epilogueDaySkipped = true;
+    state.nereusSignalReceived = true;
+}
+
+void StoryArc::PrepareChapterThreeArkaEntry()
+{
+    PrepareChapterTwoNereusEntry();
+    state.ch2BrinaArrived = true;
+    state.ch2BuoyRepaired = true;
+    state.ch2CableScanned = true;
+    state.ch2SeraJoined = true;
+    state.ch2HaloReefFound = true;
+    state.ch2LampSerialChecked = true;
+    state.ch2OrinJoined = true;
+    state.ch2N4VoiceVerified = true;
+    state.ch2HardlinersDefeated = true;
+    state.ch2ChannelChoice = NereusChannelChoice::KeepEcho;
+    state.ch2OrinDefected = true;
+    state.chapter2NereusComplete = true;
+}
+
 std::string StoryArc::ActiveZoneTitle() const
 {
     switch (state.activeZone)
@@ -3157,6 +4390,18 @@ std::string StoryArc::ActiveZoneTitle() const
         return state.chapter3Complete ? "4장 · 관문 N-0 내부 (생존자 인수)" : "3장 · 관문 N-0 내부";
     case OperationZone::GateCore:
         return "4장 · 관문 N-0 핵심 제어 구역";
+    case OperationZone::BrinaHarbor:
+        return "제2챕터 · 브리나 해상 철탑 도시";
+    case OperationZone::N4HaloReef:
+        return "제2챕터 · 수몰 관문 N-4 암초";
+    case OperationZone::N4SubmergedCore:
+        return "제2챕터 · 수몰 관문 N-4 심부";
+    case OperationZone::SolisPort:
+        return "제3챕터 · 솔리스 궤도 항만";
+    case OperationZone::UnnamedN00:
+        return "제3챕터 · 무명지 (원점 관문 N-00)";
+    case OperationZone::N00OriginDome:
+        return "제3챕터 · 원점 관문 N-00 성도 돔";
     default:
         return "";
     }
@@ -3164,9 +4409,17 @@ std::string StoryArc::ActiveZoneTitle() const
 
 std::string StoryArc::CurrentObjectiveTitle() const
 {
+    if (state.chapter3ArkaComplete)
+    {
+        return std::string("완결 · ") + EndingTitle(state.sagaEnding);
+    }
+    if (state.chapter2NereusComplete)
+    {
+        return "제3챕터 · 관측되지 않는 자리";
+    }
     if (state.nereusSignalReceived)
     {
-        return "에필로그 · 빈 채널";
+        return "제2챕터 · 물 위의 메아리";
     }
     if (state.chapter4Complete)
     {
@@ -3189,9 +4442,69 @@ std::string StoryArc::CurrentObjectiveTitle() const
 
 std::string StoryArc::CurrentObjectiveAction() const
 {
+    if (state.chapter3ArkaComplete)
+    {
+        return "전 성계 자유 탐사 및 미완료 동료 개인 의뢰 진행";
+    }
+    if (state.chapter2NereusComplete)
+    {
+        const auto *surf = Game::Get().Surface();
+        const bool onArka = surf && surf->Ready() && surf->Planet().id == "arka";
+        if (!onArka)
+        {
+            return "우주 지도(M → G)에서 중심 성계 '아르카(Arka)'로 항해";
+        }
+        if (!state.ch3PortInfiltrated)
+        {
+            return "솔리스 항만 정지 화물선 47척 도크 조사";
+        }
+        if (!state.ch3VeraJoined)
+        {
+            return "솔리스 관제탑의 항만 관제관 베라와 접촉";
+        }
+        if (!state.ch3UnnamedDescended)
+        {
+            return "강하 관제 단말에서 무명지 봉쇄선 우회 코드 확보";
+        }
+        if (!state.ch3ArchiveDecoded || !state.ch3AnchorVoiceTriggered)
+        {
+            return "무명지 원점 기록고 해독 및 관측자 문양 대조";
+        }
+        if (!state.ch3SkyClimaxSeen)
+        {
+            return "원점 관문 N-00 돔에서 오린과 대면 및 성도 개방";
+        }
+        return "원점 관문 N-00 최종 결정 콘솔에서 결말 선택";
+    }
     if (state.nereusSignalReceived)
     {
-        return "네레우스 신호의 경로를 조사할 준비를 한다";
+        const auto *surf = Game::Get().Surface();
+        const bool onNereus = surf && surf->Ready() && surf->Planet().id == "nereus";
+        if (!onNereus)
+        {
+            return "우주 지도(M → G)에서 해양 행성 '네레우스(Nereus)'로 출발";
+        }
+        if (!state.ch2BrinaArrived)
+        {
+            return "브리나 해상 부두에서 정비공 세라와 조우";
+        }
+        if (!state.ch2BuoyRepaired || !state.ch2SeraJoined)
+        {
+            return "간조 중계 부표 수리 및 해저 전선 추적";
+        }
+        if (!state.ch2HaloReefFound || !state.ch2LampSerialChecked || !state.ch2OrinJoined)
+        {
+            return "북동쪽 수몰 관문 N-4 암초 조사 및 오린 합류";
+        }
+        if (!state.ch2N4VoiceVerified)
+        {
+            return "N-4 심부 격벽 진입 후 리아의 잔향 음성 검증";
+        }
+        if (state.ch2ChannelChoice == NereusChannelChoice::None)
+        {
+            return "관측국 강경파 제압 후 N-4 동조 채널 결정";
+        }
+        return "동쪽 격벽에서 오린의 이탈 저지 및 아르카 좌표 확보";
     }
     if (state.chapter4Complete)
     {
@@ -3285,6 +4598,18 @@ std::string StoryArc::CurrentObjectiveLocation() const
     if (IsActive())
     {
         return ActiveZoneTitle();
+    }
+    if (state.chapter3ArkaComplete)
+    {
+        return "아르카 · 전 성계 자유 탐사";
+    }
+    if (state.chapter2NereusComplete)
+    {
+        return state.ch3VeraJoined ? "아르카 · 무명지 (N-00)" : "아르카 · 솔리스 항만";
+    }
+    if (state.nereusSignalReceived)
+    {
+        return state.ch2SeraJoined ? "네레우스 · 수몰 관문 N-4 암초" : "네레우스 · 브리나 해상 도시";
     }
     if (state.cityPhase == CityPhase::Recovery)
     {

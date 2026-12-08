@@ -374,7 +374,7 @@ const char *StoryMissionProgress::Restriction(MissionId id, const GameState &sta
     case MissionId::Frontier:
         return mine.quest.GetStage() == game::MineQuestStage::Complete
                    ? nullptr
-                   : "광산 좌표를 확보해 헤일로 수신망에 보고해야 합니다.";
+                   : "광산 좌표를 확보해 리아에게 보고해야 합니다.";
     default:
         return "알 수 없는 임무입니다.";
     }
@@ -729,14 +729,39 @@ ActivityObjective ActivityJournal::Current()
                 goal.surfaceTarget = g.SurfaceCities()->Point(*g.Surface(), 0, point);
             }
         };
-        if (g.IsStoryWorld() && story::StoryArc::Get().IsActTwoUnlocked() &&
-            goal.mission != MissionId::Signal && goal.mission != MissionId::Mine &&
-            w.missions.Tracked() != MissionId::Mara)
+        const std::string curPlanetId = g.Surface()->Planet().id;
+        const bool onSagaPlanet = (curPlanetId == "nereus" || curPlanetId == "arka");
+        if ((onSagaPlanet && story::StoryArc::Get().IsPostActOneArcActive()) ||
+            (g.IsStoryWorld() && story::StoryArc::Get().IsActTwoUnlocked() &&
+             goal.mission != MissionId::Signal && goal.mission != MissionId::Mine &&
+             w.missions.Tracked() != MissionId::Mara))
         {
             const auto &arc = story::StoryArc::Get().State();
             goal.title = story::StoryArc::Get().CurrentObjectiveTitle();
             goal.action = story::StoryArc::Get().CurrentObjectiveAction();
             goal.location = story::StoryArc::Get().CurrentObjectiveLocation();
+            if (onSagaPlanet)
+            {
+                if (auto nextPt = story::StoryArc::Get().NextOutdoorObjectivePoint())
+                {
+                    goal.surfaceTarget = *nextPt;
+                }
+                else
+                {
+                    const char *wantedId =
+                        curPlanetId == "nereus" ? (arc.ch2SeraJoined ? "n4_submerged" : "brina")
+                                                : (arc.ch3VeraJoined ? "unnamed_n00" : "solis");
+                    for (const auto &reg : plan->regions)
+                    {
+                        if (reg.definition.id == wantedId)
+                        {
+                            goal.surfaceTarget = reg.access.position;
+                            break;
+                        }
+                    }
+                }
+                return goal;
+            }
             if (arc.sectorLossTriggered && !arc.chapter4Complete)
             {
                 city(!arc.safetyLineChecked ? Vector2{24.f, 7.f} : kMaraPosition);
@@ -762,11 +787,25 @@ ActivityObjective ActivityJournal::Current()
             }
             else if (arc.veilHypothesisFound && !arc.chapter2Reported)
             {
-                city(kLiaPosition);
+                if (g.SurfaceParty() && g.SurfaceParty()->Joined(CompanionId::Ria))
+                {
+                    goal.surfaceTarget = g.SurfaceParty()->State().members[0].position;
+                }
+                else
+                {
+                    city(kLiaPosition);
+                }
             }
             else if (arc.chapter2Reported && !arc.chapter3Committed)
             {
-                city(kLiaPosition);
+                if (g.SurfaceParty() && g.SurfaceParty()->Joined(CompanionId::Ria))
+                {
+                    goal.surfaceTarget = g.SurfaceParty()->State().members[0].position;
+                }
+                else
+                {
+                    city(kLiaPosition);
+                }
             }
             else if (arc.cutoffEchoTriggered && !arc.haloEvacuationComplete)
             {
@@ -794,7 +833,13 @@ ActivityObjective ActivityJournal::Current()
         }
         if (goal.mission == MissionId::Count)
         {
-            if (g.IsSurfaceMine())
+            if (w.isInsideHome && !w.homeMessageRead)
+            {
+                goal.title = "서장 · 전망대의 목소리";
+                goal.action = "거주지 단말에서 미확인 수신 기록 확인 [E]";
+                goal.location = "헤일로 거주지";
+            }
+            else if (g.IsSurfaceMine())
             {
                 goal.action = "광산 자유 탐사 · 기록 보관";
             }
@@ -835,7 +880,16 @@ ActivityObjective ActivityJournal::Current()
             default:
                 if (mine.quest.GetStage() == game::MineQuestStage::ReturnToHalo)
                 {
-                    city(kLiaPosition);
+                    if (g.SurfaceParty() && g.SurfaceParty()->Joined(CompanionId::Ria))
+                    {
+                        goal.location = "헤일로 / 동행 리아";
+                        goal.action = "동행 중인 리아에게 광산 좌표 보고 [E]";
+                        goal.surfaceTarget = g.SurfaceParty()->State().members[0].position;
+                    }
+                    else
+                    {
+                        city(kLiaPosition);
+                    }
                 }
                 else
                 {
@@ -1003,7 +1057,15 @@ void Game::OfferMission(MissionId id, const char *channel)
                 state.guidanceLabel.clear();
                 if (id == MissionId::Mine)
                 {
-                    game::GameLevels::Mine().GetState().quest.Advance(game::MineQuestStage::ShowRecord);
+                    auto &mq = game::GameLevels::Mine().GetState().quest;
+                    mq.Advance(game::MineQuestStage::ShowRecord);
+                    mq.Advance(game::MineQuestStage::CheckCityRelay);
+                    mq.BeginJourney();
+                    if (surface && surface->Ready())
+                    {
+                        state.planetDestination =
+                            surface->Stream().Snapshot()->planet->Region("mq00_mine").access.position;
+                    }
                 }
                 if (id == MissionId::Frontier)
                 {
@@ -2046,6 +2108,10 @@ const char *Game::StageName(TestStage stage)
         return "4장 · 관문 N-0 핵심 폐쇄";
     case TestStage::EpilogueRecovery:
         return "에필로그 · 복구된 헤일로";
+    case TestStage::ChapterTwoNereus:
+        return "제2챕터 · 물 위의 메아리 (네레우스)";
+    case TestStage::ChapterThreeArka:
+        return "제3챕터 · 관측되지 않는 자리 (아르카)";
     case TestStage::SurfaceSurvey:
         return "자유 탐사 · 에르마 전역";
     default:
@@ -2173,6 +2239,53 @@ bool Game::EnterTestStage(TestStage stage)
             if (surfaceCities)
             {
                 surfaceCities->Update(state, *surface, 0);
+            }
+        }
+    }
+    else if (stage == TestStage::ChapterTwoNereus || stage == TestStage::ChapterThreeArka)
+    {
+        if (stage == TestStage::ChapterTwoNereus)
+        {
+            story::StoryArc::Get().PrepareChapterTwoNereusEntry();
+        }
+        else
+        {
+            story::StoryArc::Get().PrepareChapterThreeArkaEntry();
+        }
+        if (surface && surface->Ready())
+        {
+            if (surfaceParty)
+            {
+                surfaceParty->Update(0);
+            }
+            if (surfaceCities)
+            {
+                surfaceCities->Update(state, *surface, 0);
+            }
+        }
+        const char *targetPlanet = stage == TestStage::ChapterTwoNereus ? "nereus" : "arka";
+        if (SaveSystem::SwitchPlanet(targetPlanet))
+        {
+            const auto started = std::chrono::steady_clock::now();
+            while (SaveSystem::Loading() &&
+                   std::chrono::steady_clock::now() - started < std::chrono::seconds(25))
+            {
+                SaveSystem::Update();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        story::StoryArc::Get().RefreshSurfaceOperation();
+        if (surface && surface->Ready())
+        {
+            const auto &plan = *surface->Stream().Snapshot()->planet;
+            const char *anchorReg = stage == TestStage::ChapterTwoNereus ? "brina" : "solis";
+            for (const auto &reg : plan.regions)
+            {
+                if (reg.definition.id == anchorReg)
+                {
+                    state.planetDestination = reg.access.position;
+                    break;
+                }
             }
         }
     }
@@ -5429,6 +5542,17 @@ bool Game::IsQuestInteraction(InteractionTarget target) const
         {
             return true;
         }
+        if (target == InteractionTarget::HomeTerminal && state.isInsideHome && !state.homeMessageRead)
+        {
+            return true;
+        }
+        if (target == InteractionTarget::Lia &&
+            ((MissionEligible(MissionId::Mine) && state.missions.Status(MissionId::Mine) == MissionStatus::NotAccepted) ||
+             (MissionEligible(MissionId::Frontier) &&
+              state.missions.Status(MissionId::Frontier) == MissionStatus::NotAccepted)))
+        {
+            return true;
+        }
         if (state.missions.Active(MissionId::Signal))
         {
             if (target == InteractionTarget::HomeTerminal)
@@ -5820,8 +5944,7 @@ InteractionTarget Game::FindNearbyInteraction()
         }
         if (arc.chapter4Complete)
         {
-            if (game::GameLevels::Chapter().GetState().portableLightRepaired &&
-                Distance(state.playerPosition, {kMaraPosition.x + 1.6f, kMaraPosition.y}) < 1.3f)
+            if (Distance(state.playerPosition, {kMaraPosition.x + 1.6f, kMaraPosition.y}) < 1.3f)
             {
                 return InteractionTarget::StoryShelterLamp;
             }
@@ -5966,9 +6089,15 @@ void Game::InteractWithNearbyTarget()
         }
         else if (st.chapter2Reported && !st.cutoffEchoTriggered)
         {
-            arc.State().chapter3Committed = true;
-            arc.EnterZone(story::OperationZone::CutoffFacility, false);
-            ShowNotice("N-0 북부 차단 변전소 작전이 활성화되었습니다. 북쪽 차단 설비로 이동하세요!");
+            if (!st.chapter3Committed)
+            {
+                arc.OpenS25CommitChoice();
+            }
+            else
+            {
+                arc.EnterZone(story::OperationZone::CutoffFacility, false);
+                ShowNotice("N-0 북부 차단 변전소 작전이 활성화되었습니다. 북쪽 차단 설비로 이동하세요!");
+            }
         }
         else
         {
@@ -6530,8 +6659,7 @@ void Game::InteractSurfaceStory(InteractionTarget target)
         const bool firstRead = !state.homeMessageRead;
         state.homeMessageRead = true;
         SyncMissionProgress();
-        if (firstRead || (state.missions.Status(MissionId::Signal) != MissionStatus::Completed &&
-                          !state.missions.Active(MissionId::Signal)))
+        if (firstRead)
         {
             OfferMission(MissionId::Signal, "단말 기록");
         }

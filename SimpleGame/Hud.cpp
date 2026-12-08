@@ -1225,14 +1225,16 @@ struct SpaceBody
 };
 
 const SpaceBody kSpaceBodies[] = {
-    {"erma", "에르마 (Erma)", "에르마 주계열성계", "개척 거점 · 온대 해양과 도시 클러스터", 1200.f, 1.00f,
+    {"erma", "에르마 (Erma)", "에르마 주계열성계", "제1부 무대 · 온대 해양과 헤일로 도시 클러스터", 150.f, 0.13f,
      96.f, 0.48f, 17.f, {.20f, .64f, .72f}, {.46f, .96f, .90f}, false, true},
-    {"seira", "세이라 (Seira)", "외곽 탐사 성계", "저중력 위성형 · 암석 고원과 황토 협곡", 434.f, 1.58f,
-     158.f, 2.38f, 12.f, {.76f, .58f, .36f}, {.98f, .82f, .54f}, false, true},
-    {"orren", "오르엔 (Orren)", "외곽 탐사 성계", "고중력 대형 행성 · 고리대·빙하/사막", 1750.f, 2.28f,
-     222.f, 4.18f, 21.f, {.46f, .38f, .74f}, {.78f, .62f, .98f}, true, true},
-    {"nereus", "네레우스 (Nereus)", "외곽 도약 성계", "관문 N-0 잔류 신호가 지목한 미개척 성계", 0.f, 3.40f,
-     282.f, 5.45f, 11.f, {.34f, .80f, 1.f}, {.66f, .98f, 1.f}, false, false}};
+    {"seira", "세이라 (Seira)", "외곽 탐사 성계", "저중력 위성형 · 암석 고원과 황토 협곡", 54.f, 0.20f,
+     152.f, 2.38f, 12.f, {.76f, .58f, .36f}, {.98f, .82f, .54f}, false, true},
+    {"orren", "오르엔 (Orren)", "외곽 탐사 성계", "고중력 대형 행성 · 고리대·빙하/사막", 219.f, 0.29f,
+     208.f, 4.18f, 21.f, {.46f, .38f, .74f}, {.78f, .62f, .98f}, true, true},
+    {"nereus", "네레우스 (Nereus)", "외곽 도약 성계 · 제2챕터", "해양 행성 · 브리나 해상 철탑 도시와 수몰 관문 N-4",
+     175.f, 0.43f, 264.f, 5.45f, 15.f, {.16f, .66f, .92f}, {.52f, .96f, 1.f}, false, true},
+    {"arka", "아르카 (Arka)", "중심 성계 · 제3챕터", "관측국 본부 궤도 항만 솔리스 · 봉쇄 구역 무명지 N-00",
+     200.f, 0.53f, 318.f, 1.12f, 18.f, {.48f, .38f, .68f}, {.96f, .82f, .46f}, true, true}};
 
 Vector2 ProjectSpaceOrbit(float orbitPx, float angle, float yaw, float pitch, float zoom)
 {
@@ -1619,15 +1621,23 @@ void DrawSpaceSystemMap(const world::SurfaceSession &session)
 
     // Right-side Planet Selector & Telemetry Panel (x=812..1192).
     UiText(820, 174, "성계 천체 목록", 18, {.78f, .95f, .94f});
+    const auto &arc = story::StoryArc::Get();
     for (size_t i = 0; i < std::size(kSpaceBodies); ++i)
     {
         const auto &b = kSpaceBodies[i];
-        const float y = 192.f + float(i) * 52.f;
+        const float y = 190.f + float(i) * 43.f;
         const bool sel = selectedBody->id == b.id;
         const bool cur = currentPlanetId == b.id;
-        UiControl card{UiAction::Continue, {820.f, y}, {370.f, 44.f},
-                       std::string(b.name) + (cur ? "  · 현재" : b.playable ? "  · 착륙 가능" : "  · 신호 추적"),
-                       true, int(i)};
+        std::string badge = cur ? "  · 현재" : "  · 착륙 가능";
+        if (!cur && b.id == "nereus" && arc.IsChapterTwoUnlocked() && !arc.State().chapter2NereusComplete)
+        {
+            badge = "  · 제2챕터 목표";
+        }
+        else if (!cur && b.id == "arka" && arc.IsChapterThreeUnlocked() && !arc.State().chapter3ArkaComplete)
+        {
+            badge = "  · 제3챕터 목표";
+        }
+        UiControl card{UiAction::Continue, {820.f, y}, {370.f, 37.f}, std::string(b.name) + badge, true, int(i)};
         Button(card, -1, nullptr, sel);
     }
 
@@ -2134,7 +2144,7 @@ bool MapHud::HandlePointer(int button, bool down, Vector2 canvasPoint)
                 w.mapSelectedPlanetId.empty() ? session->Planet().id : w.mapSelectedPlanetId;
             for (size_t i = 0; i < std::size(kSpaceBodies); ++i)
             {
-                const UiControl card{UiAction::Continue, {820.f, 192.f + float(i) * 52.f}, {370.f, 44.f}, ""};
+                const UiControl card{UiAction::Continue, {820.f, 190.f + float(i) * 43.f}, {370.f, 37.f}, ""};
                 if (Inside(card, pt))
                 {
                     w.mapSelectedPlanetId = kSpaceBodies[i].id;
@@ -3311,6 +3321,7 @@ std::vector<ActivityRow> StoryChapterRows()
     const auto &arc = story::StoryArc::Get();
     const auto &chapter = arc.State();
     const auto tracked = ActivityJournal::Current().mission;
+    const bool storyArcTracked = w.trackedCommunityRegion.empty() && w.missions.Tracked() != MissionId::Mara;
     std::vector<ActivityRow> rows;
     auto add = [&](int chapterIndex, const char *title, MissionId task, bool complete, std::string objective = {}) {
         ActivityRow row;
@@ -3320,8 +3331,8 @@ std::vector<ActivityRow> StoryChapterRows()
         row.subtitle = std::move(objective);
         const auto status = task == MissionId::Count ? MissionStatus::Active : w.missions.Status(task);
         row.eligible = task != MissionId::Count && g.MissionEligible(task);
-        row.trackable = !complete && task != MissionId::Count && status == MissionStatus::Active;
-        row.tracked = row.trackable && tracked == task;
+        row.trackable = !complete && (task == MissionId::Count || status == MissionStatus::Active);
+        row.tracked = row.trackable && (task == MissionId::Count ? storyArcTracked : tracked == task);
         row.status = complete ? "완료" : status == MissionStatus::Paused ? "보류" :
                      row.eligible && status == MissionStatus::NotAccepted ? "현장 제안" : "진행 중";
         row.icon = complete ? "activity_complete" : status == MissionStatus::Paused ? "activity_paused" :
@@ -3343,15 +3354,36 @@ std::vector<ActivityRow> StoryChapterRows()
     const bool actOneDone = w.missions.Status(MissionId::Frontier) == MissionStatus::Completed || arc.IsActTwoUnlocked();
     if (mineDone) add(1, "1장 · 빛나는 개척지", MissionId::Frontier, actOneDone);
     const auto objective = arc.CurrentObjectiveAction();
-    if (mineDone && actOneDone) add(2, "2장 · 돌아오지 않은 사람들", MissionId::Count, chapter.chapter2Reported,
-                                  chapter.chapter2Reported && chapter.chapter3Committed ? "" : objective);
-    if (mineDone && actOneDone && chapter.chapter2Reported && chapter.chapter3Committed)
+    if (mineDone && actOneDone)
+        add(2, "2장 · 돌아오지 않은 사람들", MissionId::Count, chapter.chapter2Reported,
+            chapter.chapter2Reported ? "2장 외곽 수로 조사를 마쳤습니다. 리아·카인 또는 N-0 외곽에서 3장을 출발하세요."
+                                     : objective);
+    if (mineDone && actOneDone && chapter.chapter2Reported)
         add(3, "3장 · 관문이 열리는 밤", MissionId::Count, chapter.chapter3Complete,
             chapter.chapter3Complete ? "" : objective);
     if (mineDone && actOneDone && chapter.chapter3Complete)
         add(4, "4장 · 닫히는 문", MissionId::Count, chapter.chapter4Complete, chapter.chapter4Complete ? "" : objective);
     if (mineDone && actOneDone && chapter.chapter4Complete)
-        add(5, "에필로그 · 복구된 헤일로", MissionId::Count, chapter.nereusSignalReceived, objective);
+        add(5, "에필로그 · 복구된 헤일로", MissionId::Count, chapter.nereusSignalReceived,
+            chapter.nereusSignalReceived ? "네레우스에서 리아의 음성과 일치하는 신호가 수신되었습니다. [G] 우주 지도에서 네레우스로 항해하세요."
+                                         : objective);
+    if (arc.IsChapterTwoUnlocked())
+        add(7, "제2챕터 · 물 위의 메아리 (네레우스)", MissionId::Count, chapter.chapter2NereusComplete,
+            chapter.chapter2NereusComplete ? "브리나와 수몰 관문 N-4 조사를 마치고 아르카 좌표를 확보했습니다."
+                                            : objective);
+    if (arc.IsChapterThreeUnlocked())
+        add(8, "제3챕터 · 관측되지 않는 자리 (아르카)", MissionId::Count, chapter.chapter3ArkaComplete,
+            chapter.chapter3ArkaComplete
+                ? (std::string("최종 결말 도달 / ") + story::StoryArc::EndingTitle(chapter.sagaEnding))
+                : objective);
+    if (chapter.personalKainRollCallDone || chapter.personalSeraLighthouseDone || chapter.personalOrinFootnotesDone ||
+        chapter.personalVera47ShipsDone || chapter.ch2SeraJoined || chapter.chapter4Complete)
+    {
+        const bool allPersonal = chapter.personalKainRollCallDone && chapter.personalSeraLighthouseDone &&
+                                 chapter.personalOrinFootnotesDone && chapter.personalVera47ShipsDone;
+        add(9, "동료 개인 의뢰 · 카인·세라·오린·베라", MissionId::Count, allPersonal,
+            "각 행성 거점에서 동료들의 개인 기록을 확인하세요.");
+    }
     if (w.missions.Status(MissionId::Mara) != MissionStatus::NotAccepted)
         add(6, "부가 임무 · 남겨 둔 불빛", MissionId::Mara,
             w.missions.Status(MissionId::Mara) == MissionStatus::Completed);
@@ -3499,7 +3531,30 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
     }
     else if (!LocalActivities())
     {
-        body += row.subtitle.empty() ? "이야기 기록을 완료했습니다." : row.subtitle;
+        body += row.subtitle.empty() ? "이야기 기록을 완료했습니다.\n" : (row.subtitle + "\n");
+        const int chapterIdx = row.choice - int(MissionId::Count);
+        const auto records = StoryJournal::Collect(w, game::GameLevels::Mine().GetState(),
+                                                   game::GameLevels::Chapter().GetState());
+        for (const auto &record : records)
+        {
+            const bool belongs =
+                (chapterIdx == 2 && record.id.find("act2/") == 0) ||
+                (chapterIdx == 3 && record.id.find("act3/") == 0) ||
+                (chapterIdx == 4 && record.id.find("act4/") == 0) ||
+                (chapterIdx == 5 && record.id.find("epilogue/") == 0) ||
+                (chapterIdx == 7 && record.id.find("ch2/") == 0) ||
+                (chapterIdx == 8 && record.id.find("ch3/") == 0) ||
+                (chapterIdx == 9 && record.id.find("personal/") == 0);
+            if (!belongs)
+            {
+                continue;
+            }
+            body += "\n" + record.title + "\n확인한 사실 / " + record.fact + "\n";
+            if (!record.unresolved.empty())
+            {
+                body += "남은 의문 / " + record.unresolved + "\n";
+            }
+        }
     }
     else
     {
@@ -3553,12 +3608,21 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                                 : row.eligible                       ? "제안자 안내"
                                                                      : "수락 불가",
                                 unlocked && row.eligible && row.status != "완료",
-                                row.choice});
+                                int(row.mission)});
             controls.push_back({UiAction::TrackMission,
                                 {412, y + 46},
                                 {134, 32},
                                 row.tracked ? "추적 중" : "목표 추적",
                                 unlocked && row.trackable,
+                                int(row.mission)});
+        }
+        else if (!local && row.mission == MissionId::Count && row.trackable)
+        {
+            controls.push_back({UiAction::TrackMission,
+                                {412, y + 46},
+                                {134, 32},
+                                row.tracked ? "추적 중" : "목표 추적",
+                                unlocked,
                                 row.choice});
         }
         else if (local)
@@ -4158,11 +4222,11 @@ std::vector<UiControl> Hud::Controls()
     case UiScreen::Stages:
         for (int i = 0; i < int(TestStage::Count); ++i)
         {
-            const int col = i < 6 ? 0 : 1;
-            const int rowIdx = i < 6 ? i : (i - 6);
+            const int col = i < 7 ? 0 : 1;
+            const int rowIdx = i < 7 ? i : (i - 7);
             controls.push_back({UiAction::EnterStage,
-                                {96.f + col * 340.f, 211.f + rowIdx * 56.f},
-                                {324.f, 48.f},
+                                {96.f + col * 340.f, 204.f + rowIdx * 54.f},
+                                {324.f, 46.f},
                                 Game::StageName(TestStage(i)),
                                 true,
                                 i});
@@ -4511,7 +4575,14 @@ void Hud::Activate(const UiControl &control, int direction)
     }
     case UiAction::TrackMission:
         ActivityJournalUi::Select(control.choice);
-        if (ActivityJournal::TrackMission(MissionId(control.choice)))
+        if (control.choice >= int(MissionId::Count))
+        {
+            w.trackedCommunityRegion.clear();
+            w.missions.ClearTracking();
+            ActivityJournal::TriggerGuidance();
+            g.ShowNotice("목표 추적 / " + story::StoryArc::Get().CurrentObjectiveTitle() + " · 3D 경로 안내 [V]");
+        }
+        else if (ActivityJournal::TrackMission(MissionId(control.choice)))
         {
             ActivityJournal::TriggerGuidance();
             g.ShowNotice(std::string("목표 추적 / ") + QuestParticipation::Name(MissionId(control.choice)) +
@@ -5014,7 +5085,7 @@ void Hud::ExchangeSupply()
     auto player =
         w.surfaceExploration && level.IsActive() ? level.Surface().Local(w.playerPosition) : w.playerPosition;
     if (!level.IsActive() || !level.GetState().convoyRescued ||
-        Game::Distance(player, {24.5f, 20.5f}) >= 1.5f || Dialogue::Danger())
+        Game::Distance(player, {21.4f, 23.0f}) >= 1.5f || Dialogue::Danger())
     {
         return;
     }
@@ -5716,6 +5787,8 @@ void Hud::DrawMenu()
             "3장 관문이 열리는 밤(S30~S36): 외곽 차단 설비 · 헤일로 07구역 대피 · 외부 제어소 · 관문 내부.",
             "4장 닫히는 문(S40~S44): 핵심 결합부 폐쇄 후 에르마 오픈월드 복구 헤일로로 귀환합니다.",
             "에필로그 빈 채널(S50~S52): 오픈월드 복구 헤일로에서 마라·의료소·카인과 17일 후 신호를 확인합니다.",
+            "제2챕터 물 위의 메아리(S60~S74): 해양 행성 네레우스로 항해해 브리나·세라·오린·수몰 관문 N-4를 탐사합니다.",
+            "제3챕터 관측되지 않는 자리(S80~S98): 중심 성계 아르카·솔리스·무명지·원점 관문 N-00과 4대 결말에 도달합니다.",
             "에르마 행성의 도시·광산·개척지·랜덤 인카운터·워프 스테이션을 자유롭게 탐사합니다."};
         Icon("stage", 824, 222, 36);
         auto heading = Dialogue::Wrap(Game::StageName(TestStage(stage)), 328, 24);
@@ -6764,6 +6837,21 @@ void PlanetHud::DrawMap(bool full)
                 !game::ChapterOneLevel::IsOptionalConversation(point.action))
             {
                 drawSurfacePin(chapter.Surface().Point(point.position), {1, .79f, .36f}, point.label, full, 4.f);
+            }
+        }
+    }
+    if (story::StoryArc::Get().IsOutdoorSurfaceActive() && range < 4000)
+    {
+        const auto &arc = story::StoryArc::Get();
+        for (const auto &node : arc.State().nodes)
+        {
+            if (!node.visible || node.completed || node.kind == story::OpNodeKind::ReturnGate)
+            {
+                continue;
+            }
+            if (auto pt = arc.SurfacePointFor(node.position))
+            {
+                drawSurfacePin(*pt, node.glow, node.label.c_str(), full, full ? 5.f : 4.f, 5);
             }
         }
     }

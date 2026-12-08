@@ -369,7 +369,7 @@ std::vector<DialogueLine> StoryDialogue::MineStatus(const game::MineState &mine,
         }
         if (stage == game::MineQuestStage::ReturnToHalo)
         {
-            text = "좌표는 챙겼어. 헤일로 수신망으로 돌아가서 예전 시설 목록이랑 겹쳐 보자.";
+            text = "좌표는 챙겼어. 지금 바로 예전 시설 목록이랑 겹쳐 보고, 개척지 쪽 경로를 확인하자.";
         }
         return {{"ria", "리아", "현장", text, {}}};
     }
@@ -435,8 +435,8 @@ std::vector<DialogueLine> StoryDialogue::FrontierStatus(const game::ChapterOneSt
                  speaker,
                  channel,
                  contact == StoryContact::Ria
-                     ? "수로로 출발하기 전에 정비할 거 있으면 마저 챙겨. 광장 수신망에서 언제든 출발할 수 있어."
-                     : "헤일로 수신망에서 옛 수로 조사로 출발하거나, 개척지의 남은 일을 마저 살펴볼 수 있다.",
+                     ? "수로로 출발하기 전에 정비할 거 있으면 마저 챙겨. 준비되면 나나 카인에게 말 걸거나 N-0 외곽으로 바로 이동하자."
+                     : "리아·카인에게 보고하거나 공용 비행체로 N-0 외곽 수로에 직접 진입해 2장 조사를 시작할 수 있다.",
                  {}}};
     }
     if (chapter.generatorRestored && chapter.convoyRescued && chapter.ledgerFound)
@@ -445,10 +445,8 @@ std::vector<DialogueLine> StoryDialogue::FrontierStatus(const game::ChapterOneSt
                  speaker,
                  channel,
                  contact == StoryContact::Ria
-                     ? "발전기, 운송대, 폐설비까지 다 돌았네! 이제 헤일로 수신망으로 가서 광산 좌표랑 "
-                       "한꺼번에 맞춰 보자."
-                     : "세 현장의 단서가 모두 모였다. 헤일로 수신망에서 광산 좌표와 대조하면 전체 연결이 "
-                       "드러날 것이다.",
+                     ? "발전기, 운송대, 폐설비까지 다 돌았네! 지금 바로 광산 좌표랑 한꺼번에 맞춰 보자."
+                     : "세 현장의 단서가 모두 모였다. 리아·카인과 광산 좌표를 대조하면 전체 연결이 드러날 것이다.",
                  {}}};
     }
     return {{"remaining",
@@ -476,7 +474,7 @@ std::vector<DialogueLine> StoryDialogue::FrontierReturn(const game::ChapterOneSt
         choices.push_back({"waterway", "2장 · 외곽 수로로 출발한다"});
     }
     lines.push_back({"return",
-                     "헤일로 수신망",
+                     "탐사 단말",
                      "경로 선택",
                      chapter.waterwayUnlocked
                          ? "N-0 외곽으로 이어지는 옛 수로 좌표가 열려 있다. 어떻게 움직일까?"

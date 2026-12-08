@@ -29,7 +29,11 @@ namespace tutorial
 namespace
 {
 constexpr std::uint64_t kMaximumFile = 16 * 1024 * 1024;
-constexpr unsigned kSchema = 18;
+constexpr unsigned kSchema = 19;
+bool IsSagaPlanet(const world::PlanetDefinition &planet)
+{
+    return planet.storyPlanet || planet.id == "nereus" || planet.id == "arka";
+}
 void Require(bool value, const char *message)
 {
     if (!value)
@@ -278,6 +282,7 @@ class SaveArchive
         writer.MineCombatRecord(c.mine);
         writer.EncounterNodeRecords(c.encounters);
         writer.WardrobeRecord(c.game);
+        writer.StorySagaRecord(c.storyArc);
         Checkpoint clean;
         SaveArchive reader(true, writer.Bytes());
         reader.Value(clean);
@@ -296,6 +301,7 @@ class SaveArchive
         reader.MineCombatRecord(clean.mine);
         reader.EncounterNodeRecords(clean.encounters);
         reader.WardrobeRecord(clean.game);
+        reader.StorySagaRecord(clean.storyArc);
         Require(reader.Finished(), "메모리 월드 기록에 지원하지 않는 데이터가 있습니다.");
         clean.game.playerMotion.mobility.RestoreStamina(c.game.playerMotion.mobility.Stamina(),
                                                         c.game.playerMotion.mobility.RegenDelay());
@@ -1424,6 +1430,31 @@ class SaveArchive
                 "저장된 옷장 선택이 올바르지 않습니다.");
         state.playerOutfit = models::CharacterType(outfit);
     }
+    void StorySagaRecord(story::StoryArcState &sa)
+    {
+        auto enumField = [&](auto &e, int limit, const char *err) {
+            int val = reading ? 0 : int(e);
+            Value(val);
+            Require(val >= 0 && val < limit, err);
+            if (reading)
+            {
+                e = static_cast<std::decay_t<decltype(e)>>(val);
+            }
+        };
+        Fields(sa.surveySensorsInspected, sa.sideEmergencyGridReady, sa.sideMissingBelongingsDelivered,
+               sa.ch2BrinaArrived, sa.ch2BuoyRepaired, sa.ch2CableScanned, sa.ch2SeraJoined,
+               sa.ch2HaloReefFound, sa.ch2LampSerialChecked, sa.ch2OrinJoined, sa.ch2N4VoiceVerified,
+               sa.ch2HardlinersDefeated, sa.ch2OrinDefected, sa.chapter2NereusComplete,
+               sa.ch3SolisArrived, sa.ch3PortInfiltrated, sa.ch3VeraJoined, sa.ch3UnnamedDescended,
+               sa.ch3ArchiveDecoded, sa.ch3AnchorVoiceTriggered, sa.ch3OrinConfronted,
+               sa.ch3SkyClimaxSeen, sa.chapter3ArkaComplete,
+               sa.personalKainRollCallDone, sa.personalSeraLighthouseDone,
+               sa.personalOrinFootnotesDone, sa.personalVera47ShipsDone);
+        enumField(sa.ch2ChannelChoice, int(story::NereusChannelChoice::Count),
+                  "저장된 네레우스 채널 선택이 올바르지 않습니다.");
+        enumField(sa.sagaEnding, int(story::SagaEnding::Count),
+                  "저장된 최종 결말 상태가 올바르지 않습니다.");
+    }
     void MineCombatRecords(Campaign &v, unsigned schema)
     {
         std::uint64_t count = v.worlds.size();
@@ -1446,6 +1477,7 @@ class SaveArchive
                     enemy.health = (enemy.health * 6 + 2) / 5;
                     enemy.patternCycle = 0;
                 }
+            if (schema >= 19) StorySagaRecord(v.worlds.at(key).storyArc);
         }
     }
     void Value(Checkpoint &v)
@@ -1697,13 +1729,14 @@ void Validate(const Checkpoint &c)
     }
     else
     {
+        const bool saga = IsSagaPlanet(c.planet);
         Require(w.buildings.empty() && !w.isInsideHome && !w.isInObservatory && !c.mineReturn &&
                     !m.generated && !m.active && !m.quest.IsRiaJoined() && !f.generated && !f.active &&
                     f.tiles.empty() && f.survivors.empty() && f.scrappers.empty() &&
-                    w.dialogue.scenes.empty() && w.dialogue.events.empty() && w.dialogue.history.empty() &&
+                    (saga || (w.dialogue.scenes.empty() && w.dialogue.events.empty() && w.dialogue.history.empty())) &&
                     !w.homeMessageRead && !w.gateSignalHeard && !w.hasDescendedObservatory &&
                     !w.isSideQuestAccepted && !w.isPowerRestored && !w.isSideQuestComplete && !w.isComplete &&
-                    !f.kainJoined && c.storyArc.IsDefaultClean(),
+                    !f.kainJoined && (saga || c.storyArc.IsDefaultClean()),
                 "일반 행성에 에르마 전용 현장/인물/진행 기록이 섞여 있습니다.");
         for (int i = 0; i < int(MissionId::Count); ++i)
         {
@@ -2361,9 +2394,26 @@ void ValidateRegistry(const Checkpoint &c, const world::GeneratedPlanet &plan)
         }
     }
 }
+std::map<std::string, std::shared_ptr<const world::GeneratedPlanet>> cachedPlans;
+std::string PlanCacheKey(const Checkpoint &c)
+{
+    return WorldKey(c.planet) + ":" + std::to_string(c.layout) +
+           (c.digest != 0 ? (":" + std::to_string(c.digest)) : std::string());
+}
 void Prepare(PendingLoad &load)
 {
     auto &c = load.checkpoint;
+    load.session = std::make_unique<world::SurfaceSession>(c.planet, c.pose.origin);
+    Game::BindSurfaceDynamicRules(*load.session);
+    if (c.digest != 0 || !c.planet.storyPlanet)
+    {
+        if (auto found = cachedPlans.find(PlanCacheKey(c));
+            found != cachedPlans.end() && found->second)
+        {
+            load.session->Start(found->second);
+            return;
+        }
+    }
     auto generator = world::PlanetProfiles::Generator(
         c.planet, c.planet.storyPlanet ? Overworld::StoryAnchors() : std::vector<world::StoryAnchor>{});
     generator = generator.WithLayoutRevision(c.layout);
@@ -2384,8 +2434,6 @@ void Prepare(PendingLoad &load)
         borrowed.live = c.chapter;
         generator = generator.WithCityCores(PlanetCities::Describe(c.game));
     }
-    load.session = std::make_unique<world::SurfaceSession>(c.planet, c.pose.origin);
-    Game::BindSurfaceDynamicRules(*load.session);
     load.session->Start(std::move(generator));
 }
 void CarryTraveler(const Checkpoint &source, Checkpoint &target)
@@ -2412,6 +2460,19 @@ void CarryTraveler(const Checkpoint &source, Checkpoint &target)
     target.civic.lostLevels = source.civic.lostLevels;
     target.civic.lostCredits = source.civic.lostCredits;
     target.civic.lostSalvage = source.civic.lostSalvage;
+    if (IsSagaPlanet(source.planet) && IsSagaPlanet(target.planet))
+    {
+        target.storyArc = source.storyArc;
+        target.storyArc.activeZone = story::OperationZone::None;
+        target.storyArc.resumeZone = story::OperationZone::None;
+        target.storyArc.obstacles.clear();
+        target.storyArc.nodes.clear();
+        target.storyArc.enemies.clear();
+        target.storyArc.npcs.clear();
+        target.storyArc.anomalies.clear();
+        target.storyArc.bullets.clear();
+        target.storyArc.tracers.clear();
+    }
 }
 void FreezeInput()
 {
@@ -2786,6 +2847,16 @@ void SaveSystem::Update()
         }
         if (!load.validated)
         {
+            if (snapshot && snapshot->planet)
+            {
+                const auto d = snapshot->planet->Digest();
+                cachedPlans[WorldKey(c.planet) + ":" + std::to_string(c.layout) + ":" + std::to_string(d)] =
+                    snapshot->planet;
+                if (!c.planet.storyPlanet)
+                {
+                    cachedPlans[WorldKey(c.planet) + ":" + std::to_string(c.layout)] = snapshot->planet;
+                }
+            }
             if (load.fresh)
             {
                 const auto &landing = snapshot->planet->Region("landing_zone");

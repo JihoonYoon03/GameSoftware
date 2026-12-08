@@ -2396,6 +2396,14 @@ void MineLevel::Interact()
             case tutorial::MineDiscovery::Power:
                 state.powerBypassed = true;
                 state.navigationCooldown = 0;
+                for (auto &enemy : state.enemies)
+                {
+                    if (enemy.health > 0 && enemy.position.x > 22.f)
+                    {
+                        enemy.decision = ai::Decision::Investigate;
+                        enemy.threat.Remember(ai::Stimulus::Report, ai::PerceptionSettings::kReportMemorySeconds);
+                    }
+                }
                 break;
             case tutorial::MineDiscovery::Signal:
                 state.signalRecorded = true;
@@ -3013,9 +3021,12 @@ world::CityCore FrontierSurface::Describe()
         lot.use = world::ContentUse::Expedition;
         lot.solid = solid;
         lot.yaw = yaw;
+        const double pivX = (mesh.minimum.x + mesh.maximum.x) * scale.x;
+        const double pivY = (mesh.minimum.y + mesh.maximum.y) * scale.y;
+        const double cy = std::cos(yaw), sy = std::sin(yaw);
         lot.positionMeters = {
-            (position.x - kFrontierEntry.x) * 2 + (mesh.minimum.x + mesh.maximum.x) * scale.x,
-            (position.y - kFrontierEntry.y) * 2 + (mesh.minimum.y + mesh.maximum.y) * scale.y,
+            (position.x - kFrontierEntry.x) * 2 + pivX * cy - pivY * sy,
+            (position.y - kFrontierEntry.y) * 2 + pivX * sy + pivY * cy,
             mesh.minimum.z * scale.z * 2};
         lot.sizeMeters = {(mesh.maximum.x - mesh.minimum.x) * scale.x * 2,
                           (mesh.maximum.y - mesh.minimum.y) * scale.y * 2,
@@ -3142,16 +3153,16 @@ world::CityCore FrontierSurface::Describe()
         }
         model(tag + "_bol_l", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, 2.3f), {1, 1, 1}, false, {}, roadYaw);
         model(tag + "_bol_r", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, -2.3f), {1, 1, 1}, false, {}, roadYaw);
-        model(tag + "_rock_a", F::Rock, 0, library.rock, rel(2.2f, 3.2f), {1.8f, 1.5f, 1.3f}, true, {}, roadYaw + .4f);
+        model(tag + "_rock_a", F::Rock, 0, library.rock, rel(3.8f, 2.4f), {1.6f, 1.4f, 1.2f}, true, {}, roadYaw + .4f);
         model(tag + "_rock_b", F::Rock, 0, library.rock, rel(2.8f, -3.0f), {1.4f, 1.6f, 1.0f}, true, {}, roadYaw - .5f);
-        model(tag + "_cargo", F::Scenery, unsigned(S::CargoContainer), container, rel(1.6f, 4.4f), {.9f, .9f, .9f}, true, {}, roadYaw);
+        model(tag + "_cargo", F::Scenery, unsigned(S::CargoContainer), container, rel(1.4f, 5.4f), {.9f, .9f, .9f}, true, {}, roadYaw);
         model(tag + "_pipe", F::Scenery, unsigned(S::PipeRack), pipe, rel(1.0f, -4.1f), {.9f, .9f, .9f}, true, {}, roadYaw);
         model(tag + "_tripod", F::Scenery, unsigned(S::SurveyTripod), tripod, rel(-0.5f, 3.6f), {1, 1, 1}, false, {}, roadYaw);
         model(tag + "_shelter", F::Scenery, unsigned(S::FieldShelter), shelter, rel(3.6f, -4.4f), {.9f, .9f, .9f}, true, {}, perpYaw);
     };
     constructionStub("stub_nw", {5.5f, -1.5f}, -tutorial::kPi * .5f, false);
     constructionStub("stub_n", {19.5f, -1.5f}, -tutorial::kPi * .5f, true);
-    constructionStub("stub_w", {-1.5f, 20.5f}, tutorial::kPi, false);
+    constructionStub("stub_w", {-1.5f, 20.5f}, tutorial::kPi, true);
     constructionStub("stub_sw", {5.5f, 43.5f}, tutorial::kPi * .5f, false);
     constructionStub("stub_s", {24.5f, 43.5f}, tutorial::kPi * .5f, false);
     constructionStub("stub_e", {47.5f, 20.5f}, 0.f, true);
@@ -3334,22 +3345,23 @@ bool FrontierSurface::Blocked(tutorial::Vector2 position, bool driving) const
         return false;
     }
     const auto &state = level.GetState();
-    if (!driving && BodyHitsTile(p, [&](int x, int y) {
+    // Collapsed fault gorge (Canal) blocks BOTH on-foot AND ground vehicles (bikes/cars) so players
+    // must use the northern ridge / eastern bridgehead rather than driving straight across the chasm.
+    if (BodyHitsTile(p, [&](int x, int y) {
             return x < 0 || y < 0 || x >= kFrontierWidth || y >= kFrontierHeight ||
                    state.tiles[size_t(y * kFrontierWidth + x)] != FrontierTile::Canal;
         }))
     {
         return true;
     }
-    // Match DrawSurfaceFrontier v4 construction frames, convoy wreckage, high-voltage pillars & rubble.
-    if (!state.convoyRescued)
+    // Match DrawSurfaceFrontier v4 construction frames, convoy wreckage, high-voltage pillars & rubble persistently.
     {
         const float pad = driving ? .45f : .25f;
         auto hitBox = [&](float cx, float cy, float hx, float hy) {
             return std::fabs(p.x - cx) < hx + pad && std::fabs(p.y - cy) < hy + pad;
         };
-        // Frontier_ConstructionFrame_v4_8x8 at {16.5, 6.5} & 12x10 at {19.5, 28.5} (world units = meters / 2).
-        if (hitBox(16.5f, 6.5f, 2.0f, 2.0f) || hitBox(19.5f, 28.5f, 3.0f, 2.5f))
+        // Frontier_ConstructionFrame_v4_8x8 at {14.5, 14.5} & 12x10 (rotated 90deg -> 5x6 WU) at {29.5, 36.5}.
+        if (hitBox(14.5f, 14.5f, 2.0f, 2.0f) || hitBox(29.5f, 36.5f, 2.5f, 3.0f))
         {
             return true;
         }
@@ -3358,10 +3370,20 @@ bool FrontierSurface::Blocked(tutorial::Vector2 position, bool driving) const
         {
             return true;
         }
-        constexpr tutorial::Vector2 kPillars[4] = {{13.5f, 8.2f}, {13.5f, 23.8f}, {27.5f, 8.2f}, {27.5f, 23.8f}};
+        // Exact rendered coordinates of the 4 tilted prop_high_voltage_pillar_v4 meshes in DrawSurfaceFrontier.
+        constexpr tutorial::Vector2 kPillars[4] = {{26.2f, 8.2f}, {26.2f, 13.8f}, {30.5f, 15.2f}, {36.8f, 15.2f}};
         for (const auto &pp : kPillars)
         {
             if (tutorial::Game::Distance(p, pp) < .55f + pad)
+            {
+                return true;
+            }
+        }
+        constexpr tutorial::Vector2 kRubble[6] = {{26.8f, 7.2f},  {27.1f, 11.4f}, {26.4f, 15.1f},
+                                                  {29.2f, 16.2f}, {33.4f, 15.7f}, {37.8f, 16.0f}};
+        for (const auto &rb : kRubble)
+        {
+            if (tutorial::Game::Distance(p, rb) < .75f + pad)
             {
                 return true;
             }
@@ -3649,8 +3671,21 @@ bool FrontierMap::HasLineOfSight(tutorial::Vector2 from, tutorial::Vector2 to) c
     for (int i = 0; i <= steps; ++i)
     {
         float t = float(i) / steps;
-        if (!IsWalkable(int(std::floor(from.x + (to.x - from.x) * t)),
-                        int(std::floor(from.y + (to.y - from.y) * t))))
+        const int x = int(std::floor(from.x + (to.x - from.x) * t));
+        const int y = int(std::floor(from.y + (to.y - from.y) * t));
+        if (x < 0 || y < 0 || x >= kFrontierWidth || y >= kFrontierHeight)
+        {
+            return false;
+        }
+        // Open sunken fault gorge (Canal) does not block bullets or line of sight across the chasm;
+        // only solid foundations and surface buildings/obstacles block shots.
+        if (state.tiles[size_t(y * kFrontierWidth + x)] == FrontierTile::Foundation)
+        {
+            return false;
+        }
+        if (tutorial::Game::Get().GetState().surfaceExploration &&
+            state.surfaceObstacles.size() == state.tiles.size() &&
+            state.surfaceObstacles[size_t(y * kFrontierWidth + x)])
         {
             return false;
         }
@@ -3723,6 +3758,18 @@ bool FrontierParty::Move(FrontierPerson &person, float amount, float dt)
                                   person.position.y + (to.y - person.position.y) * step / distance};
         if (level.IsBlocked(next) || !level.HasLineOfSight(person.position, next))
         {
+            // Recompute around local obstacle or advance past pinched waypoint so escort never softlocks.
+            const auto finalGoal = person.route.back();
+            auto reroute = level.FindRoute(person.position, finalGoal);
+            if (!reroute.empty())
+            {
+                person.route = std::move(reroute);
+                person.waypoint = 0;
+            }
+            else if (person.waypoint + 1 < person.route.size())
+            {
+                ++person.waypoint;
+            }
             break;
         }
         person.position = next;
@@ -3954,7 +4001,7 @@ std::vector<ChapterInteraction> ChapterOneLevel::Interactions() const
     }
     if (state.convoyRescued)
     {
-        result.push_back({ChapterAction::ConvoySupply, {24.5f, 20.5f}, "운송대 보급 / 회복 키트 교환 [E]"});
+        result.push_back({ChapterAction::ConvoySupply, {21.4f, 23.0f}, "운송대 보급 / 회복 키트 교환 [E]"});
     }
     if (planet && CompletedSites() == 3 && !state.recordsCompared &&
         tutorial::Game::Get().CanCompleteMission(tutorial::MissionId::Frontier))
@@ -3968,6 +4015,17 @@ std::vector<ChapterInteraction> ChapterOneLevel::Interactions() const
             result.push_back({ChapterAction::CompareRecords, state.kain.position, "카인 / 세 현장 기록 대조 [E]"});
         }
         return result;
+    }
+    if (planet && state.recordsCompared && !story::StoryArc::Get().State().chapter2Reported)
+    {
+        if (CompanionAvailable(tutorial::CompanionId::Ria))
+        {
+            result.push_back({ChapterAction::CompareRecords, state.ria.position, "리아 / 2장 외곽 수로 조사 출발 [E]"});
+        }
+        if (CompanionAvailable(tutorial::CompanionId::Kain))
+        {
+            result.push_back({ChapterAction::CompareRecords, state.kain.position, "카인 / 2장 외곽 수로 조사 출발 [E]"});
+        }
     }
     appendConversations(result);
     return result;
@@ -4015,20 +4073,6 @@ void ChapterOneLevel::Interact()
     {
         return;
     }
-    const bool carbineReward = point.action == ChapterAction::Ledger && !state.negotiated &&
-        !state.scrappers.empty() && std::all_of(state.scrappers.begin(), state.scrappers.end(),
-            [](const FrontierPerson &p) { return p.combat.health <= 0; }) &&
-        GameLevels::Mine().GetState().loadout.GrantPrimary();
-    auto evidence = [&](const std::string &event, const std::string &text) {
-        std::vector<tutorial::DialogueLine> lines{{"record","조사 기록","현장 기록",text,{}}};
-        if (carbineReward)
-            lines.push_back({"carbine_reward", CompanionAvailable(tutorial::CompanionId::Kain) ? "카인" : "현장 보급 단말", "소탕 보상",
-                CompanionAvailable(tutorial::CompanionId::Kain)
-                    ? "더는 저들이 쓰게 둘 수 없소. 회수한 펄스 카빈이니 가져가시오. Q를 누른 채 위쪽 주 무장 칸에서 고를 수 있소."
-                    : "무법자 소탕 기록 확인. 압수 물자에서 펄스 카빈 1정을 인계합니다. Q를 누른 채 위쪽 주 무장 칸에서 선택할 수 있습니다.", {}});
-        tutorial::Dialogue::Start(event,std::move(lines));
-    };
-    if (carbineReward) tutorial::Game::Get().ShowNotice("무법자 소탕 보상 / 주 무장 펄스 카빈 획득 · Q 홀드 위쪽 선택");
     if (point.action == ChapterAction::CompareRecords)
     {
         InteractHub();
@@ -4091,10 +4135,25 @@ void ChapterOneLevel::Interact()
                 return;
             }
             state.observedRecords |= record;
-            evidence("surface/frontier/evidence/" + std::to_string(record), text);
+            tutorial::Dialogue::Start("surface/frontier/evidence/" + std::to_string(record),
+                                      {{"record", "조사 기록", "현장 기록", text, {}}});
         }
         return;
     }
+    const bool carbineReward = point.action == ChapterAction::Ledger && !state.negotiated &&
+        !state.scrappers.empty() && std::all_of(state.scrappers.begin(), state.scrappers.end(),
+            [](const FrontierPerson &p) { return p.combat.health <= 0; }) &&
+        GameLevels::Mine().GetState().loadout.GrantPrimary();
+    auto evidence = [&](const std::string &event, const std::string &text) {
+        std::vector<tutorial::DialogueLine> lines{{"record","조사 기록","현장 기록",text,{}}};
+        if (carbineReward)
+            lines.push_back({"carbine_reward", CompanionAvailable(tutorial::CompanionId::Kain) ? "카인" : "현장 보급 단말", "소탕 보상",
+                CompanionAvailable(tutorial::CompanionId::Kain)
+                    ? "더는 저들이 쓰게 둘 수 없소. 회수한 펄스 카빈이니 가져가시오. Q를 누른 채 위쪽 주 무장 칸에서 고를 수 있소."
+                    : "무법자 소탕 기록 확인. 압수 물자에서 펄스 카빈 1정을 인계합니다. Q를 누른 채 위쪽 주 무장 칸에서 선택할 수 있습니다.", {}});
+        tutorial::Dialogue::Start(event,std::move(lines));
+    };
+    if (carbineReward) tutorial::Game::Get().ShowNotice("무법자 소탕 보상 / 주 무장 펄스 카빈 획득 · Q 홀드 위쪽 선택");
     auto &game = tutorial::Game::Get();
     auto tell = [&](const std::string &message) {
         evidence("chapter1/action/" + std::to_string(int(point.action)) + "/" +
@@ -4129,19 +4188,12 @@ void ChapterOneLevel::Interact()
                 threat.health = 0;
             }
         }
-        // Reveal Kain's firefight in the northeast canyon right after generator restoration so the player
-        // sees the context before rushing over.
+        // Reveal Kain's SOS flare in the northeast canyon right after generator restoration,
+        // while deferring Wave 1 assault transport spawn until the player approaches Site B so
+        // Kain never solo-clears the siege off-screen!
         if (!state.convoyBriefed && !state.convoyRescued)
         {
             state.distressFlareNoticed = true;
-            if (!state.convoyAmbushTriggered)
-            {
-                state.convoyAmbushTriggered = true;
-                state.frontierThreats.push_back(
-                    {{34.6f, 8.0f}, {30.5f, 10.5f}, 48, 48, FrontierThreatKind::ConvoyRaider, 0.5f, 0.f, true});
-                state.frontierThreats.push_back(
-                    {{35.4f, 11.4f}, {30.5f, 10.5f}, 48, 48, FrontierThreatKind::ConvoyRaider, 0.9f, 1.4f, true});
-            }
             auto &game = tutorial::Game::Get();
             if (game.GetState().surfaceExploration && game.Surface() && game.Surface()->Ready())
             {
@@ -4295,7 +4347,7 @@ void ChapterOneLevel::Interact()
     case ChapterAction::Ledger:
         state.ledgerFound = true;
         tell("기본 장부 확보 / 발주처 이름은 지워졌습니다. 설비 N-0/17의 좌표·전력 사용 주기·교신 "
-             "시각이 남아 있습니다. 다른 현장 기록도 모아 헤일로 수신망에서 대조하세요.");
+             "시각이 남아 있습니다. 다른 현장 기록도 모아 리아·카인과 함께 대조하세요.");
         break;
     case ChapterAction::ConvoySupply:
         if (tutorial::Dialogue::Danger())
@@ -4513,7 +4565,7 @@ void ChapterOneLevel::InteractHub()
             [this](const std::string &choice) {
                 if (choice == "waterway" && state.recordsCompared && state.waterwayUnlocked)
                 {
-                    story::StoryArc::Get().EnterZone(story::OperationZone::Waterway);
+                    story::StoryArc::Get().EnterZone(story::OperationZone::Waterway, false);
                     return;
                 }
                 if (choice != "revisit" || !state.recordsCompared)
@@ -4864,17 +4916,40 @@ void FrontierCombat::Update(float deltaSeconds)
         Attack();
     }
     state.generatorArcPhase += deltaSeconds * 3.2f;
-    // Repaired portable camp light radiates a gentle recovery aura around the generator workbench.
-    if (state.portableLightRepaired && mine.player.health > 0 && mine.player.health < mine.player.maxHealth &&
-        tutorial::Game::Distance(world.playerPosition, {9.5f, 13.5f}) < 3.2f)
+    // Peaceful pre-mission open-world exploration: do not trigger combat ambushes or hostile scrappers
+    // until Chapter 1 (Frontier) has been formally accepted (or completed).
+    if (world.surfaceExploration && !world.missions.Active(tutorial::MissionId::Frontier) &&
+        world.missions.Status(tutorial::MissionId::Frontier) != tutorial::MissionStatus::Completed)
     {
-        static float healAccum = 0.f;
+        return;
+    }
+    // Repaired portable camp light radiates a gentle recovery aura around the generator workbench & camp table.
+    static float healAccum = 0.f;
+    if (!state.portableLightRepaired || deltaSeconds <= 0.f)
+    {
+        healAccum = 0.f;
+    }
+    else if (mine.player.health > 0 && mine.player.health < mine.player.maxHealth &&
+             (tutorial::Game::Distance(world.playerPosition, {9.5f, 13.5f}) < 3.2f ||
+              tutorial::Game::Distance(world.playerPosition, {21.4f, 23.0f}) < 3.2f))
+    {
         healAccum += deltaSeconds * 4.f;
         if (healAccum >= 1.f)
         {
             const int gain = int(healAccum);
             healAccum -= float(gain);
             mine.player.health = (std::min)(mine.player.maxHealth, mine.player.health + gain);
+        }
+    }
+    // Retire dismounted raider transport hulks once the convoy rescue is complete.
+    if (state.convoyRescued)
+    {
+        for (auto &tr : state.raiderTransports)
+        {
+            if (tr.dismounted)
+            {
+                tr.active = false;
+            }
         }
     }
     // Kain's first encounter: SOS distress flare -> perilous 2-wave canyon siege alongside Kain.
@@ -4973,7 +5048,12 @@ void FrontierCombat::Update(float deltaSeconds)
                 const float side = (idx % 2 == 0) ? 1.f : -1.f;
                 const tutorial::Vector2 dismountPos{tr.stopPosition.x + perpX * (1.4f * side),
                                                     tr.stopPosition.y + perpY * (1.4f * side)};
-                raider.position = level.IsBlocked(dismountPos) ? tr.stopPosition : dismountPos;
+                // Keep distinct pocket-guard authored positions when far from stopPosition (e.g., Pocket 2 {41.5, 11.8}).
+                const bool keepAuthoredPost =
+                    tutorial::Game::Distance(raider.anchor, tr.stopPosition) > 4.5f && !level.IsBlocked(raider.anchor);
+                raider.position = keepAuthoredPost
+                                      ? raider.anchor
+                                      : (level.IsBlocked(dismountPos) ? tr.stopPosition : dismountPos);
                 raider.yaw = std::atan2(world.playerPosition.y - raider.position.y,
                                         world.playerPosition.x - raider.position.x);
                 raider.walking = true;
@@ -5651,7 +5731,7 @@ float GameLevels::FireAngle()
     }
     float yaw = game.GetState().facingYaw;
     float x = std::cos(yaw), y = std::sin(yaw);
-    return std::atan2((x + y) * .5f, x - y);
+    return std::atan2((x + y) * (tutorial::WorldCamera::IsoYScale() / 36.f), x - y);
 }
 float GameLevels::MuzzleFlash()
 {

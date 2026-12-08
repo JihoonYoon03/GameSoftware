@@ -1445,13 +1445,8 @@ void TestOpenWorldParticipation()
     g.OfferMission(MissionId::Mine);
     read();
     assert(w.missions.Active(MissionId::Mine) &&
-           mineState.quest.GetStage() == MineQuestStage::CheckCityRelay);
-    city(kLiaPosition);
-    read(1);
-    assert(mineState.quest.GetStage() == MineQuestStage::TravelToMine && !mineState.quest.IsRiaJoined());
-    city(kLiaPosition);
-    read();
-    assert(mineState.quest.IsRiaJoined() && !mineState.loadout.HasPistol());
+           mineState.quest.GetStage() == MineQuestStage::TravelToMine &&
+           mineState.quest.IsRiaJoined() && !mineState.loadout.HasPistol());
     assert(g.RelocateSurfaceSurvey(plan->Region("mq00_mine").access.position));
     g.InteractWithNearbyTarget();
     assert(Dialogue::Active() && !mineState.active);
@@ -1848,7 +1843,7 @@ void WriteLegacyCheckpoint(const std::filesystem::path &current, const std::file
         return result;
     };
     const auto schema = number(8);
-    assert(schema >= 8 && schema <= 18 &&
+    assert(schema >= 8 && schema <= 19 &&
            ((version >= 1 && version <= 8) || version == 11 || version == 12 || version == 13 || version == 14 ||
             version == 15));
     const size_t schema16End =
@@ -3320,9 +3315,17 @@ void TestStageSelectionAndLoadout()
         {
             assert(w.isInObservatory && !w.gateSignalHeard && g.Mode() == WorldMode::SurfaceObservatory);
         }
-        if (i >= int(TestStage::BikeUnlocked))
+        if (i >= int(TestStage::BikeUnlocked) && g.IsStoryWorld())
         {
             assert(w.gateSignalHeard && w.hasDescendedObservatory);
+        }
+        if (i == int(TestStage::ChapterTwoNereus))
+        {
+            assert(g.Surface()->Planet().id == "nereus" && story::StoryArc::Get().IsChapterTwoUnlocked());
+        }
+        if (i == int(TestStage::ChapterThreeArka))
+        {
+            assert(g.Surface()->Planet().id == "arka" && story::StoryArc::Get().IsChapterThreeUnlocked());
         }
         if (i == int(TestStage::BikeUnlocked))
         {
@@ -3494,7 +3497,7 @@ void TestUiMenusAndTransactions()
     auto &level = game::GameLevels::Chapter();
     level.Enter(true);
     level.GetState().convoyRescued = true;
-    w.playerPosition = {24.5f, 20.5f};
+    w.playerPosition = {21.4f, 23.0f};
     auto &stats = game::GameLevels::Mine().GetState().player;
     CivicJustice::State().infamy = 80;
     stats.salvage = 0;
@@ -6335,6 +6338,7 @@ void TestFullChapterOneStoryArc()
 
     // Act 4 S42-S43: Gate Core (2 control points -> 4 shootable couplings -> return line -> external sector loss)
     interactNode(OpNodeKind::AdvanceToCore);
+    finishDialogue(); // MQ04B/core-brief
     assert(arc.State().activeZone == OperationZone::GateCore);
     clearZoneHostiles(OpEnemyKind::CoreCoupling);
     interactNode(OpNodeKind::CoreControlPoint, 0);
@@ -7585,9 +7589,256 @@ void TestStage3Verification()
     g.Reset();
 }
 
+void TestSagaChaptersTwoThreeAndSidewalks()
+{
+    using namespace tutorial;
+    auto &g = Game::Get();
+    auto &arc = story::StoryArc::Get();
+
+    auto drainDialogue = [&] {
+        int guard = 0;
+        while (Dialogue::Active() && guard++ < 40)
+        {
+            if (!Dialogue::Advance())
+            {
+                Dialogue::Select(0);
+            }
+        }
+        assert(!Dialogue::Active());
+    };
+
+    auto interactNode = [&](story::OpNodeKind kind) {
+        const auto &nodes = arc.State().nodes;
+        auto it = std::find_if(nodes.begin(), nodes.end(),
+                               [&](const story::OpNode &n) { return n.kind == kind && n.visible; });
+        assert(it != nodes.end());
+        if (arc.IsOutdoorSurfaceActive())
+        {
+            auto pt = arc.SurfacePointFor(it->position, arc.State().activeZone);
+            assert(pt.has_value());
+            assert(g.RelocateSurfaceSurvey(*pt));
+            assert(arc.InteractSurface());
+        }
+        else
+        {
+            g.GetState().playerPosition = it->position;
+            assert(arc.Interact());
+        }
+    };
+
+    // 1. Chapter 1 open-world flow: Fault Gorge blocks vehicles/bikes while LOS passes over; pre-mission no carbine
+    assert(g.EnterTestStage(TestStage::WeaponUnlocked));
+    {
+        auto &ch = game::GameLevels::Chapter();
+        auto &ms = game::GameLevels::Mine().GetState();
+        assert(!ms.loadout.HasPrimary());
+        const auto &frontierAccess = g.Surface()->Stream().Snapshot()->planet->Region("frontier").access.position;
+        assert(g.RelocateSurfaceSurvey(frontierAccess));
+        ch.Surface().Refresh();
+        // Canal tile inside Frontier blocks driving vehicles too!
+        const auto &fst = ch.GetState();
+        Vector2 canalTile{-1.f, -1.f};
+        for (int y = 0; y < game::kFrontierHeight && canalTile.x < 0.f; ++y)
+        {
+            for (int x = 0; x < game::kFrontierWidth; ++x)
+            {
+                if (fst.tiles[size_t(y * game::kFrontierWidth + x)] == game::FrontierTile::Canal)
+                {
+                    canalTile = {float(x) + .5f, float(y) + .5f};
+                    break;
+                }
+            }
+        }
+        assert(canalTile.x > 0.f);
+        const auto canalWorld = ch.Surface().Point(canalTile);
+        const auto canalSurfLoc = g.Surface()->Local(canalWorld);
+        const Vector2 canalSurf{float(canalSurfLoc.x * .5), float(canalSurfLoc.y * .5)};
+        assert(ch.Surface().Blocked(canalSurf, true));
+        assert(ch.Surface().Blocked(canalSurf, false));
+        assert(ch.HasLineOfSight({canalTile.x - 1.f, canalTile.y}, {canalTile.x + 1.f, canalTile.y}));
+    }
+
+    // 2. Journal Activity screen does not crash on Mara or StoryArc chapters; Epilogue lamp repair works cleanly
+    assert(g.EnterTestStage(TestStage::EpilogueRecovery));
+    {
+        auto &ch = game::GameLevels::Chapter().GetState();
+        ch.portableLightRepaired = false;
+        assert(g.GetState().missions.Status(MissionId::Mara) == MissionStatus::NotAccepted);
+        assert(arc.InteractHaloMara());
+        drainDialogue();
+        assert(arc.State().epilogueShelterVisited);
+        assert(arc.InteractHaloShelterLamp());
+        drainDialogue();
+        assert(ch.portableLightRepaired && arc.State().shelterLampOn && arc.State().epilogueRecoveryTaskDone);
+        // Journal UI safe controls check (no std::out_of_range)
+        g.GetState().journalVisible = true;
+        const auto controls = Hud::Controls();
+        assert(!controls.empty());
+        g.GetState().journalVisible = false;
+        Hud::CloseMenu();
+    }
+
+    // 3. Full Chapter 2 (Nereus S60-S74) + Kain/Sera/Orin Personal Quests
+    assert(g.EnterTestStage(TestStage::ChapterTwoNereus));
+    assert(g.Surface() && g.Surface()->Planet().id == "nereus");
+    {
+        const auto &plan = *g.Surface()->Stream().Snapshot()->planet;
+        assert(g.RelocateSurfaceSurvey(plan.Region("brina").access.position));
+        arc.RefreshSurfaceOperation();
+        assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::BrinaHarbor);
+        interactNode(story::OpNodeKind::BrinaArrival);
+        drainDialogue();
+        assert(arc.State().ch2BrinaArrived);
+        interactNode(story::OpNodeKind::TidalBuoyRepair);
+        drainDialogue();
+        assert(arc.State().ch2BuoyRepaired);
+        interactNode(story::OpNodeKind::SubseaCableScan);
+        drainDialogue();
+        assert(arc.State().ch2CableScanned && arc.State().ch2SeraJoined);
+        interactNode(story::OpNodeKind::PersonalSeraLighthouse);
+        drainDialogue();
+        assert(arc.State().personalSeraLighthouseDone);
+        interactNode(story::OpNodeKind::PersonalKainRollCall);
+        drainDialogue();
+        assert(arc.State().personalKainRollCallDone);
+
+        assert(g.RelocateSurfaceSurvey(plan.Region("n4_submerged").access.position));
+        arc.RefreshSurfaceOperation();
+        assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::N4HaloReef);
+        interactNode(story::OpNodeKind::HaloReefInspect);
+        drainDialogue();
+        interactNode(story::OpNodeKind::DuplicateLampCheck);
+        drainDialogue();
+        interactNode(story::OpNodeKind::OrinMeet);
+        drainDialogue();
+        assert(arc.State().ch2HaloReefFound && arc.State().ch2LampSerialChecked && arc.State().ch2OrinJoined);
+        interactNode(story::OpNodeKind::PersonalOrinFootnotes);
+        drainDialogue();
+        assert(arc.State().personalOrinFootnotesDone);
+
+        interactNode(story::OpNodeKind::N4BulkheadPortal);
+        assert(arc.IsStandaloneInteriorActive() && arc.State().activeZone == story::OperationZone::N4SubmergedCore);
+        interactNode(story::OpNodeKind::N4VoiceTerminal);
+        drainDialogue();
+        assert(arc.State().ch2N4VoiceVerified);
+        for (auto &e : arc.State().enemies)
+        {
+            e.health = 0;
+            e.active = false;
+        }
+        interactNode(story::OpNodeKind::N4SyncOverride);
+        assert(Dialogue::Active());
+        Dialogue::Select(1); // keep_echo
+        drainDialogue();
+        assert(arc.State().ch2ChannelChoice == story::NereusChannelChoice::KeepEcho);
+        interactNode(story::OpNodeKind::N4OrinLockdown);
+        drainDialogue();
+        assert(arc.State().ch2OrinDefected && arc.State().chapter2NereusComplete && arc.IsChapterThreeUnlocked());
+        assert(arc.State().activeZone == story::OperationZone::N4HaloReef);
+    }
+
+    // 4. Switch to Arka via SaveSystem::SwitchPlanet & verify full StoryArcState carry-over + Chapter 3 (S80-S98) + 4 Endings
+    {
+        g.GetState().isBikeMounted = false;
+        if (!SaveSystem::SwitchPlanet("arka"))
+        {
+            std::cerr << "SwitchPlanet(arka) failed: " << SaveSystem::Message() << "\n";
+            assert(false);
+        }
+        const auto started = std::chrono::steady_clock::now();
+        while (SaveSystem::Loading() && std::chrono::steady_clock::now() - started < std::chrono::seconds(25))
+        {
+            SaveSystem::Update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        assert(!SaveSystem::Loading() && g.Surface() && g.Surface()->Planet().id == "arka");
+        assert(arc.State().chapter2NereusComplete &&
+               arc.State().ch2ChannelChoice == story::NereusChannelChoice::KeepEcho &&
+               arc.State().personalKainRollCallDone && arc.State().personalSeraLighthouseDone &&
+               arc.State().personalOrinFootnotesDone);
+
+        const auto &plan = *g.Surface()->Stream().Snapshot()->planet;
+        assert(g.RelocateSurfaceSurvey(plan.Region("solis").access.position));
+        arc.RefreshSurfaceOperation();
+        assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::SolisPort);
+        interactNode(story::OpNodeKind::SolisPortInspect);
+        drainDialogue();
+        interactNode(story::OpNodeKind::VeraControlMeet);
+        drainDialogue();
+        assert(arc.State().ch3PortInfiltrated && arc.State().ch3VeraJoined);
+        interactNode(story::OpNodeKind::PersonalVera47Ships);
+        drainDialogue();
+        assert(arc.State().personalVera47ShipsDone);
+        interactNode(story::OpNodeKind::ArkaDescentShuttle);
+        drainDialogue();
+        assert(arc.State().ch3UnnamedDescended);
+
+        assert(g.RelocateSurfaceSurvey(plan.Region("unnamed_n00").access.position));
+        arc.RefreshSurfaceOperation();
+        assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::UnnamedN00);
+        interactNode(story::OpNodeKind::UnnamedArchive);
+        drainDialogue();
+        interactNode(story::OpNodeKind::N00AnchorTerminal);
+        drainDialogue();
+        assert(arc.State().ch3ArchiveDecoded && arc.State().ch3AnchorVoiceTriggered);
+
+        interactNode(story::OpNodeKind::N00DomePortal);
+        assert(arc.IsStandaloneInteriorActive() && arc.State().activeZone == story::OperationZone::N00OriginDome);
+        for (auto &e : arc.State().enemies)
+        {
+            e.health = 0;
+            e.active = false;
+        }
+        interactNode(story::OpNodeKind::N00OrinConfront);
+        drainDialogue();
+        assert(arc.State().ch3OrinConfronted && arc.State().ch3SkyClimaxSeen);
+
+        // Verify all 4 endings & journal collection
+        for (auto ending : {story::SagaEnding::SilentRoutes, story::SagaEnding::OpenRecord,
+                            story::SagaEnding::NamelessAnchor, story::SagaEnding::BeyondBoundary})
+        {
+            arc.TriggerSagaEnding(ending);
+            drainDialogue();
+            assert(arc.State().sagaEnding == ending && arc.State().chapter3ArkaComplete);
+            const auto entries = StoryJournal::Collect(g.GetState(), game::GameLevels::Mine().GetState(),
+                                                       game::GameLevels::Chapter().GetState());
+            assert(std::any_of(entries.begin(), entries.end(),
+                               [](const InvestigationRecord &e) { return e.id == "ch3/ending"; }));
+            assert(std::any_of(entries.begin(), entries.end(),
+                               [](const InvestigationRecord &e) { return e.id == "personal/vera"; }));
+        }
+
+        // 5. Schema 19 Save/Load round-trip on Arka
+        const auto saveDir = std::filesystem::path("x64/RevisionChecks");
+        std::filesystem::create_directories(saveDir);
+        const auto saveFile = saveDir / "saga-schema19.sav";
+        assert(SaveSystem::Save(saveFile) && SaveSystem::CheckFile(saveFile));
+        assert(SaveSystem::Load(saveFile));
+        const auto loadStart = std::chrono::steady_clock::now();
+        while (SaveSystem::Loading() && std::chrono::steady_clock::now() - loadStart < std::chrono::seconds(25))
+        {
+            SaveSystem::Update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        assert(!SaveSystem::Loading() && g.Surface()->Planet().id == "arka");
+        assert(arc.State().chapter3ArkaComplete &&
+               arc.State().sagaEnding == story::SagaEnding::BeyondBoundary &&
+               arc.State().personalKainRollCallDone && arc.State().personalSeraLighthouseDone &&
+               arc.State().personalOrinFootnotesDone && arc.State().personalVera47ShipsDone);
+        std::error_code ec;
+        std::filesystem::remove(saveFile, ec);
+    }
+    std::cout << "Saga Chapters 2-3 (Nereus & Arka), 4 Endings, 4 Personal Quests, and Schema 19 Save passed.\n";
+}
+
 int main(int argc, char **argv)
 try
 {
+    if (argc > 1 && std::string(argv[1]) == "--saga")
+    {
+        TestSagaChaptersTwoThreeAndSidewalks();
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--stage3-verify")
     {
         TestStage3Verification();
@@ -7779,6 +8030,7 @@ try
     TestCityPlanAndSignalProgress();
     TestVehicleQueueProgress();
     TestCityResidentsAndShadowLifetime();
+    TestSagaChaptersTwoThreeAndSidewalks();
     if (argc > 1)
     {
         std::ofstream snapshot(argv[1]);

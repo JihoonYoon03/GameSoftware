@@ -158,6 +158,12 @@ std::vector<InvestigationRecord> StoryJournal::Collect(const GameState &state, c
             "지도에서 지워진 다리 아래 강바닥에 귀환 표식을 고정했다. 왜곡된 표지 사이에서도 돌아올 선 하나는 잡았다.",
             "표식이 비추는 거리가 언제까지 같은 길로 이어질지는 장담할 수 없다.");
     }
+    if (arc.surveySensorsInspected || arc.surveyStationInvestigated)
+    {
+        add("act2/survey", "폐측량소 · 오늘의 점검 기록",
+            "외벽의 물리 센서는 이미 부서져 녹슬어 있었는데, 내부 단말에는 불과 몇 분 전 시각으로 '오늘의 정기 점검 완료'가 찍혀 있었다.",
+            "센서가 고장 난 뒤에 누가, 혹은 무엇이 정상 점검 기록을 계속 찍어 내고 있는지 알 수 없다.");
+    }
     if (arc.kainRetreatRevealed)
     {
         add("act2/kain", "옛 야영지의 점호 기록",
@@ -169,6 +175,18 @@ std::vector<InvestigationRecord> StoryJournal::Collect(const GameState &state, c
         add("act2/veil", "봉쇄 중계실과 장막 가설",
             "고대 도식은 목적지가 아니라 바깥을 가려 두는 '장막'의 테두리를 그리고 있었다. 심연 관측국 최종 승인본에서는 '확대 가동 즉시 중단 권고'가 삭제되어 있었다.",
             "장막 너머의 현상이 정확히 무엇인지, 관측국이 왜 경고를 지우면서까지 출력을 밀어붙였는지는 아직 풀리지 않았다.");
+    }
+    if (arc.sideEmergencyGridReady)
+    {
+        add("act2/side-grid", "리아의 공동 비상 전력망",
+            "리아와 함께 헤일로 07구역 주거선과 대피소 비상 모선을 직결해 두었다. 정전이 닥쳐도 대피소 조명과 안내등은 독립적으로 켜진다.",
+            "");
+    }
+    if (arc.sideMissingBelongingsDelivered)
+    {
+        add("act2/side-belongings", "실종자 유류품 가족 전달",
+            "카인이 보관하던 옛 탐사대원의 인식표와 수첩을 헤일로 유가족에게 직접 전했다. 사고사가 아닌 실종 기록으로 남겨 달라는 부탁을 받았다.",
+            "");
     }
     if (arc.haloEvacuationComplete)
     {
@@ -193,6 +211,83 @@ std::vector<InvestigationRecord> StoryJournal::Collect(const GameState &state, c
         add("epilogue/nereus", "붕괴 후 17일 · 네레우스 수신",
             "다른 항성계 관문들에서도 장막 약화가 보고되는 가운데, 미확인 해양 행성 네레우스 방향에서 리아의 음성과 일치하는 새 신호가 수신됐다.",
             "송신 시각은 확인되지 않았다. 지금 살아 보낸 신호인지, 어딘가에 고여 있던 메아리인지 직접 확인해야 한다.");
+    }
+    if (arc.ch2SeraJoined)
+    {
+        add("ch2/brina", "해상 도시 브리나와 해저 중계선",
+            "잠수 정비사 세라와 함께 끊어진 조수 발전 부표와 해저 케이블을 복구하다 에르마 헤일로 규격의 잔향 패킷과 수몰 관문 N-4의 좌표를 건져 올렸다.",
+            "왜 다른 항성계 바다 밑에 에르마의 통신 규격이 가라앉아 있는지 아직 설명되지 않는다.");
+    }
+    if (arc.ch2HaloReefFound || arc.ch2LampSerialChecked)
+    {
+        add("ch2/reef", "바다 밑의 헤일로 단면과 같은 번호의 조명",
+            "대썰물 때 드러난 N-4 수몰 암초 위에 헤일로 동부 거리와 가로등이 칼로 자른 듯 놓여 있었고, 헤일로 대피소의 것과 일련번호가 완전히 똑같은 휴대 조명이 켜져 있었다.",
+            "전직 관측국 기록관 오린은 이곳을 장막에서 밀려난 좌표가 고이는 '유실물 퇴적지'라 불렀다.");
+    }
+    if (arc.ch2ChannelChoice != story::NereusChannelChoice::None)
+    {
+        add("ch2/n4",
+            arc.ch2ChannelChoice == story::NereusChannelChoice::CloseChannel ? "썰물의 선택 · 봉쇄된 채널"
+                                                                             : "썰물의 선택 · 남겨 둔 미세 잔향",
+            arc.ch2ChannelChoice == story::NereusChannelChoice::CloseChannel
+                ? "브리나 시가지로 번지던 망각을 멈추기 위해 N-4 송신 채널을 완전히 차단했다. 브리나는 온전히 지켜졌고 리아의 주파수는 침묵했다."
+                : "리아의 미세한 응답을 끊지 못한 채 최소 출력으로만 봉쇄했다. 브리나 외곽 부두에는 시간 오차가 남아 주민들이 내륙 철탑으로 이주했다.",
+            "사건 직후 오린은 관측국 DB에서 원점 관문 N-00의 좌표를 탈취해 중심 성계 아르카로 이탈했다.");
+    }
+    if (arc.ch3VeraJoined)
+    {
+        add("ch3/solis", "궤도 도시 솔리스와 항로청의 딜레마",
+            "수십 척의 화물선이 00:00:00에 멈춘 솔리스 하층 항만에서 수석 관제관 베라를 만났다. 은하 관문 60%에 오차가 번졌지만, 관문을 즉시 멈추면 43개 식민지가 보급 단절로 6개월 안에 굶어 죽는다.",
+            "거짓된 안전과 즉각적인 붕괴 사이에서 어떤 기준을 세울지 선택해야 한다.");
+    }
+    if (arc.ch3ArchiveDecoded)
+    {
+        add("ch3/unnamed", "무명지 · 침묵한 기록자들의 진실",
+            "이름도 문패도 없는 고대 도시 무명지에서 선행 문명이 바깥의 관측을 피하기 위해 스스로의 이름·역사·좌표를 모두 삭제하고 물러났다는 기록을 해독했다.",
+            "");
+    }
+    if (arc.ch3AnchorVoiceTriggered)
+    {
+        add("ch3/anchor", "전망대의 목소리 · 닫히는 원",
+            "N-00 기준점 동기화 단말에 광산 돌벽의 관측자 문양이 떠올랐고, 무의식중에 내뱉은 내 첫 마디가 역방향 시간 파동을 타고 과거 에르마 전망대로 방출됐다.",
+            "처음 에르마에서 들었던 그 목소리의 출처가 마침내 하나로 닫혔다.");
+    }
+    if (arc.sagaEnding != story::SagaEnding::None)
+    {
+        const std::string title = std::string("최종 결말 · ") + story::StoryArc::EndingTitle(arc.sagaEnding);
+        add("ch3/ending", title.c_str(),
+            arc.sagaEnding == story::SagaEnding::SilentRoutes
+                ? "원점 관문 N-00의 영구 차단 스위치를 내려 은하 관문망을 닫고 장막을 강제 복원했다. 행성들은 고립되었지만 각자의 땅에서 살아남았다."
+            : arc.sagaEnding == story::SagaEnding::OpenRecord
+                ? "항로청 기밀과 장막의 진실을 은하 전역에 송출하고 관문 출력을 최소 안전선으로 분산 제한했다. 혼란 속에서도 인류는 진실을 감당하기로 했다."
+            : arc.sagaEnding == story::SagaEnding::NamelessAnchor
+                ? "스스로 N-00의 영구 기준점이 되어 장막과 모든 도시를 지켰다. 대신 나의 이름과 기억은 세계의 모든 기록에서 조용히 지워졌다."
+                : "오린의 제안을 받아들여 N-00 차폐를 해제하고 경계 너머의 현상과 동조했다. 솔리스와 브리나, 헤일로의 하늘이 새벽빛 속에 겹쳐졌다.",
+            "");
+    }
+    if (arc.personalKainRollCallDone)
+    {
+        add("personal/kain", "카인 개인 의뢰 · 지워진 점호부",
+            "생존자 3명의 증언을 바탕으로 옛 탐사대원 4명의 마지막 좌표를 정식 기록에 올렸다. 카인은 사고사 처리된 동료들의 이름을 끝까지 되찾았다.",
+            "");
+    }
+    if (arc.personalSeraLighthouseDone)
+    {
+        add("personal/sera", "세라 개인 의뢰 · 가라앉은 신호등",
+            "5년 전 수몰된 오빠의 등대선 조타실에서 아직 따뜻한 항해 일지를 확인했다. 세라는 건져 올릴 것과 바다에 남겨 둘 것을 스스로 정리했다.",
+            "");
+    }
+    if (arc.personalOrinFootnotesDone)
+    {
+        add("personal/orin", "오린 개인 의뢰 · 삭제된 각주",
+            "관측국이 지워 버린 장막 연구 기록 3편을 복원했다. 장막이 보호막인 동시에 가림막이라는 오린의 신념이 어떻게 굳어졌는지 확인했다.",
+            "");
+    }
+    if (arc.personalVera47ShipsDone)
+    {
+        add("personal/vera", "베라 개인 의뢰 · 도착하지 않은 47척",
+            "관제 명부에서 삭제되었던 47척 화물선 선원들의 항적과 가족 명부를 정리해 베라와 함께 처리 방향을 확정했다.",
+            "");
     }
     return records;
 }
