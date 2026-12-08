@@ -63,7 +63,8 @@ def make_materials():
 
 def texture_file(family, channel):
     basename = family+"_"+channel+".png"
-    for folder in (TEX, TEX.parent, TEX.parent/"OpenWorldV4", TEX.parent/"HumanSheet", TEX.parent/"Pilot"):
+    for folder in (TEX, TEX.parent, TEX.parent/"OpenWorldV4", TEX.parent/"HumanSheet",
+                   TEX.parent/"Pilot", TEX.parent/"Prototypes"):
         current = folder/basename
         if current.is_file():
             return current
@@ -106,6 +107,12 @@ def images_for_blender(mats):
                 n.inputs[2].default_value=(*color,1)
                 tree.links.new(sampler.outputs["Color"],n.inputs[1])
                 tree.links.new(n.outputs[0],principled.inputs["Base Color"])
+                if family=="Ria_HairRibbon":
+                    mask=tree.nodes.new("ShaderNodeMath")
+                    mask.operation="GREATER_THAN"
+                    mask.inputs[1].default_value=.34
+                    tree.links.new(sampler.outputs["Alpha"],mask.inputs[0])
+                    tree.links.new(mask.outputs[0],principled.inputs["Alpha"])
 
 
 def glb_materials(path):
@@ -132,10 +139,13 @@ def glb_materials(path):
                 image_slots[key]=len(textures)
                 textures.append({"sampler":0,"source":index})
             maps[kind]={"index":image_slots[key]}
-        pbr.update(baseColorTexture=maps["BaseColor"],baseColorFactor=[*color,1],
+        opacity=pbr.get("baseColorFactor",(1,1,1,1))[3]
+        pbr.update(baseColorTexture=maps["BaseColor"],baseColorFactor=[*color,opacity],
                    metallicRoughnessTexture=maps["ORM"],metallicFactor=1,roughnessFactor=1)
         material["normalTexture"]={**maps["Normal"],"scale":.54}
         material["occlusionTexture"]={**maps["ORM"],"strength":.63}
+        if family=="Ria_HairRibbon":
+            material.update(alphaMode="MASK",alphaCutoff=.34,doubleSided=True)
         if emission:
             material["emissiveTexture"]=maps["Emissive"]
             material["emissiveFactor"]=[emission]*3

@@ -297,8 +297,9 @@ function convert(name, relative, kind = 'prop', options = {}) {
     const engineSurfaces = { 'engine.L': [], 'engine.R': [] };
     if (kind === 'human' && JSON.stringify(jointNames) !== JSON.stringify(load('Characters/Player_Explorer').json.skins[0].joints.map(i => load('Characters/Player_Explorer').json.nodes[i].name)))
         throw Error('HUMAN_7H palette order changed');
+    const meshData = options.meshSource ? load(options.meshSource) : template;
     const authoredLods = options.lods?.map(relative => ({ data: load(relative), vertices: [] }));
-    const components = options.components ?? [{ data: template }, ...(authoredLods ?? [])];
+    const components = options.components ?? [{ data: meshData }, ...(authoredLods ?? [])];
     const keepParts = name.startsWith('character/') || name.startsWith('modular/');
     for (const [partIndex, { data, vertices: output = vertices, offset = [0, 0, 0], skinOverride }] of components.entries()) {
         const world = globals(data), scene = data.json.scenes[data.json.scene ?? 0];
@@ -333,9 +334,12 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
                 const isGlass = /Glass|Glazing/i.test(materialName);
-                let palette = !isGlass && (/Glow|Emission|Emissive/.test(materialName) || material.emissiveFactor?.some(x => x > 0)) ? 3
+                const hasEmissiveTex = Boolean(material.emissiveTexture);
+                let palette = !isGlass && (/Glow|Emission|Emissive|_lens$/i.test(materialName)
+                    || (!hasEmissiveTex && material.emissiveFactor?.some(x => x > 0))) ? 3
                     : options.tintable === false ? 0
-                    : /Cloth|Vehicle_|Hair/.test(materialName) ? 1 : /Accent|Trim/.test(materialName) ? 2 : 0;
+                    : /Cloth|Vehicle_|Hair|Colony_coachwork|Colony_fleet_|Colony_pod_paint/i.test(materialName) ? 1
+                    : /Accent|Trim/i.test(materialName) ? 2 : 0;
                 if (options.neutralEmission && palette === 3) base.splice(0, 4, 1, 1, 1, 1);
                 if (options.signalState !== undefined && /StopGlyph|WaitGlyph|GoGlyph/.test(nodeName)) {
                     const active = ['StopGlyph', 'WaitGlyph', 'GoGlyph'][options.signalState];
@@ -370,7 +374,10 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     : /^Body_Head/i.test(nodeName) ? 4 : 0;
                 const transform = nodeSkin ? identity() : world[i];
                 const normalMatrix = inverse(multiply(c, transform));
-                const slot = /Engine_.*_L$/.test(nodeName) ? 'engine.L' : /Engine_.*_R$/.test(nodeName) ? 'engine.R' : /Nose_/.test(nodeName) ? 'nose' : null;
+                const slotName = (node.name ?? '') + ' ' + (nodeName ?? '');
+                const slot = /(?:Engine_.*_L|engine\.L)(?:\.\d+)?(?:\s|$)/i.test(slotName) ? 'engine.L'
+                    : /(?:Engine_.*_R|engine\.R)(?:\.\d+)?(?:\s|$)/i.test(slotName) ? 'engine.R'
+                    : /(?:Nose_|^nose(?:\.\d+)?(?:\s|$))/i.test(slotName) ? 'nose' : null;
                 const rawIndices = accessor(data, primitive.indices);
                 // Copy before flipping triangle winding so shared cached GLBs (e.g. signal_gantry_4aspect variants) are never mutated in place.
                 const indices = options.reflectY ? rawIndices.slice() : rawIndices;
@@ -378,22 +385,35 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     for (let k = 0; k < indices.length; k += 3)
                         [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
                 }
-                for (const [index] of indices) {
-                    const source = point(transform, positions[index]);
-                    const pos = point(c, source.map((v, axis) => v + offset[axis]));
-                    if (kind === 'vehicle' || kind === 'aircraft') {
-                        if (slot && palette === 3) attachments[slot].push(pos);
-                        if (slot && slot !== 'nose') engineSurfaces[slot].push(pos);
+                for (let k = 0; k < indices.length; k += 3) {
+                    if (options.excludeTri) {
+                        const s0 = point(transform, positions[indices[k][0]]);
+                        const s1 = point(transform, positions[indices[k + 1][0]]);
+                        const s2 = point(transform, positions[indices[k + 2][0]]);
+                        const centroid = [(s0[0] + s1[0] + s2[0]) / 3, (s0[1] + s1[1] + s2[1]) / 3, (s0[2] + s1[2] + s2[2]) / 3];
+                        if (options.excludeTri(node.name ?? '', materialName, centroid)) continue;
                     }
-                    const n = [0, 1, 2].map(r => normals[index].reduce((sum, v, axis) => sum + normalMatrix[r * 4 + axis] * v, 0));
-                    const length = Math.hypot(...n); if (length < 1e-10) throw Error('Zero normal');
-                    let js = joints && remap ? joints[index].map(j => remap[j]) : [31, 31, 31, 31];
-                    let ws = weights && remap ? weights[index] : [1, 0, 0, 0];
-                    const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
-                    const uvCoord = planarTile && n[2] > length * .8 ? [pos[0], -pos[1]] : uv ? uv[index] : [0, 0];
-                    const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
-                    output.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
-                        ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag, keepParts ? partIndex : 0]);
+                    for (let corner = 0; corner < 3; ++corner) {
+                        const [index] = indices[k + corner];
+                        const source = point(transform, positions[index]);
+                        const rawPos = point(c, source.map((v, axis) => v + offset[axis]));
+                        const pos = options.vertexScale
+                            ? [rawPos[0] * options.vertexScale[0], rawPos[1] * options.vertexScale[1], rawPos[2] * options.vertexScale[2]]
+                            : rawPos;
+                        if (partIndex === 0 && (kind === 'vehicle' || kind === 'aircraft')) {
+                            if (slot && palette === 3) attachments[slot].push(pos);
+                            if (slot && slot !== 'nose') engineSurfaces[slot].push(pos);
+                        }
+                        const n = [0, 1, 2].map(r => normals[index].reduce((sum, v, axis) => sum + normalMatrix[r * 4 + axis] * v, 0));
+                        const length = Math.hypot(...n); if (length < 1e-10) throw Error('Zero normal');
+                        let js = joints && remap ? joints[index].map(j => remap[j]) : [31, 31, 31, 31];
+                        let ws = weights && remap ? weights[index] : [1, 0, 0, 0];
+                        const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
+                        const uvCoord = planarTile && n[2] > length * .8 ? [pos[0], -pos[1]] : uv ? uv[index] : [0, 0];
+                        const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
+                        output.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
+                            ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag, keepParts ? partIndex : 0]);
+                    }
                 }
             }
         }
@@ -920,8 +940,27 @@ const characterDetail = JSON.parse(fs.readFileSync(path.join(resources, 'Documen
 if (characterDetail.skeleton !== 'HUMAN_7H') throw Error('Character detail skeleton changed');
 const roles = ['Explorer', 'Engineer', 'Guard', 'Medic', 'Researcher', 'Miner', 'HeavyCombat', 'Pilot', 'Civilian'];
 const examples = ['Player_Explorer', 'Ria_Engineer', 'Kain_Guard', 'Mara_Medic', 'NPC_Researcher', 'NPC_Miner', 'NPC_HeavyCombat', 'NPC_Pilot', 'NPC_Civilian'];
+const rosterV4Roles = new Set(['Player_Explorer', 'Kain_Guard', 'Mara_Medic', 'NPC_Researcher', 'NPC_Miner', 'NPC_HeavyCombat', 'NPC_Pilot', 'NPC_Civilian']);
+const rosterV4FemaleAuthored = new Set(['Mara_Medic', 'NPC_Researcher', 'NPC_Civilian']);
 for (let role = 0; role < roles.length; ++role) for (const gender of ['Male', 'Female']) {
-    const recipe = recipes[examples[role]], body = gender + '_' + recipe.body.split('_')[1];
+    const ex = examples[role];
+    const v4Stem = `CharacterRosterV4/${ex}/${ex}`;
+    if (rosterV4Roles.has(ex) && fs.existsSync(path.join(resources, 'Export', v4Stem + '_LOD0.glb'))) {
+        // Upgraded CharacterRosterV4 mesh with authored LOD0/1/2/ShadowProxy and 1024px PBR atlases,
+        // bound onto the exact 23-bone HUMAN_7H animation rig from Characters/<ex>.glb.
+        const authoredFemale = rosterV4FemaleAuthored.has(ex);
+        const vertexScale = (gender === 'Female' && !authoredFemale) ? [0.95, 0.95, 0.97]
+            : (gender === 'Male' && authoredFemale) ? [1.04, 1.04, 1.02]
+            : undefined;
+        convert(`character/${gender}/${roles[role]}`, 'Characters/' + ex, 'human', {
+            meshSource: v4Stem + '_LOD0',
+            lods: [v4Stem + '_LOD1', v4Stem + '_LOD2', v4Stem + '_ShadowProxy'],
+            tintable: false,
+            vertexScale
+        });
+        continue;
+    }
+    const recipe = recipes[ex], body = gender + '_' + recipe.body.split('_')[1];
     if (!characterDetail.body_profiles.includes(body)) throw Error('Character body profile missing: ' + body);
     const originalParts = new Map();
     for (const original of recipe.parts.filter(part => !part.startsWith('Hair'))) {
@@ -933,7 +972,7 @@ for (let role = 0; role < roles.length; ++role) for (const gender of ['Male', 'F
             originalParts.set(outer, characterDetail.outer_assemblies[original] ?? outer);
         }
     }
-    const template = load('Characters/' + examples[role]);
+    const template = load('Characters/' + ex);
     const skinColor = recipe.skin ? template.json.materials.find(material => material.name === recipe.skin)
         ?.pbrMetallicRoughness?.baseColorFactor : undefined;
     if (recipe.skin && !skinColor) throw Error('Authored character skin missing: ' + recipe.skin);
@@ -946,7 +985,7 @@ for (let role = 0; role < roles.length; ++role) for (const gender of ['Male', 'F
         // Blender offset (x,y,z) -> GLB (x,z,-y).
         return { data: load('Modules/' + part), offset: [offset[0], offset[2], -offset[1]], skinOverride: skinColor };
     });
-    convert(`character/${gender}/${roles[role]}`, 'Characters/' + examples[role], 'human', { components });
+    convert(`character/${gender}/${roles[role]}`, 'Characters/' + ex, 'human', { components });
 }
 for (const hair of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
     for (const covered of [false, true]) {
@@ -954,7 +993,24 @@ for (const hair of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
         convert(`hair/${covered ? 'covered/' : ''}${hair}`, 'Characters/Player_Explorer', 'human', { components: [{ data: load('Modules/' + part) }] });
     }
 }
-for (const vehicle of ['Coupe', 'Shuttle', 'Hauler', 'Patrol', 'JetBike']) convert('vehicle/' + vehicle, 'Vehicles/' + vehicle, 'vehicle');
+const coupeProtoStem = 'Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype';
+const hasCoupeProto = fs.existsSync(path.join(resources, 'Export', coupeProtoStem + '_LOD0.glb'));
+for (const vehicle of ['Coupe', 'Shuttle', 'Hauler', 'Patrol', 'JetBike']) {
+    const fleetStem = `FleetV4/${vehicle}/${vehicle}`;
+    if (vehicle === 'Coupe' && hasCoupeProto) {
+        convert('vehicle/Coupe', 'Vehicles/Coupe', 'vehicle', {
+            meshSource: coupeProtoStem + '_LOD0',
+            lods: [coupeProtoStem + '_LOD1', coupeProtoStem + '_LOD2', coupeProtoStem + '_ShadowProxy']
+        });
+    } else if (fs.existsSync(path.join(resources, 'Export', fleetStem + '_LOD0.glb'))) {
+        convert('vehicle/' + vehicle, 'Vehicles/' + vehicle, 'vehicle', {
+            meshSource: fleetStem + '_LOD0',
+            lods: [fleetStem + '_LOD1', fleetStem + '_LOD2', fleetStem + '_ShadowProxy']
+        });
+    } else {
+        convert('vehicle/' + vehicle, 'Vehicles/' + vehicle, 'vehicle');
+    }
+}
 const colonyV4Path = path.join(resources, 'Documentation/colony_v4_assets.json');
 const colonyV4 = JSON.parse(fs.readFileSync(colonyV4Path, 'utf8'));
 const colonyV4Source = (entry) => {
@@ -989,8 +1045,13 @@ for (const [name, file, footprint] of [
         throw Error('Architecture dimensions missing: ' + file);
     // Match the existing normalized building contract while upgrading to delivered ColonyV4 industrial/concrete prefabs.
     const src = colonyV4ReplacementSource(file);
-    convert('building/' + name, src, 'prop',
-        { normalize: true, height: style.floor_count * style.storey_height_m, footprint });
+    const archOpts = { normalize: true, height: style.floor_count * style.storey_height_m, footprint };
+    if (name === 'CourtyardHabitat') {
+        // Habitat_Courtyard_3F_v4 places upper-floor front Façade/Balconies triangles across the open U-courtyard void (X>5, |Z|<4.25, Y>3.25).
+        archOpts.excludeTri = (nName, _mat, pt) =>
+            /Fa[cç]ade|Balconies/i.test(nName) && pt[0] > 5.0 && Math.abs(pt[2]) < 4.25 && pt[1] > 3.25;
+    }
+    convert('building/' + name, src, 'prop', archOpts);
 }
 const measuredBuildings = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/measured_buildings.json')));
 for (const [name, prefab] of Object.entries(measuredBuildings.prefabs)) {
@@ -1018,9 +1079,34 @@ for (const [name, file, normalize] of [['rock', 'Nature_Rock_01', true], ['tree'
     convert('nature/' + name, 'Environment/' + file, 'prop', { normalize });
 
 for (const type of ['Kite_Courier', 'Manta_AirTaxi', 'Mule_Skycrane', 'Warden_Survey'])
-    for (const variant of ['', '_Variant']) convert('aircraft/' + type + variant, 'Aircraft/' + type + variant, 'aircraft');
-convert('boarding/Coupe', 'CQ06/Coupe_Boarding', 'vehicle');
-convert('boarding/Courier', 'CQ06/Courier_Boarding', 'aircraft');
+    for (const variant of ['', '_Variant']) {
+        const fleetStem = `FleetV4/${type}/${type}${variant}`;
+        if (fs.existsSync(path.join(resources, 'Export', fleetStem + '_LOD0.glb'))) {
+            convert('aircraft/' + type + variant, 'Aircraft/' + type + variant, 'aircraft', {
+                meshSource: fleetStem + '_LOD0',
+                lods: [fleetStem + '_LOD1', fleetStem + '_LOD2', fleetStem + '_ShadowProxy']
+            });
+        } else {
+            convert('aircraft/' + type + variant, 'Aircraft/' + type + variant, 'aircraft');
+        }
+    }
+if (hasCoupeProto) {
+    convert('boarding/Coupe', 'CQ06/Coupe_Boarding', 'vehicle', {
+        meshSource: coupeProtoStem + '_LOD0',
+        lods: [coupeProtoStem + '_LOD1', coupeProtoStem + '_LOD2', coupeProtoStem + '_ShadowProxy']
+    });
+} else {
+    convert('boarding/Coupe', 'CQ06/Coupe_Boarding', 'vehicle');
+}
+const courierFleetStem = 'FleetV4/Kite_Courier/Kite_Courier';
+if (fs.existsSync(path.join(resources, 'Export', courierFleetStem + '_LOD0.glb'))) {
+    convert('boarding/Courier', 'CQ06/Courier_Boarding', 'aircraft', {
+        meshSource: courierFleetStem + '_LOD0',
+        lods: [courierFleetStem + '_LOD1', courierFleetStem + '_LOD2', courierFleetStem + '_ShadowProxy']
+    });
+} else {
+    convert('boarding/Courier', 'CQ06/Courier_Boarding', 'aircraft');
+}
 const scenery = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/scenery_assemblies.json')));
 for (const name of Object.keys(scenery.assemblies)) {
     convert('scenery/' + name, 'Scenery/' + name, 'prop',
@@ -1137,9 +1223,12 @@ if (fs.existsSync(openworldV4Path)) {
             if (!file || !file.startsWith('Export/') || !file.endsWith('.glb')) throw Error('Invalid OpenWorldV4 model path: ' + id + ' ' + lod);
             return file.slice('Export/'.length, -'.glb'.length);
         });
-        convert('colony_v4/' + id, stems[0], 'prop', {
-            lods: stems.slice(1), tintable: false, neutralEmission: true
-        });
+        const openOpts = { lods: stems.slice(1), tintable: false, neutralEmission: true };
+        if (id === 'Frontier_RoadEndCap_v4') {
+            // Exclude flat ground quads at Y~0 that Z-fight with underlying terrain & road decks; keep 3D temporary_barriers.
+            openOpts.excludeNodes = ['transition_surface'];
+        }
+        convert('colony_v4/' + id, stems[0], 'prop', openOpts);
         if (underpassCutawayIds.has(id)) {
             convert('colony_v4/' + id + '_Cutaway', stems[0], 'prop', {
                 lods: stems.slice(1), tintable: false, neutralEmission: true,
@@ -1175,6 +1264,15 @@ if (fs.existsSync(storyCharsPath)) {
                 lods: stems.slice(1), tintable: false, neutralEmission: true
             });
         }
+    }
+    // Upgraded Ria Engineer V4 Prototype (Mixamo 22-bone skinned full character + ribbon hair + equipment atlas).
+    const riaV4Stem = 'Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype';
+    if (fs.existsSync(path.join(resources, 'Export', riaV4Stem + '_LOD0.glb'))) {
+        convert('modular/outfit/Ria_Engineer_V4', riaV4Stem + '_LOD0', 'mixamo_part', {
+            lods: [riaV4Stem + '_LOD1', riaV4Stem + '_LOD2', riaV4Stem + '_ShadowProxy'],
+            animationBanks: sharedBanks, defaultSurface: 'fabric',
+            tintable: false, gpuAlbedo: true
+        });
     }
 }
 

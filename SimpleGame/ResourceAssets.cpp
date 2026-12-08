@@ -671,7 +671,7 @@ PackedResourceVertex ResourceAssets::PackVertex(const ResourceVertex &vertex)
     p.a = u8Norm(vertex.a);
     p.palette = std::uint8_t(std::clamp(int(std::lround(vertex.palette)), 0, 3));
     p.visibility = std::uint8_t(std::clamp(int(std::lround(vertex.visibility)), 0, 4));
-    p.surface = std::uint8_t(std::clamp(int(std::lround(vertex.surface)), 0, 15));
+    p.surface = std::uint8_t(std::clamp(int(std::lround(vertex.surface)), 0, 255));
     p.flags = vertex.hasUv ? std::uint8_t(1u | (vertex.textureSlot << 1)) : 0u;
     std::array<float, 4> raw{};
     std::array<int, 4> q{};

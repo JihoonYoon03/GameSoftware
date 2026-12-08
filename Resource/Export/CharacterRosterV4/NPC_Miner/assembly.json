@@ -1,0 +1,323 @@
+{
+  "asset": "NPC_Miner",
+  "scene": "NPC_Miner",
+  "label": "Miner",
+  "skeleton": "HUMAN_7H",
+  "skeleton_count": 23,
+  "lods": {
+    "LOD0": {
+      "file": "Export/CharacterRosterV4/NPC_Miner/NPC_Miner_LOD0.glb",
+      "triangles": 6618,
+      "assembly_cap": 12000,
+      "parts": {
+        "head_neck": {
+          "triangles": 2078,
+          "cap": 6000
+        },
+        "work_jacket": {
+          "triangles": 1322,
+          "cap": 6000
+        },
+        "work_trousers": {
+          "triangles": 760,
+          "cap": 6000
+        },
+        "hand.R": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "hand.L": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "boot.L": {
+          "triangles": 376,
+          "cap": 400
+        },
+        "boot.R": {
+          "triangles": 376,
+          "cap": 400
+        },
+        "hair": {
+          "triangles": 384,
+          "cap": 400
+        },
+        "Accessory_Mining_PowerRig": {
+          "triangles": 196,
+          "cap": 800
+        },
+        "Accessory_Mining_Hardhat": {
+          "triangles": 354,
+          "cap": 400
+        },
+        "Accessory_Mining_Respirator": {
+          "triangles": 84,
+          "cap": 400
+        },
+        "Accessory_Tool_Roll_L": {
+          "triangles": 104,
+          "cap": 400
+        },
+        "Accessory_Work_Lamp_R": {
+          "triangles": 120,
+          "cap": 400
+        },
+        "chest_shell": {
+          "triangles": 64,
+          "cap": 400
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD1": {
+      "file": "Export/CharacterRosterV4/NPC_Miner/NPC_Miner_LOD1.glb",
+      "triangles": 4107,
+      "assembly_cap": 5500,
+      "parts": {
+        "head_neck": {
+          "triangles": 958,
+          "cap": 2600
+        },
+        "work_jacket": {
+          "triangles": 1046,
+          "cap": 2600
+        },
+        "work_trousers": {
+          "triangles": 531,
+          "cap": 2600
+        },
+        "hand.R": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "hand.L": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "boot.L": {
+          "triangles": 178,
+          "cap": 200
+        },
+        "boot.R": {
+          "triangles": 178,
+          "cap": 200
+        },
+        "hair": {
+          "triangles": 192,
+          "cap": 200
+        },
+        "Accessory_Mining_PowerRig": {
+          "triangles": 164,
+          "cap": 400
+        },
+        "Accessory_Mining_Hardhat": {
+          "triangles": 176,
+          "cap": 200
+        },
+        "Accessory_Mining_Respirator": {
+          "triangles": 68,
+          "cap": 200
+        },
+        "Accessory_Tool_Roll_L": {
+          "triangles": 104,
+          "cap": 200
+        },
+        "Accessory_Work_Lamp_R": {
+          "triangles": 120,
+          "cap": 200
+        },
+        "chest_shell": {
+          "triangles": 48,
+          "cap": 200
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD2": {
+      "file": "Export/CharacterRosterV4/NPC_Miner/NPC_Miner_LOD2.glb",
+      "triangles": 1982,
+      "assembly_cap": 2000,
+      "parts": {
+        "head_neck": {
+          "triangles": 290,
+          "cap": 1000
+        },
+        "work_jacket": {
+          "triangles": 620,
+          "cap": 1000
+        },
+        "work_trousers": {
+          "triangles": 296,
+          "cap": 1000
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 86,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 86,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 112,
+          "cap": 150
+        },
+        "Accessory_Mining_PowerRig": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Mining_Hardhat": {
+          "triangles": 68,
+          "cap": 150
+        },
+        "Accessory_Mining_Respirator": {
+          "triangles": 68,
+          "cap": 150
+        },
+        "Accessory_Tool_Roll_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Work_Lamp_R": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "chest_shell": {
+          "triangles": 24,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "ShadowProxy": {
+      "file": "Export/CharacterRosterV4/NPC_Miner/NPC_Miner_ShadowProxy.glb",
+      "triangles": 1759,
+      "assembly_cap": 1800,
+      "parts": {
+        "head_neck": {
+          "triangles": 214,
+          "cap": 800
+        },
+        "work_jacket": {
+          "triangles": 562,
+          "cap": 800
+        },
+        "work_trousers": {
+          "triangles": 265,
+          "cap": 800
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 64,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 64,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 112,
+          "cap": 150
+        },
+        "Accessory_Mining_PowerRig": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Mining_Hardhat": {
+          "triangles": 54,
+          "cap": 150
+        },
+        "Accessory_Mining_Respirator": {
+          "triangles": 68,
+          "cap": 150
+        },
+        "Accessory_Tool_Roll_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Work_Lamp_R": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "chest_shell": {
+          "triangles": 24,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "animation_source": "Export/Characters/NPC_Miner.glb",
+  "inherited_animations": 98,
+  "replaced_slots": {
+    "head_neck": [
+      "Face_Neutral",
+      "Body_Neck",
+      "Head_Round"
+    ],
+    "work_jacket": [
+      "Outfit_Miner_Male_Heavy_Sleeve_L",
+      "Outfit_Miner_Male_Heavy_Cuff_L",
+      "Outfit_Miner_Male_Heavy_Torso",
+      "Outfit_Miner_Male_Heavy_Sleeve_R",
+      "Outfit_Miner_Male_Heavy_Cuff_R"
+    ],
+    "work_trousers": [
+      "Outfit_Miner_Male_Heavy_Trouser_R",
+      "Body_Male_Heavy_Pelvis",
+      "Outfit_Miner_Male_Heavy_Greave_R",
+      "Outfit_Miner_Male_Heavy_Greave_L",
+      "Outfit_Miner_Male_Heavy_Trouser_L"
+    ],
+    "hand.L": [
+      "Body_Hand_L"
+    ],
+    "hand.R": [
+      "Body_Hand_R"
+    ],
+    "boot.L": [
+      "Boot_L"
+    ],
+    "boot.R": [
+      "Boot_R"
+    ],
+    "chest_shell": [
+      "Outfit_Miner_Male_Heavy_Torso_OuterAssembly"
+    ],
+    "hair": [
+      "Hair_HatClearance_Buzz"
+    ]
+  },
+  "hidden_source_slots": [],
+  "hairstyle": "hardhat",
+  "source_hair_alternate": null,
+  "face_style": "Kite",
+  "head_form": {
+    "family": "masculine",
+    "build": "full",
+    "fullness": 0.88
+  },
+  "wear_layers": [
+    "work_trousers",
+    "work_jacket"
+  ],
+  "source_hand_item": [
+    "Weapon_CoilPistol_35cm"
+  ],
+  "source": "Source/Prototypes/Character_Roster_V4.blend"
+}

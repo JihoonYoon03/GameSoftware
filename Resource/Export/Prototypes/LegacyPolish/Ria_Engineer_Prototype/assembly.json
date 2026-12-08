@@ -1,0 +1,262 @@
+{
+  "asset": "Ria_Engineer_Prototype",
+  "source": "Source/Prototypes/Ria_Engineer_Prototype.blend",
+  "skeleton_count": 22,
+  "lods": {
+    "LOD0": {
+      "file": "Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype_LOD0.glb",
+      "triangles": 5257,
+      "assembly_cap": 12000,
+      "max_inverse_bind_delta": 0.0,
+      "parts": {
+        "work_jacket": {
+          "triangles": 1322,
+          "part_cap": 6000,
+          "diagonal_m": 1.4353
+        },
+        "work_trousers": {
+          "triangles": 760,
+          "part_cap": 6000,
+          "diagonal_m": 0.9635
+        },
+        "head_neck": {
+          "triangles": 1375,
+          "part_cap": 6000,
+          "diagonal_m": 0.3737
+        },
+        "hand.R": {
+          "triangles": 164,
+          "part_cap": 400,
+          "diagonal_m": 0.1983
+        },
+        "hand.L": {
+          "triangles": 164,
+          "part_cap": 400,
+          "diagonal_m": 0.1983
+        },
+        "hair": {
+          "triangles": 396,
+          "part_cap": 400,
+          "diagonal_m": 0.3485
+        },
+        "boot.R": {
+          "triangles": 304,
+          "part_cap": 400,
+          "diagonal_m": 0.4077
+        },
+        "boot.L": {
+          "triangles": 304,
+          "part_cap": 400,
+          "diagonal_m": 0.4077
+        },
+        "forearm_scanner": {
+          "triangles": 112,
+          "part_cap": 400,
+          "diagonal_m": 0.1725
+        },
+        "field_pack": {
+          "triangles": 244,
+          "part_cap": 800,
+          "diagonal_m": 0.5629
+        },
+        "belt_pouch": {
+          "triangles": 112,
+          "part_cap": 400,
+          "diagonal_m": 0.229
+        }
+      }
+    },
+    "LOD1": {
+      "file": "Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype_LOD1.glb",
+      "triangles": 3427,
+      "assembly_cap": 5500,
+      "max_inverse_bind_delta": 0.0,
+      "parts": {
+        "work_jacket": {
+          "triangles": 1046,
+          "part_cap": 2600,
+          "diagonal_m": 1.4349
+        },
+        "work_trousers": {
+          "triangles": 531,
+          "part_cap": 2600,
+          "diagonal_m": 0.9635
+        },
+        "head_neck": {
+          "triangles": 616,
+          "part_cap": 2600,
+          "diagonal_m": 0.373
+        },
+        "hand.R": {
+          "triangles": 136,
+          "part_cap": 200,
+          "diagonal_m": 0.1971
+        },
+        "hand.L": {
+          "triangles": 136,
+          "part_cap": 200,
+          "diagonal_m": 0.1971
+        },
+        "hair": {
+          "triangles": 198,
+          "part_cap": 200,
+          "diagonal_m": 0.3453
+        },
+        "boot.R": {
+          "triangles": 188,
+          "part_cap": 200,
+          "diagonal_m": 0.4099
+        },
+        "boot.L": {
+          "triangles": 188,
+          "part_cap": 200,
+          "diagonal_m": 0.4099
+        },
+        "forearm_scanner": {
+          "triangles": 80,
+          "part_cap": 200,
+          "diagonal_m": 0.1725
+        },
+        "field_pack": {
+          "triangles": 196,
+          "part_cap": 200,
+          "diagonal_m": 0.4606
+        },
+        "belt_pouch": {
+          "triangles": 112,
+          "part_cap": 200,
+          "diagonal_m": 0.229
+        }
+      }
+    },
+    "LOD2": {
+      "file": "Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype_LOD2.glb",
+      "triangles": 1857,
+      "assembly_cap": 2000,
+      "max_inverse_bind_delta": 0.0,
+      "parts": {
+        "work_jacket": {
+          "triangles": 620,
+          "part_cap": 1000,
+          "diagonal_m": 1.4353
+        },
+        "work_trousers": {
+          "triangles": 296,
+          "part_cap": 1000,
+          "diagonal_m": 0.9647
+        },
+        "head_neck": {
+          "triangles": 245,
+          "part_cap": 1000,
+          "diagonal_m": 0.3723
+        },
+        "hand.R": {
+          "triangles": 60,
+          "part_cap": 150,
+          "diagonal_m": 0.1923
+        },
+        "hand.L": {
+          "triangles": 60,
+          "part_cap": 150,
+          "diagonal_m": 0.1923
+        },
+        "hair": {
+          "triangles": 116,
+          "part_cap": 150,
+          "diagonal_m": 0.3459
+        },
+        "boot.R": {
+          "triangles": 108,
+          "part_cap": 150,
+          "diagonal_m": 0.4109
+        },
+        "boot.L": {
+          "triangles": 108,
+          "part_cap": 150,
+          "diagonal_m": 0.4109
+        },
+        "forearm_scanner": {
+          "triangles": 48,
+          "part_cap": 150,
+          "diagonal_m": 0.1725
+        },
+        "field_pack": {
+          "triangles": 140,
+          "part_cap": 150,
+          "diagonal_m": 0.4353
+        },
+        "belt_pouch": {
+          "triangles": 56,
+          "part_cap": 150,
+          "diagonal_m": 0.2224
+        }
+      }
+    },
+    "ShadowProxy": {
+      "file": "Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype_ShadowProxy.glb",
+      "triangles": 1566,
+      "assembly_cap": 1800,
+      "max_inverse_bind_delta": 0.0,
+      "parts": {
+        "work_jacket": {
+          "triangles": 562,
+          "part_cap": 800,
+          "diagonal_m": 1.4353
+        },
+        "work_trousers": {
+          "triangles": 265,
+          "part_cap": 800,
+          "diagonal_m": 0.9647
+        },
+        "head_neck": {
+          "triangles": 195,
+          "part_cap": 800,
+          "diagonal_m": 0.3731
+        },
+        "hand.R": {
+          "triangles": 60,
+          "part_cap": 150,
+          "diagonal_m": 0.1923
+        },
+        "hand.L": {
+          "triangles": 60,
+          "part_cap": 150,
+          "diagonal_m": 0.1923
+        },
+        "hair": {
+          "triangles": 116,
+          "part_cap": 150,
+          "diagonal_m": 0.3459
+        },
+        "boot.R": {
+          "triangles": 72,
+          "part_cap": 150,
+          "diagonal_m": 0.3925
+        },
+        "boot.L": {
+          "triangles": 72,
+          "part_cap": 150,
+          "diagonal_m": 0.3927
+        },
+        "forearm_scanner": {
+          "triangles": 24,
+          "part_cap": 150,
+          "diagonal_m": 0.1704
+        },
+        "field_pack": {
+          "triangles": 84,
+          "part_cap": 150,
+          "diagonal_m": 0.431
+        },
+        "belt_pouch": {
+          "triangles": 56,
+          "part_cap": 150,
+          "diagonal_m": 0.2224
+        }
+      }
+    }
+  },
+  "baseline": "Export/Characters/Ria_Engineer.glb",
+  "units": "metres; GLB Y-up",
+  "comparison": "Preview/Prototypes/Ria_Engineer_Prototype_Comparison.png"
+}

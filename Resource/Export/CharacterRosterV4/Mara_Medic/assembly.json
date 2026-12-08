@@ -1,0 +1,322 @@
+{
+  "asset": "Mara_Medic",
+  "scene": "Mara_Medic",
+  "label": "Mara / Medic",
+  "skeleton": "HUMAN_7H",
+  "skeleton_count": 23,
+  "lods": {
+    "LOD0": {
+      "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD0.glb",
+      "triangles": 6887,
+      "assembly_cap": 12000,
+      "parts": {
+        "head_neck": {
+          "triangles": 2078,
+          "cap": 6000
+        },
+        "work_jacket": {
+          "triangles": 417,
+          "cap": 6000
+        },
+        "work_trousers": {
+          "triangles": 608,
+          "cap": 6000
+        },
+        "hand.R": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "hand.L": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "boot.L": {
+          "triangles": 376,
+          "cap": 400
+        },
+        "boot.R": {
+          "triangles": 376,
+          "cap": 400
+        },
+        "hair": {
+          "triangles": 396,
+          "cap": 400
+        },
+        "outer_coat": {
+          "triangles": 1596,
+          "cap": 6000
+        },
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 116,
+          "cap": 400
+        },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 104,
+          "cap": 400
+        },
+        "Accessory_Medical_Injector_L": {
+          "triangles": 120,
+          "cap": 400
+        },
+        "Accessory_Medic_RescuePack": {
+          "triangles": 196,
+          "cap": 800
+        },
+        "Accessory_Medic_Pouch_R": {
+          "triangles": 104,
+          "cap": 400
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD1": {
+      "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD1.glb",
+      "triangles": 4153,
+      "assembly_cap": 5500,
+      "parts": {
+        "head_neck": {
+          "triangles": 958,
+          "cap": 2600
+        },
+        "work_jacket": {
+          "triangles": 323,
+          "cap": 2600
+        },
+        "work_trousers": {
+          "triangles": 434,
+          "cap": 2600
+        },
+        "hand.R": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "hand.L": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "boot.L": {
+          "triangles": 178,
+          "cap": 200
+        },
+        "boot.R": {
+          "triangles": 178,
+          "cap": 200
+        },
+        "hair": {
+          "triangles": 200,
+          "cap": 200
+        },
+        "outer_coat": {
+          "triangles": 930,
+          "cap": 2600
+        },
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 116,
+          "cap": 200
+        },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 104,
+          "cap": 200
+        },
+        "Accessory_Medical_Injector_L": {
+          "triangles": 120,
+          "cap": 200
+        },
+        "Accessory_Medic_RescuePack": {
+          "triangles": 164,
+          "cap": 400
+        },
+        "Accessory_Medic_Pouch_R": {
+          "triangles": 104,
+          "cap": 200
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD2": {
+      "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD2.glb",
+      "triangles": 1826,
+      "assembly_cap": 2000,
+      "parts": {
+        "head_neck": {
+          "triangles": 290,
+          "cap": 1000
+        },
+        "work_jacket": {
+          "triangles": 99,
+          "cap": 1000
+        },
+        "work_trousers": {
+          "triangles": 250,
+          "cap": 1000
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 86,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 86,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 140,
+          "cap": 150
+        },
+        "outer_coat": {
+          "triangles": 395,
+          "cap": 1000
+        },
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 104,
+          "cap": 150
+        },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medical_Injector_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medic_RescuePack": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medic_Pouch_R": {
+          "triangles": 44,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "ShadowProxy": {
+      "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_ShadowProxy.glb",
+      "triangles": 1576,
+      "assembly_cap": 1800,
+      "parts": {
+        "head_neck": {
+          "triangles": 214,
+          "cap": 800
+        },
+        "work_jacket": {
+          "triangles": 82,
+          "cap": 800
+        },
+        "work_trousers": {
+          "triangles": 224,
+          "cap": 800
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 64,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 64,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 140,
+          "cap": 150
+        },
+        "outer_coat": {
+          "triangles": 308,
+          "cap": 800
+        },
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 104,
+          "cap": 150
+        },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medical_Injector_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medic_RescuePack": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Medic_Pouch_R": {
+          "triangles": 44,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "animation_source": "Export/Characters/Mara_Medic.glb",
+  "inherited_animations": 98,
+  "replaced_slots": {
+    "head_neck": [
+      "Body_Neck",
+      "Head_Narrow",
+      "Face_Neutral"
+    ],
+    "work_jacket": [
+      "Outfit_Medic_Female_Normal_Sleeve_L",
+      "Outfit_Medic_Female_Normal_Sleeve_R",
+      "Outfit_Medic_Female_Normal_Cuff_R",
+      "Outfit_Medic_Female_Normal_Torso",
+      "Outfit_Medic_Female_Normal_Cuff_L"
+    ],
+    "work_trousers": [
+      "Outfit_Medic_Female_Normal_Trouser_R",
+      "Outfit_Medic_Female_Normal_Trouser_L",
+      "Body_Female_Normal_Pelvis",
+      "Outfit_Medic_Female_Normal_Greave_L",
+      "Outfit_Medic_Female_Normal_Greave_R"
+    ],
+    "hand.L": [
+      "Body_Hand_L"
+    ],
+    "hand.R": [
+      "Body_Hand_R"
+    ],
+    "boot.L": [
+      "Boot_L"
+    ],
+    "boot.R": [
+      "Boot_R"
+    ],
+    "outer_coat": [
+      "Outfit_Medic_Female_Normal_Torso_OuterAssembly"
+    ],
+    "hair": [
+      "Hair_Bun"
+    ]
+  },
+  "hidden_source_slots": [],
+  "hairstyle": "knot",
+  "source_hair_alternate": null,
+  "face_style": "Aster",
+  "head_form": {
+    "family": "feminine",
+    "build": "medium",
+    "fullness": 0.24
+  },
+  "wear_layers": [
+    "work_trousers",
+    "work_jacket",
+    "outer_coat"
+  ],
+  "source_hand_item": [],
+  "source": "Source/Prototypes/Character_Roster_V4.blend"
+}

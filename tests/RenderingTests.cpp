@@ -587,7 +587,7 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
     world.cameraPosition = {0.f, 0.f};
     Begin();
     renderer.BeginModels();
-    Drawing::DrawPerson({0.f, 0.f}, {.3f, .5f, .7f}, false, CharacterType::Explorer, true, 0.f, Gender::Male,
+    Drawing::DrawPerson({0.f, 0.f}, {.3f, .5f, .7f}, false, CharacterType::Engineer, true, 0.f, Gender::Male,
                         HairStyle::SidePart);
     renderer.EndModels();
     const auto stats = renderer.GetFrameStatistics();

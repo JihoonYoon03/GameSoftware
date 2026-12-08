@@ -637,16 +637,23 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
         rotation.position.y = std::sin(yaw) * kSupinePivotOffset;
         rotation.position.z = .16f;
     }
-    const auto &characterModel = models::ModelLibrary::Character(type, gender);
+    const models::Model *riaV4 =
+        (type == models::CharacterType::Engineer && gender == models::Gender::Female)
+            ? models::ModelLibrary::ModularPart("modular/outfit/Ria_Engineer_V4")
+            : nullptr;
+    const auto &characterModel = riaV4 ? *riaV4 : models::ModelLibrary::Character(type, gender);
     int skinSlot = -1;
     DrawModel3D(characterModel, screen,
                 {models::WorldScale::characterScale, models::WorldScale::characterScale,
                  models::WorldScale::characterScale},
                 rotation, (position.x + position.y) * 36, palette, &pose, 0, 0, &skinSlot);
-    DrawHair(screen,
-             {models::WorldScale::characterScale, models::WorldScale::characterScale,
-              models::WorldScale::characterScale},
-             rotation, (position.x + position.y) * 36, pose, type, gender, hair, &skinSlot);
+    if (!riaV4)
+    {
+        DrawHair(screen,
+                 {models::WorldScale::characterScale, models::WorldScale::characterScale,
+                  models::WorldScale::characterScale},
+                 rotation, (position.x + position.y) * 36, pose, type, gender, hair, &skinSlot);
+    }
     if (carryingSupply && characterModel.resourceId)
     {
         // CQ-07C2 carry prop contract: attach Interior_Med_Kit to animated hand.R socket.
@@ -673,9 +680,11 @@ void Drawing::DrawHair(Vector2 screen, models::Point scale, const models::Transf
                        const models::CharacterPose &pose, models::CharacterType type, models::Gender gender,
                        models::HairStyle hair, int *sharedSkinSlot)
 {
-    if (type == models::CharacterType::HeavyCombat)
+    // CharacterRosterV4 roles already include sculpted ribbon hair / helmets in their authored GLB meshes;
+    // only legacy modular Male Engineer uses a separate hair wig attachment.
+    if (type != models::CharacterType::Engineer)
     {
-        return; // Sealed helmet.
+        return;
     }
     bool covered = type == models::CharacterType::Miner;
     models::Palette palette;
