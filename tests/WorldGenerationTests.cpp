@@ -112,8 +112,8 @@ void Layout(const GeneratedPlanet &plan, unsigned extras)
               "Footprint area scale, independently measured in metres");
         if (r.definition.kind == RegionKind::Settlement)
         {
-            Check(std::fabs(r.areaMeters2 - r.definition.referenceAreaKm2 * .25e6) < .01,
-                  "Quarter area, not quarter length");
+            Check(std::fabs(r.areaMeters2 - r.definition.referenceAreaKm2 * WorldCatalog::CityAreaRatio * 1.e6) < .01,
+                  "Scaled city area contract");
         }
         Check(plan.terrain.Sample(r.access.position).land, "Every region has a land entrance");
         for (const auto &other : plan.regions)
@@ -204,6 +204,11 @@ void Routes(const GeneratedPlanet &plan)
             bends +=
                 Distance(plan, midpoint, Between(plan, edge.points.front(), edge.points.back(), .5)) > 50;
         }
+    }
+    if (!(roads > plan.regions.size() && air > 0 && bends > 0))
+    {
+        std::cerr << "Routes fail: roads=" << roads << " regions=" << plan.regions.size() << " air=" << air
+                  << " bends=" << bends << "\n";
     }
     Check(roads > plan.regions.size() && air > 0 && bends > 0,
           "Local roads bend, distant continents use explicit air routes");
@@ -431,6 +436,7 @@ void RelayContracts(const GeneratedPlanet &plan)
     RelayNetwork progress;
     const auto &relay = plan.relays.front();
     auto location = relay.location;
+    location.position = relay.Position();
     auto wrong = location;
     wrong.planetSeed++;
     progress.Observe(plan, wrong);
@@ -451,7 +457,7 @@ void RelayContracts(const GeneratedPlanet &plan)
         Check(candidate.location.space == SpaceKind::Surface && candidate.location.layer == 0 &&
                   plan.terrain.Sample(candidate.location.position).land,
               "Every relay has a real surface landing, including mine entrances");
-        if (Distance(plan, location.position, candidate.location.position) > RelayNetwork::UseMeters)
+        if (Distance(plan, location.position, candidate.Position()) > RelayNetwork::UseMeters)
         {
             Check(!progress.Register(plan, candidate.id, location),
                   "Registration cannot be performed remotely");
@@ -462,7 +468,9 @@ void RelayWorldScope(const GeneratedPlanet &plan)
 {
     RelayNetwork network;
     const auto &relay = plan.relays.front();
-    Check(network.Register(plan, relay.id, relay.location), "Register a physical relay in its world");
+    auto loc = relay.location;
+    loc.position = relay.Position();
+    Check(network.Register(plan, relay.id, loc), "Register a physical relay in its world");
     auto another = plan.terrain.Planet();
     another.seed++;
     network.Bind(another);
@@ -615,7 +623,7 @@ void ProfileScales()
         auto generated = PlanetGenerator(planet, definitions, {}, {}, settings).Generate();
         Check(generated.regions.size() == 11 && generated.Connected(),
               "Generic radius profiles generate connected sites");
-        Check(std::fabs(generated.Region("asterion").areaMeters2 - 151312500.) < .01,
+        Check(std::fabs(generated.Region("asterion").areaMeters2 - 605.25 * WorldCatalog::CityAreaRatio * 1.e6) < .01,
               "City areas stay in square metres on different-radius planets");
         Check(std::fabs(G::Circumference(radius) - 2 * G::Pi * radius) < .001,
               "Profile radius controls planetary travel scale");
@@ -624,7 +632,7 @@ void ProfileScales()
 void SelectableProfiles()
 {
     const auto &profiles = PlanetProfiles::All();
-    Check(profiles.size() == 3 && PlanetProfiles::Find("unknown") == nullptr,
+    Check(profiles.size() == 5 && PlanetProfiles::Find("unknown") == nullptr,
           "Only catalogued planet profiles can be selected");
     std::set<std::string> identities;
     std::set<double> circumferences;
@@ -694,8 +702,8 @@ void SelectableProfiles()
             Check(
                 maximumSlope <= .06001,
                 "Seira keeps capital footprint slopes bounded with radius-normalized terrain");
-            Check(std::abs(capital.areaMeters2 - 1200 * .25e6) < .01,
-                  "Capital quarter-area contract is preserved");
+            Check(std::abs(capital.areaMeters2 - 1200 * WorldCatalog::CityAreaRatio * 1.e6) < .01,
+                  "Capital scaled-area contract is preserved");
         }
         Check(PlanetProfiles::Generator(profile).Generate().Digest() == plan.Digest(),
               "Profile revisits reproduce the same layout");
@@ -964,11 +972,15 @@ int main(int argc, char **argv)
         const auto &plan = tutorial::Overworld::PlanetPlan();
         const auto &adapter = LegacyWorldAdapter::ErmaExterior();
         Check(Distance(plan, plan.Region("frontier").access.position,
-                       adapter.Locate("frontier", {1500, 1000, 0}).position) < .001,
-              "Frontier travel distance is one quarter while its field geometry keeps physical units");
+                       adapter.Locate("frontier", {22000 * WorldCatalog::ExplorationDistanceScale,
+                                                   15000 * WorldCatalog::ExplorationDistanceScale, 0})
+                           .position) < .001,
+              "Frontier travel distance follows 1/8 compact scale while its field geometry keeps physical units");
         Check(Distance(plan, plan.Region("n0_outskirts").access.position,
-                       adapter.Locate("n0_outskirts", {3625, -1750, 0}).position) < .001,
-              "N-0 travel anchor follows compact profile");
+                       adapter.Locate("n0_outskirts", {42000 * WorldCatalog::ExplorationDistanceScale,
+                                                       -20000 * WorldCatalog::ExplorationDistanceScale, 0})
+                           .position) < .001,
+              "N-0 travel anchor follows 1/8 compact profile");
         auto milliseconds =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)
                 .count();

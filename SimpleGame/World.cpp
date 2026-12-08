@@ -579,7 +579,8 @@ bool WorldCatalog::AllowsInstancing(SpaceKind space)
 }
 const PlanetDefinition &WorldCatalog::Erma()
 {
-    static const PlanetDefinition result = {"erma", "에르마", "erma_system", 0x458a91ull, 2, 1200000, true};
+    static const PlanetDefinition result = {
+        "erma", "에르마", "erma_system", 0x458a91ull, 2, 4800000 * ExplorationDistanceScale, true};
     return result;
 }
 const std::vector<RegionDefinition> &WorldCatalog::ErmaRegions()

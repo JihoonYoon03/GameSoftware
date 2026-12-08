@@ -32,6 +32,13 @@ struct TerrainVertex
     SurfacePoint point;
     Vector3d normal;
     Biome biome = Biome::Grassland;
+    float temperature = .5f, moisture = .5f, slope = 0.f;
+};
+enum class RoadSurface : std::uint8_t
+{
+    Paved = 0,
+    Gravel = 1,
+    Dirt = 2
 };
 struct RoadRibbon
 {
@@ -40,6 +47,7 @@ struct RoadRibbon
     double sidewalkMeters = 0;
     unsigned lanes = 2;
     StreetKind kind = StreetKind::Surface;
+    RoadSurface surface = RoadSurface::Paved;
     double startWidthMeters = 0;
     double elevationOffsetMeters = 0;
     bool hasMedian = false;
@@ -56,6 +64,7 @@ struct SurfaceChunk
     std::vector<TerrainVertex> vertices;
     std::vector<std::size_t> regions;
     std::vector<RoadRibbon> roads;
+    std::vector<RoadRibbon> paintRoads; // Border-padded unpaved segments for seamless cross-chunk terrain painting.
     std::vector<SurfaceIntersection> intersections;
     struct RoadContactSegment
     {

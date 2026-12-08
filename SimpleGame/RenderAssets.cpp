@@ -1879,6 +1879,8 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
     const double dLatMeters = (std::max)(1.0, (kPi / double(kH)) * def.radiusMeters);
     const bool isSeira = def.id == "seira";
     const bool isOrren = def.id == "orren";
+    const bool isNereus = def.id == "nereus";
+    const bool isArka = def.id == "arka";
     for (int y = 0; y < kH; ++y)
     {
         const double cl = cosLat[size_t(y)];
@@ -1903,10 +1905,11 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
                 std::sin(normal.x * 163. + normal.y * 211. + normal.z * 137.) *
                 std::cos(normal.y * 191. - normal.z * 173. + normal.x * 97.);
             float r = 0.f, g = 0.f, b = 0.f;
+            const double heightScale = std::clamp(std::pow(def.radiusMeters / 1200000., .78), .10, 1.5);
             if (h < sea)
             {
-                const float depth = float(std::clamp((sea - h) / 760., 0., 1.));
-                const float shelf = float(std::clamp((sea - h) / 95., 0., 1.));
+                const float depth = float(std::clamp((sea - h) / (760. * heightScale), 0., 1.));
+                const float shelf = float(std::clamp((sea - h) / (95. * (std::max)(.25, heightScale)), 0., 1.));
                 if (isSeira)
                 {
                     r = 0.08f + (1.f - depth) * 0.14f;
@@ -1918,6 +1921,18 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
                     r = 0.05f + (1.f - depth) * 0.11f;
                     g = 0.13f + (1.f - depth) * 0.24f;
                     b = 0.24f + (1.f - depth) * 0.30f;
+                }
+                else if (isNereus)
+                {
+                    r = 0.02f + (1.f - shelf) * 0.10f + (1.f - depth) * 0.04f;
+                    g = 0.14f + (1.f - shelf) * 0.34f + (1.f - depth) * 0.18f;
+                    b = 0.26f + (1.f - shelf) * 0.32f + (1.f - depth) * 0.24f;
+                }
+                else if (isArka)
+                {
+                    r = 0.07f + (1.f - depth) * 0.12f;
+                    g = 0.08f + (1.f - depth) * 0.14f;
+                    b = 0.16f + (1.f - depth) * 0.20f;
                 }
                 else
                 {
@@ -1934,50 +1949,81 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
             else
             {
                 const auto env = planet.terrain.Environment({normal, h}, h, slope);
-                switch (env.biome)
-                {
-                case world::Biome::Coast:
-                    r = .54f; g = .60f; b = .47f;
-                    break;
-                case world::Biome::Grassland:
-                    r = .28f; g = .53f; b = .37f;
-                    break;
-                case world::Biome::Forest:
-                    r = .16f; g = .41f; b = .29f;
-                    break;
-                case world::Biome::Desert:
-                    r = .71f; g = .57f; b = .37f;
-                    break;
-                case world::Biome::Rocky:
-                    r = .45f; g = .47f; b = .46f;
-                    break;
-                case world::Biome::Alpine:
-                    r = .56f; g = .60f; b = .61f;
-                    break;
-                case world::Biome::Ice:
-                    r = .78f; g = .87f; b = .91f;
-                    break;
-                default:
-                    r = .34f; g = .50f; b = .40f;
-                    break;
-                }
                 if (isSeira)
                 {
-                    r = std::clamp(r * 1.18f + 0.08f, 0.f, 1.f);
-                    g = std::clamp(g * 0.90f, 0.f, 1.f);
-                    b = std::clamp(b * 0.74f, 0.f, 1.f);
+                    switch (env.biome)
+                    {
+                    case world::Biome::Coast:     r = .74f; g = .58f; b = .40f; break;
+                    case world::Biome::Grassland: r = .56f; g = .49f; b = .31f; break;
+                    case world::Biome::Forest:    r = .42f; g = .46f; b = .27f; break;
+                    case world::Biome::Desert:    r = .76f; g = .49f; b = .29f; break;
+                    case world::Biome::Rocky:     r = .60f; g = .39f; b = .27f; break;
+                    case world::Biome::Alpine:    r = .68f; g = .51f; b = .41f; break;
+                    case world::Biome::Ice:       r = .82f; g = .79f; b = .74f; break;
+                    default:                      r = .68f; g = .46f; b = .30f; break;
+                    }
                 }
                 else if (isOrren)
                 {
-                    r = std::clamp(r * 0.86f + 0.04f, 0.f, 1.f);
-                    g = std::clamp(g * 0.96f + 0.04f, 0.f, 1.f);
-                    b = std::clamp(b * 1.16f + 0.06f, 0.f, 1.f);
+                    switch (env.biome)
+                    {
+                    case world::Biome::Coast:     r = .52f; g = .57f; b = .62f; break;
+                    case world::Biome::Grassland: r = .36f; g = .46f; b = .49f; break;
+                    case world::Biome::Forest:    r = .19f; g = .34f; b = .36f; break;
+                    case world::Biome::Desert:    r = .60f; g = .54f; b = .46f; break;
+                    case world::Biome::Rocky:     r = .38f; g = .43f; b = .51f; break;
+                    case world::Biome::Alpine:    r = .60f; g = .69f; b = .78f; break;
+                    case world::Biome::Ice:       r = .82f; g = .92f; b = .98f; break;
+                    default:                      r = .44f; g = .50f; b = .56f; break;
+                    }
+                }
+                else if (isNereus)
+                {
+                    switch (env.biome)
+                    {
+                    case world::Biome::Coast:     r = .70f; g = .68f; b = .48f; break;
+                    case world::Biome::Grassland: r = .24f; g = .55f; b = .38f; break;
+                    case world::Biome::Forest:    r = .12f; g = .43f; b = .31f; break;
+                    case world::Biome::Desert:    r = .64f; g = .59f; b = .42f; break;
+                    case world::Biome::Rocky:     r = .36f; g = .41f; b = .44f; break;
+                    case world::Biome::Alpine:    r = .52f; g = .61f; b = .64f; break;
+                    case world::Biome::Ice:       r = .80f; g = .91f; b = .95f; break;
+                    default:                      r = .22f; g = .52f; b = .38f; break;
+                    }
+                }
+                else if (isArka)
+                {
+                    switch (env.biome)
+                    {
+                    case world::Biome::Coast:     r = .48f; g = .45f; b = .50f; break;
+                    case world::Biome::Grassland: r = .34f; g = .40f; b = .44f; break;
+                    case world::Biome::Forest:    r = .23f; g = .34f; b = .38f; break;
+                    case world::Biome::Desert:    r = .54f; g = .43f; b = .39f; break;
+                    case world::Biome::Rocky:     r = .38f; g = .36f; b = .46f; break;
+                    case world::Biome::Alpine:    r = .57f; g = .60f; b = .71f; break;
+                    case world::Biome::Ice:       r = .78f; g = .84f; b = .93f; break;
+                    default:                      r = .38f; g = .38f; b = .46f; break;
+                    }
+                }
+                else
+                {
+                    switch (env.biome)
+                    {
+                    case world::Biome::Coast:     r = .54f; g = .60f; b = .47f; break;
+                    case world::Biome::Grassland: r = .28f; g = .53f; b = .37f; break;
+                    case world::Biome::Forest:    r = .16f; g = .41f; b = .29f; break;
+                    case world::Biome::Desert:    r = .71f; g = .57f; b = .37f; break;
+                    case world::Biome::Rocky:     r = .45f; g = .47f; b = .46f; break;
+                    case world::Biome::Alpine:    r = .56f; g = .60f; b = .61f; break;
+                    case world::Biome::Ice:       r = .78f; g = .87f; b = .91f; break;
+                    default:                      r = .34f; g = .50f; b = .40f; break;
+                    }
                 }
                 // Warm moisture/temperature blending + crisp mountain hillshade relief.
                 const float moist = float(std::clamp(env.moisture, 0., 1.));
                 r *= (1.06f - moist * 0.12f);
                 g *= (0.94f + moist * 0.12f);
-                const float coastBand = float(std::clamp(1. - (h - sea) / 48., 0., 1.));
+                const float coastBand = float(std::clamp(1. - (h - sea) / (48. * (std::max)(.28, heightScale)), 0., 1.));
                 r = r * (1.f - coastBand * 0.32f) + 0.62f * (coastBand * 0.32f);
                 g = g * (1.f - coastBand * 0.32f) + 0.64f * (coastBand * 0.32f);
                 b = b * (1.f - coastBand * 0.32f) + 0.49f * (coastBand * 0.32f);

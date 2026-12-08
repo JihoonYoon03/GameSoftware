@@ -264,6 +264,9 @@ struct Part
     bool clothing = false;
     Surface surface = Surface::Default;
     std::array<Point, 8> normals = {};
+    bool perVertexColor = false;
+    std::array<std::array<float, 4>, 8> vertexColors = {};
+    std::array<std::array<float, 2>, 8> vertexUvs = {};
 };
 struct Model
 {

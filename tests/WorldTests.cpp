@@ -49,10 +49,10 @@ void DefinitionsAndIdentity()
 {
     const auto &planet = WorldCatalog::Erma();
     planet.Validate();
-    Check(planet.id == "erma" && planet.radiusMeters == 1200000 && planet.generatorVersion == 2,
-          "Compact Erma profile contract");
-    Check(WorldCatalog::ExplorationDistanceScale == .25 && WorldCatalog::MetersPerLegacyUnit == 2,
-          "Travel is compressed without shrinking people, props or weapon ranges");
+    Check(planet.id == "erma" && planet.radiusMeters == 150000 && planet.generatorVersion == 2,
+          "Compact Erma 1/8 scale profile contract");
+    Check(WorldCatalog::ExplorationDistanceScale == .03125 && WorldCatalog::MetersPerLegacyUnit == 2,
+          "Travel is compressed to 1/8 without shrinking people, props or weapon ranges");
     static_assert(WorldCatalog::MetersPerLegacyUnit == models::WorldScale::metersPerUnit);
     std::set<std::string> ids, names;
     unsigned districts = 0, towns = 0, metropolises = 0, capitals = 0;
@@ -73,9 +73,11 @@ void DefinitionsAndIdentity()
               !WorldCatalog::AllowsInstancing(SpaceKind::Interior) &&
               WorldCatalog::AllowsInstancing(SpaceKind::AnomalousDomain),
           "Only anomalous domains permit instancing");
-    Check(std::fabs(WorldCatalog::Region("asterion").TargetAreaKm2() - 151.3125) < 1.e-10,
-          "Seoul quarter-area target");
-    Check(WorldCatalog::CityAreaKm2(100) == 25 && WorldCatalog::CityLengthRatio == .5,
+    Check(std::fabs(WorldCatalog::Region("asterion").TargetAreaKm2() - 605.25 * WorldCatalog::CityAreaRatio) < 1.e-10,
+          "Seoul 1/8 scaled area target");
+    Check(std::fabs(WorldCatalog::CityAreaKm2(100) - 100. * WorldCatalog::CityAreaRatio) < 1.e-10 &&
+              std::fabs(WorldCatalog::CityLengthRatio * WorldCatalog::CityLengthRatio - WorldCatalog::CityAreaRatio) <
+                  1.e-10,
           "Area and length scale differ");
     Check(WorldCatalog::Region("mq00_mine").storyFixed && WorldCatalog::Region("frontier").storyFixed,
           "Existing story regions must stay fixed");

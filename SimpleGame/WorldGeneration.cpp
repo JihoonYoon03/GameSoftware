@@ -114,15 +114,15 @@ double Area(const PlanetDefinition &p, const RegionDefinition &d)
     switch (d.kind)
     {
     case RegionKind::Outpost:
-        return (0.3 + rng.Unit() * .7) * 1.e6;
+        return (0.04 + rng.Unit() * .09) * 1.e6;
     case RegionKind::Mine:
-        return (1 + rng.Unit() * 2) * 1.e6;
+        return (0.125 + rng.Unit() * .25) * 1.e6;
     case RegionKind::Outlaw:
-        return (2 + rng.Unit() * 4) * 1.e6;
+        return (0.25 + rng.Unit() * .50) * 1.e6;
     case RegionKind::AncientRuins:
-        return (1 + rng.Unit() * 3) * 1.e6;
+        return (0.125 + rng.Unit() * .375) * 1.e6;
     default:
-        return (3 + rng.Unit() * 3) * 1.e6;
+        return (0.375 + rng.Unit() * .375) * 1.e6;
     }
 }
 void Footprint(GeneratedRegion &region, const PlanetDefinition &planet)
@@ -133,15 +133,78 @@ void Footprint(GeneratedRegion &region, const PlanetDefinition &planet)
         shapePlanet.seed = 0;
     }
     Random rng{WorldIdentity::StreamSeed(shapePlanet, region.definition.id, "footprint_shape")};
-    unsigned count = 9 + unsigned(rng.Next() % 5);
-    double aspect = 1.05 + rng.Unit() * 1.45, rotation = rng.Unit() * 2 * G::Pi;
-    region.footprint.clear();
-    for (unsigned i = 0; i < count; ++i)
+    // Scale-driven organic silhouette (28..36 smooth vertices instead of a rigid 10-gon).
+    // Low-harmonic radial lobes + convex hull normalization guarantee organic natural contours
+    // while strictly preserving CCW convexity and exact spherical area invariants.
+    const bool isCity = region.definition.kind == RegionKind::Settlement;
+    const unsigned sampleCount = isCity ? 36u : 28u;
+    const double aspect = 1.04 + rng.Unit() * (isCity ? 0.58 : 0.95);
+    const double rotation = rng.Unit() * 2. * G::Pi;
+    const double amp2 = 0.05 + rng.Unit() * 0.07;
+    const double phase2 = rng.Unit() * 2. * G::Pi;
+    const double amp3 = 0.04 + rng.Unit() * 0.06;
+    const double phase3 = rng.Unit() * 2. * G::Pi;
+    const double amp4 = 0.02 + rng.Unit() * 0.035;
+    const double phase4 = rng.Unit() * 2. * G::Pi;
+    std::vector<Vector3d> pts;
+    pts.reserve(sampleCount);
+    for (unsigned i = 0; i < sampleCount; ++i)
     {
-        double angle = (i + .25 * (rng.Unit() - .5)) * 2 * G::Pi / count;
-        double x = std::cos(angle) * std::sqrt(aspect), y = std::sin(angle) / std::sqrt(aspect);
-        region.footprint.push_back({std::cos(rotation) * x - std::sin(rotation) * y,
-                                    std::sin(rotation) * x + std::cos(rotation) * y, 0});
+        const double angle = (double(i) + 0.12 * (rng.Unit() - 0.5)) * 2. * G::Pi / double(sampleCount);
+        const double radial = 1.0 + amp2 * std::cos(2. * angle + phase2) +
+                              amp3 * std::cos(3. * angle + phase3) +
+                              amp4 * std::cos(4. * angle + phase4);
+        const double x = std::cos(angle) * radial * std::sqrt(aspect);
+        const double y = std::sin(angle) * radial / std::sqrt(aspect);
+        pts.push_back({std::cos(rotation) * x - std::sin(rotation) * y,
+                       std::sin(rotation) * x + std::cos(rotation) * y, 0.});
+    }
+    // Enforce strict CCW convexity (monotone chain hull) so smooth organic lobes never self-intersect.
+    std::sort(pts.begin(), pts.end(), [](const Vector3d &a, const Vector3d &b) {
+        return a.x != b.x ? a.x < b.x : a.y < b.y;
+    });
+    auto cross2 = [](const Vector3d &o, const Vector3d &a, const Vector3d &b) {
+        return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    };
+    std::vector<Vector3d> hull;
+    hull.reserve(pts.size() * 2);
+    for (const auto &pt : pts)
+    {
+        while (hull.size() >= 2 && cross2(hull[hull.size() - 2], hull.back(), pt) <= 1e-9)
+        {
+            hull.pop_back();
+        }
+        hull.push_back(pt);
+    }
+    const std::size_t lowerSize = hull.size();
+    for (std::size_t i = pts.size() - 1; i-- > 0;)
+    {
+        const auto &pt = pts[i];
+        while (hull.size() > lowerSize && cross2(hull[hull.size() - 2], hull.back(), pt) <= 1e-9)
+        {
+            hull.pop_back();
+        }
+        hull.push_back(pt);
+    }
+    if (!hull.empty())
+    {
+        hull.pop_back();
+    }
+    // Recenter hull around origin so frame.origin lies strictly inside the organic boundary.
+    Vector3d centroid{};
+    for (const auto &v : hull)
+    {
+        centroid = Add(centroid, v);
+    }
+    if (!hull.empty())
+    {
+        centroid = Mul(centroid, 1. / double(hull.size()));
+    }
+    region.footprint.clear();
+    region.footprint.reserve(hull.size());
+    for (auto v : hull)
+    {
+        region.footprint.push_back({v.x - centroid.x, v.y - centroid.y, 0.});
     }
     // Scale using actual spherical area, not a UV rectangle or a planar bounding box.
     // Start at metre scale large enough to avoid cancellation in tiny solid angles.
@@ -164,7 +227,7 @@ void Footprint(GeneratedRegion &region, const PlanetDefinition &planet)
     {
         region.boundingRadiusMeters = (std::max)(region.boundingRadiusMeters, std::hypot(v.x, v.y));
     }
-    Require(region.boundingRadiusMeters < planet.radiusMeters * .05,
+    Require(region.boundingRadiusMeters < planet.radiusMeters * .12,
             "Region too large for its planetary local patch");
 }
 GeneratedRegion Place(const PlanetDefinition &p, const RegionDefinition &definition, SurfacePoint access,
@@ -318,19 +381,79 @@ void PlanetTerrain::SetTerraces(std::vector<SettlementTerrace> pads)
 double PlanetTerrain::Height(const SurfacePoint &point) const
 {
     G::Validate(point);
-    // Normalize medium/fine terrain wavelengths to physical metres (1.0 on Erma R=1,200 km) so
-    // smaller planets do not produce artificially steeper slopes than larger planets.
-    const double radiusScale = std::clamp(planet.radiusMeters / 1200000., .25, 4.);
-    double continent = Fractal(point.normal, 2.3, 4, 1);
-    double ridge = 1 - std::fabs(Fractal(point.normal, 42 * radiusScale, 3, 87) * 2 - 1);
-    double height = (continent - .49) * 7200 + std::pow(ridge, 5) * 650 * Smooth((continent - .48) * 12) +
-                    (Fractal(point.normal, 240 * radiusScale, 3, 231) - .5) * 140;
+    // Normalize medium/fine terrain wavelengths and macro elevation to physical metres at 1/8 scale
+    // so compact planets keep realistic mountain ridges, bays, valleys, and buildable continental slopes.
+    const double radiusScale = std::clamp(planet.radiusMeters / 1200000., .04, 4.);
+    const double heightScale = std::clamp(std::pow(planet.radiusMeters / 1200000., .78), .10, 1.5);
+    const bool isSeira = planet.id == "seira";
+    const bool isOrren = planet.id == "orren";
+    const bool isNereus = planet.id == "nereus";
+    const bool isArka = planet.id == "arka";
+    // Domain-warped tectonic coordinates create natural bays, peninsulas, and river basins.
+    const double warpAmp = isNereus ? .19 : isSeira ? .12 : isArka ? .17 : .15;
+    const Vector3d warp{
+        (Noise(point.normal, 3.6, 41) - .5) * warpAmp,
+        (Noise(point.normal, 3.6, 43) - .5) * warpAmp,
+        (Noise(point.normal, 3.6, 47) - .5) * warpAmp,
+    };
+    const Vector3d warped = G::Unit({point.normal.x + warp.x, point.normal.y + warp.y, point.normal.z + warp.z});
+    double continent = Fractal(warped, isNereus ? 2.7 : isArka ? 2.5 : 2.3, 4, 1);
+    if (isSeira)
+    {
+        // Arid mesa/canyon world: broad ochre highlands & shallow dry basins, rare inland seas.
+        continent += .034;
+    }
+    else if (isOrren)
+    {
+        // High-gravity cryo-alpine & rain-shadow basin super-world.
+        continent += .012;
+    }
+    else if (isNereus)
+    {
+        // Oceanic archipelago: deep pelagic seas punctuated by volcanic island arcs & atolls.
+        const double arc = std::pow(Fractal(warped, 6.2, 3, 509), 2.1);
+        continent = continent - .042 + arc * .115;
+    }
+    else if (isArka)
+    {
+        // Fractured basalt highland & tectonic caldera world.
+        continent += .016;
+    }
+    const double ridgeA = 1. - std::fabs(Fractal(warped, 42. * radiusScale, 3, 87) * 2. - 1.);
+    const double ridgeB = 1. - std::fabs(Fractal(point.normal, 115. * radiusScale, 2, 131) * 2. - 1.);
+    const double ridgeMask = Smooth((continent - .49) * 11.);
+    const double mtnGain = isOrren ? 1.28 : isArka ? 1.18 : isSeira ? .78 : isNereus ? .92 : 1.0;
+    const double mountains =
+        (std::pow(ridgeA, 4) * 760. + std::pow(ridgeA * ridgeB, 3) * 320.) * heightScale * ridgeMask * mtnGain;
+    const double hills = (Fractal(point.normal, 240. * radiusScale, 3, 231) - .5) * 140. * (std::max)(.24, heightScale) *
+                         (isSeira ? .82 : isOrren ? 1.15 : 1.0);
+    const double microRelief = (Fractal(point.normal, 960. * radiusScale, 2, 277) - .5) * 11. * (std::max)(.35, heightScale);
+    double height = (continent - .49) * 7200. * heightScale + mountains + hills + microRelief;
+    if (isSeira && height > SeaLevelMeters + 55.)
+    {
+        // Sculpted flat-topped sandstone mesas & gentle arid valleys while keeping settlement plateaus <= 0.055 slope.
+        const double step = 28.;
+        const double q = std::floor(height / step) * step;
+        const double frac = Smooth((height - q) / step);
+        const double canyon = std::pow(1. - std::fabs(Fractal(warped, 16. * radiusScale, 2, 419) * 2. - 1.), 5.0);
+        const double mesaMask = Smooth((height - (SeaLevelMeters + 55.)) / 80.);
+        height = height * (1. - .16 * mesaMask) + (q + frac * step) * (.16 * mesaMask) -
+                 canyon * 12. * heightScale * mesaMask;
+    }
+    else if (isArka && height > SeaLevelMeters + 40.)
+    {
+        // Stepped obsidian-basalt highland shelves & ancient caldera rims.
+        const double plateau = Smooth((continent - .52) * 14.) * 48. * heightScale;
+        const double rift = std::pow(1. - std::fabs(Fractal(warped, 14. * radiusScale, 2, 563) * 2. - 1.), 6.0);
+        height += plateau - rift * 64. * heightScale;
+    }
     if (homeland)
     {
-        double radius = (std::min)(180000., planet.radiusMeters * .12);
+        double radius = (std::min)(22500., planet.radiusMeters * .15);
         double coast = radius * (.9 + Noise(point.normal, 38 * radiusScale, 291) * .2);
         double weight = 1 - Smooth((Distance(planet, point, *homeland) / coast - .70) / .50);
-        double floor = SeaLevelMeters + 180 + Fractal(point.normal, 65 * radiusScale, 3, 355) * 220;
+        double floor = SeaLevelMeters +
+                       (180 + Fractal(point.normal, 65 * radiusScale, 3, 355) * 220) * (std::max)(.22, heightScale);
         height += (std::max)(0., floor - height) * weight;
     }
     // CQ-04B: Gentle settlement terracing keeps urban blocks within buildable slope (< 1.2m / block)
@@ -366,7 +489,7 @@ TerrainSample PlanetTerrain::Sample(const SurfacePoint &point) const
     TerrainSample result;
     result.elevationMeters = Height(point);
     auto frame = G::Frame(point);
-    constexpr double step = 250;
+    const double step = std::clamp(planet.radiusMeters * .00025, 32., 250.);
     double dx = Height(G::Advance(frame, step, 0, planet.radiusMeters).origin) -
                 Height(G::Advance(frame, -step, 0, planet.radiusMeters).origin);
     double dy = Height(G::Advance(frame, 0, step, planet.radiusMeters).origin) -
@@ -379,24 +502,106 @@ TerrainSample PlanetTerrain::Environment(const SurfacePoint &point, double eleva
     G::Validate(point);
     Require(std::isfinite(elevation) && std::isfinite(slope) && slope >= 0,
             "Invalid terrain contact environment");
+    const double heightScale = std::clamp(std::pow(planet.radiusMeters / 1200000., .78), .10, 1.5);
+    const bool isSeira = planet.id == "seira";
+    const bool isOrren = planet.id == "orren";
+    const bool isNereus = planet.id == "nereus";
+    const bool isArka = planet.id == "arka";
     TerrainSample result;
     result.elevationMeters = elevation;
     result.slope = slope;
-    result.moisture = Fractal(point.normal, 7, 4, 611);
-    result.temperature =
-        std::clamp(.9 - std::fabs(point.normal.z) * .8 + (Noise(point.normal, 5, 701) - .5) * .25 -
-                       (std::max)(0., result.elevationMeters) / 7000,
-                   0., 1.);
-    result.minerals = std::clamp(Fractal(point.normal, 37, 3, 823) * .8 + result.slope * 2, 0., 1.);
+    const double rawMoisture = Fractal(point.normal, 7, 4, 611);
+    const double rawTemp =
+        .9 - std::fabs(point.normal.z) * .8 + (Noise(point.normal, 5, 701) - .5) * .25 -
+        (std::max)(0., result.elevationMeters) / (7000. * heightScale);
+    const double rawMinerals = Fractal(point.normal, 37, 3, 823) * .8 + result.slope * 2;
+    if (isSeira)
+    {
+        // Arid red-mesa & ochre canyon satellite: dry basins, warm sun, mineral-rich regolith.
+        result.moisture = std::clamp(rawMoisture * .54 - .04, 0., 1.);
+        result.temperature = std::clamp(rawTemp + .18, 0., 1.);
+        result.minerals = std::clamp(rawMinerals + .15, 0., 1.);
+    }
+    else if (isOrren)
+    {
+        // High-gravity cryo-alpine & equatorial dry-rift world: freezing poles/highlands, dry interior.
+        result.moisture = std::clamp(rawMoisture * .70, 0., 1.);
+        result.temperature = std::clamp(rawTemp - .18, 0., 1.);
+        result.minerals = std::clamp(rawMinerals + .06, 0., 1.);
+    }
+    else if (isNereus)
+    {
+        // Warm pelagic ocean archipelago: high humidity, mild maritime temperatures.
+        result.moisture = std::clamp(rawMoisture * .62 + .36, 0., 1.);
+        result.temperature = std::clamp(rawTemp + .14, 0., 1.);
+        result.minerals = std::clamp(rawMinerals, 0., 1.);
+    }
+    else if (isArka)
+    {
+        // Cool crystalline basalt-highland world: thin cool air, high mineral veins.
+        result.moisture = std::clamp(rawMoisture * .74, 0., 1.);
+        result.temperature = std::clamp(rawTemp - .07, 0., 1.);
+        result.minerals = std::clamp(rawMinerals + .22, 0., 1.);
+    }
+    else
+    {
+        result.moisture = rawMoisture;
+        result.temperature = std::clamp(rawTemp, 0., 1.);
+        result.minerals = std::clamp(rawMinerals, 0., 1.);
+    }
     result.land = result.elevationMeters >= SeaLevelMeters;
-    result.biome = !result.land                                   ? Biome::Ocean
-                   : result.elevationMeters < SeaLevelMeters + 80 ? Biome::Coast
-                   : result.temperature < .16                     ? Biome::Ice
-                   : result.elevationMeters > 1700                ? Biome::Alpine
-                   : result.slope > .055                          ? Biome::Rocky
-                   : result.moisture < .40                        ? Biome::Desert
-                   : result.moisture > .59                        ? Biome::Forest
-                                                                  : Biome::Grassland;
+    if (!result.land)
+    {
+        result.biome = Biome::Ocean;
+    }
+    else if (isSeira)
+    {
+        result.biome = result.elevationMeters < SeaLevelMeters + 50. * (std::max)(.30, heightScale) ? Biome::Coast
+                       : result.temperature < .06                                                   ? Biome::Ice
+                       : result.elevationMeters > 2100. * heightScale                               ? Biome::Alpine
+                       : result.slope > .034                                                        ? Biome::Rocky
+                       : result.moisture > .43                                                      ? Biome::Grassland
+                                                                                                    : Biome::Desert;
+    }
+    else if (isOrren)
+    {
+        result.biome = result.elevationMeters < SeaLevelMeters + 65. * (std::max)(.30, heightScale) ? Biome::Coast
+                       : result.temperature < .31                                                   ? Biome::Ice
+                       : result.elevationMeters > 1150. * heightScale                               ? Biome::Alpine
+                       : result.slope > .044                                                        ? Biome::Rocky
+                       : result.moisture < .42                                                      ? Biome::Desert
+                       : result.moisture > .66                                                      ? Biome::Forest
+                                                                                                    : Biome::Grassland;
+    }
+    else if (isNereus)
+    {
+        result.biome = result.elevationMeters < SeaLevelMeters + 110. * (std::max)(.30, heightScale) ? Biome::Coast
+                       : result.temperature < .10                                                    ? Biome::Ice
+                       : result.elevationMeters > 1600. * heightScale                                ? Biome::Alpine
+                       : result.slope > .058                                                         ? Biome::Rocky
+                       : result.moisture > .52                                                       ? Biome::Forest
+                                                                                                     : Biome::Grassland;
+    }
+    else if (isArka)
+    {
+        result.biome = result.elevationMeters < SeaLevelMeters + 60. * (std::max)(.30, heightScale) ? Biome::Coast
+                       : result.temperature < .20                                                   ? Biome::Ice
+                       : result.elevationMeters > 1280. * heightScale                               ? Biome::Alpine
+                       : result.slope > .036                                                        ? Biome::Rocky
+                       : result.moisture < .36                                                      ? Biome::Desert
+                       : result.moisture > .62                                                      ? Biome::Forest
+                                                                                                    : Biome::Grassland;
+    }
+    else
+    {
+        result.biome = result.elevationMeters < SeaLevelMeters + 80. * (std::max)(.30, heightScale) ? Biome::Coast
+                       : result.temperature < .16                                                   ? Biome::Ice
+                       : result.elevationMeters > 1700. * heightScale                               ? Biome::Alpine
+                       : result.slope > .055                                                        ? Biome::Rocky
+                       : result.moisture < .40                                                      ? Biome::Desert
+                       : result.moisture > .59                                                      ? Biome::Forest
+                                                                                                    : Biome::Grassland;
+    }
     return result;
 }
 void GenerationSettings::Validate() const
@@ -1108,12 +1313,12 @@ PlanetGenerator PlanetGenerator::Erma(const std::vector<StoryAnchor> &anchors, G
         {"halo_07", adapter.Locate("halo_07", {}).position},
         {"mq00_mine", mine->location.position, SpaceKind::Subsurface, -1, 30},
         {"frontier", adapter
-                         .Locate("frontier", {6000 * WorldCatalog::ExplorationDistanceScale,
-                                              4000 * WorldCatalog::ExplorationDistanceScale, 0})
+                         .Locate("frontier", {22000 * WorldCatalog::ExplorationDistanceScale,
+                                              15000 * WorldCatalog::ExplorationDistanceScale, 0})
                          .position},
         {"n0_outskirts", adapter
-                             .Locate("n0_outskirts", {14500 * WorldCatalog::ExplorationDistanceScale,
-                                                      -7000 * WorldCatalog::ExplorationDistanceScale, 0})
+                             .Locate("n0_outskirts", {42000 * WorldCatalog::ExplorationDistanceScale,
+                                                      -20000 * WorldCatalog::ExplorationDistanceScale, 0})
                              .position}};
     return PlanetGenerator(planet, WorldCatalog::ErmaRegions(), std::move(fixed), anchors, settings);
 }
@@ -1130,7 +1335,11 @@ const std::vector<PlanetDefinition> &PlanetProfiles::All()
         {"seira", "세이라", "survey_system", 0x5e17a31ull, 2,
          1737400 * WorldCatalog::ExplorationDistanceScale, false},
         {"orren", "오르엔", "survey_system", 0x077e493ull, 2,
-         7000000 * WorldCatalog::ExplorationDistanceScale, false}};
+         7000000 * WorldCatalog::ExplorationDistanceScale, false},
+        {"nereus", "네레우스", "outer_gate", 0x4e3e059ull, 2,
+         5600000 * WorldCatalog::ExplorationDistanceScale, false},
+        {"arka", "아르카", "arka_core", 0xa7ca001ull, 2,
+         6400000 * WorldCatalog::ExplorationDistanceScale, false}};
     return profiles;
 }
 const PlanetDefinition *PlanetProfiles::Find(std::string_view id)
@@ -1150,6 +1359,52 @@ PlanetGenerator PlanetProfiles::Generator(const PlanetDefinition &p, const std::
     if (p.storyPlanet)
     {
         return PlanetGenerator::Erma(anchors);
+    }
+    if (p.id == "nereus")
+    {
+        std::vector<RegionDefinition> definitions = {
+            {"landing_zone", "브리나 해상 착륙 부두", p.id, RegionKind::Outpost, SettlementTier::None, true},
+            {"brina", "브리나 해상 철탑 도시", p.id, RegionKind::Settlement, SettlementTier::District, true, 4,
+             "district-profile-v1"},
+            {"n4_submerged", "수몰 관문 N-4 암초", p.id, RegionKind::AncientRuins, SettlementTier::None, true},
+            {"trade_city", "네레우스 조수 항구", p.id, RegionKind::Settlement, SettlementTier::Town, false, 64,
+             "town-profile-v1"},
+            {"high_city", "네레우스 군도 광역시", p.id, RegionKind::Settlement, SettlementTier::Metropolis, false,
+             605.25, "metropolis-profile-v1"},
+            {"system_hub", "네레우스 해양 중추", p.id, RegionKind::Settlement, SettlementTier::SystemCapital, false,
+             1200, "capital-profile-v1"}};
+        GenerationSettings settings;
+        settings.clusters = 6;
+        settings.extraRegions = 31;
+        return PlanetGenerator(
+            p, std::move(definitions),
+            {{"landing_zone", SurfaceGeometry::FromDegrees(0.0, 0.0, 0.0)},
+             {"brina", SurfaceGeometry::FromDegrees(0.0, 0.32, 0.0)},
+             {"n4_submerged", SurfaceGeometry::FromDegrees(0.36, 0.56, 0.0)}},
+            {}, settings);
+    }
+    if (p.id == "arka")
+    {
+        std::vector<RegionDefinition> definitions = {
+            {"landing_zone", "솔리스 궤도 항만 착륙장", p.id, RegionKind::Outpost, SettlementTier::None, true},
+            {"solis", "솔리스 항만 제어구", p.id, RegionKind::Settlement, SettlementTier::District, true, 4,
+             "district-profile-v1"},
+            {"unnamed_n00", "무명지 · 원점 관문 N-00", p.id, RegionKind::AncientRuins, SettlementTier::None, true},
+            {"trade_city", "아르카 궤도 물류구", p.id, RegionKind::Settlement, SettlementTier::Town, false, 64,
+             "town-profile-v1"},
+            {"high_city", "솔리스 광역 관측시", p.id, RegionKind::Settlement, SettlementTier::Metropolis, false,
+             605.25, "metropolis-profile-v1"},
+            {"system_hub", "아르카 중앙 관측 수도", p.id, RegionKind::Settlement, SettlementTier::SystemCapital, false,
+             1200, "capital-profile-v1"}};
+        GenerationSettings settings;
+        settings.clusters = 6;
+        settings.extraRegions = 31;
+        return PlanetGenerator(
+            p, std::move(definitions),
+            {{"landing_zone", SurfaceGeometry::FromDegrees(0.0, 0.0, 0.0)},
+             {"solis", SurfaceGeometry::FromDegrees(0.0, 0.28, 0.0)},
+             {"unnamed_n00", SurfaceGeometry::FromDegrees(0.34, 0.48, 0.0)}},
+            {}, settings);
     }
     std::vector<RegionDefinition> definitions = {
         {"landing_zone", p.name + " 착륙 거점", p.id, RegionKind::Outpost, SettlementTier::None, true},
@@ -1189,10 +1444,11 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
         {
             Require(!Overlaps(planet, r, other, 0), "Fixed region footprints overlap");
         }
-        double radius = r.center.space == SpaceKind::Surface ? r.boundingRadiusMeters + 300 : 100;
-        // Broad transitions keep protected legacy elevations reachable by ground transport.
+        double radius = r.center.space == SpaceKind::Surface ? r.boundingRadiusMeters + 120 : 80;
+        const double padFeather = (std::min)(4000., planet.radiusMeters * .035);
+        // Smooth transitions keep protected legacy elevations reachable without flattening the whole planet.
         pads.push_back(
-            {"region_" + definition.id, placement.access, radius, 32000, placement.access.altitudeMeters});
+            {"region_" + definition.id, placement.access, radius, padFeather, placement.access.altitudeMeters});
         if (definition.id == "halo_07" || definition.id == "landing_zone")
         {
             homeland = placement.access;
@@ -1312,7 +1568,7 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
         double best = std::numeric_limits<double>::infinity();
         double fallbackScore = std::numeric_limits<double>::infinity();
         unsigned valid = 0;
-        double spread = (std::min)(settings.clusterRadiusMeters, planet.radiusMeters * .03);
+        double spread = (std::min)(settings.clusterRadiusMeters, planet.radiusMeters * .085);
         for (unsigned trial = 0; trial < settings.placementAttempts; ++trial)
         {
             if (trial % 16 == 0)
@@ -1363,7 +1619,7 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
                     if (other.definition.kind == RegionKind::Settlement)
                     {
                         score +=
-                            (std::max)(0., 1 - Distance(planet, point, other.center.position) / 12000) * 2;
+                            (std::max)(0., 1 - Distance(planet, point, other.center.position) / 3000) * 2;
                     }
                 }
             }
@@ -1510,7 +1766,7 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
     double dx = delta.x / distance, dy = delta.y / distance;
     constexpr int columns = 25, rows = 13, count = columns * rows;
     constexpr int start = rows / 2, goal = (columns - 1) * rows + rows / 2;
-    double width = (std::max)(4000., distance * .35);
+    double width = (std::max)(1400., distance * .35);
     struct Cap
     {
         Vector3d normal;
@@ -1535,6 +1791,15 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
             continue;
         }
         addCap(region.center.position.normal, radius);
+    }
+    for (const auto &relay : result.relays)
+    {
+        const auto rp = relay.Position();
+        if (Distance(p, a, rp) <= 22. || Distance(p, b, rp) <= 22.)
+        {
+            continue;
+        }
+        addCap(rp.normal, 18.);
     }
     if (result.cityCores)
     {
@@ -1677,7 +1942,7 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
                     continue;
                 }
                 double preferred = rows / 2 + std::sin(G::Pi * nx / (columns - 1)) * bend;
-                double cost = current.cost + step * (1 + grade * 8 + std::fabs(ny - preferred) * .07);
+                double cost = current.cost + step * (1 + grade * 8 + std::fabs(ny - preferred) * .16);
                 if (cost >= costs[next])
                 {
                     continue;
@@ -1773,7 +2038,7 @@ TravelConnection Connect(const GeneratedPlanet &result, unsigned from, unsigned 
     {
         edge.mode = RouteMode::Air;
         const auto &a = result.nodes[from].location.position, &b = result.nodes[to].location.position;
-        unsigned steps = (std::max)(4u, unsigned(std::ceil(Distance(p, a, b) / 100000)));
+        unsigned steps = (std::max)(4u, unsigned(std::ceil(Distance(p, a, b) / 15000)));
         for (unsigned i = 0; i <= steps; ++i)
         {
             auto point = Arc(p, a, b, double(i) / steps);
@@ -1814,9 +2079,9 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
     {
         return;
     }
-    // CQ-04B (Rev 5+): Create directional perimeter portals on every surface settlement (including District and
-    // authored CityCore settlements like Halo) right on the outer ring road so incoming intercity highways
-    // fuse cleanly with perimeter portals instead of stabbing into city centres or mine entrances.
+    // CQ-04B (Rev 5+): Create directional perimeter portals on every surface settlement AND distributed
+    // perimeter trailhead turnouts on non-city surface regions (outposts/mines/outlaws/ruins/wilderness)
+    // so incoming regional roads never spike into a single central point!
     std::vector<std::vector<unsigned>> regionPortals(sites);
     const bool multiPortal = result.layoutRevision >= 5;
     if (multiPortal)
@@ -1824,8 +2089,39 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
         for (unsigned rIdx = 0; rIdx < sites; ++rIdx)
         {
             const auto &region = result.regions[rIdx];
-            if (region.definition.kind != RegionKind::Settlement || region.center.space != SpaceKind::Surface)
+            if (region.center.space != SpaceKind::Surface)
             {
+                continue;
+            }
+            if (region.definition.kind != RegionKind::Settlement)
+            {
+                // Place 2 opposite roadside turnout nodes along a single passing country road outside the site
+                // (never a 3-roundabout triangle!), with one access driveway spur branching into region.access.
+                const double bypassR = std::clamp(region.boundingRadiusMeters * .56, 48., 105.);
+                const std::uint64_t seed = WorldIdentity::StreamSeed(p, region.definition.id, "trailhead_rot");
+                const double baseAngle = double(seed % 180u) * (G::Pi / 180.);
+                for (unsigned k = 0; k < 2u; ++k)
+                {
+                    const double ang = baseAngle + double(k) * G::Pi;
+                    Vector3d local{std::cos(ang) * bypassR, std::sin(ang) * bypassR, 0.};
+                    auto pt = G::FromLocal(region.frame, local, p.radiusMeters);
+                    pt.altitudeMeters = result.terrain.Height(pt);
+                    if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 10.)
+                    {
+                        local = Mul(local, .68);
+                        pt = G::FromLocal(region.frame, local, p.radiusMeters);
+                        pt.altitudeMeters = result.terrain.Height(pt);
+                    }
+                    if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 10. ||
+                        Distance(p, pt, result.nodes[rIdx].location.position) < 38.)
+                    {
+                        continue;
+                    }
+                    const unsigned nodeIdx = unsigned(result.nodes.size());
+                    result.nodes.push_back({"portal_" + region.definition.id + "_" + std::to_string(k),
+                                            region.definition.id, Location(p, region.definition.id, pt), false});
+                    regionPortals[rIdx].push_back(nodeIdx);
+                }
                 continue;
             }
             const auto *core = result.cityCores ? result.cityCores->Find(region.definition.id) : nullptr;
@@ -1897,6 +2193,8 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
         return node;
     };
     std::set<std::pair<unsigned, unsigned>> used;
+    std::set<std::pair<unsigned, unsigned>> usedRegionPairs;
+    std::vector<std::vector<unsigned>> regionNeighbors(sites);
     const bool distributed = result.layoutRevision >= 4;
     std::vector<unsigned> degree(baseNodes, 0);
     auto authored = [&](unsigned node) {
@@ -2000,6 +2298,13 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
             continue;
         }
         connect(nodeA, nodeB);
+        const unsigned rLo = (std::min)(pair.a, pair.b), rHi = (std::max)(pair.a, pair.b);
+        usedRegionPairs.insert({rLo, rHi});
+        if (pair.a < sites && pair.b < sites)
+        {
+            regionNeighbors[pair.a].push_back(pair.b);
+            regionNeighbors[pair.b].push_back(pair.a);
+        }
         group[a] = b;
     }
     for (unsigned node = 0; node < sites; ++node)
@@ -2014,6 +2319,38 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
             if (pair.a != node && pair.b != node)
             {
                 continue;
+            }
+            const unsigned rLo = (std::min)(pair.a, pair.b), rHi = (std::max)(pair.a, pair.b);
+            // Never connect two portals of the same region pair twice (eliminates triangle loops at non-city sites).
+            if (usedRegionPairs.count({rLo, rHi}))
+            {
+                continue;
+            }
+            // Avoid acute V-shaped duplicate roads nearly parallel to an existing route from either endpoint.
+            if (pair.a < sites && pair.b < sites)
+            {
+                auto acuteConflict = [&](unsigned src, unsigned dst) {
+                    const auto &pSrc = result.nodes[src].location.position;
+                    const auto f = G::Frame(pSrc);
+                    const auto vDst = G::ToLocal(f, result.nodes[dst].location.position, p.radiusMeters);
+                    const double lDst = std::hypot(vDst.x, vDst.y);
+                    if (lDst < 1.) return false;
+                    for (unsigned nb : regionNeighbors[src])
+                    {
+                        const auto vNb = G::ToLocal(f, result.nodes[nb].location.position, p.radiusMeters);
+                        const double lNb = std::hypot(vNb.x, vNb.y);
+                        if (lNb < 1.) continue;
+                        if ((vDst.x * vNb.x + vDst.y * vNb.y) / (lDst * lNb) > .84)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                if (acuteConflict(pair.a, pair.b) || acuteConflict(pair.b, pair.a))
+                {
+                    continue;
+                }
             }
             unsigned nodeA = pair.a, nodeB = pair.b;
             if (multiPortal)
@@ -2033,6 +2370,12 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
             if (!used.count({lo, hi}))
             {
                 connect(nodeA, nodeB);
+                usedRegionPairs.insert({rLo, rHi});
+                if (pair.a < sites && pair.b < sites)
+                {
+                    regionNeighbors[pair.a].push_back(pair.b);
+                    regionNeighbors[pair.b].push_back(pair.a);
+                }
                 if (++added == 1)
                 {
                     break;

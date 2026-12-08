@@ -538,8 +538,9 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             auto point = CubeSphere::Point(key, double(x) / cells, double(y) / cells);
             auto contact = FieldContact(plan.terrain, point);
             point.altitudeMeters = contact.heightMeters;
-            auto biome = plan.terrain.Environment(point, contact.heightMeters, contact.slope).biome;
-            result->vertices.push_back({point, contact.normal, biome});
+            auto env = plan.terrain.Environment(point, contact.heightMeters, contact.slope);
+            result->vertices.push_back(
+                {point, contact.normal, env.biome, float(env.temperature), float(env.moisture), float(env.slope)});
         }
     }
     for (unsigned i = 0; i < 4; ++i)
@@ -575,8 +576,8 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                     auto portalPt = G::FromLocal(region.frame, portalLocal, p.radiusMeters);
                     if (Distance(p, center, portalPt) <= result->radiusMeters + 40.)
                     {
-                        // Trim incoming intercity highway flush at the 26.0m cardinal Ring Road roundabout port.
-                        settlementClips.push_back({portalPt.normal, std::cos(26.0 / p.radiusMeters)});
+                        // Let incoming unpaved country road tuck cleanly under the paved gateway intersection deck.
+                        settlementClips.push_back({portalPt.normal, std::cos(5.5 / p.radiusMeters)});
                     }
                 }
             }
@@ -584,48 +585,12 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                      region.definition.kind == RegionKind::AncientRuins ||
                      region.definition.kind == RegionKind::Wilderness)
             {
-                // Unpaved wild/ruin/outlaw camps: terminate paved intercity highways cleanly outside
-                // the camp perimeter instead of slicing through ruins or barricades at acute angles.
-                constexpr double kCampClearMeters = 26.;
+                // Unpaved wild/ruin/outlaw camps: end country trail right at the camp entrance margin.
+                constexpr double kCampClearMeters = 18.;
                 if (Distance(p, center, region.access.position) <= kCampClearMeters + result->radiusMeters + 24.)
                 {
                     settlementClips.push_back(
                         {region.access.position.normal, std::cos(kCampClearMeters / p.radiusMeters)});
-                }
-            }
-        }
-        // Trim incoming highway ribbons cleanly at every non-settlement paved junction/roundabout rim
-        // matching the 12.5m hwy.inter roundabout radius so converging rural roads join seamlessly.
-        for (std::size_t nIdx = 0; nIdx < plan.nodes.size(); ++nIdx)
-        {
-            const auto &node = plan.nodes[nIdx];
-            if (Distance(p, center, node.location.position) > result->radiusMeters + 28.)
-            {
-                continue;
-            }
-            unsigned roadDeg = 0;
-            for (const auto &edge : plan.connections)
-            {
-                if (edge.mode == RouteMode::Road && (edge.from == nIdx || edge.to == nIdx))
-                {
-                    ++roadDeg;
-                }
-            }
-            if (roadDeg >= 2)
-            {
-                bool alreadyClipped = false;
-                for (const auto &clip : settlementClips)
-                {
-                    if (G::Dot(node.location.position.normal, clip.normal) > clip.cosInner)
-                    {
-                        alreadyClipped = true;
-                        break;
-                    }
-                }
-                if (!alreadyClipped)
-                {
-                    settlementClips.push_back(
-                        {node.location.position.normal, std::cos(12.1 / p.radiusMeters)});
                 }
             }
         }
@@ -640,19 +605,20 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         }
         for (const auto *reg : nearbySettlements)
         {
-            if (ContentLayout::InsideSettlementGrid(plan, *reg, pt, 10.))
+            if (ContentLayout::InsideSettlementGrid(plan, *reg, pt, 4.5))
             {
                 return true;
             }
         }
         return false;
     };
-    auto makeHighwayRibbon = [&]() {
+    auto makeHighwayRibbon = [&](RoadSurface surf) {
         RoadRibbon r;
         if (plan.layoutRevision >= 5)
         {
-            r.widthMeters = 9.0;
-            r.sidewalkMeters = .85;
+            r.surface = surf;
+            r.widthMeters = (surf == RoadSurface::Dirt) ? 6.2 : 7.6;
+            r.sidewalkMeters = 0.;
             r.lanes = 2;
             r.kind = StreetKind::Surface;
         }
@@ -671,23 +637,56 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         }
         // In Rev 5+, intra-settlement logical graph edges (site <-> portal, portal <-> portal) are
         // physically represented by the city's own hierarchical street grid and 4-lane Ring Road.
-        if (plan.layoutRevision >= 5 && edge.from < plan.nodes.size() && edge.to < plan.nodes.size() &&
-            plan.nodes[edge.from].regionId == plan.nodes[edge.to].regionId)
+        RoadSurface edgeSurface = RoadSurface::Dirt;
+        if (plan.layoutRevision >= 5 && edge.from < plan.nodes.size() && edge.to < plan.nodes.size())
         {
-            const auto &reg = plan.Region(plan.nodes[edge.from].regionId);
-            if (reg.definition.kind == RegionKind::Settlement && reg.center.space == SpaceKind::Surface)
+            const auto &fromNode = plan.nodes[edge.from];
+            const auto &toNode = plan.nodes[edge.to];
+            auto findRegion = [&](const std::string &id) -> const GeneratedRegion * {
+                for (const auto &reg : plan.regions)
+                {
+                    if (reg.definition.id == id)
+                    {
+                        return &reg;
+                    }
+                }
+                return nullptr;
+            };
+            const auto *fromReg = findRegion(fromNode.regionId);
+            const auto *toReg = findRegion(toNode.regionId);
+            if (fromNode.regionId == toNode.regionId && fromReg &&
+                fromReg->definition.kind == RegionKind::Settlement && fromReg->center.space == SpaceKind::Surface)
             {
                 continue;
             }
+            // Inter-city trunk roads use compacted rural gravel; frontier/outpost/mine/wilderness routes use dirt tracks.
+            if (fromReg && toReg &&
+                fromReg->definition.kind == RegionKind::Settlement &&
+                toReg->definition.kind == RegionKind::Settlement)
+            {
+                edgeSurface = RoadSurface::Gravel;
+            }
         }
-        RoadRibbon ribbon = makeHighwayRibbon();
+        RoadRibbon ribbon = makeHighwayRibbon(edgeSurface);
+        RoadRibbon paintRibbon = makeHighwayRibbon(edgeSurface);
         auto flush = [&] {
             if (ribbon.points.size() > 1)
             {
                 result->roads.push_back(std::move(ribbon));
-                ribbon = makeHighwayRibbon();
+                ribbon = makeHighwayRibbon(edgeSurface);
             }
         };
+        auto flushPaint = [&] {
+            if (paintRibbon.points.size() > 1)
+            {
+                result->paintRoads.push_back(std::move(paintRibbon));
+                paintRibbon = makeHighwayRibbon(edgeSurface);
+            }
+        };
+        const double paintReachMeters = result->radiusMeters + 16.0;
+        const double paintCosLimit = paintReachMeters / p.radiusMeters < G::Pi
+                                         ? std::cos(paintReachMeters / p.radiusMeters)
+                                         : -1.;
         for (std::size_t i = 1; i < edge.points.size(); ++i)
         {
             auto a = edge.points[i - 1], b = edge.points[i];
@@ -697,10 +696,11 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                 continue;
             }
             auto middle = G::Unit(Add(a.normal, b.normal));
-            double cap = (length * .5 + result->radiusMeters + 8) / p.radiusMeters;
+            double cap = (length * .5 + result->radiusMeters + 20) / p.radiusMeters;
             if (cap < G::Pi && G::Dot(center.normal, middle) < std::cos(cap))
             {
                 flush();
+                flushPaint();
                 continue;
             }
             unsigned steps = unsigned(std::ceil(length / 4));
@@ -713,7 +713,22 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                 auto left = Along(p, a, b, double(step) / steps),
                      right = Along(p, a, b, double(step + 1) / steps);
                 auto midpoint = Along(p, a, b, (step + .5) / steps);
-                if (!(CubeSphere::Address(p, midpoint, key.level) == key) || insideBuiltCity(midpoint))
+                const bool blockedCity = insideBuiltCity(midpoint);
+                // Collect border-overlapping unpaved segments for seamless cross-chunk terrain painting.
+                if (paintRibbon.surface != RoadSurface::Paved && !blockedCity &&
+                    G::Dot(center.normal, midpoint.normal) >= paintCosLimit)
+                {
+                    if (paintRibbon.points.empty())
+                    {
+                        paintRibbon.points.push_back(left);
+                    }
+                    paintRibbon.points.push_back(right);
+                }
+                else
+                {
+                    flushPaint();
+                }
+                if (!(CubeSphere::Address(p, midpoint, key.level) == key) || blockedCity)
                 {
                     flush();
                     continue;
@@ -736,6 +751,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
         }
         flush();
+        flushPaint();
         if (roadPoints >= 1024)
         {
             break;
@@ -748,79 +764,8 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
     }
     result->structures = std::move(content.structures);
     result->intersections = std::move(content.intersections);
-    // CQ-04B (Rev 5+): Emit clean circular roundabout pads at non-settlement paved highway junctions
-    // (outposts/mines/relays) matching the 6.8m ribbon trim so converging highways join smoothly at any angle.
-    if (plan.layoutRevision >= 5 && !plan.nodes.empty())
-    {
-        for (std::size_t nIdx = 0; nIdx < plan.nodes.size(); ++nIdx)
-        {
-            const auto &node = plan.nodes[nIdx];
-            if (!(CubeSphere::Address(p, node.location.position, key.level) == key))
-            {
-                continue;
-            }
-            bool insideSettlementOrWildCamp = false;
-            for (const auto &region : plan.regions)
-            {
-                if (region.center.space != SpaceKind::Surface)
-                {
-                    continue;
-                }
-                if (region.definition.kind == RegionKind::Settlement)
-                {
-                    double clipR = (std::max)(160., region.boundingRadiusMeters * .66);
-                    if (plan.cityCores)
-                    {
-                        if (const auto *core = plan.cityCores->Find(region.definition.id);
-                            core && (!core->lots.empty() || !core->roads.empty()))
-                        {
-                            clipR = (std::max)(clipR, core->radiusMeters + 100.);
-                        }
-                    }
-                    if (Distance(p, node.location.position, region.center.position) < clipR - 6.)
-                    {
-                        insideSettlementOrWildCamp = true;
-                        break;
-                    }
-                }
-                else if ((region.definition.kind == RegionKind::Outlaw ||
-                          region.definition.kind == RegionKind::AncientRuins ||
-                          region.definition.kind == RegionKind::Wilderness) &&
-                         Distance(p, node.location.position, region.access.position) < 26.)
-                {
-                    insideSettlementOrWildCamp = true;
-                    break;
-                }
-            }
-            if (insideSettlementOrWildCamp)
-            {
-                continue;
-            }
-            unsigned roadDeg = 0;
-            for (const auto &edge : plan.connections)
-            {
-                if (edge.mode == RouteMode::Road && (edge.from == nIdx || edge.to == nIdx))
-                {
-                    ++roadDeg;
-                }
-            }
-            if (roadDeg >= 2 && !node.relay)
-            {
-                SurfaceIntersection inter;
-                inter.id = WorldIdentity::ContentKey(p, node.regionId, "hwy.inter." + std::to_string(nIdx));
-                inter.regionId = node.regionId;
-                inter.center = node.location.position;
-                inter.center.altitudeMeters = plan.terrain.Height(inter.center);
-                inter.frame = G::Frame(inter.center);
-                inter.control = IntersectionControl::Roundabout;
-                inter.radiusMeters = 12.5;
-                inter.islandRadiusMeters = 4.2;
-                inter.maxLanes = 2;
-                inter.arms = (std::min)(4u, roadDeg);
-                result->intersections.push_back(std::move(inter));
-            }
-        }
-    }
+    // Rural unpaved country roads meet naturally as continuous terrain-painted T-junctions & Y-forks
+    // without synthesizing artificial paved roundabout circles in the countryside.
     for (auto &street : content.streets)
     {
         RoadRibbon ribbon;
@@ -1171,7 +1116,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
             return true;
         };
-        const unsigned baseCount = 18u;
+        const unsigned baseCount = 30u;
         for (unsigned i = 0; i < baseCount; ++i)
         {
             const std::uint64_t h = mix64(chunkSeed + std::uint64_t(i) * 0x9e3779b97f4a7c15ULL);
@@ -1287,10 +1232,45 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             }
             prop.frame = G::Advance(result->frame, fx, fy, p.radiusMeters);
             prop.frame.origin = pt;
+            const auto primaryForm = prop.form;
+            const auto primaryVar = prop.variant;
             result->structures.push_back(std::move(prop));
+            // Natural companion clustering (groves & rock outcrops) so wilderness feels organic, not uniform dots.
+            if ((roll & 3u) == 0u && (primaryForm == ContentForm::Rock || primaryForm == ContentForm::Scenery))
+            {
+                const double cAngle = double((h >> 24) & 0xffu) / 255. * 2. * G::Pi;
+                const double cDist = 2.8 + double((h >> 40) & 0xffu) / 255. * 2.2;
+                const double cfx = fx + std::cos(cAngle) * cDist;
+                const double cfy = fy + std::sin(cAngle) * cDist;
+                auto cpt = G::FromLocal(result->frame, {cfx, cfy, 0.}, p.radiusMeters);
+                const auto cuv = CubeSphere::Coordinates(key, cpt);
+                if (cuv[0] > .04 && cuv[0] < .96 && cuv[1] > .04 && cuv[1] < .96 &&
+                    clearForScatter(cpt, {cfx, cfy, 0.}, 2.6))
+                {
+                    const auto cc = result->TerrainContact(cpt);
+                    if (cc.land && cc.slope <= 0.62)
+                    {
+                        cpt.altitudeMeters = cc.heightMeters;
+                        SurfaceStructure comp;
+                        comp.id = "wild.c." + std::to_string(unsigned(key.face)) + "." + std::to_string(key.x) + "." +
+                                  std::to_string(key.y) + "." + std::to_string(i);
+                        comp.regionId = "wilderness";
+                        comp.use = ContentUse::Expedition;
+                        comp.solid = false;
+                        comp.appearance = h ^ 0x55aa33ccULL;
+                        comp.yaw = cAngle;
+                        comp.form = primaryForm == ContentForm::Rock ? ContentForm::Rock : ContentForm::Reeds;
+                        comp.variant = primaryForm == ContentForm::Rock ? primaryVar : 0u;
+                        comp.sizeMeters = {3.0 * scaleF, 3.0 * scaleF, 1.9 * scaleF};
+                        comp.frame = G::Advance(result->frame, cfx, cfy, p.radiusMeters);
+                        comp.frame.origin = cpt;
+                        result->structures.push_back(std::move(comp));
+                    }
+                }
+            }
         }
-        // Periodic wilderness vignette (~1 in 9 chunks) for visual discovery & flight landmarks.
-        if ((chunkSeed % 9u) == 0u)
+        // Periodic wilderness vignette (~1 in 3 chunks) for rich non-city discovery & flight landmarks.
+        if ((chunkSeed % 3u) == 0u)
         {
             const double vx = (double((chunkSeed >> 8) & 0xffu) / 255. - .5) * span;
             const double vy = (double((chunkSeed >> 16) & 0xffu) / 255. - .5) * span;
@@ -1301,12 +1281,12 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                 return result;
             }
             const auto vc = result->TerrainContact(vpt);
-            if (vc.land && vc.slope < 0.35)
+            if (vc.land && vc.slope < 0.38)
             {
                 vpt.altitudeMeters = vc.heightMeters;
-                if (clearForScatter(vpt, {vx, vy, 0.}, 7.0))
+                if (clearForScatter(vpt, {vx, vy, 0.}, 6.5))
                 {
-                    const unsigned kind = unsigned((chunkSeed >> 24) % 3u);
+                    const unsigned kind = unsigned((chunkSeed >> 24) % 6u);
                     SurfaceStructure lm;
                     lm.id = "wild.lm." + std::to_string(unsigned(key.face)) + "." + std::to_string(key.x) + "." +
                             std::to_string(key.y);
@@ -1325,10 +1305,26 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                         lm.form = ContentForm::Arch;
                         lm.sizeMeters = {9.5, 4.5, 8.5};
                     }
-                    else
+                    else if (kind == 2u)
                     {
                         lm.form = ContentForm::Monolith;
                         lm.sizeMeters = {4.2, 4.2, 9.5};
+                    }
+                    else if (kind == 3u)
+                    {
+                        lm.form = ContentForm::Cargo;
+                        lm.sizeMeters = {4.2, 3.6, 2.8};
+                    }
+                    else if (kind == 4u)
+                    {
+                        lm.form = ContentForm::Scenery;
+                        lm.variant = 32u; // PrismBloom mineral/crystal outcrop
+                        lm.sizeMeters = {4.8, 4.8, 4.2};
+                    }
+                    else
+                    {
+                        lm.form = ContentForm::Rock;
+                        lm.sizeMeters = {7.2, 6.8, 4.8};
                     }
                     lm.frame = G::Advance(result->frame, vx, vy, p.radiusMeters);
                     lm.frame.origin = vpt;

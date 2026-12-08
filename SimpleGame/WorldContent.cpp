@@ -996,6 +996,38 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
             }
             if (best == std::numeric_limits<double>::max())
             {
+                // Compact 1/8-scale footprints may have narrow annular bands around authored cores;
+                // accept any local horizontal or vertical grid street midpoint safely outside the core.
+                for (std::int64_t y = approximate.second - 6; y <= approximate.second + 6; ++y)
+                {
+                    for (std::int64_t x = approximate.first - 6; x <= approximate.first + 6; ++x)
+                    {
+                        if (usedJoins.count({x, y}))
+                        {
+                            continue;
+                        }
+                        auto tryEdge = [&](Vector3d a, Vector3d b) {
+                            auto middle = Mul(Add(a, b), .5);
+                            if (Norm(middle) < city.radiusMeters + 6. || !Inside(r, middle, 4.))
+                            {
+                                return;
+                            }
+                            double distance = Norm(Sub(middle, outside));
+                            if (distance < best)
+                            {
+                                best = distance;
+                                approach.cellX = x;
+                                approach.cellY = y;
+                                approach.join = middle;
+                            }
+                        };
+                        tryEdge(grid.Node(x, y), grid.Node(x + 1, y));
+                        tryEdge(grid.Node(x, y), grid.Node(x, y + 1));
+                    }
+                }
+            }
+            if (best == std::numeric_limits<double>::max())
+            {
                 throw std::runtime_error("City footprint has no safe local-street approach");
             }
             approach.points = {start, outside, approach.join};
@@ -1144,7 +1176,7 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
             structure.variant = lot.variant;
             structure.solid = lot.solid;
             structure.palette = lot.palette;
-            structure.foundationMeters = lot.solid ? .15 : 0;
+            structure.foundationMeters = (lot.solid && structure.BaseClearanceMeters() > 0.) ? .15 : 0;
             cellAt(lot.positionMeters).structures.push_back(std::move(structure));
         }
     }
@@ -1485,8 +1517,31 @@ bool ContentLayout::InsideSettlementGrid(const GeneratedPlanet &p, const Generat
     }
     const auto info = SettlementGrid(p, r);
     const auto local = G::ToLocal(r.frame, point, planetR);
-    // Keep cardinal roundabout portals reachable by carving out small circles around the 4 portals,
-    // while clipping any highway segment that enters the square Ring Road interior or corners.
+    // Keep cardinal city gateways reachable: allow incoming country roads to run all the way up to
+    // and tuck cleanly under the paved portal curb/apron instead of stopping 15-20m short in grass.
+    const bool hasCustomCore = p.cityCores && [&] {
+        const auto *core = p.cityCores->Find(r.definition.id);
+        return core && (!core->lots.empty() || !core->roads.empty());
+    }();
+    if (!hasCustomCore)
+    {
+        for (const auto &portal : info.cardinalPortals)
+        {
+            const double dx = local.x - portal.x;
+            const double dy = local.y - portal.y;
+            if (std::hypot(dx, dy) <= 28.)
+            {
+                const bool ewPortal = std::fabs(portal.x) >= std::fabs(portal.y);
+                const bool outsideRing = ewPortal
+                                             ? (portal.x >= 0. ? local.x >= portal.x - 4.5 : local.x <= portal.x + 4.5)
+                                             : (portal.y >= 0. ? local.y >= portal.y - 4.5 : local.y <= portal.y + 4.5);
+                if (outsideRing)
+                {
+                    return false;
+                }
+            }
+        }
+    }
     const double pad = marginMeters;
     if (std::fabs(local.x) <= info.halfX + pad && std::fabs(local.y) <= info.halfY + pad)
     {
@@ -1659,11 +1714,13 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 (std::abs(gx) == ringCell && gy == 0) || (gx == 0 && std::abs(gy) == ringCell);
             if (cardinalRingPortal)
             {
-                ctrlOut = IntersectionControl::Roundabout;
-                radiusOut = 20.5;
-                trimHOut = trimVOut = 26.0; // Exact junc_roundabout_2lane entry arm port (20.5 + 5.5m).
-                islandOut = 11.0;
+                // Realistic urban arterial gateway intersection (T/Cross signalized boulevard entry)
+                // instead of forcing a giant roundabout at every city-to-rural transition.
+                ctrlOut = IntersectionControl::Signalized;
                 maxLanesOut = (std::max)(maxLanesOut, 4u);
+                trimHOut = portForCrossLanes((std::max)(lx, 4u));
+                trimVOut = portForCrossLanes((std::max)(ly, 4u));
+                radiusOut = (std::max)(trimHOut, trimVOut);
                 return;
             }
             if (Rev5RoundaboutNode(r, gx, gy, rr, rbR, rbIsl, rbL))
@@ -1768,10 +1825,21 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 const bool verticalWider = (lanesLeft > lanesBottom);
                 inter.lanesX = verticalWider ? lanesLeft : lanesBottom;
                 inter.lanesY = verticalWider ? lanesBottom : lanesLeft;
-                inter.arms = (omitBottom || omitLeft) ? 3u : 4u;
-                inter.missingArm = omitBottom ? 0 : omitLeft ? 1 : -1;
+                // Compute true connected road arms at perimeter edges/corners so outer edges render as real
+                // T-junctions or 90-degree corners (never 4-way crosswalks opening into empty grass).
+                const bool atMinX = (key.x == -ringCell), atMaxX = (key.x == ringCell);
+                const bool atMinY = (key.y == -ringCell), atMaxY = (key.y == ringCell);
+                const bool isCardinalPortal = ((atMinX || atMaxX) && key.y == 0) || ((atMinY || atMaxY) && key.x == 0);
+                const bool hasRight = (!atMaxX || isCardinalPortal) && !omitBottom;
+                const bool hasLeftArm = (!atMinX || isCardinalPortal);
+                const bool hasUp = (!atMaxY || isCardinalPortal) && !omitLeft;
+                const bool hasDown = (!atMinY || isCardinalPortal);
+                const unsigned trueArms =
+                    unsigned(hasRight) + unsigned(hasLeftArm) + unsigned(hasUp) + unsigned(hasDown);
+                inter.arms = trueArms;
+                inter.missingArm = !hasRight ? 0 : !hasUp ? 1 : !hasLeftArm ? 2 : !hasDown ? 3 : -1;
                 // Compute true mainAxisYaw in inter.frame (accounting for spherical frame transport)
-                // and orient local +X along the wider arterial so asymmetric 4x2 / 6x4 models align 1:1.
+                // and orient local +X along the wider arterial (or T-junction through-bar).
                 const auto ptB = At(p, r, b);
                 const auto dirLocal = G::ToLocal(inter.frame, ptB, p.terrain.Planet().radiusMeters);
                 double baseYaw = std::atan2(dirLocal.y, dirLocal.x);
@@ -1793,6 +1861,12 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
         }
 
         // Emit bottom street (a -> b) with grade separation, step-down taper (6->4 / 4->2), RingRoad, and stop-line trim.
+        // Outside ringCell, extend organic 2-lane suburban collector arms inside the city contour so roads
+        // transition organically into low-density outskirts instead of cutting off along a hard square box.
+        const bool outerSuburbCell = (std::abs(key.x) >= ringCell || std::abs(key.y) >= ringCell);
+        const bool inSuburbRingA = std::abs(key.x) <= ringCell + 1 && std::abs(key.y) <= ringCell + 1;
+        const bool inSuburbRingB = std::abs(key.x + 1) <= ringCell + 1 && std::abs(key.y) <= ringCell + 1;
+        const bool inSuburbRingD = std::abs(key.x) <= ringCell + 1 && std::abs(key.y + 1) <= ringCell + 1;
         if (!omitBottom && inRingA && inRingB)
         {
             const bool isUnderpassAxis =
@@ -1834,6 +1908,14 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     EmitRev5Street(result, p, r, a, b, lanesBottom, StreetKind::Surface, tA, tB);
                 }
             }
+        }
+        else if (!omitBottom && inSuburbRingA && inSuburbRingB &&
+                 (inRingA || inRingB) && key.y == 0 && Inside(r, a, 12.) && Inside(r, b, 12.))
+        {
+            // Seamless 4-lane city-gateway boulevard connecting cardinal Ring Road portal to outer country road.
+            const double tA = inRingA ? trimHA : 0.;
+            const double tB = inRingB ? trimHB : 0.;
+            EmitRev5Street(result, p, r, a, b, 4, StreetKind::Surface, tA, tB);
         }
         // Emit left street (a -> d) with elevated overpass (+8.4m) on eastern bypass x == 2 in Metropolis/Capital.
         if (!omitLeft && inRingA && inRingD)
@@ -1877,6 +1959,14 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 }
             }
         }
+        else if (!omitLeft && inSuburbRingA && inSuburbRingD &&
+                 (inRingA || inRingD) && key.x == 0 && Inside(r, a, 12.) && Inside(r, d, 12.))
+        {
+            // Seamless 4-lane city-gateway boulevard connecting cardinal Ring Road portal to outer country road.
+            const double tA = inRingA ? trimVA : 0.;
+            const double tD = inRingD ? trimVD : 0.;
+            EmitRev5Street(result, p, r, a, d, 4, StreetKind::Surface, tA, tD);
+        }
 
         if (roadsOnly)
         {
@@ -1886,11 +1976,16 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
         // ====================================================================
         // District Zoning, Unique Landmarks, Perimeter Block Parceling & Streetscape
         // ====================================================================
-        if (std::abs(key.x) >= ringCell || std::abs(key.y) >= ringCell)
+        // Allow organic suburban fringe lots outside the Ring Road up to the natural city boundary
+        // (graduated density falloff -> zero razor-sharp square/polygon cutoff).
+        if (outerSuburbCell && !Inside(r, cellMid, 4.))
         {
             return result;
         }
-        const DistrictZone zone = ClassifyDistrictZone(r, grid, key.x, key.y, cellZoneRatio);
+        const DistrictZone zone = outerSuburbCell
+                                      ? ((Mix(seed + 41) % 4u == 0u) ? DistrictZone::IndustrialLogistics
+                                                                     : DistrictZone::ResidentialLow)
+                                      : ClassifyDistrictZone(r, grid, key.x, key.y, cellZoneRatio);
         const bool isCivicCenter = (key.x == 0 && key.y == 0);
         const bool isSecondaryLandmark = (r.definition.tier == SettlementTier::SystemCapital && key.x == 0 && key.y == -1);
         std::vector<PlacedObb> placed;
@@ -2032,12 +2127,13 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
             s.yaw = yaw;
             s.appearance = appearance;
             s.solid = solid;
-            // Solid buildings sit at high with a skirt foundation; non-solid props & rocks sit at center/low so they never float.
-            point.altitudeMeters = solid ? high : (form == ContentForm::Rock ? low : point.altitudeMeters);
+            const bool hasBuildingBase = solid && s.BaseClearanceMeters() > 0.;
+            // Solid buildings sit at high with a skirt foundation; rocks, containers & props sit cleanly without plinths.
+            point.altitudeMeters = hasBuildingBase ? high : (form == ContentForm::Rock ? low : point.altitudeMeters);
             auto transported = G::Advance(r.frame, local.x, local.y, p.terrain.Planet().radiusMeters);
             transported.origin = point;
             s.frame = transported;
-            s.foundationMeters = solid ? (high - low + .15) : 0.;
+            s.foundationMeters = hasBuildingBase ? (high - low + .15) : 0.;
             result.structures.push_back(std::move(s));
             if (solid)
             {
@@ -2204,6 +2300,19 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                     {
                         const auto rng = Mix(seed + e * 31 + lotId * 7 + 13);
                         const double remain = limit - cursor;
+                        // Organic suburban fringe density taper: outer blocks blend naturally into yards & trees.
+                        if (outerSuburbCell)
+                        {
+                            const double fringeDist = Norm(cellMid) / (std::max)(1., r.boundingRadiusMeters);
+                            const unsigned skipPct =
+                                unsigned(std::clamp((fringeDist - 0.52) * 145., 28., 78.));
+                            if (unsigned(rng % 100u) < skipPct)
+                            {
+                                cursor += 11. + double(rng % 9u);
+                                ++lotId;
+                                continue;
+                            }
+                        }
                         BuildingCandidate cand;
                         if (!pickCandidate(zone, rng, remain, 34., cand))
                         {
@@ -2213,13 +2322,13 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                         const double frontage = cand.sizeMeters.x;
                         const double depth = cand.sizeMeters.y;
                         const double distAlong = cursor + frontage * .5;
-                        const double setback = roadHalf + depth * .5 + 1.8;
+                        const double setback = roadHalf + depth * .5 + (outerSuburbCell ? 3.4 : 1.8);
                         const Vector3d pos = Add(Add(p0, Mul(tangent, distAlong)), Mul(inward, setback));
                         // Swap X/Y so local +X faces outward road (depth) and local +Y runs along street (frontage).
                         tryPlaceStructure(pos, facingYaw, cand.form, cand.variant, cand.use,
                                           {depth, frontage, cand.sizeMeters.z}, rng,
                                           "lot." + std::to_string(e) + "." + std::to_string(lotId));
-                        cursor += frontage + 2.8;
+                        cursor += frontage + (outerSuburbCell ? 7.5 : 2.8);
                         ++lotId;
                     }
                 }
@@ -2858,13 +2967,14 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
         {
             continue;
         }
+        const bool hasBuildingBase = structure.solid && structure.BaseClearanceMeters() > 0.;
         const bool embedLow = structure.form == ContentForm::Rock || structure.form == ContentForm::Reeds ||
-                              !structure.solid;
+                              !hasBuildingBase;
         point.altitudeMeters = embedLow ? low : high;
         auto transported = G::Advance(r.frame, local.x, local.y, p.terrain.Planet().radiusMeters);
         transported.origin = point;
         structure.frame = transported;
-        structure.foundationMeters = embedLow ? 0. : (high - low + .15);
+        structure.foundationMeters = hasBuildingBase ? (high - low + .15) : 0.;
         result.structures.push_back(std::move(structure));
     }
     return result;
@@ -2979,7 +3089,7 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
             const auto end = G::ToLocal(junction.frame, road.end, planet.radiusMeters);
             const auto inner = G::ToLocal(junction.frame, road.inner, planet.radiusMeters);
             const double distance = std::hypot(end.x, end.y);
-            if (distance < junction.radiusMeters - 6. || distance < 1. ||
+            if (distance < (std::min)(junction.radiusMeters - 6., 4.5) || distance < 1. ||
                 (inner.x - end.x) * end.x + (inner.y - end.y) * end.y <= 0)
                 continue;
             const double fromAxis = std::remainder(std::atan2(end.y, end.x) - junction.mainAxisYaw, 2 * G::Pi);
@@ -3112,8 +3222,8 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                 const double ta = G::Dot(Sub(a, la), delta) / lengthSq;
                 const double tb = G::Dot(Sub(b, la), delta) / lengthSq;
                 return SegmentDistance(a, la, lb) < 1. && SegmentDistance(b, la, lb) < 1. &&
-                       (std::min)(ta, tb) * length < 22. &&
-                       (1. - (std::max)(ta, tb)) * length < 22.;
+                       (std::min)(ta, tb) * length < 29. &&
+                       (1. - (std::max)(ta, tb)) * length < 29.;
             });
             const bool blockedCore = road == cell.streets.end() ||
                 (authoredCore && (Norm(la) < coreClear || Norm(lb) < coreClear));
@@ -3255,8 +3365,8 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                 if (from == to) continue;
                 const auto fromCenter = At(p,r,grid.Node(from.first,from.second));
                 const auto toCenter = At(p,r,grid.Node(to.first,to.second));
-                if (G::Distance(radius,fromCenter,street.points.front()) > 25. ||
-                    G::Distance(radius,toCenter,street.points.back()) > 25.) continue;
+                if (G::Distance(radius,fromCenter,street.points.front()) > 29. ||
+                    G::Distance(radius,toCenter,street.points.back()) > 29.) continue;
                 // Avoid doubling the existing arterial on its horizontal or vertical axis.
                 if ((from.first == to.first && std::binary_search(axisCoords.begin(),axisCoords.end(),from.first)) ||
                     (from.second == to.second && std::binary_search(axisCoords.begin(),axisCoords.end(),from.second))) continue;

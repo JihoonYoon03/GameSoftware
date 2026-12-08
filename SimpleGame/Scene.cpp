@@ -2938,8 +2938,96 @@ world::Vector3d SurfaceProjection(const world::SurfacePoint &point, const world:
             world::SurfaceGeometry::Dot(delta, frame.forward),
             world::SurfaceGeometry::Dot(delta, frame.origin.normal)};
 }
-std::array<float, 4> TerrainColor(world::Biome biome)
+std::array<float, 4> TerrainColor(world::Biome biome, std::string_view planetId = {})
 {
+    if (planetId == "seira")
+    {
+        switch (biome)
+        {
+        case world::Biome::Ocean:
+            return {.12f, .28f, .33f, 1};
+        case world::Biome::Coast:
+            return {.66f, .52f, .36f, 1};
+        case world::Biome::Forest:
+            return {.40f, .43f, .26f, 1};
+        case world::Biome::Desert:
+            return {.67f, .44f, .27f, 1};
+        case world::Biome::Rocky:
+            return {.54f, .36f, .27f, 1};
+        case world::Biome::Alpine:
+            return {.62f, .48f, .39f, 1};
+        case world::Biome::Ice:
+            return {.78f, .76f, .72f, 1};
+        default:
+            return {.52f, .45f, .30f, 1};
+        }
+    }
+    if (planetId == "orren")
+    {
+        switch (biome)
+        {
+        case world::Biome::Ocean:
+            return {.06f, .16f, .28f, 1};
+        case world::Biome::Coast:
+            return {.48f, .52f, .56f, 1};
+        case world::Biome::Forest:
+            return {.18f, .31f, .32f, 1};
+        case world::Biome::Desert:
+            return {.55f, .50f, .44f, 1};
+        case world::Biome::Rocky:
+            return {.36f, .40f, .47f, 1};
+        case world::Biome::Alpine:
+            return {.56f, .64f, .72f, 1};
+        case world::Biome::Ice:
+            return {.76f, .88f, .96f, 1};
+        default:
+            return {.34f, .42f, .44f, 1};
+        }
+    }
+    if (planetId == "nereus")
+    {
+        switch (biome)
+        {
+        case world::Biome::Ocean:
+            return {.04f, .26f, .38f, 1};
+        case world::Biome::Coast:
+            return {.66f, .64f, .46f, 1};
+        case world::Biome::Forest:
+            return {.14f, .40f, .29f, 1};
+        case world::Biome::Desert:
+            return {.60f, .56f, .40f, 1};
+        case world::Biome::Rocky:
+            return {.34f, .38f, .41f, 1};
+        case world::Biome::Alpine:
+            return {.48f, .56f, .59f, 1};
+        case world::Biome::Ice:
+            return {.76f, .88f, .93f, 1};
+        default:
+            return {.24f, .49f, .35f, 1};
+        }
+    }
+    if (planetId == "arka")
+    {
+        switch (biome)
+        {
+        case world::Biome::Ocean:
+            return {.08f, .10f, .20f, 1};
+        case world::Biome::Coast:
+            return {.44f, .42f, .46f, 1};
+        case world::Biome::Forest:
+            return {.22f, .32f, .34f, 1};
+        case world::Biome::Desert:
+            return {.49f, .40f, .37f, 1};
+        case world::Biome::Rocky:
+            return {.35f, .34f, .42f, 1};
+        case world::Biome::Alpine:
+            return {.53f, .55f, .65f, 1};
+        case world::Biome::Ice:
+            return {.74f, .80f, .90f, 1};
+        default:
+            return {.32f, .37f, .40f, 1};
+        }
+    }
     switch (biome)
     {
     case world::Biome::Ocean:
@@ -2960,6 +3048,79 @@ std::array<float, 4> TerrainColor(world::Biome biome)
         return {.31f, .43f, .31f, 1};
     }
 }
+std::array<float, 4> SmoothTerrainColor(const world::TerrainVertex &vertex, std::string_view pid,
+                                        double planetRadiusMeters)
+{
+    if (vertex.biome == world::Biome::Ocean)
+    {
+        return TerrainColor(world::Biome::Ocean, pid);
+    }
+    auto smoothStep = [](float edge0, float edge1, float x) {
+        const float t = std::clamp((x - edge0) / (std::max)(1e-4f, edge1 - edge0), 0.f, 1.f);
+        return t * t * (3.f - 2.f * t);
+    };
+    auto mixCol = [](const std::array<float, 4> &a, const std::array<float, 4> &b, float w) -> std::array<float, 4> {
+        return {a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w, 1.f};
+    };
+    const float heightScale = float(std::clamp(std::pow((std::max)(10000., planetRadiusMeters) / 1200000., .78), .10, 1.5));
+    const float elev = float(vertex.point.altitudeMeters);
+    const float sea = float(world::PlanetTerrain::SeaLevelMeters);
+    const float temp = vertex.temperature;
+    const float moist = vertex.moisture;
+    const float slope = vertex.slope;
+    const auto cGrass = TerrainColor(world::Biome::Grassland, pid);
+    const auto cDesert = TerrainColor(world::Biome::Desert, pid);
+    const auto cForest = TerrainColor(world::Biome::Forest, pid);
+    const auto cRocky = TerrainColor(world::Biome::Rocky, pid);
+    const auto cAlpine = TerrainColor(world::Biome::Alpine, pid);
+    const auto cIce = TerrainColor(world::Biome::Ice, pid);
+    const auto cCoast = TerrainColor(world::Biome::Coast, pid);
+
+    const bool isSeira = pid == "seira";
+    const bool isOrren = pid == "orren";
+    const bool isNereus = pid == "nereus";
+    const bool isArka = pid == "arka";
+
+    const float coastH = sea + (isSeira ? 50.f : isOrren ? 65.f : isNereus ? 110.f : isArka ? 60.f : 80.f) *
+                                   (std::max)(.30f, heightScale);
+    const float iceT = isSeira ? .06f : isOrren ? .31f : isNereus ? .10f : isArka ? .20f : .16f;
+    const float alpineH = (isSeira ? 2100.f : isOrren ? 1150.f : isNereus ? 1600.f : isArka ? 1280.f : 1700.f) * heightScale;
+    const float rockyS = isSeira ? .034f : isOrren ? .044f : isNereus ? .058f : isArka ? .036f : .055f;
+
+    // Start with moisture-driven lowland blend (Desert <-> Grassland <-> Forest).
+    std::array<float, 4> col = cGrass;
+    if (isSeira)
+    {
+        const float grassW = smoothStep(.37f, .49f, moist);
+        col = mixCol(cDesert, cGrass, grassW);
+    }
+    else if (isNereus)
+    {
+        const float forestW = smoothStep(.45f, .59f, moist);
+        col = mixCol(cGrass, cForest, forestW);
+    }
+    else
+    {
+        const float desertT = isOrren ? .42f : isArka ? .36f : .40f;
+        const float forestT = isOrren ? .66f : isArka ? .62f : .59f;
+        const float desertW = 1.f - smoothStep(desertT - .065f, desertT + .065f, moist);
+        const float forestW = smoothStep(forestT - .065f, forestT + .065f, moist);
+        col = mixCol(col, cDesert, desertW);
+        col = mixCol(col, cForest, forestW);
+    }
+    // Smooth rocky hillside, high-altitude alpine, cold ice/snow, and coastal shoreline bands.
+    const float rockyW = smoothStep(rockyS - .014f, rockyS + .018f, slope);
+    col = mixCol(col, cRocky, rockyW);
+    const float alpineSpan = (std::max)(45.f, 180.f * heightScale);
+    const float alpineW = smoothStep(alpineH - alpineSpan, alpineH + alpineSpan, elev);
+    col = mixCol(col, cAlpine, alpineW);
+    const float iceW = 1.f - smoothStep(iceT - .045f, iceT + .055f, temp);
+    col = mixCol(col, cIce, iceW);
+    const float coastSpan = (std::max)(12.f, 22.f * (std::max)(.35f, heightScale));
+    const float coastW = 1.f - smoothStep(coastH - coastSpan, coastH + coastSpan, elev);
+    col = mixCol(col, cCoast, coastW);
+    return col;
+}
 std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, double radius, bool skirts,
                                             bool cutawayUnderpass = false)
 {
@@ -2979,24 +3140,259 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         }
         model->parts.push_back(part);
     };
+    auto triangleBlended = [&](std::array<models::Point, 3> points, std::array<models::Point, 3> normals,
+                               std::array<std::array<float, 4>, 3> colors,
+                               std::array<std::array<float, 2>, 3> uvs, models::Surface surf) {
+        models::Part part;
+        part.count = 3;
+        part.color = colors[0];
+        part.surface = surf;
+        part.perVertexColor = true;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            part.points[i] = points[i];
+            part.normals[i] = normals[i];
+            part.vertexColors[i] = colors[i];
+            part.vertexUvs[i] = uvs[i];
+        }
+        model->parts.push_back(part);
+    };
+    // Pre-project unpaved rural road segments (Dirt / Gravel) in chunk-local meters so outer roads are
+    // painted directly onto the terrain mesh with soft feathered edges instead of floating mesh strips!
+    // Prefer border-padded paintRoads so feathered shoulders cross chunk seams with zero sharp cuts.
+    struct UnpavedRoadSeg
+    {
+        double ax, ay, bx, by, halfW;
+        bool gravel = false;
+        bool openStart = false;
+        bool openEnd = false;
+    };
+    std::vector<UnpavedRoadSeg> unpavedSegs;
+    const auto &unpavedSource = chunk.paintRoads.empty() ? chunk.roads : chunk.paintRoads;
+    for (const auto &road : unpavedSource)
+    {
+        if (road.surface == world::RoadSurface::Paved || road.points.size() < 2)
+        {
+            continue;
+        }
+        const bool isGravel = road.surface == world::RoadSurface::Gravel;
+        const double hw = (std::max)(2.4, road.widthMeters * .5);
+        for (size_t i = 1; i < road.points.size(); ++i)
+        {
+            const auto pa = SurfaceProjection(road.points[i - 1], chunk.frame, radius);
+            const auto pb = SurfaceProjection(road.points[i], chunk.frame, radius);
+            unpavedSegs.push_back({pa.x, pa.y, pb.x, pb.y, hw, isGravel, i == 1, i + 1 == road.points.size()});
+        }
+    }
+    // Detect whether open ribbon endpoints connect to another unpaved segment or sit near a paved road/junction
+    // (if truly disconnected in open wilderness, taper softly instead of creating a blunt sausage cap).
+    std::vector<std::array<double, 2>> pavedEndpoints;
+    for (const auto &road : chunk.roads)
+    {
+        if (road.surface != world::RoadSurface::Paved || road.points.empty())
+        {
+            continue;
+        }
+        for (const auto &pt : road.points)
+        {
+            const auto p2 = SurfaceProjection(pt, chunk.frame, radius);
+            pavedEndpoints.push_back({p2.x, p2.y});
+        }
+    }
+    for (const auto &inter : chunk.intersections)
+    {
+        const auto p2 = SurfaceProjection(inter.center, chunk.frame, radius);
+        pavedEndpoints.push_back({p2.x, p2.y});
+    }
+    auto nearPaved = [&](double x, double y) {
+        for (const auto &p2 : pavedEndpoints)
+        {
+            if (std::hypot(x - p2[0], y - p2[1]) <= 15.)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t i = 0; i < unpavedSegs.size(); ++i)
+    {
+        auto &seg = unpavedSegs[i];
+        if (seg.openStart)
+        {
+            if (nearPaved(seg.ax, seg.ay))
+            {
+                seg.openStart = false;
+            }
+            else
+            {
+                for (size_t j = 0; j < unpavedSegs.size(); ++j)
+                {
+                    if (i == j) continue;
+                    const auto &o = unpavedSegs[j];
+                    if (std::hypot(seg.ax - o.ax, seg.ay - o.ay) < 2.2 || std::hypot(seg.ax - o.bx, seg.ay - o.by) < 2.2)
+                    {
+                        seg.openStart = false;
+                        break;
+                    }
+                }
+            }
+        }
+        if (seg.openEnd)
+        {
+            if (nearPaved(seg.bx, seg.by))
+            {
+                seg.openEnd = false;
+            }
+            else
+            {
+                for (size_t j = 0; j < unpavedSegs.size(); ++j)
+                {
+                    if (i == j) continue;
+                    const auto &o = unpavedSegs[j];
+                    if (std::hypot(seg.bx - o.ax, seg.by - o.ay) < 2.2 || std::hypot(seg.bx - o.bx, seg.by - o.by) < 2.2)
+                    {
+                        seg.openEnd = false;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    const std::string_view chunkPid = chunk.key.planetId;
+    const std::array<float, 3> terrainDirtCol =
+        chunkPid == "seira"    ? std::array<float, 3>{.64f, .42f, .26f}
+        : chunkPid == "orren"  ? std::array<float, 3>{.49f, .48f, .47f}
+        : chunkPid == "nereus" ? std::array<float, 3>{.44f, .40f, .30f}
+        : chunkPid == "arka"   ? std::array<float, 3>{.39f, .35f, .40f}
+                               : std::array<float, 3>{.51f, .43f, .32f};
+    const std::array<float, 3> terrainGravelCol =
+        chunkPid == "seira"    ? std::array<float, 3>{.60f, .45f, .33f}
+        : chunkPid == "orren"  ? std::array<float, 3>{.53f, .55f, .58f}
+        : chunkPid == "nereus" ? std::array<float, 3>{.49f, .48f, .40f}
+        : chunkPid == "arka"   ? std::array<float, 3>{.43f, .41f, .47f}
+                               : std::array<float, 3>{.52f, .49f, .43f};
+    auto evalUnpavedRoad = [&](double mx, double my, float &outBlend, float &outKind, float &outLatRatio) {
+        outBlend = 0.f;
+        outKind = 0.f;
+        outLatRatio = 2.5f;
+        if (unpavedSegs.empty())
+        {
+            return;
+        }
+        double bestNormDist = 1.e9;
+        double bestDist = 1.e9;
+        double bestHw = 3.2;
+        double bestCapFade = 1.;
+        bool bestGravel = false;
+        for (const auto &seg : unpavedSegs)
+        {
+            const double dx = seg.bx - seg.ax, dy = seg.by - seg.ay;
+            const double len2 = dx * dx + dy * dy;
+            const double rawT = len2 > 1e-6 ? ((mx - seg.ax) * dx + (my - seg.ay) * dy) / len2 : 0.;
+            const double t = std::clamp(rawT, 0., 1.);
+            const double px = seg.ax + dx * t, py = seg.ay + dy * t;
+            const double d = std::hypot(mx - px, my - py);
+            const double nd = d / (seg.halfW + 3.6);
+            if (nd < bestNormDist)
+            {
+                bestNormDist = nd;
+                bestDist = d;
+                bestHw = seg.halfW;
+                bestGravel = seg.gravel;
+                double capFade = 1.;
+                const double len = std::sqrt(len2);
+                if (seg.openStart && rawT * len < 4.0)
+                {
+                    capFade = (std::min)(capFade, std::clamp((rawT * len + 1.2) / 5.2, 0., 1.));
+                }
+                if (seg.openEnd && (1. - rawT) * len < 4.0)
+                {
+                    capFade = (std::min)(capFade, std::clamp(((1. - rawT) * len + 1.2) / 5.2, 0., 1.));
+                }
+                bestCapFade = capFade;
+            }
+        }
+        // Always output smooth continuous lateral distance ratio for per-pixel GLSL wheel tracks (zero vertex aliasing).
+        outLatRatio = float(std::clamp(bestDist / (std::max)(1.5, bestHw), 0., 2.5));
+        // Subtle organic shoulder wobble so dirt road edges blend naturally into surrounding soil/grass.
+        const double wobble = (std::sin(mx * .41 + my * .33) * .55 + std::cos(mx * .23 - my * .51) * .45) * .48;
+        const double innerW = bestHw * .74 + wobble * .45;
+        const double outerW = bestHw + 3.4 + wobble;
+        if (bestDist < outerW)
+        {
+            const double u = std::clamp((outerW - bestDist) / (std::max)(.5, outerW - innerW), 0., 1.);
+            outBlend = float(u * u * (3. - 2. * u) * bestCapFade);
+            outKind = bestGravel ? 1.f : 0.f;
+        }
+    };
     std::vector<models::Point> positions, normals;
     std::vector<double> origGroundMeters;
+    std::vector<double> rawAltMeters;
+    std::vector<std::array<float, 4>> vertCol;
     std::vector<bool> carvedTrench;
     positions.reserve(chunk.vertices.size());
     normals.reserve(chunk.vertices.size());
     origGroundMeters.reserve(chunk.vertices.size());
+    rawAltMeters.reserve(chunk.vertices.size());
+    vertCol.reserve(chunk.vertices.size());
+    const double seaLevel = world::PlanetTerrain::SeaLevelMeters;
     for (const auto &vertex : chunk.vertices)
     {
+        rawAltMeters.push_back(vertex.point.altitudeMeters);
         auto point = vertex.point;
-        point.altitudeMeters = (std::max)(world::PlanetTerrain::SeaLevelMeters, point.altitudeMeters);
+        point.altitudeMeters = (std::max)(seaLevel, point.altitudeMeters);
         auto v = SurfaceProjection(point, chunk.frame, radius);
-        auto n =
-            vertex.point.altitudeMeters < world::PlanetTerrain::SeaLevelMeters ? point.normal : vertex.normal;
+        auto n = vertex.point.altitudeMeters < seaLevel ? point.normal : vertex.normal;
         positions.push_back({float(v.x / 2), float(v.y / 2), float(v.z / 2)});
-        normals.push_back({float(world::SurfaceGeometry::Dot(n, chunk.frame.right)),
-                           float(world::SurfaceGeometry::Dot(n, chunk.frame.forward)),
-                           float(world::SurfaceGeometry::Dot(n, chunk.frame.origin.normal))});
+        const models::Point nrm{float(world::SurfaceGeometry::Dot(n, chunk.frame.right)),
+                                float(world::SurfaceGeometry::Dot(n, chunk.frame.forward)),
+                                float(world::SurfaceGeometry::Dot(n, chunk.frame.origin.normal))};
+        normals.push_back(nrm);
         origGroundMeters.push_back(v.z);
+
+        // Precompute continuous per-vertex terrain shading (100% identical across chunk seams & 4x4 road cells).
+        std::array<float, 4> vc = SmoothTerrainColor(vertex, chunkPid, chunk.planetRadiusMeters);
+        if (vertex.biome != world::Biome::Ocean)
+        {
+            const auto &pn = vertex.point.normal;
+            const double mx = pn.x * 27411.9, my = pn.y * 44141.1, mz = pn.z * 57693.3;
+            const float coarse = float(std::sin(mx * .17 + my * .23) * std::cos(mz * .19 - mx * .11));
+            const float fine = float(std::sin(mx * 1.13 + my * 1.41 + mz * .87));
+            const float aboveSea = float(vertex.point.altitudeMeters - seaLevel);
+            const float sunDot = Game::Clamp(nrm.x * .52f + nrm.y * .34f + nrm.z * .78f, .52f, 1.18f);
+            const float shade = (0.86f + sunDot * .22f) * (1.f + coarse * .075f + fine * .032f);
+            const float warm = coarse * .022f + (sunDot - .85f) * .040f;
+            const float steep = Game::Clamp((1.f - nrm.z) * 4.2f, 0.f, .78f);
+            vc[0] = std::clamp(vc[0] * shade + warm, 0.f, 1.f);
+            vc[1] = std::clamp(vc[1] * shade - warm * .25f, 0.f, 1.f);
+            vc[2] = std::clamp(vc[2] * shade - warm * .45f, 0.f, 1.f);
+            if (aboveSea < 4.5f)
+            {
+                const float wet = Game::Clamp(1.f - (std::max)(0.f, aboveSea) / 4.5f, 0.f, 1.f);
+                vc[0] = vc[0] * (1.f - wet * .45f) + .34f * (wet * .45f);
+                vc[1] = vc[1] * (1.f - wet * .45f) + .33f * (wet * .45f);
+                vc[2] = vc[2] * (1.f - wet * .45f) + .26f * (wet * .45f);
+            }
+            if (steep > .12f)
+            {
+                const float strata = .90f + .14f * std::sin(aboveSea * .55f + coarse * 1.6f);
+                const float cliffMix = Game::Clamp((steep - .12f) / .52f, 0.f, .82f);
+                const float cr = chunkPid == "seira" ? .52f : chunkPid == "arka" ? .31f : .37f;
+                const float cg = chunkPid == "seira" ? .34f : chunkPid == "arka" ? .30f : .38f;
+                const float cb2 = chunkPid == "seira" ? .25f : chunkPid == "arka" ? .39f : .40f;
+                vc[0] = vc[0] * (1.f - cliffMix) + (cr * strata) * cliffMix;
+                vc[1] = vc[1] * (1.f - cliffMix) + (cg * strata) * cliffMix;
+                vc[2] = vc[2] * (1.f - cliffMix) + (cb2 * strata) * cliffMix;
+            }
+            if (chunkPid != "seira" && aboveSea > (chunkPid == "orren" ? 110.f : 180.f) && nrm.z > .82f)
+            {
+                const float frost = Game::Clamp((aboveSea - (chunkPid == "orren" ? 110.f : 180.f)) / 140.f, 0.f, .62f);
+                vc[0] = vc[0] * (1.f - frost) + .82f * frost;
+                vc[1] = vc[1] * (1.f - frost) + .87f * frost;
+                vc[2] = vc[2] * (1.f - frost) + .90f * frost;
+            }
+        }
+        vertCol.push_back(vc);
     }
     // Punch a crisp terrain mesh cutout ONLY along the open-cut UnderpassRamp mouths (0.22 m < depth < 3.35 m)
     // so coarse terrain triangles never bridge over the sunken ramp deck. The deeper buried tunnel section
@@ -3058,43 +3454,88 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 return;
             }
         }
-        const auto ca = TerrainColor(chunk.vertices[a].biome);
-        const auto cb = TerrainColor(chunk.vertices[b].biome);
-        const auto cc = TerrainColor(chunk.vertices[c].biome);
+        const std::string_view pid = chunk.key.planetId;
+        const auto ca = TerrainColor(chunk.vertices[a].biome, pid);
+        const auto cb = TerrainColor(chunk.vertices[b].biome, pid);
+        const auto cc = TerrainColor(chunk.vertices[c].biome, pid);
         std::array<float, 4> color{(ca[0] + cb[0] + cc[0]) / 3.f, (ca[1] + cb[1] + cc[1]) / 3.f,
                                    (ca[2] + cb[2] + cc[2]) / 3.f, 1.f};
         const bool ocean = chunk.vertices[a].biome == world::Biome::Ocean &&
                            chunk.vertices[b].biome == world::Biome::Ocean &&
                            chunk.vertices[c].biome == world::Biome::Ocean;
+        const bool shoreline = !ocean && (chunk.vertices[a].biome == world::Biome::Ocean ||
+                                          chunk.vertices[b].biome == world::Biome::Ocean ||
+                                          chunk.vertices[c].biome == world::Biome::Ocean);
+        const auto &pa = chunk.vertices[a].point.normal;
+        const auto &pb = chunk.vertices[b].point.normal;
+        const auto &pc = chunk.vertices[c].point.normal;
+        const double mx = (pa.x + pb.x + pc.x) * 9137.3;
+        const double my = (pa.y + pb.y + pc.y) * 14713.7;
+        const double mz = (pa.z + pb.z + pc.z) * 19231.1;
+        const float coarse = float(std::sin(mx * .17 + my * .23) * std::cos(mz * .19 - mx * .11));
+        const float fine = float(std::sin(mx * 1.13 + my * 1.41 + mz * .87));
+        const double sea = world::PlanetTerrain::SeaLevelMeters;
+        const double avgRawAlt = (rawAltMeters[a] + rawAltMeters[b] + rawAltMeters[c]) / 3.0;
+        const float aboveSea = float(avgRawAlt - sea);
         models::Surface triSurf = models::Surface::Default;
-        if (!ocean)
+        if (ocean)
         {
-            // Deterministic spatial meadow/soil patchiness + slope rock shading so open plains have
-            // clear visual texture and strong speed/motion sensation during ground and air travel.
-            const auto &pa = chunk.vertices[a].point.normal;
-            const auto &pb = chunk.vertices[b].point.normal;
-            const auto &pc = chunk.vertices[c].point.normal;
-            const double mx = (pa.x + pb.x + pc.x) * 9137.3;
-            const double my = (pa.y + pb.y + pc.y) * 14713.7;
-            const double mz = (pa.z + pb.z + pc.z) * 19231.1;
-            const float coarse = float(std::sin(mx * .17 + my * .23) * std::cos(mz * .19 - mx * .11));
-            const float fine = float(std::sin(mx * 1.13 + my * 1.41 + mz * .87));
-            const float shade = 1.f + coarse * .085f + fine * .038f;
-            const float warm = coarse * .022f;
+            // Bathymetric ocean depth shading tailored per planet (pelagic reef vs glacial fjord vs obsidian sea)
+            const float depth = Game::Clamp(-aboveSea / 140.f, 0.f, 1.f);
+            const float shelf = Game::Clamp(-aboveSea / 24.f, 0.f, 1.f);
+            const float ripple = coarse * .028f + fine * .018f;
+            if (pid == "nereus")
+            {
+                color[0] = std::clamp(0.02f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
+                color[1] = std::clamp(0.16f + (1.f - shelf) * 0.36f + (1.f - depth) * 0.18f + ripple, 0.f, 1.f);
+                color[2] = std::clamp(0.28f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.22f + ripple * 1.2f, 0.f, 1.f);
+            }
+            else if (pid == "arka")
+            {
+                color[0] = std::clamp(0.06f + (1.f - shelf) * 0.08f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
+                color[1] = std::clamp(0.08f + (1.f - shelf) * 0.12f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
+                color[2] = std::clamp(0.16f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.12f + ripple * 1.1f, 0.f, 1.f);
+            }
+            else if (pid == "seira")
+            {
+                color[0] = std::clamp(0.09f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
+                color[1] = std::clamp(0.20f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.10f + ripple, 0.f, 1.f);
+                color[2] = std::clamp(0.24f + (1.f - shelf) * 0.18f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
+            }
+            else if (pid == "orren")
+            {
+                color[0] = std::clamp(0.05f + (1.f - shelf) * 0.10f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
+                color[1] = std::clamp(0.12f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
+                color[2] = std::clamp(0.24f + (1.f - shelf) * 0.26f + (1.f - depth) * 0.20f + ripple * 1.2f, 0.f, 1.f);
+            }
+            else
+            {
+                color[0] = std::clamp(0.03f + (1.f - shelf) * 0.14f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
+                color[1] = std::clamp(0.11f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.14f + ripple, 0.f, 1.f);
+                color[2] = std::clamp(0.20f + (1.f - shelf) * 0.24f + (1.f - depth) * 0.18f + ripple * 1.2f, 0.f, 1.f);
+            }
+            if (-aboveSea < 3.6f)
+            {
+                const float foam = Game::Clamp(1.f - (-aboveSea) / 3.6f, 0.f, 1.f) * (.55f + .25f * fine);
+                color[0] = color[0] * (1.f - foam) + .84f * foam;
+                color[1] = color[1] * (1.f - foam) + .93f * foam;
+                color[2] = color[2] * (1.f - foam) + .95f * foam;
+            }
+        }
+        else
+        {
             const float avgNz = (normals[a].z + normals[b].z + normals[c].z) / 3.f;
-            const float steep = Game::Clamp((1.f - avgNz) * 3.8f, 0.f, .68f);
-            color[0] = std::clamp(color[0] * shade + warm, 0.f, 1.f);
-            color[1] = std::clamp(color[1] * shade - warm * .35f, 0.f, 1.f);
-            color[2] = std::clamp(color[2] * shade - warm * .5f, 0.f, 1.f);
-            color[0] = color[0] * (1.f - steep) + .40f * steep;
-            color[1] = color[1] * (1.f - steep) + .41f * steep;
-            color[2] = color[2] * (1.f - steep) + .42f * steep;
+            const float steep = Game::Clamp((1.f - avgNz) * 4.2f, 0.f, .78f);
             const auto domBiome = chunk.vertices[a].biome;
-            if (steep > .34f)
+            if (steep > .30f)
             {
                 triSurf = models::Surface::TerrainCliffBasalt;
             }
-            else if (domBiome == world::Biome::Coast)
+            else if (steep > .15f && domBiome != world::Biome::Ice && domBiome != world::Biome::Desert)
+            {
+                triSurf = models::Surface::TerrainSoilDirt;
+            }
+            else if (shoreline || domBiome == world::Biome::Coast)
             {
                 triSurf = models::Surface::TerrainCoast;
             }
@@ -3118,16 +3559,147 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             {
                 triSurf = models::Surface::TerrainGrass;
             }
+            auto vca = vertCol[a], vcb = vertCol[b], vcc = vertCol[c];
+            if (shoreline)
+            {
+                const float surf = .34f + .18f * fine;
+                for (auto *vc : {&vca, &vcb, &vcc})
+                {
+                    (*vc)[0] = (*vc)[0] * (1.f - surf) + .82f * surf;
+                    (*vc)[1] = (*vc)[1] * (1.f - surf) + .90f * surf;
+                    (*vc)[2] = (*vc)[2] * (1.f - surf) + .92f * surf;
+                }
+            }
+            triangleBlended({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]},
+                            {vca, vcb, vcc}, {{{0.f, 0.f}, {0.f, 0.f}, {0.f, 0.f}}}, triSurf);
+            return;
         }
         triangle({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]}, color, triSurf);
+    };
+    auto emitCell = [&](unsigned a, unsigned b, unsigned c, unsigned d) {
+        if (!unpavedSegs.empty())
+        {
+            const bool anyOcean = chunk.vertices[a].biome == world::Biome::Ocean &&
+                                  chunk.vertices[b].biome == world::Biome::Ocean &&
+                                  chunk.vertices[c].biome == world::Biome::Ocean &&
+                                  chunk.vertices[d].biome == world::Biome::Ocean;
+            const double qmx = double(positions[a].x + positions[b].x + positions[c].x + positions[d].x) * .5;
+            const double qmy = double(positions[a].y + positions[b].y + positions[c].y + positions[d].y) * .5;
+            bool nearUnpaved = false;
+            if (!anyOcean)
+            {
+                for (const auto &seg : unpavedSegs)
+                {
+                    const double dx = seg.bx - seg.ax, dy = seg.by - seg.ay;
+                    const double len2 = dx * dx + dy * dy;
+                    const double t =
+                        len2 > 1e-6 ? std::clamp(((qmx - seg.ax) * dx + (qmy - seg.ay) * dy) / len2, 0., 1.) : 0.;
+                    const double px = seg.ax + dx * t, py = seg.ay + dy * t;
+                    if (std::hypot(qmx - px, qmy - py) <= seg.halfW + 9.5)
+                    {
+                        nearUnpaved = true;
+                        break;
+                    }
+                }
+            }
+            if (nearUnpaved)
+            {
+                // Subdivide terrain quads bordering unpaved roads into a 4x4 fine grid (~1.15m spacing)
+                // using the exact same precomputed smooth corner colors so borders match adjacent terrain seamlessly!
+                const auto &ca = vertCol[a];
+                const auto &cb = vertCol[b];
+                const auto &cc = vertCol[c];
+                const auto &cd = vertCol[d];
+                const auto domBiome = chunk.vertices[a].biome;
+                const models::Surface baseSurf =
+                    domBiome == world::Biome::Coast    ? models::Surface::TerrainCoast
+                    : domBiome == world::Biome::Desert ? models::Surface::TerrainDunes
+                    : domBiome == world::Biome::Forest ? models::Surface::TerrainForest
+                    : (domBiome == world::Biome::Ice || domBiome == world::Biome::Alpine)
+                        ? models::Surface::TerrainSnowIce
+                    : domBiome == world::Biome::Rocky ? models::Surface::TerrainRegolith
+                                                      : models::Surface::TerrainGrass;
+                constexpr unsigned kSub = 4u;
+                models::Point subPos[(kSub + 1) * (kSub + 1)];
+                models::Point subNrm[(kSub + 1) * (kSub + 1)];
+                std::array<float, 4> subCol[(kSub + 1) * (kSub + 1)];
+                std::array<float, 2> subUv[(kSub + 1) * (kSub + 1)];
+                for (unsigned sy = 0; sy <= kSub; ++sy)
+                {
+                    const float fv = float(sy) / float(kSub);
+                    for (unsigned sx = 0; sx <= kSub; ++sx)
+                    {
+                        const float fu = float(sx) / float(kSub);
+                        const float w00 = (1.f - fu) * (1.f - fv);
+                        const float w10 = fu * (1.f - fv);
+                        const float w01 = (1.f - fu) * fv;
+                        const float w11 = fu * fv;
+                        const unsigned idx = sy * (kSub + 1) + sx;
+                        subPos[idx] = {
+                            positions[a].x * w00 + positions[b].x * w10 + positions[c].x * w01 + positions[d].x * w11,
+                            positions[a].y * w00 + positions[b].y * w10 + positions[c].y * w01 + positions[d].y * w11,
+                            positions[a].z * w00 + positions[b].z * w10 + positions[c].z * w01 + positions[d].z * w11};
+                        models::Point n{
+                            normals[a].x * w00 + normals[b].x * w10 + normals[c].x * w01 + normals[d].x * w11,
+                            normals[a].y * w00 + normals[b].y * w10 + normals[c].y * w01 + normals[d].y * w11,
+                            normals[a].z * w00 + normals[b].z * w10 + normals[c].z * w01 + normals[d].z * w11};
+                        const float nLen = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                        if (nLen > 1e-4f)
+                        {
+                            n.x /= nLen;
+                            n.y /= nLen;
+                            n.z /= nLen;
+                        }
+                        subNrm[idx] = n;
+                        const float sunDot = Game::Clamp(n.x * .52f + n.y * .34f + n.z * .78f, .58f, 1.15f);
+                        const float roadShade = 0.88f + sunDot * .20f;
+                        std::array<float, 4> col{
+                            std::clamp(ca[0] * w00 + cb[0] * w10 + cc[0] * w01 + cd[0] * w11, 0.f, 1.f),
+                            std::clamp(ca[1] * w00 + cb[1] * w10 + cc[1] * w01 + cd[1] * w11, 0.f, 1.f),
+                            std::clamp(ca[2] * w00 + cb[2] * w10 + cc[2] * w01 + cd[2] * w11, 0.f, 1.f),
+                            1.f};
+                        float rb = 0.f, rk = 0.f, latRatio = 2.5f;
+                        evalUnpavedRoad(double(subPos[idx].x) * 2., double(subPos[idx].y) * 2., rb, rk, latRatio);
+                        if (rb > .001f)
+                        {
+                            const auto &rc = rk > .5f ? terrainGravelCol : terrainDirtCol;
+                            col[0] = std::clamp(col[0] * (1.f - rb) + rc[0] * roadShade * rb, 0.f, 1.f);
+                            col[1] = std::clamp(col[1] * (1.f - rb) + rc[1] * roadShade * rb, 0.f, 1.f);
+                            col[2] = std::clamp(col[2] * (1.f - rb) + rc[2] * roadShade * rb, 0.f, 1.f);
+                        }
+                        subCol[idx] = col;
+                        // Encode signed blend (negative=gravel, positive=dirt) + smooth lateral ratio for per-pixel GLSL ruts.
+                        subUv[idx] = {rb > .001f ? (rk > .5f ? -rb : rb) : 0.f, latRatio};
+                    }
+                }
+                for (unsigned sy = 0; sy < kSub; ++sy)
+                {
+                    for (unsigned sx = 0; sx < kSub; ++sx)
+                    {
+                        const unsigned i0 = sy * (kSub + 1) + sx;
+                        const unsigned i1 = i0 + 1;
+                        const unsigned i2 = i0 + (kSub + 1);
+                        const unsigned i3 = i2 + 1;
+                        triangleBlended({subPos[i0], subPos[i1], subPos[i2]}, {subNrm[i0], subNrm[i1], subNrm[i2]},
+                                        {subCol[i0], subCol[i1], subCol[i2]}, {subUv[i0], subUv[i1], subUv[i2]},
+                                        baseSurf);
+                        triangleBlended({subPos[i1], subPos[i3], subPos[i2]}, {subNrm[i1], subNrm[i3], subNrm[i2]},
+                                        {subCol[i1], subCol[i3], subCol[i2]}, {subUv[i1], subUv[i3], subUv[i2]},
+                                        baseSurf);
+                    }
+                }
+                return;
+            }
+        }
+        add(a, b, c);
+        add(b, d, c);
     };
     for (unsigned y = 0; y < chunk.cells; ++y)
     {
         for (unsigned x = 0; x < chunk.cells; ++x)
         {
             unsigned a = y * (chunk.cells + 1) + x, b = a + 1, c = a + chunk.cells + 1, d = c + 1;
-            add(a, b, c);
-            add(b, d, c);
+            emitCell(a, b, c, d);
         }
     }
     if (skirts)
@@ -3286,12 +3858,27 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         const bool isElevated =
             road.kind == world::StreetKind::Elevated || road.kind == world::StreetKind::ElevatedRamp;
         const bool isBridge = road.kind == world::StreetKind::Bridge;
+        const bool isUnpaved = road.surface != world::RoadSurface::Paved;
+        const bool isDirt = road.surface == world::RoadSurface::Dirt;
+        const std::string_view roadPid = chunk.key.planetId;
         const std::array<float, 4> roadAsphalt =
             isUnderpass ? std::array<float, 4>{.12f, .15f, .19f, 1}
                         : std::array<float, 4>{.16f, .2f, .23f, 1};
         const std::array<float, 4> roadApron =
             road.sidewalkMeters >= 1.5 ? std::array<float, 4>{.38f, .43f, .43f, 1}
                                        : std::array<float, 4>{.31f, .35f, .36f, 1};
+        const std::array<float, 4> dirtBase =
+            roadPid == "seira"    ? std::array<float, 4>{.62f, .40f, .25f, 1}
+            : roadPid == "orren"  ? std::array<float, 4>{.48f, .47f, .46f, 1}
+            : roadPid == "nereus" ? std::array<float, 4>{.42f, .38f, .29f, 1}
+            : roadPid == "arka"   ? std::array<float, 4>{.38f, .34f, .38f, 1}
+                                  : std::array<float, 4>{.49f, .41f, .31f, 1};
+        const std::array<float, 4> gravelBase =
+            roadPid == "seira"    ? std::array<float, 4>{.58f, .43f, .31f, 1}
+            : roadPid == "orren"  ? std::array<float, 4>{.52f, .54f, .57f, 1}
+            : roadPid == "nereus" ? std::array<float, 4>{.48f, .47f, .39f, 1}
+            : roadPid == "arka"   ? std::array<float, 4>{.42f, .40f, .46f, 1}
+                                  : std::array<float, 4>{.50f, .47f, .41f, 1};
         for (std::size_t i = 1; i < nPts; ++i)
         {
             const auto &a = pts[i - 1];
@@ -3305,7 +3892,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                                     ? (road.startWidthMeters + (road.widthMeters - road.startWidthMeters) * t1)
                                     : road.widthMeters;
             auto taperedStrip = [&](double wA, double wB, double offA, double offB, double lift,
-                                    std::array<float, 4> color) {
+                                    std::array<float, 4> color,
+                                    models::Surface surf = models::Surface::Default) {
                 const double lA = (offA + wA * .5) * miterScale[i - 1];
                 const double rA = (offA - wA * .5) * miterScale[i - 1];
                 const double lB = (offB + wB * .5) * miterScale[i];
@@ -3318,16 +3906,23 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     r{float((a.x + nxA * rA) / 2), float((a.y + nyA * rA) / 2), float((a.z + lift) / 2)},
                     s{float((b.x + nxB * rB) / 2), float((b.y + nyB * rB) / 2), float((b.z + lift) / 2)},
                     n{0, 0, 1};
-                triangle({p, r, q}, {n, n, n}, color);
-                triangle({q, r, s}, {n, n, n}, color);
+                triangle({p, r, q}, {n, n, n}, color, surf);
+                triangle({q, r, s}, {n, n, n}, color, surf);
             };
-            auto strip = [&](double width, double offset, double lift, std::array<float, 4> color) {
-                taperedStrip(width, width, offset, offset, lift, color);
+            auto strip = [&](double width, double offset, double lift, std::array<float, 4> color,
+                             models::Surface surf = models::Surface::Default) {
+                taperedStrip(width, width, offset, offset, lift, color, surf);
             };
             if (road.kind == world::StreetKind::PedestrianPlaza)
             {
                 taperedStrip(wStart, wEnd, 0, 0, .01, {.46f, .51f, .52f, 1});
                 taperedStrip(wStart * .92, wEnd * .92, 0, 0, .022, {.54f, .59f, .60f, 1});
+                continue;
+            }
+            if (isUnpaved)
+            {
+                // Unpaved outer roads are painted directly onto the terrain mesh with soft feathered borders
+                // above (zero floating road ribbon quads!).
                 continue;
             }
             if (road.sidewalkMeters > 0)
@@ -3671,12 +4266,28 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             }
         }
     }
-    // CQ-04B: Render explicit slope-conforming SurfaceIntersection pads only for GradeSeparated roof slabs
-    // (or as a fallback when CQ-04B 3D intersection modules are unavailable), preventing dual-layer overlap!
+    // CQ-04B: Render explicit slope-conforming SurfaceIntersection pads for GradeSeparated, Roundabout,
+    // 2-arm 90-degree L-corners, and wide 3-arm T-junctions (4L/6L stem where no CQ-04B tee mesh exists).
     const bool hasCq04bJunc = models::ModelLibrary::Cq04b("junc_cross_4x4") != nullptr;
+    auto isWideProceduralTee = [](const world::SurfaceIntersection &inter) -> bool {
+        if (inter.arms != 3 || inter.missingArm < 0 ||
+            inter.control == world::IntersectionControl::GradeSeparated ||
+            inter.control == world::IntersectionControl::Roundabout)
+        {
+            return false;
+        }
+        const int stemArm = (inter.missingArm + 2) % 4;
+        const int barA = (inter.missingArm + 1) % 4;
+        const int barB = (inter.missingArm + 3) % 4;
+        const double stemW = inter.approachWidths[size_t(stemArm)];
+        const double barW = (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]);
+        return stemW > 9.0 || barW > 15.0;
+    };
     for (const auto &inter : chunk.intersections)
     {
-        if (hasCq04bJunc && inter.arms >= 3 && inter.control != world::IntersectionControl::GradeSeparated &&
+        const bool wideTee = isWideProceduralTee(inter);
+        if (hasCq04bJunc && inter.arms >= 3 && !wideTee &&
+            inter.control != world::IntersectionControl::GradeSeparated &&
             inter.control != world::IntersectionControl::Roundabout)
         {
             continue;
@@ -3691,7 +4302,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         };
         const models::Point n{0, 0, 1};
         auto disc = [&](double innerR, double outerR, double lift, unsigned segs, std::array<float, 4> col,
-                        double rotYaw = 0.) {
+                        double rotYaw = 0., models::Surface surf = models::Surface::Default) {
             for (unsigned s = 0; s < segs; ++s)
             {
                 const double a0 = rotYaw + double(s) * (6.28318530718 / segs);
@@ -3704,7 +4315,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 if (innerR <= .01)
                 {
                     models::Point centerPt{float(cx), float(cy), float(cz + lift)};
-                    triangle({centerPt, o0, o1}, {n, n, n}, col);
+                    triangle({centerPt, o0, o1}, {n, n, n}, col, surf);
                 }
                 else
                 {
@@ -3712,8 +4323,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     const double ix1 = cx + c1 * innerR, iy1 = cy + s1 * innerR;
                     models::Point i0{float(ix0), float(iy0), padZ(ix0, iy0, lift)};
                     models::Point i1{float(ix1), float(iy1), padZ(ix1, iy1, lift)};
-                    triangle({i0, o0, o1}, {n, n, n}, col);
-                    triangle({i0, o1, i1}, {n, n, n}, col);
+                    triangle({i0, o0, o1}, {n, n, n}, col, surf);
+                    triangle({i0, o1, i1}, {n, n, n}, col, surf);
                 }
             }
         };
@@ -3735,8 +4346,13 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         if (inter.control == world::IntersectionControl::Roundabout && inter.islandRadiusMeters > 1.)
         {
             const double islW = inter.islandRadiusMeters * .5;
-            const std::array<float, 4> asphalt{.16f, .2f, .23f, 1};
-            disc(rWorld * .65, rWorld + .65, -.053, 48, asphalt);
+            const bool isRuralTurnout = inter.id.find("hwy.inter.") != std::string::npos;
+            const std::array<float, 4> padCol =
+                isRuralTurnout ? std::array<float, 4>{.49f, .42f, .33f, 1}
+                               : std::array<float, 4>{.16f, .2f, .23f, 1};
+            const models::Surface padSurf =
+                isRuralTurnout ? models::Surface::TerrainSoilDirt : models::Surface::Default;
+            disc(rWorld * .65, rWorld + .65, -.053, 48, padCol, 0., padSurf);
             // Fill the gap between the road's square end and the circular edge under both modules.
             for (const auto &road : chunk.roads)
             {
@@ -3769,41 +4385,234 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     };
                     const auto q0 = vertex(-overlap, -neck, true), q1 = vertex(.28, -halfWidth, false);
                     const auto q2 = vertex(.28, halfWidth, false), q3 = vertex(-overlap, neck, true);
-                    triangle({q0, q1, q2}, {n, n, n}, asphalt);
-                    triangle({q0, q2, q3}, {n, n, n}, asphalt);
+                    triangle({q0, q1, q2}, {n, n, n}, padCol, padSurf);
+                    triangle({q0, q2, q3}, {n, n, n}, padCol, padSurf);
                 }
             }
-            const bool isRuralRoundabout = inter.id.find("hwy.inter.") != std::string::npos;
-            if (!hasCq04bJunc || isRuralRoundabout)
+            if (!hasCq04bJunc || isRuralTurnout)
             {
-                disc(islW, rWorld, -.052, 48, {.16f, .2f, .23f, 1});
-                disc(0., islW, -.016, 32, {.24f, .44f, .33f, 1});
+                disc(islW, rWorld, -.052, 48, padCol, 0., padSurf);
+                disc(0., islW, -.016, 32,
+                     isRuralTurnout ? std::array<float, 4>{.34f, .42f, .29f, 1}
+                                    : std::array<float, 4>{.24f, .44f, .33f, 1},
+                     0., isRuralTurnout ? models::Surface::TerrainGrass : models::Surface::Default);
             }
+        }
+        else if (wideTee)
+        {
+            // Flush CQ-04B-matched procedural T-junction for 4L x 4L / 6L x 4L 3-arm crossings
+            // (eliminates green grass gaps caused by undersized junc_tee_4x2).
+            const int stemArm = (inter.missingArm + 2) % 4;
+            const int barA = (inter.missingArm + 1) % 4;
+            const int barB = (inter.missingArm + 3) % 4;
+            const double stemW = (std::max)(6.0, inter.approachWidths[size_t(stemArm)]);
+            const double barW =
+                (std::max)(6.0, (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]));
+            const double halfBar = barW * .25;
+            const double halfStem = stemW * .25;
+            const double swBar = barW > 15. ? 1.4 : 1.2;
+            const double swStem = stemW > 15. ? 1.4 : 1.2;
+            auto portW = [](double w) { return w > 15. ? 7.0 : w > 9. ? 5.4 : 3.7; };
+            const double trimU = portW(stemW) + .12;
+            const double trimV = portW(barW) + .12;
+            // +u along bar (+X of T-junction), +v along stem (+Y of T-junction, opposite missingArm).
+            const double barAngle = inter.mainAxisYaw + double((inter.missingArm + 1) % 4) * (kPi * .5);
+            const auto uDir = world::SurfaceGeometry::TransformDirection(
+                {std::cos(barAngle), std::sin(barAngle), 0}, inter.frame, chunk.frame);
+            const auto vDir = world::SurfaceGeometry::TransformDirection(
+                {-std::sin(barAngle), std::cos(barAngle), 0}, inter.frame, chunk.frame);
+            auto quadUV = [&](double u0, double v0, double u1, double v1, double lift, std::array<float, 4> col,
+                              models::Surface surf) {
+                auto pt = [&](double u, double v) -> models::Point {
+                    const double wx = cx + uDir.x * u + vDir.x * v;
+                    const double wy = cy + uDir.y * u + vDir.y * v;
+                    return {float(wx), float(wy), padZ(wx, wy, lift)};
+                };
+                const auto p0 = pt(u0, v0), p1 = pt(u1, v0), p2 = pt(u1, v1), p3 = pt(u0, v1);
+                triangle({p0, p1, p2}, {n, n, n}, col, surf);
+                triangle({p0, p2, p3}, {n, n, n}, col, surf);
+            };
+            const std::array<float, 4> asphalt{.18f, .20f, .22f, 1};
+            const std::array<float, 4> sidewalk{.60f, .63f, .64f, 1};
+            const std::array<float, 4> curbCol{.46f, .49f, .51f, 1};
+            const std::array<float, 4> stripeW{.86f, .88f, .89f, 1};
+            const std::array<float, 4> yellow{.88f, .74f, .24f, 1};
+            // Asphalt deck matching roadMod deck height (lift = -0.012 => terrain + 0.042 WU).
+            quadUV(-trimU, -halfBar, trimU, halfBar, -.012, asphalt, models::Surface::TerrainRoad);
+            quadUV(-halfStem, 0., halfStem, trimV, -.012, asphalt, models::Surface::TerrainRoad);
+            // Continuous concrete sidewalks (lift = +0.060 => terrain + 0.114 WU, flush with CQ-04B curbs).
+            quadUV(-trimU, -halfBar - swBar, trimU, -halfBar, .060, sidewalk, models::Surface::Default);
+            quadUV(-trimU, -halfBar - .10, trimU, -halfBar, .061, curbCol, models::Surface::Default);
+            quadUV(-trimU, halfBar, -halfStem, trimV, .060, sidewalk, models::Surface::Default);
+            quadUV(halfStem, halfBar, trimU, trimV, .060, sidewalk, models::Surface::Default);
+            // White zebra crosswalk stripes on all 3 active arms (-u, +u, +v).
+            for (double side : {-1., 1.})
+            {
+                const double uMid = side * (trimU - 1.25);
+                for (double v = -halfBar + .45; v <= halfBar - .45; v += .85)
+                {
+                    quadUV(uMid - .58, v - .20, uMid + .58, v + .20, -.008, stripeW, models::Surface::Default);
+                }
+                // Stop line on approaching half.
+                const double uStop = side * (trimU - .42);
+                const double vA = side < 0. ? -halfBar + .15 : .15;
+                const double vB = side < 0. ? -.15 : halfBar - .15;
+                quadUV(uStop - .10, vA, uStop + .10, vB, -.008, stripeW, models::Surface::Default);
+            }
+            {
+                const double vMid = trimV - 1.25;
+                for (double u = -halfStem + .45; u <= halfStem - .45; u += .85)
+                {
+                    quadUV(u - .20, vMid - .58, u + .20, vMid + .58, -.008, stripeW, models::Surface::Default);
+                }
+                const double vStop = trimV - .42;
+                quadUV(.15, vStop - .10, halfStem - .15, vStop + .10, -.008, stripeW, models::Surface::Default);
+            }
+            // Subtle dashed turn guide curve inside T-junction.
+            quadUV(-trimU, -.10, -trimU + .45, -.02, -.008, yellow, models::Surface::Default);
+            quadUV(-trimU, .02, -trimU + .45, .10, -.008, yellow, models::Surface::Default);
+            quadUV(trimU - .45, -.10, trimU, -.02, -.008, yellow, models::Surface::Default);
+            quadUV(trimU - .45, .02, trimU, .10, -.008, yellow, models::Surface::Default);
         }
         else if (inter.arms < 3 && inter.id.find("/e/inter.") != std::string::npos &&
                  inter.control != world::IntersectionControl::GradeSeparated)
         {
-            const std::array<float,4> asphalt{.16f, .2f, .23f, 1};
-            const double widest = *std::max_element(inter.approachWidths.begin(), inter.approachWidths.end()) * .25;
-            if (widest > 0.)
-                disc(0., widest, -.051, 32, asphalt);
-            for (size_t arm = 0; arm < inter.approachWidths.size(); ++arm)
+            // Clean CQ-04B-matched 90-degree L-corner with basalt asphalt, continuous outer & inner sidewalks,
+            // and smooth curved double-yellow centerline (replaces bare untextured blue-grey circular pad).
+            int activeArms[2] = {-1, -1};
+            int activeCount = 0;
+            for (int arm = 0; arm < 4 && activeCount < 2; ++arm)
             {
-                const double halfWidth = inter.approachWidths[arm] * .25;
-                if (halfWidth <= 0.)
-                    continue;
-                const double angle = inter.mainAxisYaw + arm * kPi * .5;
-                const auto axis = world::SurfaceGeometry::TransformDirection(
-                    {std::cos(angle), std::sin(angle), 0}, inter.frame, chunk.frame);
-                auto edge = [&](double along, double across) {
-                    const double x = cx + axis.x * along - axis.y * across;
-                    const double y = cy + axis.y * along + axis.x * across;
-                    return models::Point{float(x), float(y), float(cz - .05)};
+                if (inter.approachWidths[size_t(arm)] > 0.)
+                {
+                    activeArms[activeCount++] = arm;
+                }
+            }
+            const std::array<float, 4> asphalt{.18f, .20f, .22f, 1};
+            const std::array<float, 4> sidewalk{.60f, .63f, .64f, 1};
+            const std::array<float, 4> curbCol{.46f, .49f, .51f, 1};
+            const std::array<float, 4> yellow{.88f, .74f, .24f, 1};
+            const std::array<float, 4> whiteLine{.74f, .78f, .79f, 1};
+            const bool isCorner90 = (activeCount == 2 && ((activeArms[1] - activeArms[0]) % 2 != 0));
+            if (isCorner90)
+            {
+                // Order arms so armV is +90 deg CCW from armU.
+                int armU = activeArms[0], armV = activeArms[1];
+                if ((armU + 1) % 4 != armV)
+                {
+                    std::swap(armU, armV);
+                }
+                const double wU = inter.approachWidths[size_t(armU)];
+                const double wV = inter.approachWidths[size_t(armV)];
+                const double halfCwU = wU * .25;
+                const double halfCwV = wV * .25;
+                const double swU = wU > 15. ? 1.4 : 1.2;
+                const double swV = wV > 15. ? 1.4 : 1.2;
+                auto portW = [](double w) { return w > 15. ? 7.0 : w > 9. ? 5.4 : 3.7; };
+                const double trimU = (std::max)(portW(wV), halfCwV + swV) + .14;
+                const double trimV = (std::max)(portW(wU), halfCwU + swU) + .14;
+                const double angU = inter.mainAxisYaw + double(armU) * (kPi * .5);
+                const auto uDir = world::SurfaceGeometry::TransformDirection(
+                    {std::cos(angU), std::sin(angU), 0}, inter.frame, chunk.frame);
+                const auto vDir = world::SurfaceGeometry::TransformDirection(
+                    {-std::sin(angU), std::cos(angU), 0}, inter.frame, chunk.frame);
+                auto ptUV = [&](double u, double v, double lift) -> models::Point {
+                    const double wx = cx + uDir.x * u + vDir.x * v;
+                    const double wy = cy + uDir.y * u + vDir.y * v;
+                    return {float(wx), float(wy), padZ(wx, wy, lift)};
                 };
-                const auto a = edge(0, -halfWidth), b = edge(rWorld + .4, -halfWidth);
-                const auto c = edge(rWorld + .4, halfWidth), d = edge(0, halfWidth);
-                triangle({a,b,c}, {n,n,n}, asphalt);
-                triangle({a,c,d}, {n,n,n}, asphalt);
+                auto quadUV = [&](double u0, double v0, double u1, double v1, double lift, std::array<float, 4> col,
+                                  models::Surface surf) {
+                    const auto p0 = ptUV(u0, v0, lift), p1 = ptUV(u1, v0, lift);
+                    const auto p2 = ptUV(u1, v1, lift), p3 = ptUV(u0, v1, lift);
+                    triangle({p0, p1, p2}, {n, n, n}, col, surf);
+                    triangle({p0, p2, p3}, {n, n, n}, col, surf);
+                };
+                // Asphalt carriageway filling the L-bend flush with both connecting roads.
+                quadUV(-halfCwV, -halfCwU, trimU, halfCwU, -.012, asphalt, models::Surface::TerrainRoad);
+                quadUV(-halfCwV, halfCwU, halfCwV, trimV, -.012, asphalt, models::Surface::TerrainRoad);
+                // Continuous concrete outer L-sidewalk + curb lip wrapping cleanly around the outside corner.
+                quadUV(-halfCwV - swV, -halfCwU - swU, trimU, -halfCwU, .060, sidewalk, models::Surface::Default);
+                quadUV(-halfCwV - swV, -halfCwU, -halfCwV, trimV, .060, sidewalk, models::Surface::Default);
+                quadUV(-halfCwV, -halfCwU - .10, trimU, -halfCwU, .061, curbCol, models::Surface::Default);
+                quadUV(-halfCwV - .10, -halfCwU, -halfCwV, trimV, .061, curbCol, models::Surface::Default);
+                // Inner corner concrete sidewalk pad flush with both inner sidewalks.
+                if (trimU > halfCwV + .05 && trimV > halfCwU + .05)
+                {
+                    quadUV(halfCwV, halfCwU, trimU, trimV, .060, sidewalk, models::Surface::Default);
+                    quadUV(halfCwV, halfCwU, trimU, halfCwU + .10, .061, curbCol, models::Surface::Default);
+                    quadUV(halfCwV, halfCwU, halfCwV + .10, trimV, .061, curbCol, models::Surface::Default);
+                }
+                // Smooth quadratic-Bezier curved double-yellow centerline connecting both roads tangentially.
+                constexpr int kArcSegs = 10;
+                auto evalCurve = [&](double t, double latOff, double &outU, double &outV) {
+                    const double omt = 1. - t;
+                    const double pu = omt * omt * trimU;
+                    const double pv = t * t * trimV;
+                    double du = -2. * omt * trimU, dv = 2. * t * trimV;
+                    const double dl = std::hypot(du, dv);
+                    if (dl > 1e-6)
+                    {
+                        du /= dl;
+                        dv /= dl;
+                    }
+                    // Left-hand normal (-dv, du).
+                    outU = pu - dv * latOff;
+                    outV = pv + du * latOff;
+                };
+                auto drawCurveStrip = [&](double latOff, double halfThickness, std::array<float, 4> col) {
+                    for (int s = 0; s < kArcSegs; ++s)
+                    {
+                        const double t0 = double(s) / kArcSegs, t1 = double(s + 1) / kArcSegs;
+                        double u0a, v0a, u0b, v0b, u1a, v1a, u1b, v1b;
+                        evalCurve(t0, latOff - halfThickness, u0a, v0a);
+                        evalCurve(t0, latOff + halfThickness, u0b, v0b);
+                        evalCurve(t1, latOff - halfThickness, u1a, v1a);
+                        evalCurve(t1, latOff + halfThickness, u1b, v1b);
+                        const auto p0 = ptUV(u0a, v0a, -.008), p1 = ptUV(u1a, v1a, -.008);
+                        const auto p2 = ptUV(u1b, v1b, -.008), p3 = ptUV(u0b, v0b, -.008);
+                        triangle({p0, p1, p2}, {n, n, n}, col, models::Surface::Default);
+                        triangle({p0, p2, p3}, {n, n, n}, col, models::Surface::Default);
+                    }
+                };
+                drawCurveStrip(-.09, .045, yellow);
+                drawCurveStrip(.09, .045, yellow);
+                // Crisp outer white shoulder line along the curved bend.
+                const double edgeOff = (std::min)(halfCwU, halfCwV) - .18;
+                if (edgeOff > .5)
+                {
+                    drawCurveStrip(-edgeOff, .04, whiteLine);
+                    drawCurveStrip(edgeOff, .04, whiteLine);
+                }
+            }
+            else
+            {
+                // Straight 1-arm or 2-arm collinear stub: clean basalt rectangle + matching sidewalks (no circular pad).
+                for (size_t arm = 0; arm < inter.approachWidths.size(); ++arm)
+                {
+                    const double halfWidth = inter.approachWidths[arm] * .25;
+                    if (halfWidth <= 0.)
+                        continue;
+                    const double sw = inter.approachWidths[arm] > 15. ? 1.4 : 1.2;
+                    const double angle = inter.mainAxisYaw + arm * kPi * .5;
+                    const auto axis = world::SurfaceGeometry::TransformDirection(
+                        {std::cos(angle), std::sin(angle), 0}, inter.frame, chunk.frame);
+                    auto edge = [&](double along, double across, double lift) {
+                        const double x = cx + axis.x * along - axis.y * across;
+                        const double y = cy + axis.y * along + axis.x * across;
+                        return models::Point{float(x), float(y), padZ(x, y, lift)};
+                    };
+                    auto rect = [&](double a0, double a1, double c0, double c1, double lift, std::array<float, 4> col,
+                                    models::Surface surf) {
+                        const auto p0 = edge(a0, c0, lift), p1 = edge(a1, c0, lift);
+                        const auto p2 = edge(a1, c1, lift), p3 = edge(a0, c1, lift);
+                        triangle({p0, p1, p2}, {n, n, n}, col, surf);
+                        triangle({p0, p2, p3}, {n, n, n}, col, surf);
+                    };
+                    rect(-halfWidth, rWorld + .18, -halfWidth, halfWidth, -.012, asphalt, models::Surface::TerrainRoad);
+                    rect(-halfWidth, rWorld + .18, -halfWidth - sw, -halfWidth, .060, sidewalk, models::Surface::Default);
+                    rect(-halfWidth, rWorld + .18, halfWidth, halfWidth + sw, .060, sidewalk, models::Surface::Default);
+                }
             }
         }
         else if (inter.control == world::IntersectionControl::GradeSeparated && inter.underpassBelow)
@@ -3958,9 +4767,9 @@ const models::Model &ResolveSurfaceStructureModel(const world::SurfaceStructure 
     }
     if (structure.form == F::Rock)
     {
-        const char *rockName = planetId == "seira"   ? "prop_rock_seira_v4"
-                               : planetId == "orren" ? "prop_rock_orren_v4"
-                                                     : "prop_rock_erma_v4";
+        const char *rockName = (planetId == "seira")                      ? "prop_rock_seira_v4"
+                               : (planetId == "orren" || planetId == "arka") ? "prop_rock_orren_v4"
+                                                                             : "prop_rock_erma_v4";
         if (const auto *m = models::ModelLibrary::ColonyV4(rockName))
         {
             return *m;
@@ -3968,9 +4777,9 @@ const models::Model &ResolveSurfaceStructureModel(const world::SurfaceStructure 
     }
     if (structure.form == F::Scenery && structure.variant == unsigned(models::SceneryType::SailTree))
     {
-        const char *treeName = planetId == "seira"   ? "prop_plant_seira_v4"
-                               : planetId == "orren" ? "prop_tree_orren_v4"
-                                                     : "prop_tree_erma_v4";
+        const char *treeName = (planetId == "seira")                      ? "prop_plant_seira_v4"
+                               : (planetId == "orren" || planetId == "arka") ? "prop_tree_orren_v4"
+                                                                             : "prop_tree_erma_v4";
         if (const auto *m = models::ModelLibrary::ColonyV4(treeName))
         {
             return *m;
@@ -4229,7 +5038,7 @@ void DrawSurfaceStructure(const world::SurfaceStructure &structure, const world:
         palette.body[3] = palette.accent[3] = palette.emission[3] = fadeAlpha;
     }
     const auto baseScreen = Drawing::WorldToScreen(px, py);
-    if (structure.foundationMeters > .05)
+    if (structure.foundationMeters > .05 && structure.FoundationTopMeters() > 0.)
     {
         auto foundation = transform;
         foundation.position = {0, 0, float(p.z / 2)};
@@ -5767,6 +6576,7 @@ void PlanetScene::Draw()
         std::abs(d.fallbackRadius - terrainView.radiusMeters) > (std::max)(2., terrainView.radiusMeters * .08))
     {
         world::SurfaceChunk coarse;
+        coarse.key.planetId = session->Planet().id;
         coarse.frame = world::SurfaceGeometry::Frame(terrainView.center);
         coarse.cells = 16;
         const double step = terrainView.radiusMeters / 8;
@@ -5908,6 +6718,73 @@ void PlanetScene::Draw()
                    : l == TrafficLight::Amber ? ColorRGBA(1.f, .72f, .16f)
                                               : ColorRGBA(.96f, .22f, .28f);
         };
+        // Pre-collect visible intersections, paved endpoints, and unpaved rural road points so every
+        // genuine urban dead-end (not meeting a corner, intersection, or outer country road) gets a clean
+        // physical end-cap barrier instead of ending abruptly in blank grass.
+        struct GlobalInter
+        {
+            world::SurfacePoint center;
+            double radius;
+        };
+        struct GlobalPavedEnd
+        {
+            world::SurfacePoint pt;
+            const world::RoadRibbon *owner;
+        };
+        std::vector<GlobalInter> allVisibleInters;
+        std::vector<GlobalPavedEnd> allPavedEnds;
+        std::vector<world::SurfacePoint> allUnpavedPts;
+        for (const auto &vch : visible)
+        {
+            for (const auto &vi : vch->intersections)
+            {
+                allVisibleInters.push_back({vi.center, vi.radiusMeters});
+            }
+            for (const auto &vr : vch->roads)
+            {
+                if (vr.points.size() < 2 || vr.kind == world::StreetKind::PedestrianPlaza)
+                {
+                    continue;
+                }
+                if (vr.surface == world::RoadSurface::Paved)
+                {
+                    allPavedEnds.push_back({vr.points.front(), &vr});
+                    allPavedEnds.push_back({vr.points.back(), &vr});
+                }
+                else
+                {
+                    for (size_t k = 0; k < vr.points.size(); k += (std::max)(size_t(1), vr.points.size() / 6))
+                    {
+                        allUnpavedPts.push_back(vr.points[k]);
+                    }
+                    allUnpavedPts.push_back(vr.points.back());
+                }
+            }
+        }
+        auto isUrbanDeadEnd = [&](const world::SurfacePoint &pt, const world::RoadRibbon *owner) -> bool {
+            for (const auto &gi : allVisibleInters)
+            {
+                if (world::SurfaceGeometry::Distance(planetRadius, pt, gi.center) <= gi.radius + 5.0)
+                {
+                    return false;
+                }
+            }
+            for (const auto &pe : allPavedEnds)
+            {
+                if (pe.owner != owner && world::SurfaceGeometry::Distance(planetRadius, pt, pe.pt) <= 6.5)
+                {
+                    return false;
+                }
+            }
+            for (const auto &up : allUnpavedPts)
+            {
+                if (world::SurfaceGeometry::Distance(planetRadius, pt, up) <= 22.0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
         for (const auto &chunk : visible)
         {
             if (chunk->roads.empty() && chunk->intersections.empty())
@@ -6020,6 +6897,12 @@ void PlanetScene::Draw()
                     }
                     continue;
                 }
+                if (road.surface != world::RoadSurface::Paved)
+                {
+                    // Unpaved outer dirt/gravel roads are textured directly via triplanar PBR in SurfaceModel
+                    // without asphalt GLB overlays, guardrails, or urban streetlights.
+                    continue;
+                }
                 const models::Model *roadMod = nullptr;
                 if (road.kind == world::StreetKind::PedestrianPlaza)
                 {
@@ -6069,7 +6952,8 @@ void PlanetScene::Draw()
                                       road.kind == world::StreetKind::Underpass ||
                                       road.kind == world::StreetKind::UnderpassRamp;
                 const bool urbanStreet =
-                    road.sidewalkMeters > 0. && road.kind != world::StreetKind::PedestrianPlaza && !gradeSep;
+                    road.surface == world::RoadSurface::Paved && road.sidewalkMeters >= 1.5 &&
+                    road.kind != world::StreetKind::PedestrianPlaza && !gradeSep;
                 const float isoZNow = WorldCamera::IsoZScale();
                 auto zAbovePalette = [&](double objAlt, const world::SurfacePoint &objPt, Vector2 objScr,
                                          float halfSpanPx) -> models::Palette {
@@ -6133,7 +7017,14 @@ void PlanetScene::Draw()
                     const float dx = (bx - ax) / segLenW;
                     const float dy = (by - ay) / segLenW;
                     const float nx = -dy, ny = dx;
-                    const float targetW = float((road.widthMeters + road.sidewalkMeters * 2.) * .5);
+                    const float segFrac = road.points.size() > 1
+                                              ? (float(i) - 0.5f) / float(road.points.size() - 1)
+                                              : 0.5f;
+                    const double segRoadW = (road.kind == world::StreetKind::Taper && road.startWidthMeters > 0.1)
+                                                ? (road.startWidthMeters +
+                                                   (road.widthMeters - road.startWidthMeters) * double(segFrac))
+                                                : road.widthMeters;
+                    const float targetW = float((segRoadW + road.sidewalkMeters * 2.) * .5);
                     if (road.kind == world::StreetKind::PedestrianPlaza)
                     {
                         // Tile plaza_tile_8m cleanly in a centered 2D grid (compensating for its off-center Y bounds)
@@ -6226,17 +7117,41 @@ void PlanetScene::Draw()
                                                  rTr, (mx + my) * 36.f, segPal);
                         }
                     }
-                    else if (mFrontierRoadCap && Game::Get().IsStoryWorld() &&
-                             i + 1 == road.points.size() && clearOfIntersections({bx, by}, 3.5f) &&
-                             world::SurfaceGeometry::Distance(planetRadius,
-                                                              snapshot->planet->Region("frontier").center.position,
-                                                              pB) < 280.0)
+                    else if ((road.kind == world::StreetKind::Surface || road.kind == world::StreetKind::RingRoad ||
+                              road.kind == world::StreetKind::Taper) &&
+                             (i == 1 || i + 1 == road.points.size()))
                     {
-                        models::Transform3D cTr;
-                        cTr.yaw = yaw;
-                        cTr.position.z = bz + 0.01f;
-                        Drawing::DrawModel3D(*mFrontierRoadCap, Drawing::WorldToScreen(bx, by), {1.f, 1.f, 1.f}, cTr,
-                                             (bx + by) * 36.f, segPal);
+                        // Close any genuine paved dead-end with a physical road end-cap + hazard bollards so
+                        // urban streets never terminate abruptly into blank grass.
+                        auto drawDeadEndBarrier = [&](float ex, float ey, float ez, float eyaw) {
+                            const float capScale = std::clamp(float(road.widthMeters) / 7.5f, .78f, 1.75f);
+                            if (mFrontierRoadCap)
+                            {
+                                models::Transform3D cTr;
+                                cTr.yaw = eyaw;
+                                cTr.position.z = ez + 0.01f;
+                                Drawing::DrawModel3D(*mFrontierRoadCap, Drawing::WorldToScreen(ex, ey),
+                                                     {1.f, capScale, 1.f}, cTr, (ex + ey) * 36.f, segPal);
+                            }
+                            if (mBollard)
+                            {
+                                const float halfSpan = float(road.widthMeters * .22);
+                                const float bnx = -std::sin(eyaw), bny = std::cos(eyaw);
+                                for (float frac : {-0.75f, 0.f, 0.75f})
+                                {
+                                    Drawing::DrawProp(*mBollard, {ex + bnx * halfSpan * frac, ey + bny * halfSpan * frac},
+                                                      {1.f, 1.f, 1.f}, segPal, eyaw, ez + 0.04f);
+                                }
+                            }
+                        };
+                        if (i == 1 && isUrbanDeadEnd(pA, &road))
+                        {
+                            drawDeadEndBarrier(ax, ay, az, yaw + kPi);
+                        }
+                        if (i + 1 == road.points.size() && isUrbanDeadEnd(pB, &road))
+                        {
+                            drawDeadEndBarrier(bx, by, bz, yaw);
+                        }
                     }
                     // Place CQ04B modern streetlights, shelters, benches & bollards cleanly outside intersections at true terrain Z.
                     if (urbanStreet && i > 1 && i + 1 < road.points.size() &&
@@ -6347,15 +7262,31 @@ void PlanetScene::Draw()
                 else
                 {
                     const models::Model *juncMod = nullptr;
+                    bool proceduralWideTee = false;
                     int lanesX = int(inter.lanesX > 0 ? inter.lanesX : 2);
                     int lanesY = int(inter.lanesY > 0 ? inter.lanesY : 2);
                     if (inter.arms < 3)
                         continue;
                     if (inter.arms == 3)
                     {
-                        lanesX = inter.maxLanes >= 4 && mTee4x2 ? 4 : 2;
-                        lanesY = 2;
-                        juncMod = lanesX == 4 ? mTee4x2 : mTee2x2;
+                        const int stemArm = inter.missingArm >= 0 ? (inter.missingArm + 2) % 4 : 1;
+                        const int barA = inter.missingArm >= 0 ? (inter.missingArm + 1) % 4 : 0;
+                        const int barB = inter.missingArm >= 0 ? (inter.missingArm + 3) % 4 : 2;
+                        const double stemW = inter.approachWidths[size_t(stemArm)];
+                        const double barW = (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]);
+                        if (stemW > 9.0 || barW > 15.0)
+                        {
+                            // Rendered flush by SurfaceModel as a CQ-04B-matched wide T-junction; still emit signals below!
+                            proceduralWideTee = true;
+                            lanesX = barW > 15.0 ? 6 : 4;
+                            lanesY = stemW > 15.0 ? 6 : 4;
+                        }
+                        else
+                        {
+                            lanesX = (barW > 9.0 || inter.maxLanes >= 4) && mTee4x2 ? 4 : 2;
+                            lanesY = 2;
+                            juncMod = lanesX == 4 ? mTee4x2 : mTee2x2;
+                        }
                     }
                     else if (lanesX >= 6 || inter.maxLanes >= 6)
                     {
@@ -6374,7 +7305,7 @@ void PlanetScene::Draw()
                         lanesX = lanesY = 2;
                         juncMod = mCross2x2;
                     }
-                    if (!juncMod || !juncMod->resourceId)
+                    if (!proceduralWideTee && (!juncMod || !juncMod->resourceId))
                         continue;
                     using G = world::SurfaceGeometry;
                     const int teeRotation = inter.arms == 3 && inter.missingArm >= 0 ? inter.missingArm - 3 : 0;
@@ -6384,7 +7315,10 @@ void PlanetScene::Draw()
                     const float yaw = float(std::atan2(axis.y, axis.x));
                     // Draw CQ-04B intersection modules at exact 1:1 scale (zero asymmetric stretching/shrinking).
                     constexpr float sx = 1.f, sy = 1.f;
-                    Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, yaw, pz + .002f);
+                    if (!proceduralWideTee)
+                    {
+                        Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, yaw, pz + .002f);
+                    }
                     const auto half = [](int lanes) { return lanes == 6 ? 9.7f : lanes == 4 ? 6.4f : 3.f; };
                     auto place = [&](Vector2 d, Vector2 n, float along, float across) {
                         return Vector2{px + d.x * along + n.x * across, py + d.y * along + n.x * 0.f + n.y * across};

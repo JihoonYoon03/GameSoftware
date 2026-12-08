@@ -93,8 +93,8 @@ class PlanetTerrain
 struct GenerationSettings
 {
     unsigned extraRegions = 64, clusters = 12, placementAttempts = 256;
-    double regionGapMeters = 375, clusterRadiusMeters = 16250;
-    double roadLimitMeters = 260000, maximumRoadGrade = .09, relayCoverageMeters = 5000;
+    double regionGapMeters = 100, clusterRadiusMeters = 4500;
+    double roadLimitMeters = 52000, maximumRoadGrade = .09, relayCoverageMeters = 1200;
     void Validate() const;
 };
 struct FixedRegionPlacement
@@ -152,8 +152,8 @@ class GeneratedPlanet
     std::vector<TravelConnection> connections;
     std::vector<SurfacePoint> clusters;
     std::shared_ptr<const CityCorePlan> cityCores;
-    double relayCoverageMeters = 5000;
-    double regionGapMeters = 1500, maximumRoadGrade = .09;
+    double relayCoverageMeters = 1200;
+    double regionGapMeters = 100, maximumRoadGrade = .09;
     const GeneratedRegion &Region(std::string_view id) const;
     // Conservative geometry query, independent of visit/load order. Includes surface entrances.
     std::vector<std::size_t> RegionsInChunk(const ChunkKey &key) const;

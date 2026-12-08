@@ -502,8 +502,8 @@ void main() {
     if (surface > 4.5 && surface < 5.5) { rough = 0.92; metal = 0.0; }
     if (surface > 5.5 && surface < 6.5) { rough = 0.86; metal = 0.0; }
     if (surface > 6.5 && surface < 7.5) { rough = 0.66; metal = 0.0; }
-    if (surface > 7.5 && surface < 12.5) { rough = 0.88; metal = 0.0; }
-    if (surface > 12.5) { rough = 0.08; metal = 0.22; } // Aerospace / vehicle CanopyGlass
+    if ((surface > 7.5 && surface < 12.5) || surface > 13.5) { rough = 0.88; metal = 0.0; }
+    if (surface > 12.5 && surface < 13.5) { rough = 0.08; metal = 0.22; } // Aerospace / vehicle CanopyGlass
     vec3 baseColor = tint.rgb;
     float ao = 1.0;
     vec3 triW = pow(abs(n), vec3(4.0));
@@ -595,6 +595,37 @@ void main() {
                 pbrOrm = texture(pbrDetailOrmArray, vec3(uvXY, detailLayer)).rgb * triW.z +
                          texture(pbrDetailOrmArray, vec3(uvYZ, detailLayer)).rgb * triW.x +
                          texture(pbrDetailOrmArray, vec3(uvXZ, detailLayer)).rgb * triW.y;
+                // Smooth terrain-painted unpaved rural road splat (no floating road mesh!):
+                // abs(meshUv.x) = feathered road mask [0..1] (sign < 0 => gravel, > 0 => dirt),
+                // meshUv.y = continuous normalized lateral distance from road centerline (bestDist / halfW).
+                if (isTerrainPbr && hasAuthoredUv < 0.5 && abs(meshUv.x) > 0.004) {
+                    float rb = smoothstep(0.0, 1.0, clamp(abs(meshUv.x), 0.0, 1.0));
+                    bool isGravelRoad = meshUv.x < 0.0;
+                    float roadLayer = isGravelRoad ? 8.0 : 11.0; // 11=Terrain_SoilDirt_v4, 8=Terrain_Regolith
+                    float roadScale = isGravelRoad ? 0.24 : 0.28;
+                    vec2 rXY = tp.xy * roadScale;
+                    vec2 rYZ = tp.yz * roadScale;
+                    vec2 rXZ = tp.xz * roadScale;
+                    vec3 rBase = texture(pbrDetailBaseArray, vec3(rXY, roadLayer)).rgb * triW.z +
+                                 texture(pbrDetailBaseArray, vec3(rYZ, roadLayer)).rgb * triW.x +
+                                 texture(pbrDetailBaseArray, vec3(rXZ, roadLayer)).rgb * triW.y;
+                    vec3 rNrm = (texture(pbrDetailNormalArray, vec3(rXY, roadLayer)).xyz * triW.z +
+                                 texture(pbrDetailNormalArray, vec3(rYZ, roadLayer)).xyz * triW.x +
+                                 texture(pbrDetailNormalArray, vec3(rXZ, roadLayer)).xyz * triW.y) * 2.0 - 1.0;
+                    vec3 rOrm = texture(pbrDetailOrmArray, vec3(rXY, roadLayer)).rgb * triW.z +
+                                texture(pbrDetailOrmArray, vec3(rYZ, roadLayer)).rgb * triW.x +
+                                texture(pbrDetailOrmArray, vec3(rXZ, roadLayer)).rgb * triW.y;
+                    // Per-pixel twin wheel-track ruts (zero diagonal vertex aliasing or endpoint U-loops).
+                    float latR = clamp(meshUv.y, 0.0, 2.5);
+                    float rutOff = latR - 0.44;
+                    float rut = exp(-(rutOff * rutOff) / 0.048) * rb * smoothstep(0.40, 0.88, rb);
+                    baseColor *= (1.0 - rut * 0.13);
+                    pbrBase = mix(pbrBase, rBase, rb);
+                    pbrNrm = normalize(mix(pbrNrm, rNrm, rb));
+                    pbrOrm = mix(pbrOrm, rOrm, rb);
+                    normalStrength = mix(normalStrength, 0.36, rb);
+                    grainStrength = mix(grainStrength, 0.34, rb);
+                }
             } else {
                 vec2 dUv = (surface > 6.5 && surface < 7.5) ? sampleUv * 1.8 : sampleUv;
                 pbrBase = texture(pbrDetailBaseArray, vec3(dUv, detailLayer)).rgb;
@@ -624,6 +655,8 @@ void main() {
         vec3 tangent;
         vec3 bitangent;
         float uvDet = dUvX.x * dUvY.y - dUvX.y * dUvY.x;
+)GLSL";
+const char *kMeshFragmentBodyB = R"GLSL(
         if (hasAuthoredUv > 0.5 && !useSmoothTriplanar && abs(uvDet) > 1.e-9) {
             tangent = (dPosX * dUvY.y - dPosY * dUvX.y) / uvDet;
             bitangent = (dPosY * dUvX.x - dPosX * dUvY.x) / uvDet;
@@ -659,8 +692,6 @@ void main() {
         }
     }
     float damage = clamp(abs(finish.w) - 1.0, 0.0, 1.0);
-)GLSL";
-const char *kMeshFragmentBodyB = R"GLSL(
     if (hasDamageMask != 0 && damage > 0.01 && surface < 2.5) {
         vec3 dmg = texture(damageMask, modelTriUv * 1.45).rgb;
         float chips = smoothstep(0.30, 0.78, dmg.r) * damage;
@@ -673,7 +704,7 @@ const char *kMeshFragmentBodyB = R"GLSL(
     }
     if (surface > 3.5 && surface < 4.5) {
         float emBoost = finish.z > 0.0 ? finish.z : 1.0;
-        vec3 emissive = tint.rgb * (1.0 + emBoost * 0.35);
+        vec3 emissive = (useAssetAlbedo ? baseColor : tint.rgb) * (1.0 + emBoost * 0.35);
         fragColor = vec4(emissive, coverage < 0.99 ? 1.0 : tint.a);
         return;
     }
@@ -1440,7 +1471,7 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
                 geometry.metallic = .65f;
             }
         }
-        auto vertex = [&](models::Point p, models::Point n, const models::Part &part) {
+        auto vertex = [&](models::Point p, models::Point n, const models::Part &part, size_t vIdx = 0) {
             auto surface = part.surface;
             if (surface == models::Surface::Default && part.clothing)
             {
@@ -1450,23 +1481,26 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
             {
                 surface = models::Surface::Glass;
             }
+            const auto &col = (part.perVertexColor && vIdx < 8) ? part.vertexColors[vIdx] : part.color;
+            const float vu = (part.perVertexColor && vIdx < 8) ? part.vertexUvs[vIdx][0] : 0.f;
+            const float vv = (part.perVertexColor && vIdx < 8) ? part.vertexUvs[vIdx][1] : 0.f;
             models::ResourceVertex rv{p.x,
                                       p.y,
                                       p.z,
                                       n.x,
                                       n.y,
                                       n.z,
-                                      part.color[0],
-                                      part.color[1],
-                                      part.color[2],
-                                      part.color[3],
+                                      col[0],
+                                      col[1],
+                                      col[2],
+                                      col[3],
                                       float(part.palette),
                                       float(part.joint),
                                       float(surface),
                                       {float(part.joint), 31, 31, 31},
                                       {1, 0, 0, 0},
-                                      0.f,
-                                      0.f,
+                                      vu,
+                                      vv,
                                       false};
             packedVertices.push_back(models::ResourceAssets::PackVertex(rv));
         };
@@ -1514,7 +1548,7 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
                     {
                         n = normal;
                     }
-                    vertex(part.points[j], n, part);
+                    vertex(part.points[j], n, part, j);
                 }
             }
         }

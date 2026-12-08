@@ -5966,10 +5966,11 @@ void PlanetHud::DrawMap(bool full)
         {
             Button(ClearDestinationControl(true), -1);
         }
+        const float planetR = float(session->Planet().radiusMeters);
         UiText(96, 124,
-               range > 200000 ? "3D 행성 구체 · 전역 궤도도"
-               : range > 4000 ? "3D 행성 구체 · 지역 탐사도"
-                              : "3D 행성 구체 · 블록 정밀도",
+               range > planetR * 0.22f ? "3D 행성 구체 · 전역 궤도도"
+               : range > 2500.f        ? "3D 행성 구체 · 지역 탐사도"
+                                       : "3D 행성 구체 · 블록 정밀도",
                24, {.86f, .98f, .96f});
         char scale[80];
         if (range >= 1000)
@@ -6009,9 +6010,11 @@ void PlanetHud::DrawMap(bool full)
         if (albedoTex != 0)
         {
             DrawTexturedSpherePass(globe, albedoTex, 0.f, 1.f, true);
-            if (cloudTex != 0 && range > 18000.f)
+            const float cloudStart = float(session->Planet().radiusMeters) * 0.04f;
+            const float cloudSpan = (std::max)(8000.f, float(session->Planet().radiusMeters) * 0.35f);
+            if (cloudTex != 0 && range > cloudStart)
             {
-                const float cloudAlpha = Game::Clamp((range - 18000.f) / 140000.f, 0.f, 1.f) * 0.46f;
+                const float cloudAlpha = Game::Clamp((range - cloudStart) / cloudSpan, 0.f, 1.f) * 0.46f;
                 DrawTexturedSpherePass(globe, cloudTex, w.animationTimeSeconds * 0.0025f, cloudAlpha, false);
             }
         }
@@ -6201,12 +6204,14 @@ void PlanetHud::DrawMap(bool full)
         if (full)
         {
             // Curved 3D latitude & longitude graticule arcs on the front hemisphere.
-            if (range > 45000.f)
+            const float gratMin = float(session->Planet().radiusMeters) * 0.08f;
+            const float gratCoarse = float(session->Planet().radiusMeters) * 0.38f;
+            if (range > gratMin)
             {
-                const int latStep = range > 240000.f ? 15 : 5;
-                const int lonStep = range > 240000.f ? 30 : 10;
+                const int latStep = range > gratCoarse ? 15 : 5;
+                const int lonStep = range > gratCoarse ? 30 : 10;
                 const int arcStep = dragFast ? 12 : 6;
-                const ColorRGBA gridCol{.34f, .72f, .78f, range > 240000.f ? .24f : .16f};
+                const ColorRGBA gridCol{.34f, .72f, .78f, range > gratCoarse ? .24f : .16f};
                 for (int latitude = -75; latitude <= 75; latitude += latStep)
                 {
                     for (int longitude = -180; longitude < 180; longitude += arcStep)
@@ -6277,29 +6282,29 @@ void PlanetHud::DrawMap(bool full)
             {
                 continue;
             }
-            ColorRGBA zoneColor(.13f, .24f, .26f, .78f);
+            ColorRGBA zoneColor(.13f, .24f, .26f, .44f);
             if (w.relayNetwork.RegionVisited(r.definition.id))
             {
                 switch (r.definition.kind)
                 {
                 case world::RegionKind::Settlement:
-                    zoneColor = {.20f, .38f, .40f, .86f};
+                    zoneColor = {.20f, .38f, .40f, .50f};
                     break;
                 case world::RegionKind::Outpost:
-                    zoneColor = {.18f, .38f, .32f, .86f};
+                    zoneColor = {.18f, .38f, .32f, .52f};
                     break;
                 case world::RegionKind::Mine:
-                    zoneColor = {.38f, .30f, .18f, .86f};
+                    zoneColor = {.38f, .30f, .18f, .52f};
                     break;
                 case world::RegionKind::Outlaw:
-                    zoneColor = {.40f, .20f, .18f, .86f};
+                    zoneColor = {.40f, .20f, .18f, .52f};
                     break;
                 case world::RegionKind::AncientRuins:
-                    zoneColor = {.32f, .24f, .40f, .86f};
+                    zoneColor = {.32f, .24f, .40f, .52f};
                     break;
                 case world::RegionKind::Wilderness:
                 default:
-                    zoneColor = {.22f, .34f, .24f, .82f};
+                    zoneColor = {.22f, .34f, .24f, .44f};
                     break;
                 }
             }
@@ -6399,7 +6404,8 @@ void PlanetHud::DrawMap(bool full)
                                   : range > 10000 ? (std::max)(size_t(1), (edge.points.size() + 23) / 24)
                                                   : 1;
             const ColorRGBA roadColor =
-                edge.mode == world::RouteMode::Road ? ColorRGBA(.62f, .78f, .72f) : ColorRGBA(.36f, .64f, .78f, .55f);
+                edge.mode == world::RouteMode::Road ? ColorRGBA(.68f, .58f, .42f, .90f)
+                                                    : ColorRGBA(.36f, .64f, .78f, .55f);
             const float roadWidth = full ? 1.5f : 3.f;
             for (std::size_t i = stride; i < edge.points.size() + stride - 1; i += stride)
             {
@@ -6546,9 +6552,10 @@ void PlanetHud::DrawMap(bool full)
                         const float islPx = (std::max)(1.f, float(inter.islandRadiusMeters) * pxPerMeter);
                         Drawing::DrawEllipse(sp.x, sp.y, islPx, islPx, {.22f, .42f, .33f, 1.f});
                     }
-                    else
+                    else if (!full)
                     {
-                        Drawing::DrawEllipse(sp.x, sp.y, rPx * .95f, rPx * .95f, {.39f, .47f, .46f, 1.f});
+                        const float jPx = (std::max)(1.5f, rPx * .44f);
+                        Drawing::DrawEllipse(sp.x, sp.y, jPx, jPx, {.39f, .47f, .46f, 1.f});
                     }
                 }
                 for (const auto &item : chunk->structures)

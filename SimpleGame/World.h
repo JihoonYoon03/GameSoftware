@@ -195,10 +195,10 @@ class CubeSphere
 class WorldCatalog
 {
   public:
-    static constexpr double CityAreaRatio = .25;
-    static constexpr double CityLengthRatio = .5;
+    static constexpr double CityAreaRatio = .03125;
+    static constexpr double CityLengthRatio = .17677669529663689;
     static constexpr double MetersPerLegacyUnit = 2;
-    static constexpr double ExplorationDistanceScale = .25;
+    static constexpr double ExplorationDistanceScale = .03125;
     static double CityAreaKm2(double referenceAreaKm2);
     static bool AllowsInstancing(SpaceKind space);
     static const PlanetDefinition &Erma();
