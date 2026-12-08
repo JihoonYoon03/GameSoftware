@@ -34,6 +34,12 @@ enum class Archetype : int
     AncientFauna,         // Unprompted native wildlife near ancient ruins; defeat and recover a sample.
     DroneSalvage,         // Automated defence salvage: suppress sentries, isolate cells, defeat command drone.
     NestContainment,      // Destroy three physical resonance nests while defending against hatchlings.
+    StrandedTraveler,     // 14. 외곽 고장 차량 · 고립 여행자 구조 및 부품 수리
+    MeteoriteCrash,       // 15. 추락 위성·운석 잔해 스캔 및 궤도 코어 회수
+    FieldCampTrade,       // 16. 야외 유랑 상인·탐사 야영지 호위 및 현장 거래
+    AncientMonolithPuzzle,// 17. 고대 비석 3중 공명 정렬 및 유물 코어 회수
+    BanditRoadblock,      // 18. 외곽 도로 불법 검문 · 교란기 해체 및 돌파
+    SignalRelayRepair,    // 19. 외곽 무인 기상·통신 중계탑 전원 복구
     Count
 };
 

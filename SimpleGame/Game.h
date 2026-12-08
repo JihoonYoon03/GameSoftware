@@ -177,6 +177,11 @@ struct Resident
     ai::Decision decision = ai::Decision::Routine;
     float perceptionCooldown = 0;
     BodyImpact impact;
+    // Transient individual daily-life state (unserialized, safe with all save schemas).
+    int peerPartner = -1;
+    float peerChatSeconds = 0.f;
+    float peerCooldown = 10.f;
+    std::string ambientLine;
 };
 
 enum class MainQuestStage

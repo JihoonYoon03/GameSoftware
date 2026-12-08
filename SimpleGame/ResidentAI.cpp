@@ -678,6 +678,75 @@ void CityResidents::Update(GameState &world, float dt, int activeCity, int *deci
             }
         }
         resident.waitSeconds = (std::max)(0.f, resident.waitSeconds - dt);
+        resident.peerCooldown = (std::max)(0.f, resident.peerCooldown - dt);
+        if (resident.peerChatSeconds > 0.f && resident.crossingJunction < 0)
+        {
+            const bool validPartner =
+                resident.peerPartner >= 0 && size_t(resident.peerPartner) < world.residents.size() &&
+                world.residents[size_t(resident.peerPartner)].health > 0 &&
+                world.residents[size_t(resident.peerPartner)].fearSeconds <= 0.f &&
+                Game::Distance(resident.position, world.residents[size_t(resident.peerPartner)].position) < 3.2f;
+            if (!validPartner)
+            {
+                resident.peerChatSeconds = 0.f;
+                resident.peerPartner = -1;
+            }
+            else
+            {
+                resident.peerChatSeconds = (std::max)(0.f, resident.peerChatSeconds - dt);
+                const auto &other = world.residents[size_t(resident.peerPartner)];
+                const float dx = other.position.x - resident.position.x;
+                const float dy = other.position.y - resident.position.y;
+                if (dx * dx + dy * dy > 1.e-4f)
+                {
+                    float diff = std::atan2(dy, dx) - resident.facing.yaw;
+                    while (diff > kPi) diff -= 2.f * kPi;
+                    while (diff < -kPi) diff += 2.f * kPi;
+                    resident.facing.yaw += std::clamp(diff, -8.f * dt, 8.f * dt);
+                }
+                resident.activity = ResidentActivity::Talking;
+                resident.facing.walking = false;
+                resident.blockedSeconds = 0.f;
+                if (resident.peerChatSeconds <= 0.f)
+                {
+                    resident.peerPartner = -1;
+                    resident.ambientLine.clear();
+                }
+                continue;
+            }
+        }
+        else if (resident.crossingJunction < 0 && resident.peerCooldown <= 0.f && resident.waitSeconds <= 0.f &&
+                 resident.activity == ResidentActivity::Walking)
+        {
+            for (size_t otherIdx = index + 1; otherIdx < world.residents.size(); ++otherIdx)
+            {
+                auto &other = world.residents[otherIdx];
+                if (other.cityIndex != resident.cityIndex || other.health <= 0 || other.fearSeconds > 0.f ||
+                    other.crossingJunction >= 0 || other.peerChatSeconds > 0.f || other.peerCooldown > 0.f ||
+                    other.conversationSeconds > 0.f)
+                {
+                    continue;
+                }
+                const float d = Game::Distance(resident.position, other.position);
+                if (d >= .85f && d <= 1.75f && (Random(resident) % 100u) < 18u)
+                {
+                    const float dur = 4.2f + float(Random(resident) % 4u);
+                    resident.peerPartner = int(otherIdx);
+                    other.peerPartner = int(index);
+                    resident.peerChatSeconds = other.peerChatSeconds = dur;
+                    resident.peerCooldown = other.peerCooldown = dur + 18.f;
+                    static constexpr const char *kCityChats[][2] = {
+                        {"오늘 광장 쪽이 꽤 활기차네.", "그러게, 상점도 벌써 문 열었더라."},
+                        {"퇴근길에 정비소 잠깐 들러야 해.", "부품 재고는 넉넉하다던데 다행이네."},
+                        {"외곽 중계환 보수 끝났대?", "응, 이제 다른 도시 오가기 편해졌어."},
+                        {"잠깐 숨 좀 돌리고 갈까?", "좋아, 여기서 몇 분만 얘기하자."}};
+                    const size_t pick = (index + otherIdx) % std::size(kCityChats);
+                    resident.ambientLine = kCityChats[pick][0];
+                    other.ambientLine = kCityChats[pick][1];
+                    break;
+                }
+            }
+        }
         if (resident.activity == ResidentActivity::Talking)
         {
             resident.activity = ResidentActivity::Resting;

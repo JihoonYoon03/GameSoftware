@@ -5253,7 +5253,7 @@ void PlanetCommunity::Bind(std::shared_ptr<const world::GeneratedPlanet> input)
                 (!person.hostile && TG::Distance(p.radiusMeters, expected, person.position) > 1.6) ||
                 (person.hostile && TG::Distance(p.radiusMeters, region.access.position, person.position) > 220) ||
                 placement.Blocked(*input, person.position, .35) ||
-                std::abs(input->terrain.Height(person.position) - person.position.altitudeMeters) > .25)
+                std::abs(input->terrain.Height(person.position) - person.position.altitudeMeters) > .95)
             {
                 throw std::invalid_argument("지역 주민의 경로/실제 위치가 다릅니다.");
             }
@@ -5318,7 +5318,7 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
     const size_t originalPopulation = site.residents.size();
     const bool city = region.definition.kind == world::RegionKind::Settlement;
     const size_t targetResidents = TargetResidents(region);
-    auto cells = world::ContentLayout::Near(*planet, region.access.position, 150);
+    auto cells = world::ContentLayout::Near(*planet, region.access.position, city ? 200. : 150.);
     cells.erase(std::remove_if(cells.begin(), cells.end(),
                                [&](const auto &key) {
                                    return planet->regions[key.region].definition.id != site.regionId;
@@ -5331,15 +5331,121 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
         return std::hypot((a.x + .5) * gridWidth - access.x, (a.y + .5) * gridDepth - access.y) <
                std::hypot((b.x + .5) * gridWidth - access.x, (b.y + .5) * gridDepth - access.y);
     });
-    // Same cell order on every visit/PC. Preparing one hub is bounded even in huge capitals.
-    size_t generated = 0, attempts = 0;
+    // Same cell order on every visit/PC. Pre-collect all nearby cells & intersections so neighbor-cell
+    // intersections and roundabouts at b=(x+1,y)/d=(x,y+1) are never missed during sidewalk placement.
+    std::vector<world::ContentCell> generatedCells;
+    std::vector<world::SurfaceIntersection> allIntersections;
+    const size_t maxCells = city ? 64u : 32u;
+    generatedCells.reserve((std::min)(cells.size(), maxCells));
     for (const auto &key : cells)
     {
-        if (++generated > (city ? 48u : 32u) || attempts >= (city ? 300u : 128u) || site.residents.size() >= targetResidents)
+        if (generatedCells.size() >= maxCells)
         {
             break;
         }
         auto cell = world::ContentLayout::Generate(*planet, key);
+        for (const auto &inter : cell.intersections)
+        {
+            allIntersections.push_back(inter);
+        }
+        generatedCells.push_back(std::move(cell));
+    }
+    auto intersectionMetrics = [](const world::SurfaceIntersection &inter) {
+        struct M
+        {
+            double cwX, cwY, portX, portY;
+        };
+        auto halfCw = [](unsigned lanes) { return lanes >= 6u ? 9.7 : lanes >= 4u ? 6.4 : 3.0; };
+        auto portOf = [](unsigned lanes) { return lanes >= 6u ? 14.0 : lanes >= 4u ? 10.8 : 7.4; };
+        const unsigned lx = inter.lanesX > 0u ? inter.lanesX : (std::max)(2u, inter.maxLanes);
+        const unsigned ly = inter.lanesY > 0u ? inter.lanesY : (std::max)(2u, inter.maxLanes);
+        // X-axis road has carriageway half-width halfCw(lx) in Y, trimmed by Y-axis road port portOf(ly) in X.
+        return M{halfCw(lx), halfCw(ly), (std::max)(portOf(ly), inter.radiusMeters),
+                 (std::max)(portOf(lx), inter.radiusMeters)};
+    };
+    auto insideIntersectionAsphalt = [&](const world::SurfacePoint &pt, double pad) -> bool {
+        for (const auto &inter : allIntersections)
+        {
+            if (inter.control == world::IntersectionControl::GradeSeparated)
+            {
+                continue;
+            }
+            const double d = TG::Distance(p.radiusMeters, pt, inter.center);
+            if (d > inter.radiusMeters + pad + 4.)
+            {
+                continue;
+            }
+            if (inter.control == world::IntersectionControl::Roundabout)
+            {
+                if (d < inter.radiusMeters + pad)
+                {
+                    return true;
+                }
+                continue;
+            }
+            const auto loc = TG::ToLocal(inter.frame, pt, p.radiusMeters);
+            const double c = std::cos(-inter.mainAxisYaw), s = std::sin(-inter.mainAxisYaw);
+            const double lx = std::abs(loc.x * c - loc.y * s);
+            const double ly = std::abs(loc.x * s + loc.y * c);
+            const auto m = intersectionMetrics(inter);
+            if ((lx < m.portX + pad && ly < m.cwX + pad) || (ly < m.portY + pad && lx < m.cwY + pad))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    auto cornerExtendDistance = [&](const world::SurfacePoint &roadEnd, const world::SurfacePoint &towardOther) -> double {
+        double bestExtend = 0.;
+        for (const auto &inter : allIntersections)
+        {
+            if (inter.control == world::IntersectionControl::GradeSeparated ||
+                inter.control == world::IntersectionControl::Roundabout)
+            {
+                continue;
+            }
+            const double d = TG::Distance(p.radiusMeters, roadEnd, inter.center);
+            if (d > inter.radiusMeters + 3.2 || d < 3.5)
+            {
+                continue;
+            }
+            // Only extend if moving outward past roadEnd heads toward inter.center.
+            const double dOther = TG::Distance(p.radiusMeters, towardOther, inter.center);
+            if (dOther <= d)
+            {
+                continue;
+            }
+            const auto loc = TG::ToLocal(inter.frame, roadEnd, p.radiusMeters);
+            const double c = std::cos(-inter.mainAxisYaw), s = std::sin(-inter.mainAxisYaw);
+            const double lx = std::abs(loc.x * c - loc.y * s);
+            const double ly = std::abs(loc.x * s + loc.y * c);
+            const auto m = intersectionMetrics(inter);
+            // Approach runs along X if lx > ly -> stop at cross-road sidewalk centerline (cwY + 1.25).
+            // Approach runs along Y if ly >= lx -> stop at cross-road sidewalk centerline (cwX + 1.25).
+            const double crossSidewalkEdge = (lx > ly ? m.cwY : m.cwX) + 1.25;
+            const double curAxisDist = (lx > ly ? lx : ly);
+            if (curAxisDist > crossSidewalkEdge + 0.2)
+            {
+                bestExtend = (std::max)(bestExtend, (std::min)(curAxisDist - crossSidewalkEdge, 4.5));
+            }
+        }
+        return bestExtend;
+    };
+    struct CandidateSidewalkLeg
+    {
+        world::SurfacePoint start, end;
+        double length = 0.;
+        bool plaza = false;
+    };
+    std::vector<CandidateSidewalkLeg> streetLegs, plazaLegs;
+    size_t attempts = 0;
+    const size_t maxAttempts = city ? 640u : 160u;
+    for (auto &cell : generatedCells)
+    {
+        if (attempts >= maxAttempts)
+        {
+            break;
+        }
         if (region.definition.kind != world::RegionKind::Settlement)
         {
             // Non-city zones (Outpost/Mine/Outlaw/AncientRuins/Wilderness) have field yards instead of urban sidewalks.
@@ -5368,20 +5474,23 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
         }
         for (const auto &street : cell.streets)
         {
-            if (street.sidewalkMeters <= 0 ||
-                (street.kind != world::StreetKind::Surface && street.kind != world::StreetKind::PedestrianPlaza &&
+            const bool isPlaza = street.kind == world::StreetKind::PedestrianPlaza;
+            if ((!isPlaza && street.sidewalkMeters <= 0) ||
+                (street.kind != world::StreetKind::Surface && !isPlaza &&
                  street.kind != world::StreetKind::RingRoad && street.kind != world::StreetKind::Taper))
             {
                 continue;
             }
+            const double totalStreetSamples =
+                street.points.size() > 1 ? double(street.points.size() - 1) : 1.;
             for (size_t segment = 0; segment + 1 < street.points.size();)
             {
-                if (++attempts > (city ? 300u : 128u) || site.residents.size() >= targetResidents)
+                if (++attempts > maxAttempts)
                 {
                     break;
                 }
-                // Generated pavement is sampled every eight metres. Join consecutive samples of this
-                // straight street instead of rejecting each short terrain segment as a whole path.
+                // Join consecutive straight samples up to full block length (120m) so sidewalks reach
+                // real intersection corners without artificial 45m mid-block gaps.
                 const size_t first = segment;
                 double reach = 0;
                 const auto segFrame = TG::Frame(street.points[first]);
@@ -5402,19 +5511,17 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
                         const auto curPt = TG::ToLocal(segFrame, street.points[segment], p.radiusMeters);
                         const double dx = nextDir.x - curPt.x, dy = nextDir.y - curPt.y;
                         const double dn = std::hypot(dx, dy);
-                        // Break chord whenever street bends > 5 degrees so sidewalk never bows onto asphalt.
-                        if (dn > .001 && (dx * firstDir.x + dy * firstDir.y) / dn < 0.996)
+                        // Break chord whenever street bends > 3.5 degrees so sidewalk stays locked to pavement.
+                        if (dn > .001 && (dx * firstDir.x + dy * firstDir.y) / dn < 0.998)
                         {
                             break;
                         }
                     }
-                } while (segment + 1 < street.points.size() && reach < 45);
+                } while (segment + 1 < street.points.size() && reach < 120.);
                 const auto &a = street.points[first], &b = street.points[segment];
                 const double length = TG::Distance(p.radiusMeters, a, b);
-                const double inset = region.definition.kind == world::RegionKind::Settlement
-                                         ? (std::min)(length * .25, street.widthMeters * .5 + 5.0)
-                                         : 3.0;
-                if (length < inset * 2.0 + 8.0)
+                const double inset = isPlaza ? 2.5 : (city ? 0.5 : 3.0);
+                if (length < inset * 2.0 + 7.0)
                 {
                     continue;
                 }
@@ -5427,24 +5534,53 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
                 }
                 direction.x /= norm;
                 direction.y /= norm;
-                // Use the real sidewalk, never the road centre or a building parcel.
-                const double maxWidth = (std::max)(street.widthMeters, street.startWidthMeters);
+                // Interpolate Taper width so residents follow the exact rendered sidewalk edge.
+                const double f0 = double(first) / totalStreetSamples;
+                const double f1 = double(segment) / totalStreetSamples;
+                const double baseWStart =
+                    (street.kind == world::StreetKind::Taper && street.startWidthMeters > 0.1)
+                        ? (street.startWidthMeters + (street.widthMeters - street.startWidthMeters) * f0)
+                        : street.widthMeters;
+                const double baseWEnd =
+                    (street.kind == world::StreetKind::Taper && street.startWidthMeters > 0.1)
+                        ? (street.startWidthMeters + (street.widthMeters - street.startWidthMeters) * f1)
+                        : street.widthMeters;
+                const double swMid = isPlaza ? 0. : (std::min)(street.sidewalkMeters * .5, 1.5);
+                // Extend non-roundabout city sidewalk ends onto the intersection corner apron so
+                // perpendicular sidewalks physically meet at the corner vertex for 90-degree turning.
+                const double extStart = (city && !isPlaza) ? cornerExtendDistance(a, b) : 0.;
+                const double extEnd = (city && !isPlaza) ? cornerExtendDistance(b, a) : 0.;
                 for (double side : {1., -1.})
                 {
-                    if (site.residents.size() >= targetResidents)
-                        break;
-                    const double offset = side * (maxWidth * .5 + (std::min)(street.sidewalkMeters * .5, 1.5));
+                    const double offStart =
+                        isPlaza ? side * (std::min)(street.widthMeters * .25, 3.5)
+                                : side * (baseWStart * .5 + swMid);
+                    const double offEnd =
+                        isPlaza ? side * (std::min)(street.widthMeters * .25, 3.5)
+                                : side * (baseWEnd * .5 + swMid);
                     auto at = [&](double distance) {
+                        const double frac = std::clamp(distance / (std::max)(.01, length), 0., 1.);
+                        const double offset = offStart + (offEnd - offStart) * frac;
                         auto point = TG::FromLocal(frame,
                                                    {direction.x * distance - direction.y * offset,
                                                     direction.y * distance + direction.x * offset, 0},
                                                    p.radiusMeters);
-                        point.altitudeMeters = planet->terrain.Height(point);
+                        point.altitudeMeters = surface->Stream().Detailed(point, 4.)
+                                                   ? surface->Stream().Contact(point).heightMeters
+                                                   : planet->terrain.Height(point);
                         return point;
                     };
-                    const auto start = at(inset), end = at((std::min)(length - inset, inset + 58.));
+                    const double dStart = extStart > 0.1 ? -extStart : inset;
+                    const double dEnd = extEnd > 0.1 ? (std::min)(length + extEnd, dStart + 104.)
+                                                     : (std::min)(length - inset, dStart + 96.);
+                    const auto start = at(dStart), end = at(dEnd);
                     if (TG::Distance(p.radiusMeters, region.access.position, start) > 210 ||
                         TG::Distance(p.radiusMeters, region.access.position, end) > 210)
+                    {
+                        continue;
+                    }
+                    const double segDist = TG::Distance(p.radiusMeters, start, end);
+                    if (segDist < 6.5 || segDist > 120.)
                     {
                         continue;
                     }
@@ -5452,49 +5588,106 @@ bool PlanetCommunity::Populate(const world::GeneratedRegion &region)
                     for (unsigned n = 0; n <= 8 && clear; ++n)
                     {
                         const auto sample = TransitArc(start, end, n / 8.);
-                        clear = surface->LandingClear(sample, .45);
-                        if (clear && region.definition.kind == world::RegionKind::Settlement)
+                        clear = surface->LandingClear(sample, .42);
+                        if (clear && city && !isPlaza && insideIntersectionAsphalt(sample, .25))
                         {
-                            for (const auto &inter : cell.intersections)
-                            {
-                                if (TG::Distance(p.radiusMeters, sample, inter.center) < inter.radiusMeters + .8)
-                                {
-                                    clear = false;
-                                    break;
-                                }
-                            }
+                            clear = false;
                         }
                     }
                     if (!clear)
                     {
                         continue;
                     }
-                    if (std::any_of(site.residents.begin(), site.residents.end(), [&](const auto &person) {
-                            return TG::Distance(p.radiusMeters, person.path[0], start) < 4;
+                    auto &pool = isPlaza ? plazaLegs : streetLegs;
+                    if (std::any_of(pool.begin(), pool.end(), [&](const auto &leg) {
+                            return (TG::Distance(p.radiusMeters, leg.start, start) < 3.5 &&
+                                    TG::Distance(p.radiusMeters, leg.end, end) < 3.5) ||
+                                   (TG::Distance(p.radiusMeters, leg.start, end) < 3.5 &&
+                                    TG::Distance(p.radiusMeters, leg.end, start) < 3.5);
                         }))
                     {
                         continue;
                     }
-                    CommunityResident person;
-                    const auto slot = site.residents.size();
-                    person.id = world::WorldIdentity::ContentKey(p, site.regionId,
-                                                                 "community1.resident." + std::to_string(slot));
-                    person.appearance = world::WorldIdentity::StreamSeed(
-                        p, site.regionId, "community1.appearance." + std::to_string(slot));
-                    person.path = {start, end};
-                    person.distanceMeters = 3;
-                    person.position =
-                        TransitArc(start, end, person.distanceMeters / TG::Distance(p.radiusMeters, start, end));
-                    person.position.altitudeMeters = planet->terrain.Height(person.position);
-                    auto local = TG::ToLocal(TG::Frame(person.position), end, p.radiusMeters);
-                    auto basis = TG::Frame(person.position);
-                    person.heading = TG::Unit(
-                        TransitAdd({basis.right.x * local.x, basis.right.y * local.x, basis.right.z * local.x},
-                                   basis.forward, local.y));
-                    person.hostile = (region.definition.kind == world::RegionKind::Outlaw && slot > 0);
-                    site.residents.push_back(std::move(person));
+                    pool.push_back({start, end, segDist, isPlaza});
                 }
             }
+        }
+    }
+    // Cache every verified street sidewalk leg on the site for multi-block corner-turning AI.
+    site.sidewalkLegs.clear();
+    site.sidewalkLegs.reserve(streetLegs.size());
+    for (const auto &leg : streetLegs)
+    {
+        site.sidewalkLegs.push_back({leg.start, leg.end});
+    }
+    auto spawnOnLeg = [&](const CandidateSidewalkLeg &leg, double frac, int dir) {
+        CommunityResident person;
+        const auto slot = site.residents.size();
+        person.id = world::WorldIdentity::ContentKey(p, site.regionId,
+                                                     "community1.resident." + std::to_string(slot));
+        person.appearance = world::WorldIdentity::StreamSeed(
+            p, site.regionId, "community1.appearance." + std::to_string(slot));
+        person.path = {leg.start, leg.end};
+        person.homePath = {leg.start, leg.end};
+        person.hasHomePath = true;
+        person.distanceMeters = std::clamp(leg.length * frac, 1.5, (std::max)(1.5, leg.length - 1.5));
+        person.direction = dir;
+        person.position = TransitArc(leg.start, leg.end, person.distanceMeters / (std::max)(.01, leg.length));
+        person.position.altitudeMeters = surface->Stream().Detailed(person.position, 4.)
+                                             ? surface->Stream().Contact(person.position).heightMeters
+                                             : planet->terrain.Height(person.position);
+        auto local = TG::ToLocal(TG::Frame(person.position),
+                                 person.direction > 0 ? leg.end : leg.start, p.radiusMeters);
+        auto basis = TG::Frame(person.position);
+        person.heading = TG::Unit(
+            TransitAdd({basis.right.x * local.x, basis.right.y * local.x, basis.right.z * local.x},
+                       basis.forward, local.y));
+        person.hostile = (region.definition.kind == world::RegionKind::Outlaw && slot > 0);
+        site.residents.push_back(std::move(person));
+    };
+    // Two-pool round-robin distribution: fill real street sidewalks across the whole city FIRST
+    // and strictly cap PedestrianPlaza slots so citizens NEVER clump in plazas!
+    const size_t maxPlazaCitizens =
+        (city && !streetLegs.empty()) ? (std::min)(size_t(4), (std::max)(size_t(1), targetResidents / 10u))
+                                      : targetResidents;
+    size_t plazaSpawned = 0;
+    // Pass 1: 1 citizen per unique real street sidewalk leg (wide city-wide sidewalk spread).
+    for (size_t idx = 0; idx < streetLegs.size() && site.residents.size() < targetResidents; ++idx)
+    {
+        const double frac = 0.25 + double(idx % 5u) * 0.12;
+        spawnOnLeg(streetLegs[idx], frac, (idx % 2u == 0u) ? 1 : -1);
+    }
+    // Pass 2: small natural scattering on plazas (max 1 per plaza leg, strictly capped).
+    for (size_t idx = 0; idx < plazaLegs.size() && plazaSpawned < maxPlazaCitizens &&
+                         site.residents.size() < targetResidents;
+         ++idx)
+    {
+        spawnOnLeg(plazaLegs[idx], 0.35 + double(idx % 3u) * 0.15, (idx % 2u == 0u) ? 1 : -1);
+        ++plazaSpawned;
+    }
+    // Pass 3+: fill remaining target citizens round-robin across real street sidewalks ONLY (staggered).
+    if (!streetLegs.empty())
+    {
+        for (size_t round = 1; site.residents.size() < targetResidents && round <= targetResidents; ++round)
+        {
+            for (size_t idx = 0; idx < streetLegs.size() && site.residents.size() < targetResidents; ++idx)
+            {
+                if (round == 1 && streetLegs[idx].length < 22.)
+                {
+                    continue;
+                }
+                const double frac = std::fmod(0.17 + double(round) * 0.29 + double(idx % 3u) * 0.13, 0.74) + 0.13;
+                spawnOnLeg(streetLegs[idx], frac, ((idx + round) % 2u == 0u) ? 1 : -1);
+            }
+        }
+    }
+    else if (!plazaLegs.empty())
+    {
+        for (size_t extra = 0; site.residents.size() < targetResidents; ++extra)
+        {
+            const auto &leg = plazaLegs[extra % plazaLegs.size()];
+            const double frac = std::fmod(0.21 + double(extra) * 0.27, 0.72) + 0.14;
+            spawnOnLeg(leg, frac, (extra % 2u == 0u) ? 1 : -1);
         }
     }
     // Radial field patrol fallback for rugged non-city zones (Wilderness/AncientRuins/Mine/Outlaw)
@@ -5641,7 +5834,15 @@ void PlanetCommunity::Update(float dt, bool exterior)
     size_t active = 0;
     for (auto &site : state.sites)
     {
-        for (size_t i = 0; i < site.residents.size(); ++i)
+        // Update residents closest to the player first so nearby witnesses/citizens are never starved by ActiveLimit.
+        std::vector<std::pair<double, size_t>> order;
+        order.reserve(site.residents.size());
+        for (size_t idx = 0; idx < site.residents.size(); ++idx)
+        {
+            order.push_back({TG::Distance(p.radiusMeters, hero, site.residents[idx].position), idx});
+        }
+        std::sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+        for (const auto &[distance, i] : order)
         {
             auto &person = site.residents[i];
             const bool remembered = person.threat.Known();
@@ -5662,7 +5863,6 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 person.corpseSeconds = (std::min)(60.f, person.corpseSeconds + dt);
                 continue;
             }
-            const double distance = TG::Distance(p.radiusMeters, hero, person.position);
             if (!exterior || distance > DetailedMeters || active >= ActiveLimit)
             {
                 person.threat.Observe(false, ai::PerceptionSettings::kCivilianMemorySeconds);
@@ -5796,18 +5996,27 @@ void PlanetCommunity::Update(float dt, bool exterior)
             person.fearSeconds = (std::max)(person.fearSeconds, person.threat.Remaining());
             double length = TG::Distance(p.radiusMeters, person.path[0], person.path[1]);
             bool waitForSignal = false;
+            const bool isCitySite = planet->Region(site.regionId).definition.kind == world::RegionKind::Settlement;
             const auto snap = (g.Surface() && g.Surface()->Ready()) ? g.Surface()->Stream().Snapshot() : nullptr;
-            auto entersCarriageway = [&](const world::SurfacePoint &pt) -> bool {
+            struct SurfaceClass
+            {
+                bool hasChunk = false;
+                bool onCarriageway = false;
+                bool onSidewalk = false;
+            };
+            auto classifySurface = [&](const world::SurfacePoint &pt) -> SurfaceClass {
+                SurfaceClass sc;
                 if (!snap)
                 {
-                    return false;
+                    return sc;
                 }
                 for (const auto &chunk : snap->chunks)
                 {
-                    if (TG::Distance(p.radiusMeters, chunk->frame.origin, pt) > chunk->radiusMeters + 8.)
+                    if (TG::Distance(p.radiusMeters, chunk->frame.origin, pt) > chunk->radiusMeters + 10.)
                     {
                         continue;
                     }
+                    sc.hasChunk = true;
                     const auto loc = TG::ToLocal(chunk->frame, pt, p.radiusMeters);
                     for (const auto &rd : chunk->contactRoads)
                     {
@@ -5818,15 +6027,97 @@ void PlanetCommunity::Update(float dt, bool exterior)
                             continue;
                         }
                         const double t = std::clamp(((loc.x - rd.a.x) * dx + (loc.y - rd.a.y) * dy) / len2, 0., 1.);
+                        if (rd.layered)
+                        {
+                            const double rdZ = rd.a.z + (rd.b.z - rd.a.z) * t;
+                            if (std::abs(loc.z - rdZ) > 2.2)
+                            {
+                                continue;
+                            }
+                        }
                         const double lat = std::hypot(loc.x - rd.a.x - dx * t, loc.y - rd.a.y - dy * t);
                         const double wHalf = rd.startHalfWidth + (rd.halfWidth - rd.startHalfWidth) * t;
-                        if (lat < wHalf - .15)
+                        if (lat < wHalf - .05)
                         {
-                            return true;
+                            sc.onCarriageway = true;
+                        }
+                        else if (rd.sidewalk > .5 && lat >= wHalf + .10 && lat <= wHalf + rd.sidewalk - .10)
+                        {
+                            sc.onSidewalk = true;
+                        }
+                    }
+                    for (const auto &road : chunk->roads)
+                    {
+                        if (road.kind != world::StreetKind::PedestrianPlaza || road.points.size() < 2)
+                        {
+                            continue;
+                        }
+                        const auto p0 = TG::ToLocal(chunk->frame, road.points.front(), p.radiusMeters);
+                        const auto p1 = TG::ToLocal(chunk->frame, road.points.back(), p.radiusMeters);
+                        const double dx = p1.x - p0.x, dy = p1.y - p0.y;
+                        const double len2 = dx * dx + dy * dy;
+                        if (len2 < .01)
+                        {
+                            continue;
+                        }
+                        const double t = std::clamp(((loc.x - p0.x) * dx + (loc.y - p0.y) * dy) / len2, 0., 1.);
+                        const double lat = std::hypot(loc.x - p0.x - dx * t, loc.y - p0.y - dy * t);
+                        if (lat <= road.widthMeters * .5 - .3)
+                        {
+                            sc.onSidewalk = true;
+                        }
+                    }
+                    const auto &jList =
+                        chunk->contactIntersections.empty() ? chunk->intersections : chunk->contactIntersections;
+                    for (const auto &inter : jList)
+                    {
+                        if (inter.control == world::IntersectionControl::GradeSeparated)
+                        {
+                            continue;
+                        }
+                        const double d = TG::Distance(p.radiusMeters, pt, inter.center);
+                        if (d > inter.radiusMeters + 2.5)
+                        {
+                            continue;
+                        }
+                        if (inter.control == world::IntersectionControl::Roundabout)
+                        {
+                            if (d < inter.radiusMeters - .2)
+                            {
+                                sc.onCarriageway = true;
+                            }
+                            else if (d <= inter.radiusMeters + 2.2)
+                            {
+                                sc.onSidewalk = true;
+                            }
+                            continue;
+                        }
+                        const auto iloc = TG::ToLocal(inter.frame, pt, p.radiusMeters);
+                        const double c = std::cos(-inter.mainAxisYaw), s = std::sin(-inter.mainAxisYaw);
+                        const double lx = std::abs(iloc.x * c - iloc.y * s);
+                        const double ly = std::abs(iloc.x * s + iloc.y * c);
+                        // Exact per-axis asphalt carriageway cross vs outer 4 corner sidewalk aprons.
+                        auto halfCw = [](unsigned lanes) { return lanes >= 6u ? 9.7 : lanes >= 4u ? 6.4 : 3.0; };
+                        auto portOf = [](unsigned lanes) { return lanes >= 6u ? 14.0 : lanes >= 4u ? 10.8 : 7.4; };
+                        const unsigned lanesX = inter.lanesX > 0u ? inter.lanesX : (std::max)(2u, inter.maxLanes);
+                        const unsigned lanesY = inter.lanesY > 0u ? inter.lanesY : (std::max)(2u, inter.maxLanes);
+                        const double cwX = halfCw(lanesX), cwY = halfCw(lanesY);
+                        const double portX = (std::max)(portOf(lanesY), inter.radiusMeters);
+                        const double portY = (std::max)(portOf(lanesX), inter.radiusMeters);
+                        if ((lx < portX + .15 && ly < cwX + .05) || (ly < portY + .15 && lx < cwY + .05))
+                        {
+                            sc.onCarriageway = true;
+                        }
+                        else if (lx <= portX + 2.6 && ly <= portY + 2.6)
+                        {
+                            sc.onSidewalk = true;
                         }
                     }
                 }
-                return false;
+                return sc;
+            };
+            auto entersCarriageway = [&](const world::SurfacePoint &pt) -> bool {
+                return classifySurface(pt).onCarriageway;
             };
             if (alarm)
             {
@@ -5834,11 +6125,12 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 const auto endDistance = TG::Distance(p.radiusMeters, *person.lastThreat, person.path[1]);
                 person.direction = endDistance > startDistance ? 1 : -1;
             }
-            else if (person.distanceMeters >= length - 2.05 || person.distanceMeters <= 2.05)
+            else if ((person.direction > 0 && person.distanceMeters >= length - 1.15) ||
+                     (person.direction < 0 && person.distanceMeters <= 1.15))
             {
-                const bool atEnd = person.distanceMeters >= length - 2.05;
-                // Snapshot each resident's initial sidewalk segment as an immutable reference so routing
-                // never degrades into arbitrary mid-road diagonal chords.
+                const bool atEnd = person.direction > 0;
+                // Snapshot each resident's initial sidewalk segment as an immutable reference and
+                // lazily seed the transient sidewalk graph if loaded from disk.
                 for (auto &res : site.residents)
                 {
                     if (!res.hasHomePath)
@@ -5847,14 +6139,49 @@ void PlanetCommunity::Update(float dt, bool exterior)
                         res.hasHomePath = true;
                     }
                 }
+                if (site.sidewalkLegs.empty())
+                {
+                    for (const auto &res : site.residents)
+                    {
+                        if (!res.hasHomePath)
+                        {
+                            continue;
+                        }
+                        const auto &a0 = res.homePath[0];
+                        const auto &b0 = res.homePath[1];
+                        const bool dup = std::any_of(site.sidewalkLegs.begin(), site.sidewalkLegs.end(),
+                                                     [&](const auto &leg) {
+                                                         return (TG::Distance(p.radiusMeters, leg[0], a0) < 2. &&
+                                                                 TG::Distance(p.radiusMeters, leg[1], b0) < 2.) ||
+                                                                (TG::Distance(p.radiusMeters, leg[0], b0) < 2. &&
+                                                                 TG::Distance(p.radiusMeters, leg[1], a0) < 2.);
+                                                     });
+                        if (!dup)
+                        {
+                            site.sidewalkLegs.push_back({a0, b0});
+                        }
+                    }
+                }
                 bool routed = false;
-                if (site.residents.size() > 2 && !person.hostile && g.Surface() && g.Surface()->Ready())
+                if (site.sidewalkLegs.size() >= 2 && !person.hostile && g.Surface() && g.Surface()->Ready())
                 {
                     const auto &curEnd = atEnd ? person.path[1] : person.path[0];
                     const auto &curOther = atEnd ? person.path[0] : person.path[1];
                     const auto curFrame = TG::Frame(curEnd);
                     const auto prevDir = TG::ToLocal(curFrame, curOther, p.radiusMeters);
                     const double prevNorm = std::hypot(prevDir.x, prevDir.y);
+                    const world::GeneratedRegion *siteRegion = nullptr;
+                    if (planet)
+                    {
+                        for (const auto &reg : planet->regions)
+                        {
+                            if (reg.definition.id == site.regionId)
+                            {
+                                siteRegion = &reg;
+                                break;
+                            }
+                        }
+                    }
                     struct CandidateLeg
                     {
                         world::SurfacePoint a, b;
@@ -5862,65 +6189,81 @@ void PlanetCommunity::Update(float dt, bool exterior)
                         double score = 0.;
                     };
                     std::vector<CandidateLeg> candidates;
-                    for (size_t j = 0; j < site.residents.size(); ++j)
+                    for (size_t j = 0; j < site.sidewalkLegs.size(); ++j)
                     {
-                        if (j == i)
-                        {
-                            continue;
-                        }
-                        const auto &other = site.residents[j];
+                        const auto &leg = site.sidewalkLegs[j];
                         for (int endIdx = 0; endIdx < 2; ++endIdx)
                         {
-                            const auto &targetStart = other.homePath[size_t(endIdx)];
-                            const auto &targetFar = other.homePath[size_t(1 - endIdx)];
+                            const auto &targetStart = leg[size_t(endIdx)];
+                            const auto &targetFar = leg[size_t(1 - endIdx)];
                             const double gap = TG::Distance(p.radiusMeters, curEnd, targetStart);
                             const double legLen = TG::Distance(p.radiusMeters, targetStart, targetFar);
-                            if (gap < 1.2 || gap > 42. || legLen < 10.)
+                            if (gap > 32. || legLen < 6.5)
                             {
                                 continue;
                             }
-                            // Avoid picking the exact same segment in reverse.
-                            if (TG::Distance(p.radiusMeters, targetFar, curOther) < 4.)
+                            // Avoid picking the exact same segment in reverse (either direction).
+                            if ((gap < 4. && TG::Distance(p.radiusMeters, targetFar, curOther) < 4.) ||
+                                (TG::Distance(p.radiusMeters, targetStart, curOther) < 4. &&
+                                 TG::Distance(p.radiusMeters, targetFar, curEnd) < 4.))
                             {
                                 continue;
                             }
-                            // Distinguish true corner sidewalk transitions (off the carriageway) from orthogonal
-                            // crosswalk crossings instead of misclassifying every >6.5m corner turn as a crosswalk!
-                            const bool touchesRoad = entersCarriageway(TransitArc(person.position, targetStart, .5)) ||
-                                                     entersCarriageway(TransitArc(person.position, targetStart, .33)) ||
-                                                     entersCarriageway(TransitArc(person.position, targetStart, .67));
+                            if (siteRegion &&
+                                (TG::Distance(p.radiusMeters, siteRegion->access.position, targetStart) > 215. ||
+                                 TG::Distance(p.radiusMeters, siteRegion->access.position, targetFar) > 215.))
+                            {
+                                continue;
+                            }
+                            // Direct corner turn / crosswalk exit: perpendicular sidewalks meet at the corner
+                            // apron (gap <= 4.5m without touching road asphalt). Step directly onto target leg!
+                            const bool directCorner =
+                                gap <= 4.5 && !entersCarriageway(TransitArc(curEnd, targetStart, .5));
+                            const auto legStart = directCorner ? targetStart : curEnd;
+                            const auto legEnd = directCorner ? targetFar : targetStart;
+                            const bool touchesRoad =
+                                !directCorner && (entersCarriageway(TransitArc(legStart, legEnd, .5)) ||
+                                                  entersCarriageway(TransitArc(legStart, legEnd, .33)) ||
+                                                  entersCarriageway(TransitArc(legStart, legEnd, .67)));
                             const bool isCrosswalk = touchesRoad;
-                            const auto &destPt = (gap > 4.5 || touchesRoad) ? targetStart : targetFar;
-                            const double destLen = TG::Distance(p.radiusMeters, person.position, destPt);
-                            if (destLen < 4.5 || destLen > 64.)
+                            const double destLen = TG::Distance(p.radiusMeters, legStart, legEnd);
+                            if (destLen < 6.0 || destLen > 115.)
                             {
                                 continue;
                             }
-                            const auto toDest = TG::ToLocal(curFrame, destPt, p.radiusMeters);
+                            // Only allow direct sidewalk corner turns or true intersection crosswalks in cities
+                            // (never 45-degree diagonal lawn shortcuts across block corners).
+                            if (isCitySite && !directCorner && !isCrosswalk)
+                            {
+                                continue;
+                            }
+                            const auto toDest = TG::ToLocal(curFrame, legEnd, p.radiusMeters);
                             const double destNorm = std::hypot(toDest.x, toDest.y);
                             if (destNorm < 1.)
                             {
                                 continue;
                             }
-                            double turnPreference = 1.0;
+                            // Encourage turning corners and advancing to new blocks (avoid U-turns).
+                            double turnPreference = directCorner ? 1.95 : 1.15;
                             if (prevNorm > 1.)
                             {
                                 const double dot = (toDest.x * (-prevDir.x) + toDest.y * (-prevDir.y)) /
                                                    (destNorm * prevNorm);
-                                turnPreference = dot > -0.35 ? (1.4 - std::abs(dot) * 0.3) : 0.2;
+                                // Reward 90-degree corner turns (dot ~ 0) and straight continuations (dot ~ +1).
+                                turnPreference += dot > -0.35 ? (0.45 - std::abs(dot) * 0.12) : -0.65;
                             }
                             const auto hash = std::hash<std::string>{}(person.id) ^
                                               (std::uint64_t(j + 1) * 2654435761ull) ^
                                               (std::uint64_t(w.lastUpdateMilliseconds / 3000) * 11400714819323198485ull);
                             const double jitter = double(hash % 100) / 250.;
-                            candidates.push_back({person.position, destPt, isCrosswalk, turnPreference + jitter});
+                            candidates.push_back({legStart, legEnd, isCrosswalk, turnPreference + jitter});
                         }
                     }
                     if (!candidates.empty())
                     {
                         std::sort(candidates.begin(), candidates.end(),
                                   [](const CandidateLeg &x, const CandidateLeg &y) { return x.score > y.score; });
-                        for (size_t cIdx = 0; cIdx < (std::min)(candidates.size(), size_t(8)); ++cIdx)
+                        for (size_t cIdx = 0; cIdx < (std::min)(candidates.size(), size_t(10)); ++cIdx)
                         {
                             const auto &cand = candidates[cIdx];
                             const auto q1 = TransitArc(cand.a, cand.b, .25);
@@ -5933,16 +6276,22 @@ void PlanetCommunity::Update(float dt, bool exterior)
                             }
                             if (!cand.crosswalk)
                             {
-                                // Non-crosswalk sidewalk transitions must stay off the asphalt carriageway.
-                                if (entersCarriageway(q1) || entersCarriageway(mid) || entersCarriageway(q3))
+                                const auto s1 = classifySurface(q1);
+                                const auto sm = classifySurface(mid);
+                                const auto s3 = classifySurface(q3);
+                                if (s1.onCarriageway || sm.onCarriageway || s3.onCarriageway)
+                                {
+                                    continue;
+                                }
+                                if (isCitySite && sm.hasChunk && (!s1.onSidewalk || !sm.onSidewalk || !s3.onSidewalk))
                                 {
                                     continue;
                                 }
                             }
                             else
                             {
-                                // Crosswalk legs are strictly restricted to orthogonal crosswalk bands at actual
-                                // intersections (accounting for trim + sidewalk inset distance from center).
+                                // Crosswalk legs are strictly restricted to orthogonal zebra crosswalk bands
+                                // at actual non-roundabout intersections (ex - 2.42m from inter.center).
                                 bool validCrosswalk = false;
                                 if (snap)
                                 {
@@ -5967,8 +6316,8 @@ void PlanetCommunity::Update(float dt, bool exterior)
                                                 continue;
                                             }
                                             const double dMid = TG::Distance(p.radiusMeters, mid, inter.center);
-                                            if (dMid > inter.radiusMeters + 12.5 ||
-                                                dMid < (std::min)(inter.radiusMeters * .35, 2.5))
+                                            const double crosswalkBand = (std::max)(3.5, inter.radiusMeters - 2.42);
+                                            if (dMid > inter.radiusMeters + 3.2 || dMid < crosswalkBand - 2.8)
                                             {
                                                 continue;
                                             }
@@ -5978,7 +6327,7 @@ void PlanetCommunity::Update(float dt, bool exterior)
                                             const double localMainYaw = std::atan2(axisVec.y, axisVec.x);
                                             const double orthoErr =
                                                 std::abs(std::remainder(walkYaw - localMainYaw, kPi * .5));
-                                            if (orthoErr > 0.42)
+                                            if (orthoErr > 0.28)
                                             {
                                                 continue;
                                             }
@@ -6018,9 +6367,16 @@ void PlanetCommunity::Update(float dt, bool exterior)
                             person.path[0] = cand.a;
                             person.path[1] = cand.b;
                             length = TG::Distance(p.radiusMeters, person.path[0], person.path[1]);
-                            // Start smoothly at 0.0 (not 2.05) so position matches distanceMeters for Save/Load!
+                            // Snap distanceMeters to projection of current position along the new leg so
+                            // position matches distanceMeters for Save/Load and direction=1 never re-triggers.
                             person.distanceMeters = 0.;
                             person.direction = 1;
+                            if (TG::Distance(p.radiusMeters, person.position, cand.a) > 1.2)
+                            {
+                                person.position = cand.a;
+                                person.position.altitudeMeters =
+                                    g.Surface()->Stream().Contact(person.position).heightMeters;
+                            }
                             routed = true;
                             break;
                         }
@@ -6031,27 +6387,162 @@ void PlanetCommunity::Update(float dt, bool exterior)
                     person.direction = atEnd ? -1 : 1;
                 }
             }
-            const bool talking = (Dialogue::Active() && distance < 5.5) ||
-                                 (distance < 1.5 && !alarm) || waitForSignal;
-            const float desired = talking ? 0 : person.fearSeconds > 0 ? 2.5f : 1.1f;
-            person.speed += std::clamp(desired - person.speed, -5.f * dt, 3.f * dt);
-            if (talking && !alarm && !waitForSignal && distance > .05)
-            {
+            // Autonomous individual daily-life behavior (strolling, brisk commuting, jogging,
+            // shopfront/work inspections, resting/looking around, and spontaneous peer-to-peer sidewalk chats).
+            person.moodTimer = (std::max)(0.f, person.moodTimer - dt);
+            person.speechTimer = (std::max)(0.f, person.speechTimer - dt);
+            person.socialCooldown = (std::max)(0.f, person.socialCooldown - dt);
+            const unsigned persona = unsigned((person.appearance >> 4) % 100u);
+            const float personalWalkSpeed = persona < 18u   ? 2.25f + float(persona % 5u) * .08f
+                                            : persona < 55u ? 1.48f + float(persona % 6u) * .06f
+                                                            : 0.96f + float(persona % 5u) * .06f;
+            const bool onCrosswalkNow = entersCarriageway(TransitArc(person.path[0], person.path[1], .5));
+            auto facePoint = [&](const world::SurfacePoint &targetPt, float turnRate) {
                 const auto f = TG::Frame(person.position);
-                const auto toHero = TG::ToLocal(f, hero, p.radiusMeters);
-                const double len = std::hypot(toHero.x, toHero.y);
+                const auto delta = TG::ToLocal(f, targetPt, p.radiusMeters);
+                const double len = std::hypot(delta.x, delta.y);
                 if (len > 1e-4)
                 {
                     const auto targetHeading = TG::Unit(
-                        {f.right.x * (toHero.x / len) + f.forward.x * (toHero.y / len),
-                         f.right.y * (toHero.x / len) + f.forward.y * (toHero.y / len),
-                         f.right.z * (toHero.x / len) + f.forward.z * (toHero.y / len)});
-                    const float blend = 1.f - std::exp(-7.f * dt);
+                        {f.right.x * (delta.x / len) + f.forward.x * (delta.y / len),
+                         f.right.y * (delta.x / len) + f.forward.y * (delta.y / len),
+                         f.right.z * (delta.x / len) + f.forward.z * (delta.y / len)});
+                    const float blend = 1.f - std::exp(-turnRate * dt);
                     person.heading = TG::Unit(
                         {person.heading.x + (targetHeading.x - person.heading.x) * blend,
                          person.heading.y + (targetHeading.y - person.heading.y) * blend,
                          person.heading.z + (targetHeading.z - person.heading.z) * blend});
                 }
+            };
+            if (alarm || person.fearSeconds > 0.f || onCrosswalkNow)
+            {
+                person.chatPartner = -1;
+                person.mood = CommunityResident::Mood::Commute;
+                person.moodTimer = 0.f;
+            }
+            else
+            {
+                // Validate ongoing peer conversation
+                if (person.mood == CommunityResident::Mood::PeerChat)
+                {
+                    const bool partnerValid =
+                        person.chatPartner >= 0 && size_t(person.chatPartner) < site.residents.size() &&
+                        site.residents[size_t(person.chatPartner)].health > 0 &&
+                        site.residents[size_t(person.chatPartner)].fearSeconds <= 0.f &&
+                        TG::Distance(p.radiusMeters, person.position,
+                                     site.residents[size_t(person.chatPartner)].position) < 4.0;
+                    if (!partnerValid || person.moodTimer <= 0.f)
+                    {
+                        person.chatPartner = -1;
+                        person.mood = persona < 18u ? CommunityResident::Mood::Jog : CommunityResident::Mood::Stroll;
+                        person.moodTimer = 7.f + float((person.appearance >> 12) % 9u);
+                        person.socialCooldown = 14.f + float(persona % 10u);
+                    }
+                    else
+                    {
+                        facePoint(site.residents[size_t(person.chatPartner)].position, 7.f);
+                    }
+                }
+                else if (person.moodTimer <= 0.f)
+                {
+                    const std::uint64_t tickRoll =
+                        (person.appearance ^ std::uint64_t(std::floor(w.animationTimeSeconds * .25))) % 100u;
+                    if (person.mood == CommunityResident::Mood::Inspect ||
+                        person.mood == CommunityResident::Mood::Rest ||
+                        person.mood == CommunityResident::Mood::Observe)
+                    {
+                        person.mood = persona < 18u   ? CommunityResident::Mood::Jog
+                                      : persona < 55u ? CommunityResident::Mood::Commute
+                                                      : CommunityResident::Mood::Stroll;
+                        person.moodTimer = 8.f + float(tickRoll % 12u);
+                    }
+                    else if (!waitForSignal && tickRoll < 22u)
+                    {
+                        person.mood = (tickRoll % 2u == 0u) ? CommunityResident::Mood::Inspect
+                                                            : CommunityResident::Mood::Rest;
+                        person.moodTimer = 3.2f + float(tickRoll % 5u);
+                        if (distance < 22.0 && person.speechTimer <= 0.f)
+                        {
+                            static constexpr const char *kSoloLines[] = {
+                                "잠깐 숨 좀 돌리고 가자.",
+                                "오늘 상점 쪽에 새 부품 들어왔다던데.",
+                                "단말 신호가 아까보다 깨끗해졌네.",
+                                "외곽 도로가 예전보다 활기차졌어.",
+                                "조금만 쉬었다가 교대하러 가야지.",
+                                "지평선 너머 날씨가 꽤 맑네."};
+                            person.ambientLine = kSoloLines[(person.appearance + tickRoll) % std::size(kSoloLines)];
+                            person.speechTimer = 3.6f;
+                        }
+                    }
+                    else
+                    {
+                        person.mood = persona < 18u   ? CommunityResident::Mood::Jog
+                                      : persona < 55u ? CommunityResident::Mood::Commute
+                                                      : CommunityResident::Mood::Stroll;
+                        person.moodTimer = 9.f + float(tickRoll % 11u);
+                    }
+                }
+                // Try starting a spontaneous peer-to-peer sidewalk conversation with a nearby citizen
+                if (person.mood != CommunityResident::Mood::PeerChat && person.socialCooldown <= 0.f &&
+                    !waitForSignal && distance < 55.0)
+                {
+                    for (size_t otherIdx = i + 1; otherIdx < site.residents.size(); ++otherIdx)
+                    {
+                        auto &other = site.residents[otherIdx];
+                        if (other.health <= 0 || other.hostile || other.fearSeconds > 0.f ||
+                            other.socialCooldown > 0.f || other.mood == CommunityResident::Mood::PeerChat)
+                        {
+                            continue;
+                        }
+                        const double pairDist = TG::Distance(p.radiusMeters, person.position, other.position);
+                        if (pairDist >= 1.25 && pairDist <= 2.65)
+                        {
+                            const float chatDur = 4.5f + float((person.appearance + other.appearance) % 4u);
+                            person.mood = CommunityResident::Mood::PeerChat;
+                            other.mood = CommunityResident::Mood::PeerChat;
+                            person.chatPartner = int(otherIdx);
+                            other.chatPartner = int(i);
+                            person.moodTimer = other.moodTimer = chatDur;
+                            person.socialCooldown = other.socialCooldown = chatDur + 16.f;
+                            static constexpr const char *kChatPairs[][2] = {
+                                {"오늘 교차로 통행이 꽤 원활하네.", "그러게, 아까보다 훨씬 덜 막히더라."},
+                                {"외곽 도로 쪽에 유랑 상인이 왔다던데?", "맞아, 나도 필요한 부품 좀 보러 가려고."},
+                                {"방금 지나간 비행체 소리 들었어?", "요즘 항로 운행이 부쩍 잦아졌어."},
+                                {"근무 끝나고 광장 쪽 들를 거야?", "응, 잠시 쉬었다가 저녁 챙기려고."},
+                                {"요즘 여기 날씨랑 바람이 참 괜찮네.", "맞아, 산책하기 딱 좋은 날이야."}};
+                            const size_t pairIdx = (person.appearance ^ other.appearance) % std::size(kChatPairs);
+                            person.ambientLine = kChatPairs[pairIdx][0];
+                            other.ambientLine = kChatPairs[pairIdx][1];
+                            person.speechTimer = chatDur;
+                            other.speechTimer = chatDur;
+                            break;
+                        }
+                    }
+                }
+            }
+            const bool restingNow = person.mood == CommunityResident::Mood::Inspect ||
+                                    person.mood == CommunityResident::Mood::Rest ||
+                                    person.mood == CommunityResident::Mood::PeerChat ||
+                                    person.mood == CommunityResident::Mood::Observe;
+            const bool talking = (Dialogue::Active() && distance < 5.5) ||
+                                 (distance < 1.5 && !alarm) || waitForSignal || restingNow;
+            const float desired = talking ? 0.f : person.fearSeconds > 0.f ? 2.5f : personalWalkSpeed;
+            person.speed += std::clamp(desired - person.speed, -5.f * dt, 3.f * dt);
+            if (talking && !alarm && !waitForSignal && !restingNow && distance > .05)
+            {
+                facePoint(hero, 7.f);
+            }
+            else if (person.mood == CommunityResident::Mood::Rest || person.mood == CommunityResident::Mood::Inspect)
+            {
+                // Subtle natural glancing left/right while pausing on the sidewalk
+                const float sweep = std::sin(w.animationTimeSeconds * 1.15f + float(person.appearance % 7u)) * .22f * dt;
+                const auto f = TG::Frame(person.position);
+                const double hx = TG::Dot(person.heading, f.right);
+                const double hy = TG::Dot(person.heading, f.forward);
+                const double a = std::atan2(hy, hx) + double(sweep);
+                person.heading = TG::Unit({f.right.x * std::cos(a) + f.forward.x * std::sin(a),
+                                           f.right.y * std::cos(a) + f.forward.y * std::sin(a),
+                                           f.right.z * std::cos(a) + f.forward.z * std::sin(a)});
             }
             const double step = person.speed * dt;
             if (step <= .00001)
@@ -6062,20 +6553,22 @@ void PlanetCommunity::Update(float dt, bool exterior)
             }
             const auto from = person.position;
             const auto movementFrame = TG::Frame(from);
-            const double ahead = std::clamp(person.distanceMeters + person.direction * 1.5, 2., length - 2);
-            const auto rawGoal = TransitArc(person.path[0], person.path[1], ahead / length);
-            const auto center = TransitArc(person.path[0], person.path[1], person.distanceMeters / length);
+            const double ahead = std::clamp(person.distanceMeters + person.direction * 1.5, 0.5,
+                                            (std::max)(0.5, length - 0.5));
+            const auto rawGoal = TransitArc(person.path[0], person.path[1], ahead / (std::max)(.01, length));
+            const auto center =
+                TransitArc(person.path[0], person.path[1], person.distanceMeters / (std::max)(.01, length));
             const auto routeFrame = TG::Frame(center);
             const auto routeEnd = TG::ToLocal(routeFrame, person.path[1], p.radiusMeters);
             const double routeLength = std::hypot(routeEnd.x, routeEnd.y);
-            // Keep right-hand sidewalk lane bias (+0.35m right of walking direction) so opposing
-            // pedestrians pass shoulder-to-shoulder cleanly without head-on deadlocks.
+            // Keep gentle right-hand sidewalk lane bias (+0.22m) inside the 2.4m sidewalk so opposing
+            // pedestrians pass shoulder-to-shoulder cleanly without ever stepping onto grass or asphalt.
             auto goal = rawGoal;
             if (routeLength > .01)
             {
                 const double rx = (routeEnd.x / routeLength) * person.direction;
                 const double ry = (routeEnd.y / routeLength) * person.direction;
-                const double rightX = ry * 0.35, rightY = -rx * 0.35;
+                const double rightX = ry * 0.22, rightY = -rx * 0.22;
                 const auto gLocal = TG::ToLocal(routeFrame, rawGoal, p.radiusMeters);
                 goal = TG::FromLocal(routeFrame, {gLocal.x + rightX, gLocal.y + rightY, 0.}, p.radiusMeters);
             }
@@ -6084,6 +6577,7 @@ void PlanetCommunity::Update(float dt, bool exterior)
             auto next = from;
             bool moved = false;
             const double crowdGap = person.stuckSeconds > 0.9f ? .42 : .80;
+            const bool onCrosswalkLeg = entersCarriageway(TransitArc(person.path[0], person.path[1], .5));
             for (double turn : {0., .55, -.55, 1.05, -1.05, TG::Pi / 2, -TG::Pi / 2})
             {
                 auto candidate = TG::Advance(movementFrame, std::cos(angle + turn) * step,
@@ -6092,14 +6586,17 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 candidate.altitudeMeters = g.Surface()->Stream().Contact(candidate).heightMeters;
                 const auto offset = TG::ToLocal(routeFrame, candidate, p.radiusMeters);
                 if (routeLength < .001 ||
-                    std::abs(offset.x * routeEnd.y - offset.y * routeEnd.x) / routeLength > 1.15)
+                    std::abs(offset.x * routeEnd.y - offset.y * routeEnd.x) / routeLength > 0.68)
                 {
                     continue;
                 }
-                const bool onCrosswalkLeg = entersCarriageway(TransitArc(person.path[0], person.path[1], .5));
-                if (!onCrosswalkLeg && entersCarriageway(candidate))
+                if (!onCrosswalkLeg)
                 {
-                    continue;
+                    const auto sc = classifySurface(candidate);
+                    if (sc.onCarriageway || (isCitySite && sc.hasChunk && !sc.onSidewalk))
+                    {
+                        continue;
+                    }
                 }
                 const bool crowded =
                     std::any_of(site.residents.begin(), site.residents.end(), [&](const auto &other) {

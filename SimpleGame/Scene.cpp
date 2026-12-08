@@ -1474,6 +1474,13 @@ void CityScene::DrawDepthSortedObjects(game::Scene &scene)
                     Drawing::DrawLabel(label.x - 20, label.y + 16, CityResidents::ActivityLabel(resident),
                                        {.5f, .8f, .85f});
                 }
+                else if (resident.health > 0 && resident.peerChatSeconds > 0.f && !resident.ambientLine.empty() &&
+                         !Dialogue::Active() &&
+                         Game::Distance(Game::Get().GetState().playerPosition, resident.position) < 8.f)
+                {
+                    Vector2 label = Drawing::WorldToScreen(resident.position.x, resident.position.y, 50);
+                    Drawing::DrawLabel(label.x - 68, label.y - 12, resident.ambientLine, {.84f, .94f, .96f, .88f});
+                }
             }
             if (item.kind == SceneObjectKind::Building)
             {
@@ -5183,6 +5190,7 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
         models::CharacterType::Engineer, models::CharacterType::Miner, models::CharacterType::Medic,
         models::CharacterType::Researcher};
     size_t drawn = 0;
+    int ambientBubblesDrawn = 0;
     for (const auto &site : community->State().sites)
     {
         for (size_t i = 0; i < site.residents.size(); ++i)
@@ -5217,6 +5225,14 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
                 person.speed > .1f, yaw, models::Gender(person.appearance % 2),
                 models::HairStyle((person.appearance >> 8) % size_t(models::HairStyle::Count)), person.hostile,
                 0, person.health <= 0, person.speed / 2, -1, &person.motion);
+            if (ambientBubblesDrawn < 2 && person.health > 0 && person.speechTimer > 0.f &&
+                !person.ambientLine.empty() && !Dialogue::Active() &&
+                world::SurfaceGeometry::Distance(session.Planet().radiusMeters, hero, person.position) < 16.0)
+            {
+                const auto tip = Drawing::WorldToScreen(position.x, position.y, 44.f);
+                Drawing::DrawLabel(tip.x - 74.f, tip.y - 16.f, person.ambientLine, {.84f, .94f, .96f, .88f});
+                ++ambientBubblesDrawn;
+            }
             renderqueue::PopMatrix();
         }
         auto terminal = [&](const world::SurfacePoint &point, const char *label, bool mark) {
@@ -5358,9 +5374,11 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         point->altitudeMeters = (std::max)(point->altitudeMeters, session.Stream().Contact(*point).heightMeters);
         return session.Local(*point);
     };
+    int cityAmbientBubbles = 0;
     auto person = [&](int city, Vector2 legacy, ColorRGBA coat, models::CharacterType type, bool walking,
                       float yaw, models::Gender gender, models::HairStyle hair, bool downed,
-                      const std::string &name, const MovementFacing *motion = nullptr) {
+                      const std::string &name, const MovementFacing *motion = nullptr,
+                      const std::string &ambient = {}) {
         auto point = place(city, legacy);
         if (!point)
         {
@@ -5377,10 +5395,17 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         Drawing::DrawPerson(local, coat, false, type, walking, cities->Yaw(session, city, yaw), gender, hair,
                             false, 0, downed, 0, -1, motion);
-        if (Game::Distance(local, state.playerPosition) < 2.2f)
+        const float distToHero = Game::Distance(local, state.playerPosition);
+        if (distToHero < 2.2f)
         {
             auto label = Drawing::WorldToScreen(local.x, local.y, 62);
             Drawing::DrawLabel(label.x - 20, label.y, name);
+        }
+        else if (!downed && !ambient.empty() && cityAmbientBubbles < 2 && !Dialogue::Active() && distToHero < 8.f)
+        {
+            auto tip = Drawing::WorldToScreen(local.x, local.y, 50);
+            Drawing::DrawLabel(tip.x - 68, tip.y - 12, ambient, {.84f, .94f, .96f, .88f});
+            ++cityAmbientBubbles;
         }
         renderqueue::PopMatrix();
     };
@@ -5400,7 +5425,8 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
             continue;
         }
         person(r.cityIndex, r.position, {r.coat[0], r.coat[1], r.coat[2]}, r.type, r.facing.walking,
-               r.facing.yaw, r.gender, r.hair, r.health <= 0, r.name, &r.facing);
+               r.facing.yaw, r.gender, r.hair, r.health <= 0, r.name, &r.facing,
+               r.peerChatSeconds > 0.f ? r.ambientLine : std::string{});
     }
     if (!story::StoryArc::Get().IsRiaMissing() &&
         (!Game::Get().SurfaceParty() || !Game::Get().SurfaceParty()->Joined(CompanionId::Ria)))

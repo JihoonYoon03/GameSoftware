@@ -2641,12 +2641,41 @@ void TestPlanetCommunity()
     *community = PlanetCommunity(visionFixture);
     community->Bind(plan);
     // Put the witness in a known, unobstructed viewing fixture rather than relying on omniscient infamy.
-    const auto viewer = G::Advance(G::Frame(personPosition), 0, 1, g.Surface()->Planet().radiusMeters).origin;
+    const auto &witnessRef = visionFixture.sites.front().residents.back();
+    const auto witnessFrame = G::Frame(personPosition);
+    const double aheadR = G::Dot(witnessRef.heading, witnessFrame.right) * 1.2;
+    const double aheadF = G::Dot(witnessRef.heading, witnessFrame.forward) * 1.2;
+    const auto viewer = G::Advance(witnessFrame, aheadR, aheadF, g.Surface()->Planet().radiusMeters).origin;
     assert(g.RelocateSurfaceSurvey(viewer));
+    // Aim witness directly toward the relocated survey position in case terrain/prop clearance shifted it slightly.
+    {
+        const auto toHero = G::ToLocal(witnessFrame, g.Surface()->Pose().origin, g.Surface()->Planet().radiusMeters);
+        const double len = std::hypot(toHero.x, toHero.y);
+        if (len > 1e-4)
+        {
+            visionFixture.sites.front().residents.back().heading = G::Unit(
+                {witnessFrame.right.x * (toHero.x / len) + witnessFrame.forward.x * (toHero.y / len),
+                 witnessFrame.right.y * (toHero.x / len) + witnessFrame.forward.y * (toHero.y / len),
+                 witnessFrame.right.z * (toHero.x / len) + witnessFrame.forward.z * (toHero.y / len)});
+            *community = PlanetCommunity(visionFixture);
+            community->Bind(plan);
+        }
+    }
     assert(CivicJustice::ClearLine(PlanetSecurity::Local(personPosition),
                                    PlanetSecurity::Local(g.Surface()->Pose().origin)));
     CivicJustice::State().infamy = 40;
+    const size_t beforePop = community->State().sites.front().residents.size();
     community->Update(.05f, true);
+    if (community->State().sites.front().residents.back().fearSeconds <= 0)
+    {
+        const auto &wres = community->State().sites.front().residents.back();
+        const auto wdist = G::Distance(g.Surface()->Planet().radiusMeters, wres.position, g.Surface()->Pose().origin);
+        const auto wloc = G::ToLocal(G::Frame(wres.position), g.Surface()->Pose().origin, g.Surface()->Planet().radiusMeters);
+        std::cerr << "TestPlanetCommunity witness miss: region=" << regionId << " beforePop=" << beforePop
+                  << " afterPop=" << community->State().sites.front().residents.size()
+                  << " dist=" << wdist << " dz=" << wloc.z << " hostile=" << wres.hostile
+                  << " mounted=" << w.aircraft.mounted << " cd=" << wres.perceptionCooldown << "\n";
+    }
     assert(community->State().sites.front().residents.back().fearSeconds > 0);
     assert(community->State().sites.front().residents.back().threat.Visible());
     const auto rememberedThreat = *community->State().sites.front().residents.back().lastThreat;

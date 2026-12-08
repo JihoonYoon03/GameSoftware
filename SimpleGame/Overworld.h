@@ -471,6 +471,23 @@ struct CommunityResident
     float perceptionCooldown = 0;
     bool hostile = false;
     float attackCooldown = 0;
+    // Transient individual daily-life state machine (never alters save layout).
+    enum class Mood : std::uint8_t
+    {
+        Stroll = 0,
+        Commute,
+        Jog,
+        Inspect,
+        Rest,
+        PeerChat,
+        Observe
+    };
+    Mood mood = Mood::Stroll;
+    float moodTimer = 6.f;
+    float speechTimer = 0.f;
+    float socialCooldown = 5.f;
+    int chatPartner = -1;
+    std::string ambientLine;
 };
 struct CommunitySite
 {
@@ -478,6 +495,8 @@ struct CommunitySite
     world::SurfacePoint contact, target;
     unsigned task = 0; // 0 offered, 1 accepted, 2 measured, 3 paid. Never advances the main story.
     std::vector<CommunityResident> residents;
+    // Transient cached sidewalk graph for multi-block corner turning & crosswalk routing (unserialized).
+    std::vector<std::array<world::SurfacePoint, 2>> sidewalkLegs;
 };
 // ============================================================================
 // CommunityTaskProgress — validated local activity transitions; paid state owns one-time rewards

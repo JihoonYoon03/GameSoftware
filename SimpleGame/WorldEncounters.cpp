@@ -48,19 +48,28 @@ Archetype ArchetypeForRegion(world::RegionKind kind, std::uint64_t seed)
     switch (kind)
     {
     case world::RegionKind::Outlaw:
-        return (seed % 2 == 0) ? Archetype::OutlawBountyRaid : Archetype::SmugglerStandoff;
+        return (seed % 3 == 0)   ? Archetype::OutlawBountyRaid
+               : (seed % 3 == 1) ? Archetype::BanditRoadblock
+                                 : Archetype::SmugglerStandoff;
     case world::RegionKind::AncientRuins:
-        return (seed % 2 == 0) ? Archetype::RuinsResonance : Archetype::RelayDefenseHold;
-    case world::RegionKind::Mine:
-        return (seed % 2 == 0) ? Archetype::MineCollapseRescue : Archetype::CrashedFreighter;
-    case world::RegionKind::Outpost:
-        return (seed % 3 == 0)   ? Archetype::MissingPatrol
-               : (seed % 3 == 1) ? Archetype::ConvoyAmbush
+        return (seed % 3 == 0)   ? Archetype::RuinsResonance
+               : (seed % 3 == 1) ? Archetype::AncientMonolithPuzzle
                                  : Archetype::RelayDefenseHold;
+    case world::RegionKind::Mine:
+        return (seed % 3 == 0)   ? Archetype::MineCollapseRescue
+               : (seed % 3 == 1) ? Archetype::MeteoriteCrash
+                                 : Archetype::CrashedFreighter;
+    case world::RegionKind::Outpost:
+        return (seed % 4 == 0)   ? Archetype::MissingPatrol
+               : (seed % 4 == 1) ? Archetype::ConvoyAmbush
+               : (seed % 4 == 2) ? Archetype::SignalRelayRepair
+                                 : Archetype::FieldCampTrade;
     case world::RegionKind::Wilderness:
-        return (seed % 3 == 0)   ? Archetype::WildernessAnomaly
-               : (seed % 3 == 1) ? Archetype::CrashedFreighter
-                                 : Archetype::ConvoyAmbush;
+        return (seed % 5 == 0)   ? Archetype::WildernessAnomaly
+               : (seed % 5 == 1) ? Archetype::StrandedTraveler
+               : (seed % 5 == 2) ? Archetype::MeteoriteCrash
+               : (seed % 5 == 3) ? Archetype::FieldCampTrade
+                                 : Archetype::CrashedFreighter;
     case world::RegionKind::Settlement:
     default:
         return (seed % 2 == 0) ? Archetype::RogueDroneSwarm : Archetype::SmugglerStandoff;
@@ -108,6 +117,12 @@ const char *WorldEncounters::ArchetypeName(Archetype a)
     case Archetype::AncientFauna: return "고대 잔해 · 공명 포식자 서식지";
     case Archetype::DroneSalvage: return "폐쇄 관측소 · 방어 드론 무력화와 인양";
     case Archetype::NestContainment: return "야생 공명 둥지 · 확산 억제";
+    case Archetype::StrandedTraveler: return "외곽 고장 차량 · 고립 여행자 구조";
+    case Archetype::MeteoriteCrash: return "추락 위성 · 운석 잔해 조사";
+    case Archetype::FieldCampTrade: return "유랑 상인 · 야외 탐사 야영지";
+    case Archetype::AncientMonolithPuzzle: return "고대 비석 3중 공명 정렬";
+    case Archetype::BanditRoadblock: return "외곽 도로 불법 검문 돌파";
+    case Archetype::SignalRelayRepair: return "무인 기상·통신 중계탑 수리";
     default:
         return "현장 인카운터";
     }
@@ -140,6 +155,12 @@ const char *WorldEncounters::ArchetypeKey(Archetype a)
     case Archetype::AncientFauna: return "ancient_fauna";
     case Archetype::DroneSalvage: return "drone_salvage";
     case Archetype::NestContainment: return "nest_containment";
+    case Archetype::StrandedTraveler: return "stranded_traveler";
+    case Archetype::MeteoriteCrash: return "meteorite_crash";
+    case Archetype::FieldCampTrade: return "field_camp_trade";
+    case Archetype::AncientMonolithPuzzle: return "ancient_monolith_puzzle";
+    case Archetype::BanditRoadblock: return "bandit_roadblock";
+    case Archetype::SignalRelayRepair: return "signal_relay_repair";
     default:
         return "unknown";
     }
@@ -499,6 +520,73 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         addEnemy(eid++, "부화 포식자", {9,-5}, 100,2,false,true);
         addEnemy(eid++, "공명 모체", {1,9}, 220,2,true,true);
         break;
+    case Archetype::StrandedTraveler:
+        enc.subtitle = "주변 약탈자 견제 → 고장 차량 구동 셀 2곳 수리 → 여행자 안전 출발 확인";
+        enc.stageObjectivesTotal = 2;
+        enc.npcs.push_back({"외곽 여행자", models::CharacterType::Explorer, models::Gender::Female,
+                            models::HairStyle::Ponytail, {.38f, .64f, .76f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
+        addNode(0, 0, {0.f, 0.f}, "고립된 여행자 / 차량 구조 · 감사 정산", {.38f, .92f, 1.f, 1.f});
+        addNode(1, 2, {6.5f, -4.5f}, "고장 구동 셀 교체 (1/2)", {.96f, .82f, .34f, 1.f});
+        addNode(2, 2, {-6.5f, 5.f}, "예비 냉각 코일 연결 (2/2)", {.96f, .82f, .34f, 1.f});
+        addEnemy(eid++, "야생 약탈자 A", {9.f, -5.f}, 62, 1, false, false);
+        addEnemy(eid++, "야생 약탈자 B", {-9.f, 6.f}, 62, 1, false, false);
+        addEnemy(eid++, "추격 정찰병", {10.f, 7.f}, 96, 2, true, false);
+        break;
+    case Archetype::MeteoriteCrash:
+        enc.subtitle = "낙하 분화구 잔해 2곳 스캔 → 경비 드론 격퇴 → 궤도 위성 코어 인양";
+        enc.stageObjectivesTotal = 2;
+        addNode(0, 0, {0.f, 0.f}, "추락 위성 코어 / 조사 시작 · 인양 정산", {.46f, .96f, 1.f, 1.f});
+        addNode(1, 2, {7.5f, -5.f}, "운석 외피 파편 스캔 (1/2)", {.72f, .86f, 1.f, 1.f});
+        addNode(2, 2, {-7.5f, 5.5f}, "궤도 블랙박스 회수 (2/2)", {.72f, .86f, 1.f, 1.f});
+        addEnemy(eid++, "추락 위성 자동 드론 A", {8.f, 5.f}, 68, 1, false, false);
+        addEnemy(eid++, "추락 위성 자동 드론 B", {-8.f, -5.f}, 68, 1, false, false);
+        addEnemy(eid++, "회수 방해 드론 지휘체", {10.f, -7.f}, 125, 2, true, false);
+        break;
+    case Archetype::FieldCampTrade:
+        enc.subtitle = "야외 유랑 야영지 화물 2곳 점검 → 접근하는 무법 정찰대 격퇴 → 보급 정산";
+        enc.stageObjectivesTotal = 2;
+        enc.npcs.push_back({"유랑 상인", models::CharacterType::Civilian, models::Gender::Male,
+                            models::HairStyle::SidePart, {.72f, .54f, .30f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
+        addNode(0, 0, {0.f, 0.f}, "유랑 상인 / 야영지 호위 · 보급 교환", {1.f, .84f, .38f, 1.f});
+        addNode(1, 2, {6.f, 5.f}, "외곽 보급 상자 봉인 확인 (1/2)", {.98f, .80f, .36f, 1.f});
+        addNode(2, 2, {-6.f, -5.f}, "야영지 경계 조명 점등 (2/2)", {.98f, .80f, .36f, 1.f});
+        addEnemy(eid++, "약탈 정찰병 A", {9.5f, 6.f}, 66, 1, false, false);
+        addEnemy(eid++, "약탈 정찰병 B", {-9.5f, -6.f}, 66, 1, false, false);
+        addEnemy(eid++, "약탈 분대장", {10.f, -6.f}, 115, 2, true, false);
+        break;
+    case Archetype::AncientMonolithPuzzle:
+        enc.subtitle = "고대 비석 3곳 공명 정렬 → 각성 수호체 격퇴 → 고대 데이터 코어 회수";
+        enc.stageObjectivesTotal = 3;
+        addNode(0, 0, {0.f, 0.f}, "중앙 고대 제단 / 공명 개시 · 코어 회수", {.68f, .76f, 1.f, 1.f});
+        addNode(1, 2, {-8.f, -5.f}, "서측 고대 비석 정렬 (1/3)", {.58f, .84f, 1.f, 1.f});
+        addNode(2, 2, {8.f, -5.f}, "동측 고대 비석 정렬 (2/3)", {.58f, .84f, 1.f, 1.f});
+        addNode(3, 2, {0.f, 8.5f}, "북측 고대 비석 정렬 (3/3)", {.58f, .84f, 1.f, 1.f});
+        addEnemy(eid++, "유적 파수체 A", {6.f, 5.f}, 76, 1, false, true);
+        addEnemy(eid++, "유적 파수체 B", {-6.f, 5.f}, 76, 1, false, true);
+        addEnemy(eid++, "고대 공명 수호자", {0.f, 10.f}, 150, 2, true, true);
+        break;
+    case Archetype::BanditRoadblock:
+        enc.subtitle = "불법 도로 검문소 경비 제압 → 통신 교란기 2곳 해제 → 도로 통행 복구";
+        enc.stageObjectivesTotal = 2;
+        addNode(0, 0, {0.f, 0.f}, "검문 바리케이드 단말 / 통행 복구 정산", {1.f, .52f, .34f, 1.f});
+        addNode(1, 2, {7.f, -4.f}, "도로변 교란기 A 해제 (1/2)", {1.f, .64f, .34f, 1.f});
+        addNode(2, 2, {-7.f, 4.f}, "도로변 교란기 B 해제 (2/2)", {1.f, .64f, .34f, 1.f});
+        addEnemy(eid++, "불법 검문 보초 A", {7.f, 4.f}, 70, 1, false, false);
+        addEnemy(eid++, "불법 검문 보초 B", {-7.f, -4.f}, 70, 1, false, false);
+        addEnemy(eid++, "검문소 강도 두목", {10.f, 0.f}, 135, 2, true, false);
+        break;
+    case Archetype::SignalRelayRepair:
+        enc.subtitle = "외곽 기상·통신 중계탑 전원 2곳 복구 → 폭주 드론 격퇴 → 관측 데이터 정산";
+        enc.stageObjectivesTotal = 2;
+        enc.npcs.push_back({"외곽 통신 기사", models::CharacterType::Engineer, models::Gender::Female,
+                            models::HairStyle::Bob, {.30f, .72f, .76f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
+        addNode(0, 0, {0.f, 0.f}, "외곽 중계탑 제어반 / 수리 개시 · 정산", {.34f, .94f, .92f, 1.f});
+        addNode(1, 2, {7.5f, 4.5f}, "풍력 보조 발전기 연결 (1/2)", {.38f, .96f, .82f, 1.f});
+        addNode(2, 2, {-7.5f, -4.5f}, "안테나 지향각 보정 (2/2)", {.38f, .96f, .82f, 1.f});
+        addEnemy(eid++, "오작동 경비 드론 A", {9.f, -4.f}, 64, 1, false, false);
+        addEnemy(eid++, "오작동 경비 드론 B", {-9.f, 4.f}, 64, 1, false, false);
+        addEnemy(eid++, "고출력 간섭 드론", {0.f, -10.f}, 120, 2, true, false);
+        break;
     case Archetype::RelayDefenseHold:
     default:
         enc.subtitle = "냉각 밸브 2곳 조작 · 1파 저지 → 임시 비컨 26초 2웨이브 실시간 방어";
@@ -755,29 +843,34 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         {
             continue;
         }
-        if (state.live.size() >= 18)
+        if (state.live.size() >= 48)
         {
             break;
         }
         const std::uint64_t h = HashString(reg.definition.id + ":" + key);
         const bool isCity = reg.definition.kind == world::RegionKind::Settlement;
-        const double minDist = isCity ? (std::max)(reg.boundingRadiusMeters + 58.0, 320.0) : 52.0;
-        const double maxDist = isCity ? minDist + 240.0 : 180.0;
+        const double minDist = isCity ? (std::max)(reg.boundingRadiusMeters + 52.0, 260.0) : 48.0;
+        const double maxDist = isCity ? minDist + 220.0 : 185.0;
         const auto clearPt = findClearAnchor(reg.access.position, minDist, maxDist, h);
         if (!clearPt)
         {
             continue;
         }
         Archetype type = ArchetypeForRegion(reg.definition.kind, h);
-        // Ensure all 10 archetypes are strongly represented across the planet!
-        if (usedTypes.size() < size_t(Archetype::AncientFauna) && usedTypes.count(type) &&
-            reg.definition.kind != world::RegionKind::AncientRuins)
+        // Ensure ALL non-special archetypes (0..9 and 13..18) are strongly represented across the planet!
+        if (usedTypes.count(type) && reg.definition.kind != world::RegionKind::AncientRuins)
         {
-            for (int a = 0; a < int(Archetype::AncientFauna); ++a)
+            for (int a = 0; a < int(Archetype::Count); ++a)
             {
-                if (!usedTypes.count(Archetype(a)))
+                const auto cand = Archetype(a);
+                if (cand == Archetype::AncientFauna || cand == Archetype::DroneSalvage ||
+                    cand == Archetype::NestContainment)
                 {
-                    type = Archetype(a);
+                    continue;
+                }
+                if (!usedTypes.count(cand))
+                {
+                    type = cand;
                     break;
                 }
             }
@@ -793,16 +886,18 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         state.live.push_back(std::move(enc));
     }
 
-    bool droneSite = false, nestSite = false;
+    int droneSites = 0, nestSites = 0;
     for (const auto &reg : planet.regions)
     {
         if (reg.center.space != world::SpaceKind::Surface || reg.definition.id == "n0_outskirts") continue;
+        if (state.live.size() >= 70) break;
         const bool ruins = reg.definition.kind == world::RegionKind::AncientRuins;
-        const bool drone = !droneSite && reg.definition.kind == world::RegionKind::Outpost;
-        const bool nest = !nestSite && reg.definition.kind == world::RegionKind::Wilderness;
+        const bool drone = droneSites < 4 && (reg.definition.kind == world::RegionKind::Outpost ||
+                                              reg.definition.kind == world::RegionKind::Mine);
+        const bool nest = nestSites < 4 && reg.definition.kind == world::RegionKind::Wilderness;
         if (!ruins && !drone && !nest) continue;
         const auto seed = HashString(reg.definition.id+":field_v2:"+key);
-        auto point = findClearAnchor(reg.access.position, 90., 260., seed);
+        auto point = findClearAnchor(reg.access.position, 82., 240., seed);
         if (!point) continue;
         EncounterInstance enc;
         enc.id = "field_v2_"+reg.definition.id;
@@ -812,22 +907,22 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         enc.surfaceAnchor = *point;
         BuildArchetypeLayout(enc, seed);
         state.live.push_back(std::move(enc));
-        droneSite |= drone;
-        nestSite |= nest;
+        if (drone) ++droneSites;
+        if (nest) ++nestSites;
     }
     // 2) Roaming roadside & wilderness dynamic encounter pockets safely outside Halo urban perimeter
     const auto *halo = planet.regions.empty() ? nullptr : &planet.regions.front();
     if (halo)
     {
-        const double haloOuter = (std::max)(halo->boundingRadiusMeters + 65.0, 360.0);
-    const Archetype roamTypes[] = {Archetype::ConvoyAmbush,     Archetype::RogueDroneSwarm,
+        const double haloOuter = (std::max)(halo->boundingRadiusMeters + 58.0, 290.0);
+        const Archetype roamTypes[] = {Archetype::ConvoyAmbush,     Archetype::RogueDroneSwarm,
                                        Archetype::SmugglerStandoff, Archetype::RelayDefenseHold,
                                        Archetype::CrashedFreighter, Archetype::MissingPatrol};
         for (size_t i = 0; i < 6; ++i)
         {
             const std::uint64_t seed = HashString("roam_" + std::to_string(i) + ":" + key) + i * 3;
             const auto clearPt =
-                findClearAnchor(halo->access.position, haloOuter + double(i % 2) * 55.0, haloOuter + 280.0, seed);
+                findClearAnchor(halo->access.position, haloOuter + double(i % 2) * 55.0, haloOuter + 260.0, seed);
             if (!clearPt)
             {
                 continue;
@@ -839,6 +934,47 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
             enc.surfaceSpace = true;
             enc.surfaceAnchor = *clearPt;
             BuildArchetypeLayout(enc, HashString(enc.id + key));
+            state.live.push_back(std::move(enc));
+        }
+    }
+    // 3) Inter-regional highway & open-wilderness corridor encounters so traveling between regions feels alive!
+    {
+        const Archetype corridorTypes[] = {Archetype::StrandedTraveler,      Archetype::BanditRoadblock,
+                                           Archetype::FieldCampTrade,        Archetype::MeteoriteCrash,
+                                           Archetype::SignalRelayRepair,     Archetype::AncientMonolithPuzzle};
+        size_t corridorIdx = 0;
+        const size_t stride = (std::max)(size_t(1), planet.connections.size() / 24u);
+        for (size_t ci = 0; ci < planet.connections.size() && state.live.size() < 92; ci += stride)
+        {
+            const auto &conn = planet.connections[ci];
+            if (conn.mode != world::RouteMode::Road || conn.points.size() < 2)
+            {
+                continue;
+            }
+            const auto &mid = conn.points[conn.points.size() / 2];
+            const std::uint64_t seed = HashString("corridor_" + std::to_string(ci) + ":" + key);
+            const auto clearPt = findClearAnchor(mid, 42.0, 175.0, seed);
+            if (!clearPt)
+            {
+                continue;
+            }
+            Archetype chosen = corridorTypes[corridorIdx % std::size(corridorTypes)];
+            for (const auto cand : corridorTypes)
+            {
+                if (!usedTypes.count(cand))
+                {
+                    chosen = cand;
+                    break;
+                }
+            }
+            usedTypes.insert(chosen);
+            EncounterInstance enc;
+            enc.id = "corridor_" + std::to_string(corridorIdx++);
+            enc.regionId = "wilderness";
+            enc.archetype = chosen;
+            enc.surfaceSpace = true;
+            enc.surfaceAnchor = *clearPt;
+            BuildArchetypeLayout(enc, seed);
             state.live.push_back(std::move(enc));
         }
     }
@@ -1581,7 +1717,9 @@ void WorldEncounters::OpenBriefingDialogue(EncounterInstance &enc)
                 Game::Get().ShowNotice(live->title + " [1/4단계] 현장 경계 개체부터 제압하세요!");
             }
             else if (live->archetype == Archetype::OutlawBountyRaid || live->archetype == Archetype::RogueDroneSwarm ||
-                     live->archetype == Archetype::RelayDefenseHold)
+                     live->archetype == Archetype::RelayDefenseHold || live->archetype == Archetype::BanditRoadblock ||
+                     live->archetype == Archetype::StrandedTraveler || live->archetype == Archetype::FieldCampTrade ||
+                     live->archetype == Archetype::SignalRelayRepair)
             {
                 live->phase = Phase::Stage2;
                 SpawnWaveEnemies(*live, 1);
