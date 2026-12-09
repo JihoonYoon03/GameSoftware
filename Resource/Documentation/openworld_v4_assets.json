@@ -45,6 +45,14 @@
     ],
     "Vehicles": [
       "Raider_Transport_v4"
+    ],
+    "SagaWorlds_v4": [
+      "prop_rock_nereus_v4",
+      "prop_plant_nereus_v4",
+      "N4_TidalAnchor_v4",
+      "prop_rock_arka_v4",
+      "prop_tree_arka_v4",
+      "N00_OriginCore_v4"
     ]
   },
   "assets": {
@@ -6046,6 +6054,1041 @@
           ]
         }
       ]
+    },
+    "prop_rock_nereus_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_nereus_v4_LOD0.glb",
+          "triangles": 184,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -1.02371,
+              -0.60576,
+              0.0
+            ],
+            [
+              0.87871,
+              0.56821,
+              0.73
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 92,
+              "limit": 1500
+            },
+            "stratum_2": {
+              "tris": 92,
+              "limit": 800
+            }
+          },
+          "sha256": "3269c0d3e0f475f2a5d12e71b84c1e78e858aedcf325c29711ba7a6d85d7aa54"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_nereus_v4_LOD1.glb",
+          "triangles": 136,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -1.09534,
+              -0.68397,
+              0.0
+            ],
+            [
+              1.00599,
+              0.64203,
+              0.73
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 68,
+              "limit": 750
+            },
+            "stratum_2": {
+              "tris": 68,
+              "limit": 400
+            }
+          },
+          "sha256": "dfe0baf7f6667b47d48d5a4b59c899581a5d4fb41058192421a0092851a0dc65"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_nereus_v4_LOD2.glb",
+          "triangles": 32,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.96282,
+              -0.49747,
+              0.0
+            ],
+            [
+              0.86591,
+              0.58212,
+              0.73
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 32,
+              "limit": 300
+            }
+          },
+          "sha256": "97a9ad6f41a2ce67824b857e17bf7cdb9948c726b786a5ffb3a2854ee57f3aa1"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_nereus_v4_ShadowProxy.glb",
+          "triangles": 26,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.99708,
+              -0.49565,
+              0.0
+            ],
+            [
+              0.86591,
+              0.63633,
+              0.73
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 26,
+              "limit": 300
+            }
+          },
+          "sha256": "97f7c4c1fd62267e03208052bba63c65ebc0e39ff7f504dc98932d0135cb5657"
+        }
+      },
+      "planet": "Nereus",
+      "surface": "tidal sediment",
+      "ground_m": 0
+    },
+    "prop_plant_nereus_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_plant_nereus_v4_LOD0.glb",
+          "triangles": 374,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.67895,
+              -0.73498,
+              0.0
+            ],
+            [
+              0.86,
+              0.71415,
+              1.193
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 86,
+              "limit": 800
+            },
+            "frond_1": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_2": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_3": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_4": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_5": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_6": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_7": {
+              "tris": 36,
+              "limit": 800
+            },
+            "frond_8": {
+              "tris": 36,
+              "limit": 800
+            }
+          },
+          "sha256": "feaff077479ec17e2089e21b73755811a6e5b7f2858d5c4b4922e12d2f2287ea"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_plant_nereus_v4_LOD1.glb",
+          "triangles": 282,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.67895,
+              -0.73498,
+              0.0
+            ],
+            [
+              0.86,
+              0.71415,
+              1.12
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 66,
+              "limit": 400
+            },
+            "frond_1": {
+              "tris": 36,
+              "limit": 400
+            },
+            "frond_2": {
+              "tris": 36,
+              "limit": 400
+            },
+            "frond_3": {
+              "tris": 36,
+              "limit": 400
+            },
+            "frond_4": {
+              "tris": 36,
+              "limit": 400
+            },
+            "frond_5": {
+              "tris": 36,
+              "limit": 400
+            },
+            "frond_6": {
+              "tris": 36,
+              "limit": 400
+            }
+          },
+          "sha256": "e40cfb0ec93d4347a37d755eb26b2ea1311e6c86c93bfaaf495e64b5c584e487"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_plant_nereus_v4_LOD2.glb",
+          "triangles": 106,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.67895,
+              -0.73498,
+              0.0
+            ],
+            [
+              0.86,
+              0.71415,
+              1.12
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 26,
+              "limit": 150
+            },
+            "frond_1": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_2": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_3": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_4": {
+              "tris": 20,
+              "limit": 150
+            }
+          },
+          "sha256": "a9e4d3e749212d48bf08eea23af3a00ad91b175425c90ba36ba5dcb63b0001a1"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_plant_nereus_v4_ShadowProxy.glb",
+          "triangles": 80,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.67895,
+              -0.73498,
+              0.0
+            ],
+            [
+              0.86,
+              0.40886,
+              1.12
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_1": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_2": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_3": {
+              "tris": 20,
+              "limit": 150
+            }
+          },
+          "sha256": "6c68f7bf5074c6fe7a9dab535e7e4dd8619efdf046bd2c0af051bef884f70f7f"
+        }
+      },
+      "planet": "Nereus",
+      "foliage": "salt-tolerant kelp fronds",
+      "ground_m": 0
+    },
+    "N4_TidalAnchor_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N4_TidalAnchor_v4_LOD0.glb",
+          "triangles": 824,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              -1.04,
+              -1.04,
+              0.0
+            ],
+            [
+              1.04,
+              1.04,
+              1.51
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 236,
+              "limit": 1500
+            },
+            "pylon_1": {
+              "tris": 40,
+              "limit": 800
+            },
+            "pylon_2": {
+              "tris": 40,
+              "limit": 800
+            },
+            "pylon_3": {
+              "tris": 40,
+              "limit": 800
+            },
+            "pylon_4": {
+              "tris": 40,
+              "limit": 800
+            },
+            "emissive_center": {
+              "tris": 236,
+              "limit": 800
+            },
+            "containment_collar": {
+              "tris": 192,
+              "limit": 1500
+            }
+          },
+          "sha256": "43882b5ef160356c1cc67593010a4fcf707e441a6f8b2733d1c7c7984bd07842"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N4_TidalAnchor_v4_LOD1.glb",
+          "triangles": 600,
+          "limit": 1250,
+          "bounds_m": [
+            [
+              -1.04,
+              -1.04,
+              0.0
+            ],
+            [
+              1.04,
+              1.04,
+              1.51
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 156,
+              "limit": 750
+            },
+            "pylon_1": {
+              "tris": 40,
+              "limit": 400
+            },
+            "pylon_2": {
+              "tris": 40,
+              "limit": 400
+            },
+            "pylon_3": {
+              "tris": 40,
+              "limit": 400
+            },
+            "pylon_4": {
+              "tris": 40,
+              "limit": 400
+            },
+            "emissive_center": {
+              "tris": 156,
+              "limit": 400
+            },
+            "containment_collar": {
+              "tris": 128,
+              "limit": 750
+            }
+          },
+          "sha256": "6cac0f0d3e617a3ff9f89eeb4baf096827ae8021d66cd382c97537226c288131"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N4_TidalAnchor_v4_LOD2.glb",
+          "triangles": 352,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -1.18344,
+              -1.04443,
+              0.0
+            ],
+            [
+              1.04,
+              1.04443,
+              1.51
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 68,
+              "limit": 300
+            },
+            "pylon_1": {
+              "tris": 24,
+              "limit": 150
+            },
+            "pylon_2": {
+              "tris": 24,
+              "limit": 150
+            },
+            "pylon_3": {
+              "tris": 24,
+              "limit": 150
+            },
+            "emissive_center": {
+              "tris": 116,
+              "limit": 150
+            },
+            "containment_collar": {
+              "tris": 96,
+              "limit": 300
+            }
+          },
+          "sha256": "410bd5a870df4975b56a7cc45a55066385db2ec6ee27684569a1895dc221d176"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N4_TidalAnchor_v4_ShadowProxy.glb",
+          "triangles": 256,
+          "limit": 550,
+          "bounds_m": [
+            [
+              -1.18344,
+              -1.04443,
+              0.0
+            ],
+            [
+              1.04,
+              1.04443,
+              1.51
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 44,
+              "limit": 300
+            },
+            "pylon_1": {
+              "tris": 24,
+              "limit": 150
+            },
+            "pylon_2": {
+              "tris": 24,
+              "limit": 150
+            },
+            "pylon_3": {
+              "tris": 24,
+              "limit": 150
+            },
+            "emissive_center": {
+              "tris": 76,
+              "limit": 150
+            },
+            "containment_collar": {
+              "tris": 64,
+              "limit": 300
+            }
+          },
+          "sha256": "4ed65484a7528b150fc6fce027c0e7e5c17ee086c68b3c18dc908fd2d63effd9"
+        }
+      },
+      "planet": "Nereus",
+      "ground_m": 0,
+      "slots": {
+        "status_emissive": "emissive_center"
+      },
+      "sockets": {
+        "interaction": {
+          "position_m": [
+            1.22,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "focus": {
+          "position_m": [
+            0,
+            0,
+            1.18
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "prop_rock_arka_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_arka_v4_LOD0.glb",
+          "triangles": 276,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.89866,
+              -0.44183,
+              0.0
+            ],
+            [
+              0.8645,
+              0.52268,
+              1.72
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 92,
+              "limit": 1500
+            },
+            "stratum_2": {
+              "tris": 92,
+              "limit": 800
+            },
+            "stratum_3": {
+              "tris": 92,
+              "limit": 800
+            }
+          },
+          "sha256": "63e08a3a3cc2730c7bff83556193da6b1151415700413a53108cf4202c3d707a"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_arka_v4_LOD1.glb",
+          "triangles": 204,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.86431,
+              -0.43155,
+              0.0
+            ],
+            [
+              0.85002,
+              0.53742,
+              1.72
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 68,
+              "limit": 750
+            },
+            "stratum_2": {
+              "tris": 68,
+              "limit": 400
+            },
+            "stratum_3": {
+              "tris": 68,
+              "limit": 400
+            }
+          },
+          "sha256": "31a638c5fa4709fff9e80486d40c3e53f1185b7d0e6c841715d47b9032460f70"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_arka_v4_LOD2.glb",
+          "triangles": 32,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.37782,
+              -0.32268,
+              0.0
+            ],
+            [
+              0.71573,
+              0.52112,
+              1.72
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 32,
+              "limit": 300
+            }
+          },
+          "sha256": "fc678a8b78ea636c6774d9167381adff02e27615cf2f46323414a4705537e79e"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_rock_arka_v4_ShadowProxy.glb",
+          "triangles": 26,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.3868,
+              -0.36419,
+              0.0
+            ],
+            [
+              0.71573,
+              0.56246,
+              1.72
+            ]
+          ],
+          "parts": {
+            "stratum_1": {
+              "tris": 26,
+              "limit": 300
+            }
+          },
+          "sha256": "d7e3ae070131fb0534d87649e9e8ce6cdc60e53bacb9e6bdeceae45e52d1d468"
+        }
+      },
+      "planet": "Arka",
+      "surface": "fractured basalt",
+      "ground_m": 0
+    },
+    "prop_tree_arka_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_tree_arka_v4_LOD0.glb",
+          "triangles": 310,
+          "limit": 1200,
+          "bounds_m": [
+            [
+              -0.84104,
+              -0.97872,
+              0.0
+            ],
+            [
+              1.11,
+              0.81503,
+              2.49791
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 86,
+              "limit": 1500
+            },
+            "frond_1": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_2": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_3": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_4": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_5": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_6": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_7": {
+              "tris": 28,
+              "limit": 800
+            },
+            "frond_8": {
+              "tris": 28,
+              "limit": 800
+            }
+          },
+          "sha256": "39423a64504d390177a8671c7131c536ca1523cde8053147188a65472911a7f0"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_tree_arka_v4_LOD1.glb",
+          "triangles": 234,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -0.84104,
+              -0.97872,
+              0.0
+            ],
+            [
+              1.11,
+              0.81503,
+              2.42
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 66,
+              "limit": 750
+            },
+            "frond_1": {
+              "tris": 28,
+              "limit": 400
+            },
+            "frond_2": {
+              "tris": 28,
+              "limit": 400
+            },
+            "frond_3": {
+              "tris": 28,
+              "limit": 400
+            },
+            "frond_4": {
+              "tris": 28,
+              "limit": 400
+            },
+            "frond_5": {
+              "tris": 28,
+              "limit": 400
+            },
+            "frond_6": {
+              "tris": 28,
+              "limit": 400
+            }
+          },
+          "sha256": "e6723e76eb280a356a7fb4b73ed28bbfa04948e8366142a6ff5968fe673cb9ab"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_tree_arka_v4_LOD2.glb",
+          "triangles": 106,
+          "limit": 288,
+          "bounds_m": [
+            [
+              -0.77123,
+              -0.97872,
+              0.0
+            ],
+            [
+              1.11,
+              0.81503,
+              2.42
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 26,
+              "limit": 300
+            },
+            "frond_1": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_2": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_3": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_4": {
+              "tris": 20,
+              "limit": 150
+            }
+          },
+          "sha256": "91697522fe3efd2e265273fc61bc7ec71f17aa6234b1b949f3b1d67d8451b213"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/prop_tree_arka_v4_ShadowProxy.glb",
+          "triangles": 80,
+          "limit": 264,
+          "bounds_m": [
+            [
+              -0.77123,
+              -0.97872,
+              0.0
+            ],
+            [
+              1.11,
+              0.64596,
+              2.42
+            ]
+          ],
+          "parts": {
+            "root_and_stalk": {
+              "tris": 20,
+              "limit": 300
+            },
+            "frond_1": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_2": {
+              "tris": 20,
+              "limit": 150
+            },
+            "frond_3": {
+              "tris": 20,
+              "limit": 150
+            }
+          },
+          "sha256": "a27efeaccc0f4ec14053de5040fea65426a3f2b1829ee06199dc185bc40022ec"
+        }
+      },
+      "planet": "Arka",
+      "foliage": "highland fronds",
+      "ground_m": 0
+    },
+    "N00_OriginCore_v4": {
+      "family": "SagaWorlds_v4",
+      "lods": {
+        "LOD0": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N00_OriginCore_v4_LOD0.glb",
+          "triangles": 580,
+          "limit": 2500,
+          "bounds_m": [
+            [
+              -1.07881,
+              -0.97496,
+              0.0
+            ],
+            [
+              0.99,
+              0.97496,
+              2.56975
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 176,
+              "limit": 1500
+            },
+            "pylon_1": {
+              "tris": 40,
+              "limit": 1500
+            },
+            "pylon_2": {
+              "tris": 40,
+              "limit": 1500
+            },
+            "pylon_3": {
+              "tris": 40,
+              "limit": 1500
+            },
+            "emissive_center": {
+              "tris": 140,
+              "limit": 1500
+            },
+            "containment_collar": {
+              "tris": 144,
+              "limit": 1500
+            }
+          },
+          "sha256": "69c004ba4b191ad49afaaaf8aae517da85ed5622ed2e82788ef95677264cc095"
+        },
+        "LOD1": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N00_OriginCore_v4_LOD1.glb",
+          "triangles": 424,
+          "limit": 1250,
+          "bounds_m": [
+            [
+              -1.07881,
+              -0.99,
+              0.0
+            ],
+            [
+              0.99,
+              0.99,
+              2.56975
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 116,
+              "limit": 750
+            },
+            "pylon_1": {
+              "tris": 40,
+              "limit": 750
+            },
+            "pylon_2": {
+              "tris": 40,
+              "limit": 750
+            },
+            "pylon_3": {
+              "tris": 40,
+              "limit": 750
+            },
+            "emissive_center": {
+              "tris": 92,
+              "limit": 750
+            },
+            "containment_collar": {
+              "tris": 96,
+              "limit": 750
+            }
+          },
+          "sha256": "33e451f6715ae50930244214f054737ee7335102724f4eb27913e11d5ec11fac"
+        },
+        "LOD2": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N00_OriginCore_v4_LOD2.glb",
+          "triangles": 190,
+          "limit": 600,
+          "bounds_m": [
+            [
+              -1.07881,
+              -0.97496,
+              0.0
+            ],
+            [
+              0.99,
+              0.97496,
+              2.57435
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 50,
+              "limit": 300
+            },
+            "pylon_1": {
+              "tris": 24,
+              "limit": 300
+            },
+            "pylon_2": {
+              "tris": 24,
+              "limit": 300
+            },
+            "pylon_3": {
+              "tris": 24,
+              "limit": 300
+            },
+            "emissive_center": {
+              "tris": 68,
+              "limit": 300
+            }
+          },
+          "sha256": "ad7861407b578f0bbaad19a55717a2d03489fd5638ccfc345ae6abadc66eca56"
+        },
+        "ShadowProxy": {
+          "file": "Export/ColonyV4/OpenWorldV4/SagaWorlds_v4/N00_OriginCore_v4_ShadowProxy.glb",
+          "triangles": 148,
+          "limit": 550,
+          "bounds_m": [
+            [
+              -1.07881,
+              -0.95317,
+              0.0
+            ],
+            [
+              0.99,
+              0.95317,
+              2.57435
+            ]
+          ],
+          "parts": {
+            "grounded_pedestal": {
+              "tris": 32,
+              "limit": 300
+            },
+            "pylon_1": {
+              "tris": 24,
+              "limit": 300
+            },
+            "pylon_2": {
+              "tris": 24,
+              "limit": 300
+            },
+            "pylon_3": {
+              "tris": 24,
+              "limit": 300
+            },
+            "emissive_center": {
+              "tris": 44,
+              "limit": 300
+            }
+          },
+          "sha256": "9182bf8e2f3aaa92bd2bf49f01ee339fc982d23d6883aa180a48b69119922e01"
+        }
+      },
+      "planet": "Arka",
+      "ground_m": 0,
+      "slots": {
+        "status_emissive": "emissive_center"
+      },
+      "sockets": {
+        "interaction": {
+          "position_m": [
+            1.22,
+            0,
+            0
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ]
+        },
+        "focus": {
+          "position_m": [
+            0,
+            0,
+            2.13
+          ],
+          "forward": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
     }
+  },
+  "family_sources": {
+    "SagaWorlds_v4": "Source/SagaWorlds_v4.blend"
   }
 }

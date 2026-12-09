@@ -4785,9 +4785,10 @@ const models::Model &ResolveSurfaceStructureModel(const world::SurfaceStructure 
     }
     if (structure.form == F::Rock)
     {
-        const char *rockName = (planetId == "seira")                      ? "prop_rock_seira_v4"
-                               : (planetId == "orren" || planetId == "arka") ? "prop_rock_orren_v4"
-                                                                             : "prop_rock_erma_v4";
+        const char *rockName = planetId == "seira" ? "prop_rock_seira_v4"
+                               : planetId == "nereus" ? "prop_rock_nereus_v4"
+                               : planetId == "arka" ? "prop_rock_arka_v4"
+                               : planetId == "orren" ? "prop_rock_orren_v4" : "prop_rock_erma_v4";
         if (const auto *m = models::ModelLibrary::ColonyV4(rockName))
         {
             return *m;
@@ -4795,9 +4796,10 @@ const models::Model &ResolveSurfaceStructureModel(const world::SurfaceStructure 
     }
     if (structure.form == F::Scenery && structure.variant == unsigned(models::SceneryType::SailTree))
     {
-        const char *treeName = (planetId == "seira")                      ? "prop_plant_seira_v4"
-                               : (planetId == "orren" || planetId == "arka") ? "prop_tree_orren_v4"
-                                                                             : "prop_tree_erma_v4";
+        const char *treeName = planetId == "seira" ? "prop_plant_seira_v4"
+                               : planetId == "nereus" ? "prop_plant_nereus_v4"
+                               : planetId == "arka" ? "prop_tree_arka_v4"
+                               : planetId == "orren" ? "prop_tree_orren_v4" : "prop_tree_erma_v4";
         if (const auto *m = models::ModelLibrary::ColonyV4(treeName))
         {
             return *m;
@@ -9475,7 +9477,11 @@ void StoryOperationScene::Draw()
         models::Palette npal;
         const ColorRGBA ec = n.completed ? ColorRGBA(.34f, .92f, .68f, 1.f) : n.glow;
         npal.emission = {ec.r, ec.g, ec.b, ec.a};
-        Drawing::DrawProp(models::ModelLibrary::Scenery(nodeProp), n.position, {.72f, .72f, .72f}, npal, 0.f);
+        const char *sagaProp = n.kind == story::OpNodeKind::N4SyncOverride ? "N4_TidalAnchor_v4"
+                               : n.kind == story::OpNodeKind::N00EndingConsole ? "N00_OriginCore_v4" : nullptr;
+        const auto *authored = sagaProp ? models::ModelLibrary::ColonyV4(sagaProp) : nullptr;
+        Drawing::DrawProp(authored ? *authored : models::ModelLibrary::Scenery(nodeProp), n.position,
+                          authored ? models::Point{1.f, 1.f, 1.f} : models::Point{.72f, .72f, .72f}, npal, 0.f);
     }
     for (const auto &a : arc.anomalies)
     {
@@ -9486,7 +9492,10 @@ void StoryOperationScene::Draw()
             models::Palette pal;
             pal.body = {.22f, .26f, .38f, 1.f};
             pal.emission = {.48f, .76f, 1.f, 1.f};
-            if (const auto *v4Mono = models::ModelLibrary::ColonyV4("GateN0_AnomalyMonolith_v4"))
+            const char *monolith = arc.activeZone == story::OperationZone::N4SubmergedCore ? "N4_TidalAnchor_v4"
+                                   : arc.activeZone == story::OperationZone::N00OriginDome ? "N00_OriginCore_v4"
+                                   : "GateN0_AnomalyMonolith_v4";
+            if (const auto *v4Mono = models::ModelLibrary::ColonyV4(monolith))
             {
                 Drawing::DrawProp(*v4Mono, a.position, {1.f, 1.f, 1.f}, pal, a.yaw);
             }

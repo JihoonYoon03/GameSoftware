@@ -6,6 +6,88 @@ from random import Random
 from colony_building_forms import Form
 
 
+def saga_rock(tier, arka=False):
+    g = Form()
+    material = "rock_arka" if arka else "rock_nereus"
+    rng = Random(831 if arka else 417)
+    count = (12, 9, 6, 5)[tier]
+    chunks = ((.08,.10,1.72,.62,.42),(-.46,.12,1.08,.47,.33),(.42,-.16,.74,.33,.24)) if arka else (
+        (-.16,.03,.73,.91,.57),(.43,-.24,.40,.54,.39))
+    for i, (x,y,h,rx,ry) in enumerate(chunks[:(len(chunks) if tier < 2 else 1)]):
+        g.section = f"stratum_{i+1}"
+        profile = ((0,.82),(.27,1),(.68,.85),(1,.38)) if tier < 2 else ((0,.88),(.43,1),(1,.42))
+        outline = [rng.uniform(.83,1.19) for _ in range(count)]
+        rings = []
+        for z,radius in profile:
+            rings.append([(x+z*(.20 if arka else -.08)+cos(j*tau/count)*rx*radius*outline[j],
+                           y+sin(j*tau/count)*ry*radius*outline[j],z*h) for j in range(count)])
+        g.rings(rings,material)
+    return g
+
+
+def saga_plant(tier, arka=False):
+    g = Form()
+    foliage = "arka_leaf" if arka else "nereus_leaf"
+    n = (9, 7, 5, 4)[tier]
+    g.section = "root_and_stalk"
+    height = 2.42 if arka else 1.12
+    trunk = ((0,.17),(.22,.14),(.49,.083),(.75,.052),(1,.029))
+    g.rings([[(cos(j*tau/n)*r+z*z*.19,sin(j*tau/n)*r,z*height) for j in range(n)]
+             for z,r in (trunk if tier < 2 else trunk[::2])],"saga_bark")
+    for i in range((8,6,4,3)[tier]):
+        g.section = f"frond_{i+1}"
+        angle = i * 2.39996
+        forward = (cos(angle),sin(angle))
+        across = (-forward[1],forward[0])
+        start = height*(.31+.055*i) if arka else height*(.09+.033*i)
+        reach = (1.06 if arka else .81)*(1-.034*i)
+        rows = (((.06,.029,0),(.40,.085,.35),(.85,.125,.54),(1,.018,.59)) if arka else
+                ((.06,.028,0),(.29,.13,.24),(.60,.20,.55),(.74,.14,.75),(1,.015,.80)))
+        if tier >= 2:
+            rows = (rows[0],rows[2],rows[-1])
+        bands = []
+        for along,width,rise in rows:
+            curl = along * along * (.08 if arka else .21)
+            center = (.05+forward[0]*reach*along+across[0]*curl,
+                      forward[1]*reach*along+across[1]*curl,start+rise*height*(.54 if arka else .88))
+            bands.append([(center[0]+t*width*across[0],center[1]+t*width*across[1],
+                           center[2]+dz) for t,dz in ((-1,0),(0,.045),(1,0),(0,-.025))])
+        g.rings(bands,foliage)
+    return g
+
+
+def saga_core(tier, arka=False):
+    g = Form()
+    count = ((18,12,9,6) if arka else (24,16,12,8))[tier]
+    light = "saga_amber_emissive" if arka else "saga_tidal_emissive"
+    pedestal = ((0,.82),(.10,.99),(.22,.99),(.41,.68),(.49,.48)) if arka else (
+        (0,.79),(.07,.95),(.22,1.04),(.34,1.02),(.44,.85))
+    g.section = "grounded_pedestal"
+    g.profile(0,0,pedestal if tier < 2 else pedestal[::2],"saga_frame",count)
+    supports = 3 if arka or tier >= 2 else 4
+    for i in range(supports):
+        angle = (i+.5)*tau/supports
+        x,y = cos(angle),sin(angle)
+        g.section = f"pylon_{i+1}"
+        footing, shoulder, tip = ((.76,.18),(.94,1.55),(.43,2.54)) if arka else (
+            (.85,.24),(1.05,.87),(.85,1.46))
+        g.tube((footing[0]*x,footing[0]*y,footing[1]),(shoulder[0]*x,shoulder[0]*y,shoulder[1]),
+               .19,.14,"saga_frame",6 if tier < 2 else 4)
+        g.tube((shoulder[0]*x,shoulder[0]*y,shoulder[1]),(tip[0]*x,tip[0]*y,tip[1]),
+               .14,.075,"saga_frame",6 if tier < 2 else 4)
+    g.section = "emissive_center"
+    crystal = ((.48,.14),(1.45,.32),(2.07,.23),(2.45,.025)) if arka else (
+        (.59,.08),(.79,.36),(1.04,.45),(1.30,.34),(1.51,.08))
+    g.profile(0,0,crystal,light,count)
+    if not arka or tier < 2:
+        g.section = "containment_collar"
+        r, z = (.79,.36) if arka else (.92,1.20)
+        collar = ((r-.055,z-.04),(r+.055,z-.035),(r+.055,z+.035),(r-.055,z+.04))
+        rings = [[(r2*cos(i*tau/count),r2*sin(i*tau/count),z2) for r2,z2 in collar] for i in range(count)]
+        g.rings([*rings,rings[0]],light if arka else "saga_frame",close=False)
+    return g
+
+
 def canal_wall(tier):
     g = Form()
     g.section = "stained_retaining_concrete"

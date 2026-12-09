@@ -34,6 +34,14 @@ PALETTE.update({
     "ceramic": ((.72,.77,.73),.35,0,None,0),
     "aqua": ((.11,.80,.79),.30,.19,None,1.05),
     "resonance": ((.59,.11,.58),.39,.18,None,.87),
+    "rock_nereus": ((.54,.63,.54),.88,0,"Rock_Surface_v4",0),
+    "rock_arka": ((.54,.47,.62),.83,0,"Rock_Cliff",0),
+    "saga_bark": ((.59,.63,.60),.82,0,"Alien_FoliageBark",0),
+    "nereus_leaf": ((.10,.55,.38),.72,0,"Leaf",0),
+    "arka_leaf": ((.33,.25,.51),.70,0,"Leaf",0),
+    "saga_frame": ((.47,.56,.63),.54,.54,"Pilot_BrushedSteel",0),
+    "saga_tidal_emissive": ((.14,.76,.89),.34,.08,"EmissiveHousing",.82),
+    "saga_amber_emissive": ((.95,.68,.19),.40,.08,"EmissiveHousing",.82),
 })
 
 ROADS = "Roadworks_v4"
@@ -42,6 +50,7 @@ CUTOFF = "StoryAct3_Cutoff_N0_v4"
 GATE = "StoryAct4_GateN0_v4"
 LOSS = "Epilogue_LossZone_v4"
 FRONTIER = "Frontier_Construction_v4"
+SAGA = "SagaWorlds_v4"
 
 
 def socket(xyz, heading=(1,0,0), **contract):
@@ -155,6 +164,19 @@ def catalog():
                      crew_1=socket((-1.53,.96,1.54),(0,-1,0)),
                      crew_2=socket((-1.53,-.96,1.54),(0,1,0)), exit=socket((-4.54,0,0),(-1,0,0))),
         collision=[box((.12,0,.97),(5.90,2.64,.94)), box((.42,0,1.92),(3.35,1.95,1.0))])
+    yield from saga_catalog()
+
+
+def saga_catalog():
+    for planet, arka in (("Nereus",False),("Arka",True)):
+        yield SAGA, f"prop_rock_{planet.lower()}_v4", lambda tier,a=arka: story.saga_rock(tier,a), 1200, dict(
+            planet=planet, surface="fractured basalt" if arka else "tidal sediment", ground_m=0)
+        plant = "tree" if arka else "plant"
+        yield SAGA, f"prop_{plant}_{planet.lower()}_v4", lambda tier,a=arka: story.saga_plant(tier,a), 1200, dict(
+            planet=planet, foliage="highland fronds" if arka else "salt-tolerant kelp fronds", ground_m=0)
+        yield SAGA, ("N00_OriginCore_v4" if arka else "N4_TidalAnchor_v4"), lambda tier,a=arka: story.saga_core(tier,a), 2500, dict(
+            planet=planet, ground_m=0, slots={"status_emissive":"emissive_center"},
+            sockets={"interaction":socket((1.22,0,0)),"focus":socket((0,0,2.13 if arka else 1.18),(0,0,1))})
 
 
 def set_pivot(obj, point):
@@ -196,7 +218,7 @@ def export_asset(parent, mats, family, asset, geometry, limit, description):
         if tier == 0:
             first = group
         path = folder/(asset+"_"+level+".glb")
-        count = export(path,group,chunk)
+        count = export(path,group,chunk,shadow_materials=family==SAGA)
         assert 0 < count <= budgets[tier], (asset,level,count,budgets[tier])
         print("STAGE4",asset,level,count,flush=True)
         output[level] = dict(file=path.relative_to(ROOT).as_posix(),triangles=count,
@@ -269,6 +291,7 @@ def gallery(name, entries, render):
 
 def main():
     render = "--no-render" not in sys.argv
+    saga_only = "--saga-only" in sys.argv
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
     scene = bpy.context.scene
@@ -276,7 +299,7 @@ def main():
     scene.unit_settings.system = "METRIC"
     mats = make_materials()
     records, family_layers, previews = {}, {}, {}
-    for family,asset,geometry,limit,contract in catalog():
+    for family,asset,geometry,limit,contract in saga_catalog() if saga_only else catalog():
         if family not in family_layers:
             family_layers[family] = layer(scene.collection,family)
             previews[family] = []
@@ -288,7 +311,7 @@ def main():
     PREVIEW.mkdir(parents=True,exist_ok=True)
     scenes = [gallery(family, entries, render) for family,entries in previews.items()]
     bpy.context.window.scene = scenes[0]
-    source = ROOT/"Source/OpenWorld_Stage4.blend"
+    source = ROOT/("Source/SagaWorlds_v4.blend" if saga_only else "Source/OpenWorld_Stage4.blend")
     bpy.ops.wm.save_as_mainfile(filepath=str(source))
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=str(source))
@@ -302,7 +325,14 @@ def main():
     document = dict(coordinates="+X forward, +Y left, +Z up, metres (Blender)", source=source.relative_to(ROOT).as_posix(),
                     families={family:[asset for asset,r in records.items() if r["family"]==family] for family in family_layers},
                     assets=records)
-    (ROOT/"Documentation/openworld_v4_assets.json").write_text(json.dumps(document,indent=2)+"\n",encoding="utf-8")
+    manifest = ROOT/"Documentation/openworld_v4_assets.json"
+    if saga_only:
+        existing = json.loads(manifest.read_text(encoding="utf-8"))
+        existing["families"].update(document["families"])
+        existing["assets"].update(document["assets"])
+        existing.setdefault("family_sources",{})[SAGA] = document["source"]
+        document = existing
+    manifest.write_text(json.dumps(document,indent=2)+"\n",encoding="utf-8")
 
 
 if __name__ == "__main__":
