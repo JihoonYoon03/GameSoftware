@@ -7,9 +7,9 @@
 | `Warp_Station_v4` | 2,076 | 1,212 | 508 | 340 |
 | `Ordine_Mine_Entrance_v4` | 1,574 | 1,010 | 298 | 250 |
 
-워프 스테이션은 대지 지름 6.68m, 플랫폼 지름 3.60m, 파일런 높이 약 4.82m다. 플랫폼 윗면은 원점보다 0.129m 높고 램프는 둘레의 0.037m 보행면과 이어진다. 기초 스커트는 −0.35m까지 내려간다. 두 파일런을 뒤쪽에 두고 지면 중앙의 반경 2.2m를 비웠다. 콘솔 중심은 +X 2.64m다. 바닥 코일·파일런 코어·콘솔 화면의 발광 슬롯 3개에 대기·등록·전송 상태별 색과 출력을 지정했다. [워프 미리보기](../Preview/ColonyV4/Warp_Station_v4.png) · [LOD0 GLB](../Export/ColonyV4/Landmarks/Warp_Station_v4_LOD0.glb)
+워프 스테이션은 대지 지름 6.68m, 플랫폼 지름 3.60m, 파일런 높이 약 4.82m다. 플랫폼 윗면은 원점보다 0.129m 높고 램프는 둘레의 0.037m 보행면과 이어진다. 기초 스커트는 −0.35m까지 내려간다. 두 파일런을 뒤쪽에 두고 지면 중앙의 반경 2.2m를 비웠다. 콘솔 중심은 +X 2.64m다. 바닥 코일·파일런 코어·콘솔 화면의 발광 슬롯 3개에 대기·등록·전송 상태별 색과 출력을 지정했다. [워프 미리보기](../Archive/ReferenceMedia/Preview/ColonyV4/Warp_Station_v4.png) · [LOD0 GLB](../Export/ColonyV4/Landmarks/Warp_Station_v4_LOD0.glb)
 
-광산 갱구는 암반, 보강 아치, 뒤쪽으로 열린 목부, 보행면, 경고등을 포함한다. 기존 `mq00_mine` 입장 위치를 원점에 맞추고 +X를 바깥쪽, −X를 굴착 방향으로 둔다. 폭 4.0m와 높이 3.0m의 보행 통로를 확보했다. 앞뒤 접근점과 양옆 충돌 후보를 함께 기록했다. `Mine_AccessSupport` 지원동은 별도 배치할 수 있다. [갱구 미리보기](../Preview/ColonyV4/Ordine_Mine_Entrance_v4.png) · [LOD0 GLB](../Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_LOD0.glb)
+광산 갱구는 암반, 보강 아치, 뒤쪽으로 열린 목부, 보행면, 경고등을 포함한다. 기존 `mq00_mine` 입장 위치를 원점에 맞추고 +X를 바깥쪽, −X를 굴착 방향으로 둔다. 폭 4.0m와 높이 3.0m의 보행 통로를 확보했다. 앞뒤 접근점과 양옆 충돌 후보를 함께 기록했다. `Mine_AccessSupport` 지원동은 별도 배치할 수 있다. [갱구 미리보기](../Archive/ReferenceMedia/Preview/ColonyV4/Ordine_Mine_Entrance_v4.png) · [LOD0 GLB](../Export/ColonyV4/Landmarks/Ordine_Mine_Entrance_v4_LOD0.glb)
 
 GLB 8개를 Blender에 다시 가져와 삼각형 수, 재질 슬롯과 텍스처 참조를 대조했다. 모든 단계에서 워프 패드의 방사형 여유 384건, 갱구의 정면 개방 80건과 바닥 연결 72건을 검사했다. 별도 시험 팩에서 두 LOD0의 변환과 삼각형 수를 확인했다. 실제 게임의 모델 슬롯, 전송 발광, 지형과 입장 충돌 연결은 적용 단계에서 검수한다. [LOD·좌표·발광 계약](warp_and_mine_landmarks.json)
 

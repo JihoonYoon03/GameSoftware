@@ -20,7 +20,7 @@ from uuid import uuid4
 
 RESOURCE = Path(__file__).resolve().parents[1]
 PROJECT = RESOURCE.parent
-DEFAULT_CATALOG = RESOURCE / "Blueprints/Characters/Field_Medic/tripo_jobs.json"
+DEFAULT_CATALOG = RESOURCE / "Archive/ReferenceMedia/Blueprints/Characters/Field_Medic/tripo_jobs.json"
 API = {"ov": "https://openapi.tripo3d.ai/v3", "cn": "https://openapi.tripo3d.com/v3"}
 MODEL = "P2-20260801"
 VIEWS = dict(front="01_front.png", left="02_left.png", back="03_back.png", right="04_right.png")

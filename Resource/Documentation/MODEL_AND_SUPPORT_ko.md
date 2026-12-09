@@ -10,11 +10,11 @@
 | 항성계 수도 | 관문 행정 16층, 공공 포럼 4층 |
 | 개척지·광산 | 현장 작업장, 운송 시설, 폐중계소, 광산 출입 지원동 |
 
-각 건물에 실제 층고와 독립 노드를 사용했습니다. 기준 지면은 Z=0이고 보이는 바닥은 Z=0.06m입니다. 출입 경사로는 길이 1.2m이며 차량 출입구가 있는 건물은 보행용 개구부를 따로 제공합니다. 건물별로 대지 후퇴선, 지붕 가림, 보행·차량 접속점, 벽 충돌과 열려 있는 진입로를 기록했습니다. 상층은 외부 렌더와 가림용 표준 층으로 구성했습니다. [건물 편집 원본](../Source/Measured_Buildings.blend) · [14종 미리보기](../Preview/MeasuredBuildings/catalogue.jpg) · [실측 프리팹·접지 계약](measured_buildings.json)
+각 건물에 실제 층고와 독립 노드를 사용했습니다. 기준 지면은 Z=0이고 보이는 바닥은 Z=0.06m입니다. 출입 경사로는 길이 1.2m이며 차량 출입구가 있는 건물은 보행용 개구부를 따로 제공합니다. 건물별로 대지 후퇴선, 지붕 가림, 보행·차량 접속점, 벽 충돌과 열려 있는 진입로를 기록했습니다. 상층은 외부 렌더와 가림용 표준 층으로 구성했습니다. [건물 편집 원본](../Source/Measured_Buildings.blend) · [14종 미리보기](../Archive/ReferenceMedia/Preview/MeasuredBuildings/catalogue.jpg) · [실측 프리팹·접지 계약](measured_buildings.json)
 
 이 14종은 v3 호환 단일 상세 단계 납품본이며 파트별 실측 최대 144삼각형입니다. v4 납품으로 전환할 때 건물 유형에 맞는 LOD1·LOD2와 그림자 프록시를 제작해 검수합니다. [폴리곤 예산표](POLYGON_BUDGET_ko.md)
 
-기존 HUMAN_7H 23본과 바인드를 공유합니다. 기존 캐릭터 GLB에는 98개 클립이 있고, 새 지원·전환 클립 20개는 기능별 공용 뱅크 두 개에 있습니다. Blender 원본의 검토 장면은 47~50번입니다. 두 공용 GLB를 Blender로 다시 가져와 20개 동작을 확인했습니다. [애니메이션 편집 원본](../Source/Civic_Animations.blend) · [전환 미리보기](../Preview/Support/directional_transitions.gif) · [재가져오기 검사](../Validation/model_and_motion_roundtrip.json)
+기존 HUMAN_7H 23본과 바인드를 공유합니다. 기존 캐릭터 GLB에는 98개 클립이 있고, 새 지원·전환 클립 20개는 기능별 공용 뱅크 두 개에 있습니다. Blender 원본의 검토 장면은 47~50번입니다. 두 공용 GLB를 Blender로 다시 가져와 20개 동작을 확인했습니다. [애니메이션 편집 원본](../Source/Civic_Animations.blend) · [전환 미리보기](../Archive/ReferenceMedia/Preview/Support/directional_transitions.gif) · [재가져오기 검사](../Validation/model_and_motion_roundtrip.json)
 
 | 동작 | 내용 |
 |---|---|

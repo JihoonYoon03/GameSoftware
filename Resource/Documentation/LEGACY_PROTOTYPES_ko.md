@@ -17,13 +17,13 @@
 
 목은 기준 자세의 칼라 상단에서 턱밑까지 7.2cm인 구간을 3.6cm로 압축했다. 머리와 헤어는 함께 3.6cm 내려 얼굴 비율과 헤어의 착용 위치를 유지했다. 기존 본과 소켓의 바인드를 사용한다.
 
-전완 스캐너, 등 계측팩, 허리 공구 케이스는 `Ria_Equipment` 1024×1024 PBR 아틀라스를 공유한다. BaseColor는 도장 금속, 폴리머, 직조 스트랩을 구분하고 Normal과 ORM은 체결 홈·통풍구·마모와 소재별 반사를 표현한다. 스캐너의 파형과 계측팩 상태등은 Emissive에 들어 있다. 장비별 UV를 기존 장착 메시 안에 배치했다. [부착물 확대](../Preview/Prototypes/Ria_Engineer_Prototype_Equipment.png)
+전완 스캐너, 등 계측팩, 허리 공구 케이스는 `Ria_Equipment` 1024×1024 PBR 아틀라스를 공유한다. BaseColor는 도장 금속, 폴리머, 직조 스트랩을 구분하고 Normal과 ORM은 체결 홈·통풍구·마모와 소재별 반사를 표현한다. 스캐너의 파형과 계측팩 상태등은 Emissive에 들어 있다. 장비별 UV를 기존 장착 메시 안에 배치했다. [부착물 확대](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Equipment.png)
 
-기존 프로젝트의 Mixamo 22본과 동일한 본 순서·부모·역바인드를 사용했다. 공용 Idle, Walk의 네 구간, Run 한 구간에서 발목 접합을 검수했다. 시제품은 기존 게임의 HUMAN_7H 조립체와 별도로 검토할 수 있다. [Blender](../Source/Prototypes/Ria_Engineer_Prototype.blend) · [전후 비교](../Preview/Prototypes/Ria_Engineer_Prototype_Comparison.png) · [디테일](../Preview/Prototypes/Ria_Engineer_Prototype_Details.png) · [후면 착용](../Preview/Prototypes/Ria_Engineer_Prototype_Assembly.png) · [조립 명세](../Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/assembly.json)
+기존 프로젝트의 Mixamo 22본과 동일한 본 순서·부모·역바인드를 사용했다. 공용 Idle, Walk의 네 구간, Run 한 구간에서 발목 접합을 검수했다. 시제품은 기존 게임의 HUMAN_7H 조립체와 별도로 검토할 수 있다. [Blender](../Source/Prototypes/Ria_Engineer_Prototype.blend) · [전후 비교](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Comparison.png) · [디테일](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Details.png) · [후면 착용](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Assembly.png) · [조립 명세](../Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/assembly.json)
 
 ## 민간용 쿠페
 
-유선형 차체와 캐노피를 맞물리게 설계했다. 반투명 캐노피 아래에 2인석과 계기판 공간을 만들고, 후방 해치·포드·추진기에는 정비가 필요한 접합면과 단단한 테두리를 남겼다. 양쪽 부상 포드는 지지부로 차체에 이어지며 후방 노즐은 오목하게 성형했다. 기존 16본과 운전석·동승석 소켓을 유지했다. 기존 `Canopy_Open`으로 캐노피 개방을 확인했다. [Blender](../Source/Prototypes/Coupe_Prototype.blend) · [전후 비교](../Preview/Prototypes/Coupe_Prototype_Comparison.png) · [캐노피 개방](../Preview/Prototypes/Coupe_Prototype_Assembly.png) · [조립 명세](../Export/Prototypes/LegacyPolish/Coupe_Prototype/assembly.json)
+유선형 차체와 캐노피를 맞물리게 설계했다. 반투명 캐노피 아래에 2인석과 계기판 공간을 만들고, 후방 해치·포드·추진기에는 정비가 필요한 접합면과 단단한 테두리를 남겼다. 양쪽 부상 포드는 지지부로 차체에 이어지며 후방 노즐은 오목하게 성형했다. 기존 16본과 운전석·동승석 소켓을 유지했다. 기존 `Canopy_Open`으로 캐노피 개방을 확인했다. [Blender](../Source/Prototypes/Coupe_Prototype.blend) · [전후 비교](../Archive/ReferenceMedia/Preview/Prototypes/Coupe_Prototype_Comparison.png) · [캐노피 개방](../Archive/ReferenceMedia/Preview/Prototypes/Coupe_Prototype_Assembly.png) · [조립 명세](../Export/Prototypes/LegacyPolish/Coupe_Prototype/assembly.json)
 
 ## 차량·비행체 8종
 
@@ -40,7 +40,7 @@
 | Mule Skycrane | 하부 화물 공간, 외측 붐과 지지부 | 4,306 / 2,408 / 1,664 / 1,624 |
 | Warden Survey | 접지 스키드, 전방 센서와 슬림 압력 동체 | 3,006 / 1,756 / 1,240 / 1,200 |
 
-[지상 차량 Blender](../Source/Prototypes/Vehicles_Coupe_Design_V4.blend) · [차량 미리보기](../Preview/Prototypes/Fleet_Vehicles.png) · [비행체 Blender](../Source/Prototypes/Aircraft_Coupe_Design_V4.blend) · [비행체 미리보기](../Preview/Prototypes/Fleet_Aircraft.png) · [FleetV4 GLB](../Export/FleetV4)
+[지상 차량 Blender](../Source/Prototypes/Vehicles_Coupe_Design_V4.blend) · [차량 미리보기](../Archive/ReferenceMedia/Preview/Prototypes/Fleet_Vehicles.png) · [비행체 Blender](../Source/Prototypes/Aircraft_Coupe_Design_V4.blend) · [비행체 미리보기](../Archive/ReferenceMedia/Preview/Prototypes/Fleet_Aircraft.png) · [FleetV4 GLB](../Export/FleetV4)
 
 각 Blender 파일의 기종별 장면에서 `Editable design`, `LOD0`~`LOD2`, `ShadowProxy` 컬렉션을 열 수 있다. 각 컬렉션에는 `Standard`와 `Variant` 조립이 있다. 각 기종의 `assembly.json`은 실제 GLB 경로와 파츠별 상한, 삼각형 수, 연결할 기존 모션 파일을 기록한다. 게임 팩 등록과 실제 탑승·충돌 검수는 별도 통합 단계다.
 
@@ -69,39 +69,39 @@
 
 각 인물의 23본 `HUMAN_7H` 계층과 역바인드를 보존했다. 기존 98개 클립의 파일 경로는 인물별 `assembly.json`에 기록했다. Blender에서 GLB 32개를 다시 가져와 PBR·UV·삼각형 수를 검사하고, 모든 코트 LOD에서 몸판과 자락이 같은 메시 성분에 속함을 확인했다.
 
-두 코트의 LOD0은 기준 자세와 기존 98개 클립의 각 다섯 시점에서 검사했다. 기준 자세와 대기·걷기 표본에서는 코트와 속의복의 삼각형 교차가 검출되지 않았다. 달리기·전력 질주 중에는 바지, 정지 조준·전방 조준 이동 중에는 안쪽 상의와 교차하는 자세가 남아 있다. 검사는 메시 교차를 기준으로 하며, 게임에서 겹침이 실제로 화면에 드러나는지는 통합 시 확인해야 한다. [8종 미리보기](../Preview/Prototypes/Character_Roster_V4.png) · [렌즈·헤어·코트 확대](../Preview/Prototypes/Character_Roster_V4_Details.png) · [Blender 원본](../Source/Prototypes/Character_Roster_V4.blend) · [GLB와 조립 명세](../Export/CharacterRosterV4)
+두 코트의 LOD0은 기준 자세와 기존 98개 클립의 각 다섯 시점에서 검사했다. 기준 자세와 대기·걷기 표본에서는 코트와 속의복의 삼각형 교차가 검출되지 않았다. 달리기·전력 질주 중에는 바지, 정지 조준·전방 조준 이동 중에는 안쪽 상의와 교차하는 자세가 남아 있다. 검사는 메시 교차를 기준으로 하며, 게임에서 겹침이 실제로 화면에 드러나는지는 통합 시 확인해야 한다. [8종 미리보기](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_V4.png) · [렌즈·헤어·코트 확대](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_V4_Details.png) · [Blender 원본](../Source/Prototypes/Character_Roster_V4.blend) · [GLB와 조립 명세](../Export/CharacterRosterV4)
 
 ### 두상 형상과 체형별 변형
 
 첨부 남성 도면의 정면·측면·아래에서 본 윤곽을 참고했다. 이마와 후두부의 폭과 깊이, 눈썹뼈와 눈두덩이, 콧대와 콧방울, 광대, 귀 밑 턱각, 귓바퀴와 귓불, 턱 아래에서 목으로 이어지는 부분을 새 단면으로 제작했다. 근거리 모델은 귓바퀴와 패인 귓속을 머리 표면에 직접 연결한다. 그림자 프록시에서는 귓바퀴 돌출만 남겼다. [두개안면 기준점](https://pmc.ncbi.nlm.nih.gov/articles/PMC2778021/) · [코와 인중의 기준점](https://pubmed.ncbi.nlm.nih.gov/19152422/)
 
-남성형·여성형의 기본 얼굴 구조와 볼살·턱밑 연부조직의 양을 따로 조정했다. 파일럿·마라·민간인은 여성형의 마른·보통·볼살이 많은 체형이다. 카인·연구원·채굴자는 대응하는 남성형이며, 탐사자와 중장갑은 턱과 목의 비율을 별도로 잡았다. `assembly.json`의 `head_form`은 형상 프리셋을, `face_style`은 별도로 교체 가능한 텍스처를 가리킨다. [두상 8종 정면·¾·측면](../Preview/Prototypes/Character_Roster_Head_Study.png) · [수정 전후 및 동일 반실사 텍스처 비교](../Preview/Prototypes/Character_Roster_Head_Comparison.png) · [성인 얼굴의 부위별 형상 연구](https://pmc.ncbi.nlm.nih.gov/articles/PMC9529307/) · [체형과 얼굴 연부조직 연구](https://pubmed.ncbi.nlm.nih.gov/29235090/)
+남성형·여성형의 기본 얼굴 구조와 볼살·턱밑 연부조직의 양을 따로 조정했다. 파일럿·마라·민간인은 여성형의 마른·보통·볼살이 많은 체형이다. 카인·연구원·채굴자는 대응하는 남성형이며, 탐사자와 중장갑은 턱과 목의 비율을 별도로 잡았다. `assembly.json`의 `head_form`은 형상 프리셋을, `face_style`은 별도로 교체 가능한 텍스처를 가리킨다. [두상 8종 정면·¾·측면](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Head_Study.png) · [수정 전후 및 동일 반실사 텍스처 비교](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Head_Comparison.png) · [성인 얼굴의 부위별 형상 연구](https://pmc.ncbi.nlm.nih.gov/articles/PMC9529307/) · [체형과 얼굴 연부조직 연구](https://pubmed.ncbi.nlm.nih.gov/29235090/)
 
 각 두상의 두피에 헤어 카드를 다시 맞췄다. 채굴 안전모 아래쪽에 착용 공간을 마련하고 연구 바이저 지지부와 파일럿 헬멧의 이어컵 안쪽을 관자놀이에 맞췄다. 새 머리와 목은 기존 머리·목·가슴 본을 사용한다. GLB 32개에서 머리와 목이 하나의 닫힌 표면인지 검사했다. LOD0 기준 자세에서는 두 헬멧, 연구 바이저, 채굴 안전모와 머리 사이에 메시 교차가 검출되지 않았다.
 
-앞선 실루엣 수정에서는 광대 돌출과 폭을 줄이고 볼에서 턱으로 내려가는 폭의 변화를 완만하게 이었다. 눈썹뼈와 이마 아래를 전방으로 약 7~9mm, 후두부는 뒤로 약 5mm 조정했다. 각 인물의 코끝과 입술이 맞닿는 점을 기준으로 턱끝을 뒤로 옮겼다. [정면·측면 수정 전후](../Preview/Prototypes/Character_Roster_Profile_Refinement.png)
+앞선 실루엣 수정에서는 광대 돌출과 폭을 줄이고 볼에서 턱으로 내려가는 폭의 변화를 완만하게 이었다. 눈썹뼈와 이마 아래를 전방으로 약 7~9mm, 후두부는 뒤로 약 5mm 조정했다. 각 인물의 코끝과 입술이 맞닿는 점을 기준으로 턱끝을 뒤로 옮겼다. [정면·측면 수정 전후](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Profile_Refinement.png)
 
-이마 위쪽과 정수리 사이의 단면에 볼륨을 더했다. 턱끝은 후퇴 전과 후퇴 후의 중간 위치로 조정했다. 턱 아래에서 앞목까지 낮게 내려오던 면을 깎고, 아래턱뼈를 따라 이어지는 면과 목이 들어가는 지점을 구분했다. [정수리·턱밑 수정 전후](../Preview/Prototypes/Character_Roster_Crown_Jaw_Refinement.png)
+이마 위쪽과 정수리 사이의 단면에 볼륨을 더했다. 턱끝은 후퇴 전과 후퇴 후의 중간 위치로 조정했다. 턱 아래에서 앞목까지 낮게 내려오던 면을 깎고, 아래턱뼈를 따라 이어지는 면과 목이 들어가는 지점을 구분했다. [정수리·턱밑 수정 전후](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Crown_Jaw_Refinement.png)
 
-턱끝은 이후 8종 모두 10.5mm 낮췄다. LOD0의 중앙 단면에서 입술이 맞닿는 선과 턱끝 간 높이 차이는 27.1mm다. 내려간 턱끝과 목 사이에는 아래턱선을 따라 올라가는 면을 이었다. [턱과 소매 수정 전후](../Preview/Prototypes/Character_Roster_Chin_Coat_Refinement.png)
+턱끝은 이후 8종 모두 10.5mm 낮췄다. LOD0의 중앙 단면에서 입술이 맞닿는 선과 턱끝 간 높이 차이는 27.1mm다. 내려간 턱끝과 목 사이에는 아래턱선을 따라 올라가는 면을 이었다. [턱과 소매 수정 전후](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Chin_Coat_Refinement.png)
 
-후속 측면 도면에 맞춰 콧대를 따라 코끝으로 내려오는 면과 콧밑에서 인중으로 꺾이는 부분을 조형했다. 입술 메시에는 하나의 완만한 돌출을 사용한다. 턱끝을 직전 높이에서 4.5mm 더 낮췄고, 이마에서 정수리로 갈수록 두개골 상부의 단면을 최대 7mm 뒤로 옮겼다. [측면 도면 반영 전후](../Preview/Prototypes/Character_Roster_Drawing_Profile.png)
+후속 측면 도면에 맞춰 콧대를 따라 코끝으로 내려오는 면과 콧밑에서 인중으로 꺾이는 부분을 조형했다. 입술 메시에는 하나의 완만한 돌출을 사용한다. 턱끝을 직전 높이에서 4.5mm 더 낮췄고, 이마에서 정수리로 갈수록 두개골 상부의 단면을 최대 7mm 뒤로 옮겼다. [측면 도면 반영 전후](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Drawing_Profile.png)
 
 연구자 코트에서 허리를 자를 때 손목 가까이의 소매까지 잘려 소매 절단면이 자락에 이어지는 문제를 수정했다. 마라의 코트에도 같은 수정을 적용했다. 두 코트의 모든 LOD와 그림자용 메시에서 허리 아래의 소매에 다리 가중치가 묶인 연결이 사라졌고, 소매가 손목까지 이어졌다. 연구자 LOD0과 LOD2를 각각 기존 98개 클립의 다섯 시점과 기준 자세에서 검사했다. 대기·걷기·달리기 표본에서는 소매와 바지의 교차가 검출되지 않았다. 재장전과 기상 동작에서는 LOD0과 LOD2 각각 491개 표본 중 6개에서 소매와 바지의 교차가 남았고, 코트 하단과 바지의 교차는 각각 58개와 52개에서 검출됐다.
 
 ### 신발·헬멧 형상과 얼굴 텍스처
 
-신발 8종은 용도별로 앞코의 비대칭, 발볼과 뒤꿈치 폭, 아치·밑창의 단차, 발목 입구 높이를 조형했다. 탐사용은 올라간 앞코와 굴곡 있는 트레드, 의료용은 둥근 앞코와 앞쪽 지퍼, 경비용은 올린 커프와 발목 고정 띠, 민간용은 낮은 커프와 얇은 층간창을 쓴다. 전투화는 넓고 각진 보호 앞코, 채굴화는 깊은 뒷굽과 큰 접지 돌기, 파일럿용은 페달에 걸리는 돌출을 줄인 얇은 밑창, 연구원용은 낮은 발목과 짧은 앞코 보강을 사용한다. 각 신발은 해당 발·정강이 본에 묶였고 바짓단은 신발 입구 안쪽으로 맞췄다. 등반용 앞코·밑창과 구조용 앞코·지퍼는 제품 사진을 참고했다. [신발 8종 확대](../Preview/Prototypes/Character_Roster_Footwear.png) · [La Sportiva TX4](https://www.lasportiva.com/en/shoes-approach-tx4-man-zfas017-outlet) · [HAIX Airpower](https://www.haixusa.com/airpower-series-footwear)
+신발 8종은 용도별로 앞코의 비대칭, 발볼과 뒤꿈치 폭, 아치·밑창의 단차, 발목 입구 높이를 조형했다. 탐사용은 올라간 앞코와 굴곡 있는 트레드, 의료용은 둥근 앞코와 앞쪽 지퍼, 경비용은 올린 커프와 발목 고정 띠, 민간용은 낮은 커프와 얇은 층간창을 쓴다. 전투화는 넓고 각진 보호 앞코, 채굴화는 깊은 뒷굽과 큰 접지 돌기, 파일럿용은 페달에 걸리는 돌출을 줄인 얇은 밑창, 연구원용은 낮은 발목과 짧은 앞코 보강을 사용한다. 각 신발은 해당 발·정강이 본에 묶였고 바짓단은 신발 입구 안쪽으로 맞췄다. 등반용 앞코·밑창과 구조용 앞코·지퍼는 제품 사진을 참고했다. [신발 8종 확대](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Footwear.png) · [La Sportiva TX4](https://www.lasportiva.com/en/shoes-approach-tx4-man-zfas017-outlet) · [HAIX Airpower](https://www.haixusa.com/airpower-series-footwear)
 
-중장갑과 파일럿 헬멧의 단면은 각 캐릭터의 이마·광대·귀·턱 위치에 맞췄다. 중장갑은 꺾인 이마 판과 두꺼운 턱 밴드·볼 보호판을 사용한다. 파일럿은 열린 턱 구조, 귀까지 감싸는 넓은 투명 바이저, 양쪽 통신 귀컵과 붐 마이크, 이마 마운트를 갖췄다. 각 렌즈와 골격은 `head` 본에 함께 결합한다. 트랙형 바이저와 통신 장치는 실물 항공 헬멧의 배치를 참고했다. [헬멧 정면·측면](../Preview/Prototypes/Character_Roster_Helmets.png) · [Gentex 트랙형 바이저](https://shop.gentexcorp.com/gentex-tracked-visors/) · [Gentex HGU-56/P](https://www.gentexcorp.com/news/gentex-awarded-contract-for-hgu-56p-rotary-wing-helmet/)
+중장갑과 파일럿 헬멧의 단면은 각 캐릭터의 이마·광대·귀·턱 위치에 맞췄다. 중장갑은 꺾인 이마 판과 두꺼운 턱 밴드·볼 보호판을 사용한다. 파일럿은 열린 턱 구조, 귀까지 감싸는 넓은 투명 바이저, 양쪽 통신 귀컵과 붐 마이크, 이마 마운트를 갖췄다. 각 렌즈와 골격은 `head` 본에 함께 결합한다. 트랙형 바이저와 통신 장치는 실물 항공 헬멧의 배치를 참고했다. [헬멧 정면·측면](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Helmets.png) · [Gentex 트랙형 바이저](https://shop.gentexcorp.com/gentex-tracked-visors/) · [Gentex HGU-56/P](https://www.gentexcorp.com/news/gentex-awarded-contract-for-hgu-56p-rotary-wing-helmet/)
 
 얼굴 12종의 BaseColor·Normal·ORM을 1024×1024 PBR 아틀라스 세 세트에 담았다. 눈꺼풀은 안쪽 눈구석과 바깥 눈꼬리 사이에서 위·아래 곡선을 따로 그렸다. 눈썹은 앞머리 높이·정점·꼬리·두께와 털 결을, 코는 콧방울과 콧구멍 윤곽을, 입술은 양쪽 입꼬리·윗입술 중앙의 굴곡·아랫입술 볼륨을 프리셋마다 조정했다. [눈꺼풀 구조](https://www.ncbi.nlm.nih.gov/books/NBK482428/) · [코 구조](https://elementsofmorphology.nih.gov/anatomy-nose.shtml) · [입술 구조](https://my.clevelandclinic.org/health/body/lip-anatomy)
 
-정면 UV는 코의 돌출 깊이에 따른 가로 늘어남을 줄이고 광대부터 귀·뒤통수까지 이어진다. 목 길이 압축은 눈·입 위치를 유지하도록 역보정했다. 재질과 노멀맵을 분리한 렌더에서 코밑의 뾰족한 음영이 메시에서도 발생함을 확인했다. 가까운 LOD의 코끝과 인중 사이 면을 보강했고, 곡면에 맞춘 정점 법선과 피부색을 적용했다. 눈 아래의 넓은 어두운 색 띠를 걷어내고 눈꺼풀과 눈물선에 필요한 색만 남겼다. [음영 수정 전후](../Preview/Prototypes/Character_Roster_Face_Shading.png)
+정면 UV는 코의 돌출 깊이에 따른 가로 늘어남을 줄이고 광대부터 귀·뒤통수까지 이어진다. 목 길이 압축은 눈·입 위치를 유지하도록 역보정했다. 재질과 노멀맵을 분리한 렌더에서 코밑의 뾰족한 음영이 메시에서도 발생함을 확인했다. 가까운 LOD의 코끝과 인중 사이 면을 보강했고, 곡면에 맞춘 정점 법선과 피부색을 적용했다. 눈 아래의 넓은 어두운 색 띠를 걷어내고 눈꺼풀과 눈물선에 필요한 색만 남겼다. [음영 수정 전후](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Face_Shading.png)
 
-Blender 원본에 12종 재질을 보관하며 `assembly.json`의 `face_style`에서 각 인물의 기본 프리셋을 확인할 수 있다. `roster_face_layout.py`에서 프리셋별 윤곽과 타일을 정의하고 `swap_face_style`에서 기존 머리 메시의 타일과 재질을 함께 교체한다. 비교 렌더 상단 12장은 동일한 메시·카메라·조명을 사용했고, 하단 두 장은 같은 프리셋을 마라와 탐사자에 각각 적용한 것이다. [얼굴 비교 렌더](../Preview/Prototypes/Character_Roster_Face_Study.png)
+Blender 원본에 12종 재질을 보관하며 `assembly.json`의 `face_style`에서 각 인물의 기본 프리셋을 확인할 수 있다. `roster_face_layout.py`에서 프리셋별 윤곽과 타일을 정의하고 `swap_face_style`에서 기존 머리 메시의 타일과 재질을 함께 교체한다. 비교 렌더 상단 12장은 동일한 메시·카메라·조명을 사용했고, 하단 두 장은 같은 프리셋을 마라와 탐사자에 각각 적용한 것이다. [얼굴 비교 렌더](../Archive/ReferenceMedia/Preview/Prototypes/Character_Roster_Face_Study.png)
 
-기존 얼굴 12종은 입꼬리 사이의 텍스처 폭을 이전 값의 85%로 조정했다. 이미지 생성으로 만든 얼굴 한 종은 민간인 LOD0의 정면 UV에 눈·썹·코·입·턱 기준점을 맞춰 투영했다. 사진의 완만한 명암을 줄이고 얼굴 바깥쪽을 피부색으로 연결했다. 모델에 적용한 BaseColor는 1024×1024이며, 테스트 Blender 파일에는 스튜디오와 리깅된 LOD0 장면이 들어 있다. [정면·¾ 비교](../Reference/Test/Generated_Face_Projection/Generated_Face_Comparison.png) · [테스트 Blender](../Reference/Test/Generated_Face_Projection/Generated_Face_Projection.blend)
+기존 얼굴 12종은 입꼬리 사이의 텍스처 폭을 이전 값의 85%로 조정했다. 이미지 생성으로 만든 얼굴 한 종은 민간인 LOD0의 정면 UV에 눈·썹·코·입·턱 기준점을 맞춰 투영했다. 사진의 완만한 명암을 줄이고 얼굴 바깥쪽을 피부색으로 연결했다. 모델에 적용한 BaseColor는 1024×1024이며, 테스트 Blender 파일에는 스튜디오와 리깅된 LOD0 장면이 들어 있다. [정면·¾ 비교](../Archive/ReferenceMedia/Reference/Test/Generated_Face_Projection/Generated_Face_Comparison.png) · [테스트 Blender](../Archive/ReferenceMedia/Reference/Test/Generated_Face_Projection/Generated_Face_Projection.blend)
 
 테스트에는 기본 이미지 생성 도구로 아래 프롬프트를 사용했다.
 
@@ -111,7 +111,7 @@ LOD0 GLB를 재가져온 기준 자세에서 두 헬멧의 골격·렌즈와 머
 
 ### 데포르메 얼굴 투영 테스트
 
-앞서 생성한 얼굴을 참고해 눈꺼풀과 눈썹 윤곽을 또렷하게 하고 피부의 모공과 반사를 줄인 안을 제작했다. 민간인 LOD0에 눈·썹·코·입·턱 기준점을 다시 맞췄다. 관자놀이와 턱 가장자리에는 주변 피부색을 섞었다. 정면과 ¾ 비교는 실사 테스트와 동일한 메시·조명·카메라를 사용했다. 적용 텍스처는 1024×1024이며, 테스트 파일에는 리깅된 LOD0와 스튜디오 장면이 들어 있다. [비교 렌더](../Reference/Test/Stylized_Face_Projection/Stylized_Face_Comparison.png) · [테스트 Blender](../Reference/Test/Stylized_Face_Projection/Stylized_Face_Projection.blend)
+앞서 생성한 얼굴을 참고해 눈꺼풀과 눈썹 윤곽을 또렷하게 하고 피부의 모공과 반사를 줄인 안을 제작했다. 민간인 LOD0에 눈·썹·코·입·턱 기준점을 다시 맞췄다. 관자놀이와 턱 가장자리에는 주변 피부색을 섞었다. 정면과 ¾ 비교는 실사 테스트와 동일한 메시·조명·카메라를 사용했다. 적용 텍스처는 1024×1024이며, 테스트 파일에는 리깅된 LOD0와 스튜디오 장면이 들어 있다. [비교 렌더](../Archive/ReferenceMedia/Reference/Test/Stylized_Face_Projection/Stylized_Face_Comparison.png) · [테스트 Blender](../Archive/ReferenceMedia/Reference/Test/Stylized_Face_Projection/Stylized_Face_Projection.blend)
 
 이미지 생성 프롬프트
 
@@ -119,7 +119,7 @@ LOD0 GLB를 재가져온 기준 자세에서 두 헬멧의 골격·렌즈와 머
 
 ### 반실사 일러스트 얼굴 투영 테스트
 
-직전 데포르메 얼굴을 바탕으로 눈매를 조금 더 넓히고 눈썹과 윗눈꺼풀을 큰 형태로 묶었다. 광대·콧등·턱은 모공 대신 넓은 붓 터치와 명암으로 표현했다. 민간인 LOD0에 눈꼬리·코·입술 기준점을 다시 맞췄고, 기존 테스트와 같은 카메라와 조명으로 정면·¾을 비교했다. 1024×1024 PBR 맵은 테스트 Blender에 패킹했다. [비교 렌더](../Reference/Test/Illustrated_Face_Projection/Illustrated_Face_Comparison.png) · [테스트 Blender](../Reference/Test/Illustrated_Face_Projection/Illustrated_Face_Projection.blend)
+직전 데포르메 얼굴을 바탕으로 눈매를 조금 더 넓히고 눈썹과 윗눈꺼풀을 큰 형태로 묶었다. 광대·콧등·턱은 모공 대신 넓은 붓 터치와 명암으로 표현했다. 민간인 LOD0에 눈꼬리·코·입술 기준점을 다시 맞췄고, 기존 테스트와 같은 카메라와 조명으로 정면·¾을 비교했다. 1024×1024 PBR 맵은 테스트 Blender에 패킹했다. [비교 렌더](../Archive/ReferenceMedia/Reference/Test/Illustrated_Face_Projection/Illustrated_Face_Comparison.png) · [테스트 Blender](../Archive/ReferenceMedia/Reference/Test/Illustrated_Face_Projection/Illustrated_Face_Projection.blend)
 
 생성 프롬프트
 

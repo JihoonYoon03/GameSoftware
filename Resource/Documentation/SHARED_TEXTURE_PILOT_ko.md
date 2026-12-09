@@ -1,6 +1,6 @@
 # 공유 텍스처 시범 세트
 
-2026-11-23. 그래픽 요청서의 GFX-01과 GFX-03에 따라 정비소, 45도 곡선 도로·보도, 쿠페, 리아의 작업복, 광산 지지대·등에 공유 재질을 적용했습니다. Blender에서 5개 장면을 열 수 있고, 원본과 시범 적용 결과를 같은 카메라·조명에서 비교할 수 있습니다. [Blender 원본](../Source/Shared_Texture_Pilot.blend) · [전후 비교](../Preview/TexturePilot/comparison.jpg) · [제작 요청서](../RENDER_RESOURCE_REQUEST.md)
+2026-11-23. 그래픽 요청서의 GFX-01과 GFX-03에 따라 정비소, 45도 곡선 도로·보도, 쿠페, 리아의 작업복, 광산 지지대·등에 공유 재질을 적용했습니다. Blender에서 5개 장면을 열 수 있고, 원본과 시범 적용 결과를 같은 카메라·조명에서 비교할 수 있습니다. [Blender 원본](../Source/Shared_Texture_Pilot.blend) · [전후 비교](../Archive/ReferenceMedia/Preview/TexturePilot/comparison.jpg) · [제작 요청서](../RENDER_RESOURCE_REQUEST.md)
 
 | 공유 표면 | 시범 적용 |
 |---|---|

@@ -18,4 +18,4 @@ Field Medic의 방향별 조준 클립은 기존 조준 이동 그리드의 이�
 
 원본 타임라인은 30fps이고 GLB는 60Hz로 저장했다. 루트 위치와 회전을 고정했다. 인사·전달·끄덕임·복귀 표식은 각 클립의 정규화 위상으로 제공한다. 상호작용이 중단되면 그 순간 포즈에서 대상 클립으로 0.2초 동안 블렌드한다. 결제, 보상, 방향, 거리와 카메라 제어는 게임 상태가 소유한다. [클립과 표식 계약](facility_animation_bank.json)
 
-GLB 본 순서, 부모, 역바인드 행렬, 길이와 루프 접합을 검사했다. Field Medic 차림으로 대기·인사·전달·설명·점검 피크를 렌더링해 손의 방향과 상체 구도를 확인했다. 실제 거래창에서 상태 전환과 중단 블렌드, 모든 옷의 관통 검수는 게임 연결 후 확인한다. [인사 프리뷰](../Preview/Facility/Shop_Talk_Welcome.png) · [전달 프리뷰](../Preview/Facility/Shop_Trade_HandOver.png)
+GLB 본 순서, 부모, 역바인드 행렬, 길이와 루프 접합을 검사했다. Field Medic 차림으로 대기·인사·전달·설명·점검 피크를 렌더링해 손의 방향과 상체 구도를 확인했다. 실제 거래창에서 상태 전환과 중단 블렌드, 모든 옷의 관통 검수는 게임 연결 후 확인한다. [인사 프리뷰](../Archive/ReferenceMedia/Preview/Facility/Shop_Talk_Welcome.png) · [전달 프리뷰](../Archive/ReferenceMedia/Preview/Facility/Shop_Trade_HandOver.png)

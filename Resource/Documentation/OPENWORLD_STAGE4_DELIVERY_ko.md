@@ -4,15 +4,15 @@
 
 | 대상 | 납품 내용 |
 |---|---|
-| 지형·암석 | 행성별 암석 4종, 12월 2일 바이옴 지형 4종, Stage 4 암석·지형 5종. 1024² 반복형 BaseColor·Normal·ORM 텍스처를 제공한다. [지형·구름 시트](../Preview/OpenWorldV4/SurfaceMaps.png) |
+| 지형·암석 | 행성별 암석 4종, 12월 2일 바이옴 지형 4종, Stage 4 암석·지형 5종. 1024² 반복형 BaseColor·Normal·ORM 텍스처를 제공한다. [지형·구름 시트](../Archive/ReferenceMedia/Preview/OpenWorldV4/SurfaceMaps.png) |
 | 구름·월드 효과 | 1024² 뭉게구름과 512² 엷은 구름 RGBA 아틀라스. 수로 흐름·거품과 소실 구역 왜곡·불투명도는 512² 선형 텍스처로 분리했다. |
-| 도로 | 지하차도 포털·내벽, 독립 고가 거더·복선 교각과 난간, 램프 끝 난간, 1/2차선 회전교차로, 개척지 도로 마감. [도로 미리보기](../Preview/OpenWorldV4/Roadworks_v4.png) |
-| 외곽 수로 | 이끼·물때 재질을 넣은 8m 제방, 9.2m 인도교, 이동 게이트를 분리한 수문. [2장 미리보기](../Preview/OpenWorldV4/StoryAct2_Waterway_v4.png) |
-| 차단 설비와 관문 외부 | 고압 차단기, 열린 출입구와 통신 안테나가 있는 벙커, 왜곡 효과를 부착할 수 있는 진입 아치. [3장 미리보기](../Preview/OpenWorldV4/StoryAct3_Cutoff_N0_v4.png) |
-| 관문 내부 | 4×4m 흑요석 바닥, 6m 코어 파일런, 정상·파손 결합 노드, 중심 피벗이 있는 모노리스. 코어의 흡수·정지 발광 슬롯을 분리했다. [4장 미리보기](../Preview/OpenWorldV4/StoryAct4_GateN0_v4.png) |
-| 소실 구역 | 8m 아스팔트·현무암 단절면, 발광 슬롯이 있는 경계 계측 삼각대. [에필로그 미리보기](../Preview/OpenWorldV4/Epilogue_LossZone_v4.png) |
-| 개척지 | 8×8m와 12×10m 철골, 발굴 잔해 3종, 탑승 게이트와 시안 유도등이 있는 전용 비행체 패드. [개척지 미리보기](../Preview/OpenWorldV4/Frontier_Construction_v4.png) |
-| NPC·수송차 | 마라 조끼, 카인 전술 방호복, 유적 탐사대 계측 배낭과 4인승 약탈자 수송차. [NPC 미리보기](../Preview/OpenWorldV4/StoryCharacters_v4.png) · [수송차 미리보기](../Preview/OpenWorldV4/Vehicles.png) |
+| 도로 | 지하차도 포털·내벽, 독립 고가 거더·복선 교각과 난간, 램프 끝 난간, 1/2차선 회전교차로, 개척지 도로 마감. [도로 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/Roadworks_v4.png) |
+| 외곽 수로 | 이끼·물때 재질을 넣은 8m 제방, 9.2m 인도교, 이동 게이트를 분리한 수문. [2장 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/StoryAct2_Waterway_v4.png) |
+| 차단 설비와 관문 외부 | 고압 차단기, 열린 출입구와 통신 안테나가 있는 벙커, 왜곡 효과를 부착할 수 있는 진입 아치. [3장 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/StoryAct3_Cutoff_N0_v4.png) |
+| 관문 내부 | 4×4m 흑요석 바닥, 6m 코어 파일런, 정상·파손 결합 노드, 중심 피벗이 있는 모노리스. 코어의 흡수·정지 발광 슬롯을 분리했다. [4장 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/StoryAct4_GateN0_v4.png) |
+| 소실 구역 | 8m 아스팔트·현무암 단절면, 발광 슬롯이 있는 경계 계측 삼각대. [에필로그 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/Epilogue_LossZone_v4.png) |
+| 개척지 | 8×8m와 12×10m 철골, 발굴 잔해 3종, 탑승 게이트와 시안 유도등이 있는 전용 비행체 패드. [개척지 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/Frontier_Construction_v4.png) |
+| NPC·수송차 | 마라 조끼, 카인 전술 방호복, 유적 탐사대 계측 배낭과 4인승 약탈자 수송차. [NPC 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/StoryCharacters_v4.png) · [수송차 미리보기](../Archive/ReferenceMedia/Preview/OpenWorldV4/Vehicles.png) |
 | GFX-16 검토용 | 기존 64×64 재질 4종을 재현한 PNG 아틀라스와 타일 좌표. 원경과 캐시 변경은 게임 통합 후보로 남는다. |
 
 ## 접속·피벗
@@ -32,3 +32,5 @@ Erma·Seira·Orren 암석은 기존 실루엣과 LOD 삼각형 수를 유지하�
 조끼와 방호복은 현재 프로젝트의 Mixamo 22본 마스터와 본 순서·부모 계층·역바인드 행렬을 공유한다. 팔까지 덮는 안쪽 소매를 의복에 포함했다. 조립 시 의복 아래 몸통·상완·전완을 가리고 기존 머리·손 등의 스킨을 사용한다. 탐사대 배낭은 `Back` 소켓에 장착하는 강체다. 기존 Idle, Walk, Run, Aim, Dodge, Support 클립에서 각 세 시점을 Blender로 검사했다. 두 의복의 36개 샘플은 노출된 목·손 영역과 교차하지 않았다. 의복 아래 몸통과 팔에서 발생한 교차는 별도로 기록했다. [3계층 조립 및 포즈 검사](openworld_v4_characters.json)
 
 GLB 전체의 삼각형 수, 축, 재질 파일, UV·탄젠트와 접속 치수를 검사하고 Blender 재가져오기로 확인했다. 신설 리소스의 런타임 팩 등록, 오픈월드 배치, 컷어웨이·충돌·발광 적용과 실제 게임 화면 검수는 게임 통합에서 이어진다. 광산 입구는 기존 오르딘 납품본을 사용한다. [광산 입구 납품 기록](WARP_AND_MINE_LANDMARKS_ko.md)
+
+2026-12-08 후속 검수에서 Stage 4의 모델 등록을 확인했다. 네레우스·아르카 리소스 6종을 추가하면서 Stage 4 Blender 재가져오기 검사 범위를 184개 GLB로 갱신했다. [후속 납품과 PBR 적용 기록](RUNTIME_SURFACES_AND_SAGA_ko.md)

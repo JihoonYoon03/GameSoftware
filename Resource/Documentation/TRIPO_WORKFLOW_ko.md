@@ -1,6 +1,6 @@
 # Tripo 멀티뷰 → Blender 후처리
 
-[1-A 도면 프롬프트](../Blueprints/Tripo_1A_Prompt.md)로 저장한 방향별 PNG 네 장을 [파츠 목록](../Blueprints/Characters/Field_Medic/tripo_jobs.json)에 연결한다. 파츠 하나를 지정하면 Tripo 제출부터 Blender 납품까지 실행한다. 완료 목록에 있거나 최종 출력 경로에 파일이 있는 파츠는 작업을 막는다.
+[1-A 도면 프롬프트](../Archive/ReferenceMedia/Blueprints/Tripo_1A_Prompt.md)로 저장한 방향별 PNG 네 장을 [파츠 목록](../Archive/ReferenceMedia/Blueprints/Characters/Field_Medic/tripo_jobs.json)에 연결한다. 파츠 하나를 지정하면 Tripo 제출부터 Blender 납품까지 실행한다. 완료 목록에 있거나 최종 출력 경로에 파일이 있는 파츠는 작업을 막는다.
 
 ## 실행
 

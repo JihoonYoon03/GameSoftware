@@ -490,7 +490,7 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 
 ### 7.10 전투와 월드 VFX 제작 요청 (2026-11-30)
 
-2026-12-01. 16종 타일의 공용 알파·발광 아틀라스와 위치·이벤트 계약을 납품했다. [효과 명세](Documentation/encounter_vfx_v4.json) · [타이밍 미리보기](Preview/Encounters/Encounter_VFX_Timing.gif)
+2026-12-01. 16종 타일의 공용 알파·발광 아틀라스와 위치·이벤트 계약을 납품했다. [효과 명세](Documentation/encounter_vfx_v4.json) · [타이밍 미리보기](Archive/ReferenceMedia/Preview/Encounters/Encounter_VFX_Timing.gif)
 
 현재 광산과 필드에는 판정을 확인할 수 있는 임시 화면 표시가 있다. 아래는 게임에 연결할 제작 항목과 타이밍이다.
 
@@ -513,6 +513,8 @@ ORM/노멀과 BaseColor는 같은 색 공간으로 뭉쳐 필터링하지 않는
 ### 7.11 오픈월드 통합 이후 잔존 프로토타입·임시 리소스 감사 및 추가 제작 요청 (2026-12-03, Stage 4 / `#22`)
 
 2026-12-03. GFX-11~15 제작본과 GFX-16 재질 캐시 검토용 아틀라스를 납품했다. Blender 원본과 단계별 GLB, PBR 맵, 접속·가동부 명세를 제공한다. 게임 패키지 등록과 장면 연결은 통합 대기 상태다. [Stage 4 납품 목록](Documentation/OPENWORLD_STAGE4_DELIVERY_ko.md)
+
+2026-12-08. Stage 4 모델의 게임 팩 등록을 확인하고 네레우스·아르카 전용 프롭 6종을 추가했다. 기존 모델의 누락 PBR 채널을 채우고 게임 팩 UV와 텍스처 연결을 검사했다. [후속 납품 및 검수](Documentation/RUNTIME_SURFACES_AND_SAGA_ko.md)
 
 2026-12-03 기준으로 단일 행성 오픈월드(`PlanetScene`) 및 스토리 1~4장·에필로그 구현을 전수 감사한 결과, 현재 코드 상 절차적 도형 또는 기존 에셋 임시 대체로 표현 중인 항목을 정리하고 v4 규격 추가 제작을 요청한다. (이미 납품된 `Habitat_Concrete`, `Habitat_Panels`, `Road_Basalt`, `Rock_Mine`, `Ruin_Obsidian`, `Terrain_AlienGrass/Dunes/Regolith`, `ColonyV4/*`, `Pilot/*`, `HumanSheet/*`, `SharedEffects/*`는 재제작 제외)
 

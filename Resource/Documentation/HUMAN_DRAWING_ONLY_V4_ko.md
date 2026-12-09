@@ -36,11 +36,11 @@
 
 공용 장비 도면의 헬멧, 전술·중장 어깨판, 우측 유틸리티 파우치, 좌측 진단 커프·의료 파우치, 좌우 작업등, 좌측 공구 롤 총 9개를 조립 목록에 매핑했다. 광부 마스크는 착용 상태에서 입과 턱을 가리므로 머리 본을 따라 움직이게 설정했다.
 
-[직업별 복장](../Preview/HumanSheet/HumanSheet_Front.png) · [6개 체형](../Preview/HumanSheet/HumanSheet_Bodies.png) · [얼굴·헤어 LOD 확대](../Preview/HumanSheet/HumanSheet_Face_Hair.png) · [전신 LOD 비교](../Preview/HumanSheet/HumanSheet_LODs.png) · [상세 원본과 납품본 비교](../Preview/HumanSheet/HumanSheet_Original_vs_LOD0.png)
+[직업별 복장](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Front.png) · [6개 체형](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Bodies.png) · [얼굴·헤어 LOD 확대](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Face_Hair.png) · [전신 LOD 비교](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_LODs.png) · [상세 원본과 납품본 비교](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Original_vs_LOD0.png)
 
-[추가 복장](../Preview/HumanSheet/HumanSheet_New_Outfits.png) · [대기·걷기·뛰기](../Preview/HumanSheet/HumanSheet_Quarter_Stances.png) · [조준·회피](../Preview/HumanSheet/HumanSheet_Quarter_Actions.png) · [지원 동작](../Preview/HumanSheet/HumanSheet_Quarter_Support.png)
+[추가 복장](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_New_Outfits.png) · [대기·걷기·뛰기](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Quarter_Stances.png) · [조준·회피](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Quarter_Actions.png) · [지원 동작](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Quarter_Support.png)
 
-[신규 경비 흉갑 정면·사선 확대](../Preview/HumanSheet/HumanSheet_Guard_Armor.png). 흉갑은 첨부 사진을 기준으로 폭·상부 목 파임·하단 아치부터 새로 제작했다. 외곽선과 판 두께, 눌린 모서리는 메시로 잡았다. 가슴 명찰, 어깨와 허벅지 줄무늬, 고정점·각인·표면 마모는 1024² 공유 아틀라스의 Base Color와 Normal, ORM으로 표현한다. 탐험가·의무병의 도색, 주민·중장 외골격의 가슴 명찰, 광부의 흉갑 홈, 연구원의 표식에도 같은 아틀라스를 사용한다.
+[신규 경비 흉갑 정면·사선 확대](../Archive/ReferenceMedia/Preview/HumanSheet/HumanSheet_Guard_Armor.png). 흉갑은 첨부 사진을 기준으로 폭·상부 목 파임·하단 아치부터 새로 제작했다. 외곽선과 판 두께, 눌린 모서리는 메시로 잡았다. 가슴 명찰, 어깨와 허벅지 줄무늬, 고정점·각인·표면 마모는 1024² 공유 아틀라스의 Base Color와 Normal, ORM으로 표현한다. 탐험가·의무병의 도색, 주민·중장 외골격의 가슴 명찰, 광부의 흉갑 홈, 연구원의 표식에도 같은 아틀라스를 사용한다.
 
 ## 텍스처
 
