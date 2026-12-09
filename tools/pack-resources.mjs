@@ -12,6 +12,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const resources = path.join(root, 'Resource');
 const output = path.join(resources, 'Runtime');
 const checking = process.argv.includes('--check');
+const auditingMaterials = process.argv.includes('--audit-materials');
+const auditedMaterials = new Map();
 const identity = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function multiply(a, b) {
     const r = Array(16).fill(0);
@@ -197,10 +199,24 @@ function externalTexture(relative) {
 const cleanGroundTextureOverrides = [
     [/^(Road[ _]Basalt)$/i, 'Export/Textures/Road_Basalt'],
     [/^(Concrete Paving|Cast Curb|Habitat_Concrete)$/i, 'Export/Textures/Habitat_Concrete'],
+    [/^Habitat_Panels$/i, 'Export/Textures/Habitat_Panels'],
     [/^(Rock_Mine)$/i, 'Export/Textures/Rock_Mine'],
     [/^(Dryland Planting|Terrain_AlienGrass)$/i, 'Export/Textures/Terrain_AlienGrass'],
+    [/^Terrain_Dunes$/i, 'Export/Textures/Terrain_Dunes'],
+    [/^Terrain_Regolith$/i, 'Export/Textures/Terrain_Regolith'],
     [/^(Ruin_Obsidian)$/i, 'Export/Textures/Ruin_Obsidian'],
 ];
+const surfaceBindings = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/runtime_material_bindings.json'), 'utf8'));
+if (surfaceBindings.schema !== 'runtime_material_bindings_v1' ||
+    surfaceBindings.texture_root !== 'Export/Textures/RuntimeSurfaces') throw Error('Invalid runtime material bindings');
+const sharedSurfaceByName = new Map();
+for (const [family, names] of Object.entries(surfaceBindings.families)) {
+    if (!/^[A-Za-z][A-Za-z0-9]+$/.test(family)) throw Error('Invalid shared material family: ' + family);
+    for (const name of names) {
+        if (sharedSurfaceByName.has(name)) throw Error('Duplicate material binding: ' + name);
+        sharedSurfaceByName.set(name, `${surfaceBindings.texture_root}/${family}`);
+    }
+}
 function cleanTextureSetForMaterial(materialName) {
     for (const [pattern, prefix] of cleanGroundTextureOverrides) {
         if (pattern.test(materialName)) return prefix;
@@ -209,10 +225,14 @@ function cleanTextureSetForMaterial(materialName) {
 }
 function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo, detailScale, materialName = '') {
     const cleanPrefix = cleanTextureSetForMaterial(materialName);
-    const albedo = cleanPrefix ? externalTexture(cleanPrefix + '_BaseColor.png') : (albedoInfo && textureImage(data, albedoInfo.index));
-    const normal = cleanPrefix ? externalTexture(cleanPrefix + '_Normal.png') : (normalInfo && textureImage(data, normalInfo.index));
-    const orm = cleanPrefix ? externalTexture(cleanPrefix + '_ORM.png') : (ormInfo && textureImage(data, ormInfo.index));
-    const occlusion = cleanPrefix ? orm : (occlusionInfo && textureImage(data, occlusionInfo.index));
+    const sharedPrefix = sharedSurfaceByName.get(materialName);
+    const loadMap = (info, channel) => cleanPrefix ? externalTexture(cleanPrefix + '_' + channel + '.png')
+        : info ? textureImage(data, info.index)
+        : sharedPrefix ? externalTexture(sharedPrefix + '_' + channel + '.png') : null;
+    const albedo = loadMap(albedoInfo, 'BaseColor');
+    const normal = loadMap(normalInfo, 'Normal');
+    const orm = loadMap(ormInfo, 'ORM');
+    const occlusion = cleanPrefix ? orm : loadMap(occlusionInfo, 'ORM');
     const normalScale = (normalInfo?.scale ?? 1) * detailScale;
     const occlusionStrength = occlusion ? occlusionInfo?.strength ?? 1 : 0;
     const maps = [albedo, normal, orm, occlusion].map(map => map?.key ?? '');
@@ -221,7 +241,7 @@ function textureLayer(data, albedoInfo, normalInfo, ormInfo, occlusionInfo, deta
         if (materialLayers.size >= 127) throw Error('Authored material texture layer budget exceeded');
         materialLayers.set(key, { index: materialLayers.size, albedo, normal, orm, occlusion, normalScale, occlusionStrength, detailScale });
     }
-    return materialLayers.get(key).index;
+    return materialLayers.get(key);
 }
 function texturePixels(source, fallback) {
     const out = Buffer.alloc(materialTextureSize ** 2 * 4);
@@ -267,6 +287,9 @@ function mapUv(data, primitive, info) {
     const [ox, oy] = transform.offset ?? [0, 0];
     const c = Math.cos(transform.rotation ?? 0), s = Math.sin(transform.rotation ?? 0);
     return uv.map(([x,y]) => [ox + c*x*sx - s*y*sy, oy + s*x*sx + c*y*sy]);
+}
+function uvArea([a, b, c]) {
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 const characterScale = 1.8 / (2 * 1.26);
 function isHumanKind(kind) {
@@ -326,12 +349,37 @@ function convert(name, relative, kind = 'prop', options = {}) {
                 const uv = mapUv(data, primitive, primary);
                 const uvContract = info => JSON.stringify([info.texCoord ?? 0, info.extensions?.KHR_texture_transform ?? null]);
                 const compatible = info => info && uvContract(info) === uvContract(primary) ? info : null;
+                const shared = cleanTextureSetForMaterial(materialName) ?? sharedSurfaceByName.get(materialName);
                 const mineralGround = /^(Rock_Mine|Road[ _]Basalt|Concrete Paving|Cast Curb)$/.test(materialName);
+                const layer = (uv && (primary || shared)) ? textureLayer(data, albedo, compatible(normal), compatible(orm),
+                    compatible(material.occlusionTexture), mineralGround ? .75 : 1, materialName) : null;
+                let report;
+                if (auditingMaterials) {
+                    const part = data.json.meshes[node.mesh].primitives.indexOf(primitive);
+                    const id = `${data.relative}#${node.mesh}:${part}`;
+                    report = auditedMaterials.get(id);
+                    if (!report) {
+                        report = { source: data.relative, mesh: node.mesh, part, material: primitive.material,
+                            materialName, node: nodeName, uv: Boolean(mapUv(data, primitive, primary)),
+                            albedo: Boolean(albedo), normal: Boolean(compatible(normal)), orm: Boolean(compatible(orm)),
+                            ao: Boolean(compatible(material.occlusionTexture)), shared,
+                            mapped: !!(layer?.albedo && layer.normal && layer.orm && layer.occlusion),
+                            collapsed: 0,
+                            unlit: Boolean(material.extensions?.KHR_materials_unlit), models: [] };
+                        auditedMaterials.set(id, report);
+                    }
+                    if (!report.models.includes(name)) report.models.push(name);
+                }
                 const planarTile = name === 'ground/mine' && materialName === 'Rock_Mine';
                 const isVehicleOrAircraft = kind === 'vehicle' || kind === 'aircraft' || name.startsWith('boarding/');
-                const layer = (uv && primary) ? textureLayer(data, albedo, compatible(normal), compatible(orm),
-                    compatible(material.occlusionTexture), mineralGround ? .75 : 1, materialName) : -1;
                 const base = [...(pbr.baseColorFactor ?? [1, 1, 1, 1])];
+                // Preserve the established brightness of the dark road surfaces when the
+                // generic metallic shader finish gives way to their matte PBR textures.
+                const baseColorScale = !albedo && shared ? surfaceBindings.base_color_scales[materialName] : null;
+                if (baseColorScale) {
+                    for (let channel = 0; channel < 3; ++channel)
+                        base[channel] = Math.min(1, base[channel] * baseColorScale[channel]);
+                }
                 if (skinOverride && /Skin/.test(materialName)) base.splice(0, 4, ...skinOverride);
                 const isGlass = /Glass|Glazing/i.test(materialName);
                 const hasEmissiveTex = Boolean(material.emissiveTexture);
@@ -386,6 +434,12 @@ function convert(name, relative, kind = 'prop', options = {}) {
                         [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
                 }
                 for (let k = 0; k < indices.length; k += 3) {
+                    if (report && uv) {
+                        const triangleUv = [0, 1, 2].map(j => uv[indices[k + j][0]]);
+                        if (!triangleUv.flat().every(Number.isFinite))
+                            throw Error(`Nonfinite UV: ${data.relative} / ${nodeName}`);
+                        if (Math.abs(uvArea(triangleUv)) < 1.e-10) ++report.collapsed;
+                    }
                     if (options.excludeTri) {
                         const s0 = point(transform, positions[indices[k][0]]);
                         const s1 = point(transform, positions[indices[k + 1][0]]);
@@ -410,7 +464,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
                         let ws = weights && remap ? weights[index] : [1, 0, 0, 0];
                         const total = ws.reduce((a, b) => a + b, 0); if (total < .99 || total > 1.01) throw Error('Skin weights');
                         const uvCoord = planarTile && n[2] > length * .8 ? [pos[0], -pos[1]] : uv ? uv[index] : [0, 0];
-                        const uvFlag = uv ? 1 + (layer + 1) * 2 : 0;
+                        const uvFlag = uv ? 1 + ((layer?.index ?? -1) + 1) * 2 : 0;
                         output.push([...pos, ...n.map(v => v / length), ...base, palette, visibility, surface,
                             ...js, ...ws.map(v => v / total), uvCoord[0], uvCoord[1], uvFlag, keepParts ? partIndex : 0]);
                     }
@@ -1277,6 +1331,10 @@ if (fs.existsSync(storyCharsPath)) {
 }
 
 const chunks = [];
+if (auditingMaterials) {
+    console.log(JSON.stringify({ models: assets.length, layers: materialLayers.size, primitives: [...auditedMaterials.values()] }));
+    process.exit(0);
+}
 function u32(value) { const b = Buffer.alloc(4); b.writeUInt32LE(value); chunks.push(b); }
 function f32(values) { const b = Buffer.alloc(values.length * 4); values.forEach((v, i) => b.writeFloatLE(v, i * 4)); chunks.push(b); }
 function text(value) { const b = Buffer.from(value, 'utf8'); u32(b.length); chunks.push(b); }

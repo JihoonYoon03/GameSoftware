@@ -130,6 +130,7 @@ uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
 out vec3 modelPosition;
+out vec3 orientedPosition;
 out vec3 fragIsoPos;
 out vec4 tint;
 out vec4 finish;
@@ -166,11 +167,12 @@ void main() {
         pos = (skin * vec4(vertexPosition, 1.0)).xyz;
         nrm = mat3(skin) * nrm;
     }
-    vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
+    modelPosition = pos * instanceScale.xyz;
+    orientedPosition = rotate * modelPosition;
+    vec3 p = orientedPosition + instanceTranslation.xyz;
     vec3 safeScale = mix(instanceScale.xyz, vec3(1.0), lessThan(abs(instanceScale.xyz), vec3(1e-5)));
     normal = normalize(rotate * (nrm / safeScale));
     localPosition = p;
-    modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
     meshUv = vertexUv;
     int uvFlags = int(vertexInfo.w + 0.5);
@@ -255,6 +257,7 @@ uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
 out vec3 modelPosition;
+out vec3 orientedPosition;
 out vec3 fragIsoPos;
 out vec4 tint;
 out vec4 finish;
@@ -290,11 +293,12 @@ void main() {
         pos = (skin * vec4(vertexPosition, 1.0)).xyz;
         nrm = mat3(skin) * nrm;
     }
-    vec3 p = rotate * (pos * instanceScale.xyz) + instanceTranslation.xyz;
+    modelPosition = pos * instanceScale.xyz;
+    orientedPosition = rotate * modelPosition;
+    vec3 p = orientedPosition + instanceTranslation.xyz;
     vec3 safeScale = mix(instanceScale.xyz, vec3(1.0), lessThan(abs(instanceScale.xyz), vec3(1e-5)));
     normal = normalize(rotate * (nrm / safeScale));
     localPosition = p;
-    modelPosition = pos * instanceScale.xyz;
     surface = vertexInfo.z;
     meshUv = vertexUv;
     int uvFlags = int(vertexInfo.w + 0.5);
@@ -394,6 +398,7 @@ uniform vec3 uProjectionBasis;
 in vec3 normal;
 in vec3 localPosition;
 in vec3 modelPosition;
+in vec3 orientedPosition;
 in vec3 fragIsoPos;
 in vec4 tint;
 in vec4 finish;
@@ -515,7 +520,8 @@ void main() {
     vec2 sampleUv = hasAuthoredUv > 0.5 ? meshUv : triUv;
     bool useAssetAlbedo = hasAssetAlbedo != 0 && materialLayer >= 0;
     vec2 dUvX = dFdx(meshUv), dUvY = dFdy(meshUv);
-    vec3 dPosX = dFdx(localPosition), dPosY = dFdy(localPosition);
+    // Keep the normal-map basis stable when the world origin is rebased.
+    vec3 dPosX = dFdx(orientedPosition), dPosY = dFdy(orientedPosition);
     if (useAssetAlbedo) {
         float uvFreq = max(length(dUvX), length(dUvY));
         float moireFade = smoothstep(0.05, 0.22, uvFreq);
@@ -541,7 +547,7 @@ void main() {
                 n = normalize(normalize(tangent) * assetN.x + normalize(bitangent) * assetN.y + n * assetN.z);
         }
     }
-    bool isCanopyGlass = !useAssetAlbedo && (surface > 12.5 && surface < 13.5);
+    bool isCanopyGlass = surface > 12.5 && surface < 13.5;
     bool isTerrainPbr = !useAssetAlbedo && ((surface > 7.5 && surface < 12.5) || surface > 13.5);
     bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && ((surface > 4.5 && surface < 12.5) || surface > 13.5);
     bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && !isCanopyGlass && (surface < 3.5);
@@ -551,8 +557,10 @@ void main() {
         float ndvC = clamp(dot(n, vCanopy), 0.0, 1.0);
         float rimC = pow(1.0 - ndvC, 3.0);
         baseColor = mix(baseColor * 0.42, vec3(0.46, 0.78, 0.94), rimC * 0.65);
-        rough = 0.08;
-        metal = 0.24;
+        if (!useAssetAlbedo) {
+            rough = 0.08;
+            metal = 0.24;
+        }
     } else if (useDetail || usePilot) {
         vec3 pbrBase = vec3(1.0);
         vec3 pbrNrm = vec3(0.0, 0.0, 1.0);

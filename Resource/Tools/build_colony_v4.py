@@ -64,7 +64,7 @@ def make_materials():
 def texture_file(family, channel):
     basename = family+"_"+channel+".png"
     for folder in (TEX, TEX.parent, TEX.parent/"OpenWorldV4", TEX.parent/"HumanSheet",
-                   TEX.parent/"Pilot", TEX.parent/"Prototypes"):
+                   TEX.parent/"Pilot", TEX.parent/"Prototypes", TEX.parent/"RuntimeSurfaces"):
         current = folder/basename
         if current.is_file():
             return current
@@ -244,14 +244,14 @@ def baked_parts(geometry,collection,mats,kind,tier):
     return chunks,review
 
 
-def export(path,collection,chunk):
+def export(path,collection,chunk,shadow_materials=False):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in chunk:
         obj.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(path),export_format="GLB",use_selection=True,
                              export_image_format="NONE",export_animations=False,
                              export_extras=True,export_tangents=True,export_normals=True)
-    if not collection.name.endswith("ShadowProxy"):
+    if shadow_materials or not collection.name.endswith("ShadowProxy"):
         glb_materials(path)
     doc,binary=read_glb(path)
     n=sum(doc["accessors"][p["indices"]]["count"]//3 for m in doc["meshes"] for p in m["primitives"])

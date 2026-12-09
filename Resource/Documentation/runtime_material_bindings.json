@@ -1,0 +1,171 @@
+{
+  "schema": "runtime_material_bindings_v1",
+  "texture_root": "Export/Textures/RuntimeSurfaces",
+  "base_color_scales": {
+    "Road_Asphalt": [2.08, 1.67, 1.46],
+    "Road_Edge": [1.25, 1.12, 1.08],
+    "Walk_Paving": [1.10, 1.04, 1.03],
+    "Marking_Center": [0.96, 0.97, 1.02],
+    "Marking_White": [0.96, 0.97, 0.99]
+  },
+  "families": {
+    "Asphalt": [
+      "Colony_road",
+      "Road_Asphalt",
+      "Road_Basalt"
+    ],
+    "BrushedMetal": [
+      "Alloy_Light",
+      "Barrier_Metal",
+      "Colony_dark",
+      "Colony_grating",
+      "Colony_nozzle_dark",
+      "Colony_survey_frame",
+      "Copper",
+      "Fastener_Titanium",
+      "Frame_Graphite",
+      "Satin Steel",
+      "Steel"
+    ],
+    "Ceramic": [
+      "Ceramic",
+      "Colony_ceramic",
+      "Eye_White",
+      "Medical shell | sand ceramic",
+      "Skin detail | eye"
+    ],
+    "Chitin": [
+      "Bone_Ivory",
+      "Chitin",
+      "Colony_fauna_hide"
+    ],
+    "Cloth": [
+      "Chestnut roots",
+      "Cloth_Burgundy",
+      "Cloth_Indigo",
+      "Cloth_Medical",
+      "Cloth_Ochre",
+      "Cloth_Teal",
+      "Colony_hair_shadow",
+      "Colony_kain_band",
+      "Colony_kain_base",
+      "Colony_mara_base",
+      "Fabric_Seam",
+      "Hair_Charcoal",
+      "Hair_Copper",
+      "Skin detail | hair"
+    ],
+    "Concrete": [
+      "Colony_bulkhead",
+      "Colony_pad",
+      "Colony_water_stain",
+      "Habitat_Concrete",
+      "Road_Edge",
+      "Structure_Concrete",
+      "Walk_Paving"
+    ],
+    "EmissiveHousing": [
+      "AirGuide_Subtle",
+      "Amber Emissive",
+      "Colony_amber",
+      "Colony_aqua",
+      "Colony_cyan",
+      "Colony_drone_sensor",
+      "Colony_head_lens",
+      "Colony_lift_lens",
+      "Colony_mine_beacon",
+      "Colony_rear_lens",
+      "Colony_resonance",
+      "Colony_resonance_core",
+      "Colony_resonant_edge",
+      "Colony_resonant_seam",
+      "Colony_signal_blue",
+      "Colony_warp_coil",
+      "Colony_warp_field",
+      "Colony_warp_screen",
+      "Cyan Emissive",
+      "Field_Core",
+      "Glow_Amber",
+      "Glow_Cyan",
+      "Glow_Violet",
+      "Green Emissive",
+      "Red Emissive",
+      "Signal_Emission",
+      "Signal_Stop"
+    ],
+    "Glass": [
+      "Colony_glazing",
+      "Eye_Dark",
+      "Glass Canopy",
+      "Glass_Opaque",
+      "Glazing_Armored",
+      "Skin detail | iris",
+      "Solar"
+    ],
+    "Leaf": [
+      "Alien_Leaf",
+      "Alien_Petal",
+      "Colony_foliage"
+    ],
+    "MarkingPaint": [
+      "Amber Lane Paint",
+      "Marking_Center",
+      "Marking_White",
+      "Medical shell | orange stripe",
+      "Warning"
+    ],
+    "PaintedAlloy": [
+      "Carbon Housing",
+      "Colony_armor",
+      "Colony_blue_paint",
+      "Colony_kain_edge",
+      "Colony_kain_hard",
+      "Colony_mara_shell",
+      "Colony_oxide_paint",
+      "Colony_paint",
+      "Colony_survey_cover",
+      "Colony_undercoat",
+      "Field_Medic_Knee_Guards_LOD0_PBR",
+      "Habitat_Panels",
+      "Medical shell | frame",
+      "Reflective Ceramic Paint",
+      "tripo_node_65b1e792-65ed-4a78-a472-4c69d9ce5796_material.002",
+      "tripo_node_940736d6-8e9f-485d-ae0e-493e3690cd56_material.002",
+      "tripo_part_0_material.002",
+      "tripo_part_4_material.002",
+      "tripo_part_5_material.002",
+      "Vehicle_Teal",
+      "Vehicle_Utility"
+    ],
+    "Rock": [
+      "Colony_basalt",
+      "Colony_obsidian",
+      "Colony_resonant_rock",
+      "Colony_scorched",
+      "Colony_soot",
+      "Colony_terrain",
+      "Rock_Mine",
+      "Ruin_Obsidian",
+      "Terrain_AlienGrass",
+      "Terrain_Dunes",
+      "Terrain_Regolith"
+    ],
+    "Rubber": [
+      "Colony_canopy_seal",
+      "Colony_sole",
+      "Colony_survey_rubber",
+      "Rubber"
+    ],
+    "Skin": [
+      "Colony_skin",
+      "Skin detail | lip_skin",
+      "Skin | shared",
+      "Skin_Light",
+      "Skin_Warm",
+      "Tissue"
+    ],
+    "Wood": [
+      "Wood_Composite"
+    ]
+  }
+}
