@@ -2,7 +2,7 @@
   "Female_Lean": {
     "asset": "NPC_Pilot",
     "label": "여성형 · 볼살 적음",
-    "source": "Reference/CartoonFaceIllustrationsV2/Face_Female_Lean.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV2/Face_Female_Lean.png",
     "source_tile": 2,
     "page": 1,
     "tile": 0
@@ -10,7 +10,7 @@
   "Female_Medium": {
     "asset": "Mara_Medic",
     "label": "여성형 · 볼살 보통",
-    "source": "Reference/CartoonFaceIllustrationsV2/Face_Female_Medium.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV2/Face_Female_Medium.png",
     "source_tile": 0,
     "page": 1,
     "tile": 1
@@ -18,7 +18,7 @@
   "Female_Full": {
     "asset": "NPC_Civilian",
     "label": "여성형 · 볼살 많음",
-    "source": "Reference/CartoonFaceIllustrationsV2/Face_Female_Full.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV2/Face_Female_Full.png",
     "source_tile": 0,
     "page": 1,
     "tile": 2
@@ -26,7 +26,7 @@
   "Female_Round": {
     "asset": "NPC_Civilian",
     "label": "여성형 · 둥근 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Female_Round.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Female_Round.png",
     "source_tile": 0,
     "page": 1,
     "tile": 3
@@ -34,7 +34,7 @@
   "Female_Heart": {
     "asset": "NPC_Pilot",
     "label": "여성형 · 하트형 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Female_Heart.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Female_Heart.png",
     "source_tile": 2,
     "page": 2,
     "tile": 0
@@ -42,7 +42,7 @@
   "Female_Square": {
     "asset": "Mara_Medic",
     "label": "여성형 · 사각 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Female_Square.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Female_Square.png",
     "source_tile": 0,
     "page": 2,
     "tile": 1
@@ -50,7 +50,7 @@
   "Male_Lean": {
     "asset": "Kain_Guard",
     "label": "남성형 · 볼살 적음",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Lean.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Lean.png",
     "source_tile": 1,
     "page": 2,
     "tile": 2
@@ -58,7 +58,7 @@
   "Male_Medium": {
     "asset": "NPC_Researcher",
     "label": "남성형 · 볼살 보통",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Medium.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Medium.png",
     "source_tile": 1,
     "page": 2,
     "tile": 3
@@ -66,7 +66,7 @@
   "Male_Full": {
     "asset": "NPC_Miner",
     "label": "남성형 · 볼살 많음",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Full.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Full.png",
     "source_tile": 2,
     "page": 3,
     "tile": 0
@@ -74,7 +74,7 @@
   "Male_Oval": {
     "asset": "Player_Explorer",
     "label": "남성형 · 타원형 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Oval.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Oval.png",
     "source_tile": 3,
     "page": 3,
     "tile": 1
@@ -82,7 +82,7 @@
   "Male_Round": {
     "asset": "NPC_HeavyCombat",
     "label": "남성형 · 둥근 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Round.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Round.png",
     "source_tile": 2,
     "page": 3,
     "tile": 2
@@ -90,7 +90,7 @@
   "Male_Long": {
     "asset": "Kain_Guard",
     "label": "남성형 · 긴 얼굴",
-    "source": "Reference/CartoonFaceIllustrationsV3/Face_Male_Long.png",
+    "source": "Archive/ReferenceMedia/Reference/CartoonFaceIllustrationsV3/Face_Male_Long.png",
     "source_tile": 1,
     "page": 3,
     "tile": 3

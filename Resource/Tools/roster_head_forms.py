@@ -1,7 +1,7 @@
 """Anatomical head sections and regional variants for the HUMAN_7H roster."""
 
 from dataclasses import dataclass
-from math import cos, exp, hypot, sin, tau
+from math import copysign, cos, exp, hypot, sin, tau
 
 import bpy
 
@@ -22,16 +22,26 @@ class HeadForm:
     ear_height: float=0
     neck: float=0
     chin_setback: float=.006
+    cheek_width_adjustment: float=0
+    jaw_width_adjustment: float=0
+    buccal_depth_adjustment: float=0
 
 
 HEAD_FORMS={
-    "Player_Explorer":HeadForm("masculine","athletic",.19,jaw=.002,nose=.002,cheek=.002,chin_setback=.0067),
-    "Mara_Medic":HeadForm("feminine","medium",.24,brow=-.001,cheek=.003,ear_height=.001,chin_setback=.0052),
-    "Kain_Guard":HeadForm("masculine","lean",.01,jaw=.003,brow=.002,nose=.004,occiput=-.002,chin_setback=.0073),
-    "NPC_Civilian":HeadForm("feminine","full",.94,jaw=.001,cheek=.002,nose=-.001,neck=.002,chin_setback=.0051),
-    "NPC_HeavyCombat":HeadForm("masculine","muscular",.37,jaw=.006,brow=.003,nose=.002,neck=.007,chin_setback=.0067),
-    "NPC_Miner":HeadForm("masculine","full",.88,jaw=.002,nose=.001,cheek=.001,occiput=.003,neck=.004,chin_setback=.0065),
-    "NPC_Pilot":HeadForm("feminine","lean",0,jaw=-.002,nose=-.002,occiput=-.002,ear_height=-.0015,chin_setback=.0045),
+    "Player_Explorer":HeadForm("masculine","athletic",.19,jaw=.002,nose=.002,cheek=.002,chin_setback=.0067,
+                               cheek_width_adjustment=-.0010,jaw_width_adjustment=.0008,buccal_depth_adjustment=-.0006),
+    "Mara_Medic":HeadForm("feminine","medium",.24,brow=-.001,cheek=.003,ear_height=.001,chin_setback=.0052,
+                          buccal_depth_adjustment=.0018),
+    "Kain_Guard":HeadForm("masculine","lean",.01,jaw=.003,brow=.002,nose=.004,occiput=-.002,chin_setback=.0073,
+                          cheek_width_adjustment=-.0020,jaw_width_adjustment=-.0014,buccal_depth_adjustment=-.0017),
+    "NPC_Civilian":HeadForm("feminine","full",.94,jaw=.001,cheek=.002,nose=-.001,neck=.002,chin_setback=.0051,
+                            cheek_width_adjustment=.0010,jaw_width_adjustment=-.0018,buccal_depth_adjustment=.0021),
+    "NPC_HeavyCombat":HeadForm("masculine","muscular",.37,jaw=.006,brow=.003,nose=.002,neck=.007,chin_setback=.0067,
+                               cheek_width_adjustment=-.0007,jaw_width_adjustment=.0016),
+    "NPC_Miner":HeadForm("masculine","full",.88,jaw=.002,nose=.001,cheek=.001,occiput=.003,neck=.004,chin_setback=.0065,
+                         cheek_width_adjustment=.0011,jaw_width_adjustment=-.0017,buccal_depth_adjustment=.0017),
+    "NPC_Pilot":HeadForm("feminine","lean",0,jaw=-.002,nose=-.002,occiput=-.002,ear_height=-.0015,chin_setback=.0045,
+                         cheek_width_adjustment=-.00015,jaw_width_adjustment=-.0008,buccal_depth_adjustment=.00225),
     "NPC_Researcher":HeadForm("masculine","medium",.28,jaw=-.003,brow=-.002,cheek=.001,ear_height=.002,chin_setback=.0061),
 }
 
@@ -212,10 +222,84 @@ def neck_fit(point,reduction):
     return x,y+.020,z-amount
 
 
+def refine_head_point(point,form):
+    """Refine the crown-to-jaw proportions and blend the skull into the nape."""
+    x,y,z=point
+    medium=form.build=="medium"
+    feminine=form.family=="feminine"
+    if medium:
+        cheek=ramp(.035,.071,abs(x))*lobe(z,1.672,.050)*(1-ramp(.002,.035,y))
+        cheek*=ramp(1.585,1.622,z)*(1-ramp(1.707,1.746,z))
+        x*=1-.039*cheek
+    # Follow the frontal cheek width below the ears with a gradual return into
+    # the temples and lower jaw. The central features and rear skull keep shape.
+    if feminine:
+        face_width=(.070-.014*form.fullness)*ramp(1.618,1.655,z)*(1-ramp(1.668,1.705,z))
+    else:
+        face_width=.022*ramp(1.630,1.649,z)*(1-ramp(1.671,1.707,z))
+    width_edge=ramp(.034,.063,abs(x))*(1-ramp(.009,.052,y))*(1-ramp(.078,.098,abs(x)))
+    x*=1-face_width*width_edge
+    # Fit the lean, athletic, muscular and full profiles independently. Keep
+    # buccal depth in front of the lower jaw and away from the mouth and ears.
+    cheek_flank=ramp(.045,.065,abs(x))*(1-ramp(.011,.046,y))
+    cheek_adjustment=form.cheek_width_adjustment*lobe(z,1.649,.021)
+    jaw_adjustment=form.jaw_width_adjustment*lobe(z,1.613,.021)
+    x+=copysign(1,x)*cheek_flank*(cheek_adjustment+jaw_adjustment)
+    buccal=(ramp(.021,.042,abs(x))*(1-ramp(.051,.073,abs(x)))*
+            lobe(z,1.643,.020)*(1-ramp(-.077,-.037,y)))
+    y-=form.buccal_depth_adjustment*buccal
+    # Ease the upper cranium into an oval and taper the lower face toward the
+    # chin. The jaw narrowing fades behind the mandibular corner.
+    crown=ramp(1.681,1.724,z)*(1-ramp(1.771,1.805,z))
+    x*=1-(.034 if medium else .018)*crown
+    jaw=ramp(1.564,1.599,z)*(1-ramp(1.624,1.658,z))
+    jaw*=ramp(.023,.050,abs(x))*(1-ramp(.003,.042,y))
+    x*=1-(.079 if medium else .047)*jaw
+    lower_jaw=ramp(1.571,1.602,z)*(1-ramp(1.626,1.652,z))
+    chin_front=1-ramp(-.078,-.046,y)
+    upper_neck=ramp(1.519,1.554,z)*(1-ramp(1.591,1.625,z))
+    # Set the neck just below the jaw independently of the collar and crown.
+    x*=1+(-.096 if feminine else .085)*upper_neck
+    jaw_height=0.0
+    if feminine:
+        # Keep a small rounded tip and let the cheek-to-jaw line taper toward it.
+        edge=ramp(.021,.052,abs(x))*(1-ramp(.003,.039,y))
+        x*=1-(.116-.033*form.fullness)*lower_jaw*edge
+        jaw_height=.0050*lower_jaw*ramp(.006,.031,abs(x))*chin_front
+        chin_tip=ramp(1.571,1.586,z)*(1-ramp(1.598,1.616,z))
+        jaw_height-=.0040*chin_tip*(1-ramp(.006,.033,abs(x)))*chin_front
+    else:
+        # Give the flatter chin edge a little more width and round its corners.
+        corner=ramp(.011,.037,abs(x))*(1-ramp(.042,.064,abs(x)))
+        chin_corner=lower_jaw*corner*chin_front
+        x*=1+.079*chin_corner
+        jaw_height=-.0044*chin_corner
+    # Fill only the center between the nasal base and the upper lip. The
+    # underside of the tip and the turn into the nostrils keep their depth.
+    philtrum=ramp(1.629,1.639,z)*(1-ramp(1.639,1.650,z))
+    philtrum*=(1-ramp(.007,.030,abs(x)))*(1-ramp(-.094,-.065,y))
+    y-=.0063*philtrum
+    # Retain the occipital crown and the lower collar. The trim tapers just
+    # below the ear and wraps toward the posterolateral jaw/neck junction.
+    nape=ramp(1.531,1.583,z)*(1-ramp(1.613,1.659,z))
+    side=ramp(.005,.047,y)
+    x*=1-.055*nape*side
+    rear=ramp(.002,.044,y)
+    y-=.0142*nape*rear
+    # Extend the front chin without moving the mouth or pulling down the neck.
+    chin=ramp(1.569,1.588,z)*(1-ramp(1.599,1.625,z))
+    chin*=(1-ramp(.022,.063,abs(x)))*(1-ramp(-.071,-.043,y))
+    # Fill the last ring under the crown so the frontal cap turns more gently.
+    z+=.0027*lobe(z,1.796,.008)-.0015*ramp(1.797,1.805,z)
+    z+=jaw_height-.0070*chin
+    return x,y,z
+
+
 def head_mesh(group,form,tier,neck_reduction,material=None,style=None,rig=None):
     points,polygons=head_geometry(form,tier)
+    surface=[refine_head_point(p,form) for p in points]
     mesh=bpy.data.meshes.new("Anatomical head" if rig else "Scalp fitting surface")
-    mesh.from_pydata([neck_fit(p,neck_reduction) for p in points] if rig else points,[],polygons)
+    mesh.from_pydata([neck_fit(p,neck_reduction) for p in surface] if rig else surface,[],polygons)
     mesh.update()
     obj=bpy.data.objects.new(mesh.name,mesh)
     group.objects.link(obj)
