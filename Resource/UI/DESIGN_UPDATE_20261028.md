@@ -2,7 +2,7 @@
 
 요청서는 필요한 기능·상태의 목록으로 사용하고, 기본 규칙의 가시성·시인성·정보 위계·중앙 시야 확보를 우선해 배치했다. 제작물은 ERMA FIELD INTERFACE v1.2다.
 
-[현재 전체 화면](Preview/contact_sheet_20261028_r2.png) · [페이지 미리보기](preview.html) · [무기 선택](Preview/36_weapon_wheel_pistol_20261028.png) · [스테이지 목록](Preview/40_stages_20261028.png)
+[현재 전체 화면](Archive/Preview/contact_sheet_20261028_r2.png) · [페이지 미리보기](preview.html) · [무기 선택](Archive/Preview/36_weapon_wheel_pistol_20261028.png) · [스테이지 목록](Archive/Preview/40_stages_20261028.png)
 
 ## 디자인
 

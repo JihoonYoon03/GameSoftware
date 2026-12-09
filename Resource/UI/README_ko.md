@@ -6,7 +6,7 @@
 
 [상황·투명도·페이지 미리보기](preview.html) · [파트 3 화면](Preview/20261127/contact_sheet.png) · [11-23 화면](Preview/20261123/contact_sheet.png) · [기존 화면 모음](Preview/20261109/contact_sheet.png) · [요구사항 대응표](COVERAGE_ko.md) · [리소스 명세](ui_manifest.json)
 
-[HUD 구현 명세](HUD_IMPLEMENTATION_ko.md) · [전후 비교](Preview/HUD_before_after_20261028.png) · [무기 선택](Preview/36_weapon_wheel_pistol_20261028.png) · [스테이지 목록](Preview/40_stages_20261028.png)
+[HUD 구현 명세](HUD_IMPLEMENTATION_ko.md) · [전후 비교](Archive/Preview/HUD_before_after_20261028.png) · [무기 선택](Archive/Preview/36_weapon_wheel_pistol_20261028.png) · [스테이지 목록](Archive/Preview/40_stages_20261028.png)
 
 **2026-10-28 납품 갱신:** [제작 요청서 7절](UI_REQUIREMENTS.md#7-추가-제작-요청--2026-10-28)의 UI-24 무기 선택, 무장/조준 HUD, 해금·조작 안내, UI-25 스테이지 목록을 제작했습니다. 기존 타이틀·일시정지·옵션·성장·기록·도움말·대화도 함께 다듬었습니다. 게임 코드에서는 무기 선택·타이틀/일시정지·스테이지 배치와 알림/목표의 내용 생략을 수정했습니다. 모든 제작 미리보기의 레이아웃이 게임에 동일하게 재연결된 것은 아닙니다.
 

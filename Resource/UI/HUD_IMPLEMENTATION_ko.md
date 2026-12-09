@@ -6,7 +6,7 @@
 
 이 문서는 HUD 제작·연결 기준이다. 2026-10-28에는 리소스 재설계와 함께 실제 게임의 알림/목표 내용 보존, 무기 선택, 타이틀·일시정지·스테이지 배치, 도움말 표시를 수정했다. 사용자 실행 파일은 교체하지 않았다. 기존 게임 연결과 이번 변경의 정확한 범위는 `INTEGRATION_ko.md`를 따른다.
 
-[개선 화면](Preview/01_city.png) · [전후 비교](Preview/HUD_before_after.png) · [HUD 부품 구성](Preview/32_hud_parts.png) · [기계 판독 좌표](Source/layouts.json) · [전체 상태 계약](Source/ui_state_catalog.json)
+[개선 화면](Archive/Preview/01_city.png) · [전후 비교](Archive/Preview/HUD_before_after.png) · [HUD 부품 구성](Archive/Preview/32_hud_parts.png) · [기계 판독 좌표](Source/layouts.json) · [전체 상태 계약](Source/ui_state_catalog.json)
 
 ## 1. HUD와 별도 화면의 역할
 
