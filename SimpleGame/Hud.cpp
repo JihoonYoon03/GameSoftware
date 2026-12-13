@@ -4145,6 +4145,7 @@ void Hud::OpenMenu(UiScreen screen)
     }
     WeaponWheel::Close();
     w.ui.screen = screen;
+    w.ui.wardrobePreviewHair = false;
     w.ui.focus = 0;
     w.ui.pressed = -1;
     w.isPaused = screen != UiScreen::None;
@@ -4727,10 +4728,12 @@ void Hud::Activate(const UiControl &control, int direction)
             !g.OutfitRestriction(models::CharacterType(control.choice)))
         {
             w.playerOutfit = models::CharacterType(control.choice);
+            w.ui.wardrobePreviewHair = false;
         }
         break;
     case UiAction::WardrobeHair:
         Game::Get().ResidenceCycleHair();
+        w.ui.wardrobePreviewHair = true;
         break;
     case UiAction::WardrobeCoatColor:
         w.playerCoatColor = ((control.choice % 6) + 6) % 6;

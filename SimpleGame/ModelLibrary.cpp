@@ -13,6 +13,8 @@
 #include <map>
 #include <utility>
 #include <iterator>
+#include <string_view>
+#include <tuple>
 
 namespace models
 {
@@ -22,6 +24,8 @@ namespace models
 // ============================================================================
 namespace
 {
+constexpr const char *kHairNames[] = {"Buzz", "SidePart", "Curls", "Bob", "Ponytail", "Bun"};
+static_assert(std::size(kHairNames) == size_t(HairStyle::Count));
 constexpr Joint kParents[] = {Joint::Root, Joint::Root,    Joint::Root,        Joint::RightArm,
                               Joint::Root, Joint::LeftArm, Joint::Root,        Joint::RightLeg,
                               Joint::Root, Joint::LeftLeg, Joint::RightForearm};
@@ -257,11 +261,9 @@ void Generate(Library &library)
         ResourceAssets::Bind(library.characters[i], std::string("character/Male/") + roles[i]);
         ResourceAssets::Bind(library.femaleCharacters[i], std::string("character/Female/") + roles[i]);
     }
-    constexpr const char *hairs[] = {"Buzz", "SidePart", "Curls", "Bob", "Ponytail", "Bun"};
     for (size_t i = 0; i < library.hairs.size(); ++i)
     {
-        ResourceAssets::Bind(library.hairs[i], std::string("hair/") + hairs[i]);
-        ResourceAssets::Bind(library.coveredHairs[i], std::string("hair/covered/") + hairs[i]);
+        ResourceAssets::Bind(library.hairs[i], std::string("hair/") + kHairNames[i]);
     }
     constexpr const char *buildings[] = {"Habitat",       "Terraced",        "Workshop",   "Dome",
                                          "Observatory",   "SpireHelix",      "TwinBridge", "ArcologyTerrace",
@@ -372,8 +374,7 @@ bool Valid(const Library &library)
     }
     for (size_t i = 0; i < library.hairs.size(); ++i)
     {
-        if (!ModelFactory::ValidateModel(library.hairs[i]) ||
-            !ModelFactory::ValidateModel(library.coveredHairs[i]))
+        if (!ModelFactory::ValidateModel(library.hairs[i]))
         {
             return false;
         }
@@ -468,9 +469,135 @@ const Model &ModelLibrary::Character(CharacterType type, Gender gender)
     return gender == Gender::Female ? library.femaleCharacters.at(size_t(type))
                                     : library.characters.at(size_t(type));
 }
-const Model &ModelLibrary::Hair(HairStyle style, bool covered)
+
+NpcAppearance ModelLibrary::CharacterForNpc(CharacterType type, Gender gender, HairStyle hair, std::uint64_t seed)
 {
-    return covered ? Get().coveredHairs.at(size_t(style)) : Get().hairs.at(size_t(style));
+    const auto &base = Character(type, gender);
+    if (!seed)
+        return {base, hair};
+
+    using Type = CharacterType;
+    // Wearable packs, pouches and tools can be left off without changing the fit of a uniform.
+    static constexpr std::string_view optionalGear[][2] = {
+        {"Accessory_Utility_Pouch_R", "Accessory_Wrist_Scanner_L"}, // Explorer
+        {"belt_pouch", "field_pack"},                              // Engineer
+        {"Accessory_Utility_Pouch_R", {}},                         // Guard
+        {"Accessory_Medic_Pouch_R", "Accessory_Medic_RescuePack"},  // Medic
+        {"Accessory_Utility_Pouch_L", "Accessory_Wrist_Scanner_R"}, // Researcher
+        {"Accessory_Tool_Roll_L", "Accessory_Work_Lamp_R"},         // Miner
+        {"Accessory_Utility_Pouch_L", {}},                         // Heavy combat
+        {"Accessory_Wrist_Scanner_L", {}},                         // Pilot
+        {"Accessory_Utility_Pouch_L", "Accessory_Civilian_Rucksack"}, // Civilian
+    };
+    static_assert(std::size(optionalGear) == size_t(Type::Count));
+    const auto &gear = optionalGear[size_t(type)];
+
+    seed ^= seed >> 30;
+    seed *= 0xbf58476d1ce4e5b9ull;
+    seed ^= seed >> 27;
+    seed *= 0x94d049bb133111ebull;
+    seed ^= seed >> 31;
+    const unsigned omitted = unsigned(seed) & (gear[1].empty() ? 1u : 3u);
+    const bool selectableHair = type == Type::Engineer && gender == Gender::Male;
+    if (selectableHair)
+        hair = HairStyle((seed >> 32) % size_t(HairStyle::Count));
+
+    Type portrait = type;
+    if (!selectableHair && (type == Type::Explorer || type == Type::Engineer || type == Type::Guard ||
+                            type == Type::Medic || type == Type::Civilian))
+    {
+        // These fits leave the head uncovered. Keep the hair that was fitted to each chosen head.
+        const Type faces[] = {type, Type::Explorer, Type::Civilian,
+                              gender == Gender::Male ? Type::Medic : Type::Guard};
+        portrait = faces[(seed >> 16) % std::size(faces)];
+    }
+    if (!omitted && portrait == type)
+        return {base, hair};
+
+    static std::map<std::tuple<Gender, Type, Type, unsigned>, std::unique_ptr<Model>> variants;
+    const auto key = std::make_tuple(gender, type, portrait, omitted);
+    auto &cached = variants[key];
+    if (!cached)
+    {
+        const auto &baseMesh = ResourceAssets::Get(base.resourceId);
+        const auto slot = [](unsigned id) {
+            const std::string_view name = ResourceAssets::Get(id).name;
+            return name.substr(name.find_last_of('/') + 1);
+        };
+        auto parts = ResourceAssets::CharacterParts(baseMesh.name);
+        parts.erase(std::remove_if(parts.begin(), parts.end(), [&](unsigned id) {
+            const auto part = slot(id);
+            return ((omitted & 1) && part == gear[0]) || ((omitted & 2) && part == gear[1]);
+        }), parts.end());
+        if (portrait != type)
+        {
+            const auto &faceMesh = ResourceAssets::Get(Character(portrait, gender).resourceId);
+            const auto &faceParts = ResourceAssets::CharacterParts(faceMesh.name);
+            for (auto &id : parts)
+            {
+                const auto part = slot(id);
+                if (part != "head_neck" && part != "hair")
+                    continue;
+                const auto match = std::find_if(faceParts.begin(), faceParts.end(), [&](unsigned candidate) {
+                    return slot(candidate) == part;
+                });
+                if (match != faceParts.end())
+                    id = *match;
+            }
+            // Take weapon sockets and animations from the role's body even when its head is swapped.
+            const auto jacket = std::find_if(parts.begin(), parts.end(), [&](unsigned id) {
+                return slot(id) == "work_jacket";
+            });
+            std::rotate(parts.begin(), jacket, std::next(jacket));
+        }
+        const std::string name = baseMesh.name + "/npc/" + std::to_string(unsigned(portrait)) +
+                                 "/" + std::to_string(omitted);
+        ResourceAssets::AssembleCharacter(name, parts);
+        cached = std::make_unique<Model>();
+        ResourceAssets::Bind(*cached, name);
+    }
+    return {*cached, hair};
+}
+
+const Model &ModelLibrary::Hair(HairStyle style)
+{
+    return Get().hairs.at(size_t(style));
+}
+PlayerAppearance ModelLibrary::CharacterForPlayer(CharacterType type, Gender gender, HairStyle style,
+                                                   bool previewHair)
+{
+    const auto &base = Character(type, gender);
+    using Type = CharacterType;
+    const bool fittedHeadgear = type == Type::Miner || type == Type::HeavyCombat || type == Type::Pilot ||
+                               type == Type::Researcher;
+    if (fittedHeadgear && !previewHair)
+        return {base, nullptr};
+    if (type == Type::Engineer && gender == Gender::Male)
+        return {base, &Hair(style)};
+
+    const auto &name = ResourceAssets::Get(base.resourceId).name;
+    const auto *hair = ModularPart("hair/fitted/" + name.substr(std::string_view("character/").size()) +
+                                   "/" + kHairNames[size_t(style)]);
+    if (!hair)
+        return {base, nullptr};
+
+    static std::map<unsigned, std::unique_ptr<Model>> playerBodies;
+    auto &body = playerBodies[base.resourceId];
+    if (!body)
+    {
+        auto parts = ResourceAssets::CharacterParts(name);
+        parts.erase(std::remove_if(parts.begin(), parts.end(), [](unsigned id) {
+            const std::string_view resource = ResourceAssets::Get(id).name;
+            const auto slot = resource.substr(resource.find_last_of('/') + 1);
+            return slot == "hair" || slot.find("Helmet") != std::string_view::npos ||
+                   slot.find("Hardhat") != std::string_view::npos || slot.find("Visor") != std::string_view::npos;
+        }), parts.end());
+        const auto bodyName = name + "/wardrobe-hair";
+        ResourceAssets::AssembleCharacter(bodyName, parts);
+        body = std::make_unique<Model>();
+        ResourceAssets::Bind(*body, bodyName);
+    }
+    return {*body, hair};
 }
 const Model &ModelLibrary::Aircraft(AircraftType type, bool alternate)
 {

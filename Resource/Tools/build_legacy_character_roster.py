@@ -6,6 +6,7 @@ from math import copysign, exp
 from pathlib import Path
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -14,16 +15,19 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_legacy_fleet import box, dominant
 from build_legacy_prototypes import (Form, HUMAN, MASTER, PALETTE, ROOT, SOURCE, TIERS,
     budget, coverall, emit, hair, images_for_blender, import_model, layer,
-    make_materials, objects, pose, preview_snapshot, ramp, read_glb,
-    remove_objects, skin_summary, solid_weight, studio, tag)
+    make_materials, objects, pose, preview_snapshot, ramp, read_glb, suit_hardware,
+    remove_objects, skin_summary, skinned, solid_weight, studio, tag)
 from legacy_character_equipment import build_accessory, category, helmet, pauldron, project_equipment
 from legacy_character_looks import LOOKS, hair_style
 from prototype_fleet_forms import Bounds
-from roster_face_layout import DEFAULT_FACES, FACES, face_atlas
-from roster_head_forms import HEAD_FORMS, head_mesh
+from roster_face_layout import FACES, face_atlas
+from roster_head_forms import COLLAR_CENTER_Y, COLLAR_HEIGHT, COLLAR_RADII, fit_neck_to_collar, head_mesh
 from roster_texture_layout import fabric_uv, surface_uv, uniform_map
 from roster_wearable_forms import boots, gloves
 from roster_coats import COATS, layered_coat
+from roster_gender_fits import ENGINEER, GENDER_FITS, original_fit
+from ria_equipment_layout import map_equipment
+from build_field_medic_mixamo import budget_part
 
 OUT=ROOT/"Export/CharacterRosterV4"
 HAIR_LOOK="hair_roster"
@@ -51,6 +55,8 @@ PALETTE.update({
 VISORS={"NPC_Pilot":("visor_pilot",.36),"NPC_HeavyCombat":("visor_heavy",.48),
         "NPC_Researcher":("visor_research",.40)}
 ALTERNATE_HAIR={"NPC_Civilian":"curls","NPC_Researcher":"bob"}
+SELECTABLE_HAIR={"Buzz":"crop","SidePart":"swept","Curls":"curls","Bob":"bob",
+                 "Ponytail":"ponytail","Bun":"knot"}
 HELMET_TINTS={"NPC_HeavyCombat":(.56,.64,.55),"NPC_Miner":(1,.69,.20),"NPC_Pilot":(.86,.96,1)}
 for style in FACES:
     PALETTE["portrait_"+style]=((1,1,1),.70,0,face_atlas(style)[0],0)
@@ -68,6 +74,12 @@ for asset,look in LOOKS.items():
     PALETTE["glove_"+asset]=(glove_tint,.79,0,"Roster_Surfaces",0)
     if asset in HELMET_TINTS:
         PALETTE["helmet_"+asset]=(HELMET_TINTS[asset],.44,0,"Roster_Equipment",0)
+
+PALETTE.update({
+    "glove_Ria_Engineer":((.78,.84,.79),.79,0,"Roster_Surfaces",0),
+    "hair_roster_Ria_Engineer":((1,1,1),.67,0,"Ria_HairRibbon",0),
+    "sole":((.10,.13,.14),.88,0,"Rubber",0),
+})
 
 
 def map_uniform(obj,mats,asset):
@@ -91,10 +103,10 @@ def swap_face_style(head,material,style):
 class Fitting:
     """Transport the sculpted T-pose sleeve sections onto the 7H A-pose."""
 
-    def __init__(self,rig,look,asset):
+    def __init__(self,rig,look,asset,form):
         self.look=look
         self.asset=asset
-        self.masculine=HEAD_FORMS[asset].family=="masculine"
+        self.masculine=form.family=="masculine"
         self.arms={}
         for sign,side in ((1,".L"),(-1,".R")):
             root=Vector((copysign(.178+(look.chest-1)*.113,sign),.005,1.427))
@@ -122,7 +134,7 @@ class Fitting:
             if role=="work_trousers":
                 width={"NPC_Civilian":.077,"NPC_Pilot":-.083,"NPC_Miner":.098,
                        "NPC_HeavyCombat":.076,"Kain_Guard":.062,"Mara_Medic":.020,
-                       "Player_Explorer":.066,"NPC_Researcher":.048}[self.asset]
+                       "Player_Explorer":.066,"NPC_Researcher":.048}.get(self.asset,0)
                 scalar+=width*exp(-((z-(.66 if self.asset in ("NPC_Miner","Player_Explorer") else .51))/.24)**2)
             target=.115+(look.hips-1)*.066*core
             xx=side*(target+(r-center)*scalar)
@@ -246,23 +258,87 @@ def tuck_trouser_cuffs(trousers,parts):
     trousers.data.update()
 
 
-def body_parts(asset,look,source_body,source_rig,rig,scalp,group,mats,tier,alternate=None):
-    fit=Fitting(rig,replace(look,hem=.005) if asset in COATS else look,asset)
-    jacket=coverall(source_body,group,source_rig,mats,tier,True)
+def engineer_boots(group,source_rig,mats,tier):
+    form=suit_hardware(tier)
+    form.sections={key:faces for key,faces in form.sections.items() if key.startswith("boot.")}
+    for obj in objects(form,group,mats):
+        role=obj["asset_id"]
+        prefix="mixamorig:"+ ("Left" if role.endswith("L") else "Right")
+        foot,leg=[obj.vertex_groups.new(name=prefix+bone) for bone in ("Foot","Leg")]
+        for vertex in obj.data.vertices:
+            blend=ramp(.104,.241,vertex.co.z)*.96
+            foot.add([vertex.index],1-blend,"REPLACE")
+            if blend:
+                leg.add([vertex.index],blend,"REPLACE")
+        skinned(obj,source_rig)
+        if tier>=0:
+            budget_part(obj,(378,192,114,76)[tier])
+        obj["boot_collar_m"]=.258
+        obj.data.set_sharp_from_angle(angle=.67)
+        for face in obj.data.polygons:
+            face.use_smooth=True
+        yield role,obj
+
+
+def roster_groom(scalp,group,mats,tier,look):
+    return hair(scalp,group,mats,tier,neck_reduction=look.neck,
+                scalp_clearance=.008,ribbon_width=1.08,**hair_style(look.hairstyle))
+
+
+def line_collar(jacket):
+    mesh=bmesh.new()
+    mesh.from_mesh(jacket.data)
+    uv=mesh.loops.layers.uv.active
+    deform=mesh.verts.layers.deform.verify()
+    neck=jacket.vertex_groups["neck"].index
+    rim=[edge.link_loops[0] for edge in mesh.edges if edge.is_boundary and
+         all(v.co.z>1.508 and abs(v.co.x)<.100 for v in edge.verts)]
+    assert len(rim)>=6,jacket.name
+    lining={}
+    for loop in rim:
+        for outer in (loop.vert,loop.link_loop_next.vert):
+            if outer in lining:
+                continue
+            direction=Vector((outer.co.x,outer.co.y-COLLAR_CENTER_Y)).normalized()
+            inside=mesh.verts.new((direction.x*COLLAR_RADII[0],
+                                   COLLAR_CENTER_Y+direction.y*COLLAR_RADII[1],COLLAR_HEIGHT))
+            inside[deform][neck]=1
+            lining[outer]=inside
+        next_loop=loop.link_loop_next
+        a,b=loop.vert,next_loop.vert
+        panel=mesh.faces.new((b,a,lining[a],lining[b]))
+        panel.material_index=loop.face.material_index
+        panel.smooth=True
+        left,right=loop[uv].uv.copy(),next_loop[uv].uv.copy()
+        interior=sum((edge[uv].uv for edge in loop.face.loops),Vector((0,0)))/len(loop.face.loops)
+        chart={b:right,a:left,lining[a]:left.lerp(interior,.32),lining[b]:right.lerp(interior,.32)}
+        for target in panel.loops:
+            target[uv].uv=chart[target.vert]
+    mesh.normal_update()
+    mesh.to_mesh(jacket.data)
+    mesh.free()
+    jacket.data.update()
+
+
+def body_parts(asset,profile,source_body,source_rig,rig,scalp,group,mats,tier,alternate=None):
+    look=profile.look
+    fit=Fitting(rig,replace(look,hem=.005) if asset in COATS else look,asset,profile.head)
+    jacket=coverall(source_body,group,source_rig,mats,tier,True,collar_reserve=24 if tier>=2 else 0)
     trousers=coverall(source_body,group,source_rig,mats,tier,False)
-    map_uniform(jacket,mats,asset)
-    map_uniform(trousers,mats,asset)
-    face_style=DEFAULT_FACES[asset]
-    face=head_mesh(group,HEAD_FORMS[asset],tier,look.neck,mats["portrait_"+face_style],face_style,source_rig)
+    if asset!=ENGINEER:
+        map_uniform(jacket,mats,asset)
+        map_uniform(trousers,mats,asset)
+    face_style=profile.face
+    face=head_mesh(group,profile.head,tier,look.neck,mats["portrait_"+face_style],face_style,source_rig)
     parts={"head_neck":face,"work_jacket":jacket,"work_trousers":trousers}
     for sign,side in ((-1,"R"),(1,"L")):
         hand=gloves(group,source_rig,mats,tier,sign)
         hand.data.materials[0]=mats["glove_"+asset]
         parts["hand."+side]=hand
-    parts.update(boots(asset,group,source_rig,mats,tier))
+    parts.update(engineer_boots(group,source_rig,mats,tier) if asset==ENGINEER else
+                 boots(asset,group,source_rig,mats,tier))
     if look.hairstyle!="helmet":
-        style=hair_style(look.hairstyle)
-        groom=hair(scalp,group,mats,tier,neck_reduction=look.neck,**style)
+        groom=roster_groom(scalp,group,mats,tier,look)
         if tier<3:
             groom.data.materials[0]=mats[HAIR_LOOK+"_"+asset]
         else:
@@ -272,6 +348,8 @@ def body_parts(asset,look,source_body,source_rig,rig,scalp,group,mats,tier,alter
         parts["hair"]=solid_weight(groom,source_rig,"mixamorig:Head")
     for role,obj in parts.items():
         bind_fitted(obj,rig,fit,role)
+    line_collar(jacket)
+    fit_neck_to_collar(face)
     tuck_trouser_cuffs(trousers,parts)
     if asset in COATS:
         if alternate is not None:
@@ -443,22 +521,50 @@ def accessories(asset,old,parts,rig,group,mats,tier):
         parts[key]=tag(obj,asset,key)
 
 
-def assemble(asset,old,source_body,source_rig,rig,scalp,group,mats,tier,alternate=None):
-    parts=body_parts(asset,LOOKS[asset],source_body,source_rig,rig,scalp,group,mats,tier,alternate)
-    accessories(asset,old,parts,rig,group,mats,tier)
+def engineer_accessories(parts,rig,profile,group,mats,tier):
+    form=suit_hardware(tier)
+    form.sections={key:faces for key,faces in form.sections.items() if not key.startswith("boot.")}
+    fit=Fitting(rig,profile.look,ENGINEER,profile.head)
+    cloth=support_surface(parts["work_jacket"])
+    trousers=support_surface(parts["work_trousers"])
+    for obj in objects(form,group,mats):
+        role=obj["asset_id"]
+        bone={"forearm_scanner":"forearm.L","field_pack":"back_socket","belt_pouch":"pelvis"}[role]
+        map_equipment(obj,role,mats["ria_equipment"])
+        if bone=="forearm.L":
+            for vertex in obj.data.vertices:
+                vertex.co=fit.point(vertex.co,role)
+        original=box(obj)
+        mounted,contact=mounted_bounds(ENGINEER,role,original,bone,rig,cloth,trousers)
+        offset=Vector(mounted.low)-Vector(original.low)
+        for vertex in obj.data.vertices:
+            vertex.co+=offset
+        solid_weight(obj,rig,bone)
+        obj["attachment_bone"]=bone
+        if contact is not None:
+            obj["surface_contact_m"]=contact
+        parts[role]=tag(obj,ENGINEER,role)
+
+
+def assemble(asset,profile,old,source_body,source_rig,rig,scalp,group,mats,tier,alternate=None):
+    parts=body_parts(asset,profile,source_body,source_rig,rig,scalp,group,mats,tier,alternate)
+    if asset==ENGINEER:
+        engineer_accessories(parts,rig,profile,group,mats,tier)
+    else:
+        accessories(asset,old,parts,rig,group,mats,tier)
     return list(parts.values())
 
 
-def author_alternate(scene,asset,scalp,source_rig,rig,mats):
+def author_alternate(scene,asset,profile,scalp,source_rig,rig,mats):
     if asset not in ALTERNATE_HAIR:
         return
     kind=ALTERNATE_HAIR[asset]
     group=layer(scene.collection,"Alternate hair | "+kind)
-    look=replace(LOOKS[asset],hairstyle=kind)
-    model=hair(scalp,group,mats,0,neck_reduction=look.neck,**hair_style(kind))
+    look=replace(profile.look,hairstyle=kind)
+    model=roster_groom(scalp,group,mats,0,look)
     model.data.materials[0]=mats[HAIR_LOOK+"_"+asset]
     solid_weight(model,source_rig,"mixamorig:Head")
-    bind_fitted(model,rig,Fitting(rig,look,asset),"hair")
+    bind_fitted(model,rig,Fitting(rig,look,asset,profile.head),"hair")
     tag(model,asset,"hair_alternate_"+kind)
     group.hide_viewport=group.hide_render=True
 
@@ -475,7 +581,7 @@ def mesh_budgets(asset,tier,parts,counts):
     return rules
 
 
-def replaced_slots(asset,old):
+def replaced_slots(asset,look,old):
     slots={
         "head_neck":[k for k in old if k=="Body_Neck" or k.startswith(("Head_","Face_"))],
         "work_jacket":[k for k in old if k.startswith("Outfit_")
@@ -491,12 +597,12 @@ def replaced_slots(asset,old):
     if asset in COATS:
         slots["outer_coat"]=outer
         slots["work_jacket"]=[key for key in slots["work_jacket"] if key not in outer]
-    if LOOKS[asset].hairstyle!="helmet":
+    if look.hairstyle!="helmet":
         slots["hair"]=[k for k in old if k.startswith("Hair_")]
     return slots
 
 
-def main(assets):
+def main(jobs, fitted_variants=False, render=False):
     bpy.ops.wm.open_mainfile(filepath=str(MASTER))
     bpy.context.preferences.filepaths.save_version=0
     library=bpy.context.scene
@@ -512,8 +618,9 @@ def main(assets):
     output={}
     reviews=[]
     scenes=[]
-    for asset in assets:
-        scene=bpy.data.scenes.new(asset)
+    for asset,gender,profile in jobs:
+        fit_name=f"{asset}_{gender}" if fitted_variants else asset
+        scene=bpy.data.scenes.new(fit_name)
         bpy.context.window.scene=scene
         scene.unit_settings.system="METRIC"
         scene.collection.objects.link(body)
@@ -525,21 +632,24 @@ def main(assets):
         rig,original=import_model(donor_path)
         old={obj["asset_id"]:obj for obj in original if obj.type=="MESH" and obj.get("asset_id")}
         rig.data.pose_position="REST"
-        form=HEAD_FORMS[asset]
-        scalp=head_mesh(scene.collection,form,-1,0) if LOOKS[asset].hairstyle!="helmet" else None
+        form=profile.head
+        look=profile.look
+        scalp=head_mesh(scene.collection,form,-1,0) if look.hairstyle!="helmet" else None
         bpy.context.view_layer.update()
-        folder=OUT/asset
+        folder=OUT/fit_name
         folder.mkdir(parents=True,exist_ok=True)
         records={}
         for tier,name in enumerate(("Editable design",*TIERS),-1):
             group=layer(scene.collection,name)
             alternate=layer(scene.collection,"Alternate outfit | two piece") if asset in COATS and tier==0 else None
-            parts=assemble(asset,old,body,source_rig,rig,scalp,group,mats,tier,alternate)
+            parts=assemble(asset,profile,old,body,source_rig,rig,scalp,group,mats,tier,alternate)
+            for obj in parts:
+                obj["asset_id"]=fit_name
             if alternate:
                 alternate.hide_viewport=alternate.hide_render=True
             bpy.context.view_layer.update()
             if tier>=0:
-                path=folder/(asset+"_"+name+".glb")
+                path=folder/(fit_name+"_"+name+".glb")
                 counts,error=emit(path,parts,rig,reference)
                 payload,_=read_glb(path)
                 for surface in payload["materials"]:
@@ -552,12 +662,12 @@ def main(assets):
                 assert total<=limits[tier],(asset,name,total,limits[tier])
                 records[name]=dict(file=path.relative_to(ROOT).as_posix(),
                     triangles=total,assembly_cap=limits[tier],parts=rules,max_inverse_bind_delta=error)
-                print("ROSTER",asset,name,total,flush=True)
+                print("ROSTER",fit_name,name,total,flush=True)
             if tier==0:
                 primary=parts
             else:
                 group.hide_viewport=group.hide_render=True
-        author_alternate(scene,asset,scalp,source_rig,rig,mats)
+        author_alternate(scene,asset,profile,scalp,source_rig,rig,mats)
         if scalp is not None:
             temporary=scalp.data
             bpy.data.objects.remove(scalp,do_unlink=True)
@@ -565,7 +675,7 @@ def main(assets):
         scenes.append(scene)
         rig.data.pose_position="POSE"
         pose(rig,"Idle",.44)
-        reviews.append((asset,preview_snapshot(primary)))
+        reviews.append((fit_name,preview_snapshot(primary)))
         pose(rig,"Walk",.32)
         data=[obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).bound_box[:] for obj in primary]
         assert all(data),(asset,"walk pose")
@@ -578,14 +688,14 @@ def main(assets):
         remove_objects(original-{rig})
         scene.collection.objects.unlink(body)
         scene.collection.objects.unlink(source_rig)
-        output[asset]=dict(asset=asset,scene=scene.name,label=LOOKS[asset].label,
+        output[fit_name]=dict(asset=fit_name,scene=scene.name,label=look.label,
             skeleton="HUMAN_7H",skeleton_count=len(reference),lods=records,
             animation_source=donor_path.relative_to(ROOT).as_posix(),
             inherited_animations=len(source_doc.get("animations",())),
-            replaced_slots=replaced_slots(asset,old),
-            hidden_source_slots=[k for k in old if k.startswith("Hair_") and LOOKS[asset].hairstyle=="helmet"],
-            hairstyle=LOOKS[asset].hairstyle,source_hair_alternate=ALTERNATE_HAIR.get(asset),
-            face_style=DEFAULT_FACES[asset],
+            replaced_slots=replaced_slots(asset,look,old),
+            hidden_source_slots=[k for k in old if k.startswith("Hair_") and look.hairstyle=="helmet"],
+            hairstyle=look.hairstyle,source_hair_alternate=ALTERNATE_HAIR.get(asset),
+            face_style=profile.face,
             head_form=dict(family=form.family,build=form.build,fullness=form.fullness),
             wear_layers=(["work_trousers","work_jacket","outer_coat"] if asset in COATS else
                          ["work_trousers","work_jacket"]),
@@ -595,7 +705,8 @@ def main(assets):
         mats["portrait_"+style].use_fake_user=True
     images_for_blender({key:mat for key,mat in mats.items() if mat.users and mat.name.startswith("Colony_")})
     for asset,snapshot in reviews:
-        studio(asset+"_V4",HUMAN,[snapshot],gallery=True)
+        studio(asset+"_V4",HUMAN,[snapshot],gallery=True,render_now=render or
+               (not fitted_variants and "--export-only" not in sys.argv))
     bpy.context.window.scene=scenes[0]
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -606,17 +717,25 @@ def main(assets):
                 region.view_distance=2.5
                 area.spaces.active.shading.color_type="MATERIAL"
     bpy.ops.file.pack_all()
-    source=SOURCE/("Character_Roster_V4.blend" if len(assets)==len(LOOKS) else "Roster_Review.blend")
-    if len(assets)!=len(LOOKS):
+    full=len(jobs)==(len(GENDER_FITS) if fitted_variants else len(LOOKS))
+    source=SOURCE/("Character_Roster_V4_Fits.blend" if fitted_variants else "Character_Roster_V4.blend")
+    if not full:
         source=ROOT.parent/"build/Roster_Review.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(source),compress=True)
-    if len(assets)==len(LOOKS):
+    if full:
         for asset,data in output.items():
             data["source"]=source.relative_to(ROOT).as_posix()
             (OUT/asset/"assembly.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
-    print("ROSTER_READY",len(assets),flush=True)
+    print("ROSTER_READY",len(jobs),flush=True)
 
 
 if __name__=="__main__":
     requested=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-    main(requested or tuple(LOOKS))
+    if "--gender-variants" in requested:
+        names={arg for arg in requested if not arg.startswith("--")}
+        jobs=[(asset,gender,profile) for (asset,gender),profile in GENDER_FITS.items()
+              if not names or asset in names]
+        main(jobs,fitted_variants=True,render="--render" in requested)
+    else:
+        names=[arg for arg in requested if not arg.startswith("--")]
+        main([(asset,None,original_fit(asset)) for asset in (names or tuple(LOOKS))])

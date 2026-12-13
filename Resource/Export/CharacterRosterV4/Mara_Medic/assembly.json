@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD0.glb",
-      "triangles": 6887,
+      "triangles": 6901,
       "assembly_cap": 12000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 417,
+          "triangles": 485,
           "cap": 6000
         },
         "work_trousers": {
@@ -43,14 +43,10 @@
           "cap": 400
         },
         "outer_coat": {
-          "triangles": 1596,
+          "triangles": 1542,
           "cap": 6000
         },
-        "Accessory_Medic_CartridgeRack": {
-          "triangles": 116,
-          "cap": 400
-        },
-        "Accessory_Medic_Pouch_L": {
+        "Accessory_Medic_Pouch_R": {
           "triangles": 104,
           "cap": 400
         },
@@ -58,12 +54,16 @@
           "triangles": 120,
           "cap": 400
         },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 104,
+          "cap": 400
+        },
         "Accessory_Medic_RescuePack": {
           "triangles": 196,
           "cap": 800
         },
-        "Accessory_Medic_Pouch_R": {
-          "triangles": 104,
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 116,
           "cap": 400
         }
       },
@@ -71,7 +71,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD1.glb",
-      "triangles": 4153,
+      "triangles": 4127,
       "assembly_cap": 5500,
       "parts": {
         "head_neck": {
@@ -79,7 +79,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 323,
+          "triangles": 361,
           "cap": 2600
         },
         "work_trousers": {
@@ -107,14 +107,10 @@
           "cap": 200
         },
         "outer_coat": {
-          "triangles": 930,
+          "triangles": 866,
           "cap": 2600
         },
-        "Accessory_Medic_CartridgeRack": {
-          "triangles": 116,
-          "cap": 200
-        },
-        "Accessory_Medic_Pouch_L": {
+        "Accessory_Medic_Pouch_R": {
           "triangles": 104,
           "cap": 200
         },
@@ -122,12 +118,16 @@
           "triangles": 120,
           "cap": 200
         },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 104,
+          "cap": 200
+        },
         "Accessory_Medic_RescuePack": {
           "triangles": 164,
           "cap": 400
         },
-        "Accessory_Medic_Pouch_R": {
-          "triangles": 104,
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 116,
           "cap": 200
         }
       },
@@ -135,7 +135,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_LOD2.glb",
-      "triangles": 1826,
+      "triangles": 1803,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -143,7 +143,7 @@
           "cap": 1000
         },
         "work_jacket": {
-          "triangles": 99,
+          "triangles": 100,
           "cap": 1000
         },
         "work_trousers": {
@@ -171,14 +171,10 @@
           "cap": 150
         },
         "outer_coat": {
-          "triangles": 395,
+          "triangles": 371,
           "cap": 1000
         },
-        "Accessory_Medic_CartridgeRack": {
-          "triangles": 104,
-          "cap": 150
-        },
-        "Accessory_Medic_Pouch_L": {
+        "Accessory_Medic_Pouch_R": {
           "triangles": 44,
           "cap": 150
         },
@@ -186,12 +182,16 @@
           "triangles": 44,
           "cap": 150
         },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_Medic_RescuePack": {
           "triangles": 44,
           "cap": 150
         },
-        "Accessory_Medic_Pouch_R": {
-          "triangles": 44,
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 104,
           "cap": 150
         }
       },
@@ -199,7 +199,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/Mara_Medic/Mara_Medic_ShadowProxy.glb",
-      "triangles": 1576,
+      "triangles": 1579,
       "assembly_cap": 1800,
       "parts": {
         "head_neck": {
@@ -235,14 +235,10 @@
           "cap": 150
         },
         "outer_coat": {
-          "triangles": 308,
+          "triangles": 311,
           "cap": 800
         },
-        "Accessory_Medic_CartridgeRack": {
-          "triangles": 104,
-          "cap": 150
-        },
-        "Accessory_Medic_Pouch_L": {
+        "Accessory_Medic_Pouch_R": {
           "triangles": 44,
           "cap": 150
         },
@@ -250,12 +246,16 @@
           "triangles": 44,
           "cap": 150
         },
+        "Accessory_Medic_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_Medic_RescuePack": {
           "triangles": 44,
           "cap": 150
         },
-        "Accessory_Medic_Pouch_R": {
-          "triangles": 44,
+        "Accessory_Medic_CartridgeRack": {
+          "triangles": 104,
           "cap": 150
         }
       },
@@ -267,22 +267,22 @@
   "replaced_slots": {
     "head_neck": [
       "Body_Neck",
-      "Head_Narrow",
-      "Face_Neutral"
+      "Face_Neutral",
+      "Head_Narrow"
     ],
     "work_jacket": [
-      "Outfit_Medic_Female_Normal_Sleeve_L",
       "Outfit_Medic_Female_Normal_Sleeve_R",
-      "Outfit_Medic_Female_Normal_Cuff_R",
       "Outfit_Medic_Female_Normal_Torso",
-      "Outfit_Medic_Female_Normal_Cuff_L"
+      "Outfit_Medic_Female_Normal_Cuff_L",
+      "Outfit_Medic_Female_Normal_Cuff_R",
+      "Outfit_Medic_Female_Normal_Sleeve_L"
     ],
     "work_trousers": [
-      "Outfit_Medic_Female_Normal_Trouser_R",
-      "Outfit_Medic_Female_Normal_Trouser_L",
       "Body_Female_Normal_Pelvis",
       "Outfit_Medic_Female_Normal_Greave_L",
-      "Outfit_Medic_Female_Normal_Greave_R"
+      "Outfit_Medic_Female_Normal_Trouser_L",
+      "Outfit_Medic_Female_Normal_Greave_R",
+      "Outfit_Medic_Female_Normal_Trouser_R"
     ],
     "hand.L": [
       "Body_Hand_L"

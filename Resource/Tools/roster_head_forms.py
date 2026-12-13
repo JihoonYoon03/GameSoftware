@@ -222,6 +222,35 @@ def neck_fit(point,reduction):
     return x,y+.020,z-amount
 
 
+# The lining of every roster jacket meets this same neck ring.
+COLLAR_HEIGHT=1.502
+COLLAR_CENTER_Y=-.004
+COLLAR_RADII=(.038,.038)
+
+
+def fit_neck_to_collar(obj):
+    neck=obj.vertex_groups["neck"]
+    for vertex in obj.data.vertices:
+        p=vertex.co
+        z=p.z
+        amount=1-ramp(1.516,1.546,z)
+        if amount<=0:
+            continue
+        p.x*=1-.19*amount
+        p.y+=(COLLAR_CENTER_Y+(p.y-.022)*.74-p.y)*amount
+        p.z-=.010*(1-ramp(1.500,1.516,z))
+        weights={g.group:g.weight*(1-amount) for g in vertex.groups}
+        weights[neck.index]=weights.get(neck.index,0)+amount
+        for index,weight in weights.items():
+            group=obj.vertex_groups[index]
+            if weight>.0001:
+                group.add([vertex.index],weight,"REPLACE")
+            else:
+                group.remove([vertex.index])
+    obj.data.update()
+    obj["common_collar_fit"]=True
+
+
 def refine_head_point(point,form):
     """Refine the crown-to-jaw proportions and blend the skull into the nape."""
     x,y,z=point

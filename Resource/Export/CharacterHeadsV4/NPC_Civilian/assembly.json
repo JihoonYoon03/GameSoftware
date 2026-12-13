@@ -1,0 +1,44 @@
+{
+  "preset": "Female_Round",
+  "head_form": {
+    "family": "feminine",
+    "build": "full",
+    "fullness": 0.94
+  },
+  "animation_source": "Export/Characters/NPC_Civilian.glb",
+  "lods": {
+    "LOD0": {
+      "file": "Export/CharacterHeadsV4/NPC_Civilian/NPC_Civilian_LOD0.glb",
+      "triangles": 2078,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD1": {
+      "file": "Export/CharacterHeadsV4/NPC_Civilian/NPC_Civilian_LOD1.glb",
+      "triangles": 958,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD2": {
+      "file": "Export/CharacterHeadsV4/NPC_Civilian/NPC_Civilian_LOD2.glb",
+      "triangles": 290,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "ShadowProxy": {
+      "file": "Export/CharacterHeadsV4/NPC_Civilian/NPC_Civilian_ShadowProxy.glb",
+      "triangles": 214,
+      "inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "selectable_hair": {
+    "file": "Export/CharacterHeadsV4/NPC_Civilian/NPC_Civilian_SelectableHair.glb",
+    "triangles": {
+      "hair_Bob": 396,
+      "hair_Bun": 396,
+      "hair_Buzz": 384,
+      "hair_Curls": 396,
+      "hair_Ponytail": 396,
+      "hair_SidePart": 396
+    },
+    "inverse_bind_delta": 4.76837158203125e-07
+  },
+  "used_reviewed_geometry": true
+}

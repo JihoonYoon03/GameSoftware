@@ -105,7 +105,7 @@ void TestModelsAndRig()
             auto strike = idle;
             strike.meleeSeconds = .325f;
             for (const Model *model : {&ModelLibrary::Character(CharacterType::Explorer, gender),
-                                       &ModelLibrary::Hair(HairStyle::SidePart, false)})
+                                       &ModelLibrary::Hair(HairStyle::SidePart)})
             {
                 SkinMatrices base, melee, early;
                 ResourceAssets::Sample(model->resourceId, &idle, base);
@@ -125,7 +125,7 @@ void TestHairAndBodyShape()
     const auto &library = ModelLibrary::Get();
     for (size_t i = 0; i < library.hairs.size(); ++i)
     {
-        assert(library.hairs[i].resourceId && library.coveredHairs[i].resourceId);
+        assert(library.hairs[i].resourceId);
         assert(ModelFactory::ValidateModel(library.hairs[i]));
     }
     for (size_t role = 0; role < library.characters.size(); ++role)
@@ -600,7 +600,7 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
     renderer.BeginModels();
     int sharedSlot = -1;
     const auto &body = ModelLibrary::Character(CharacterType::Explorer, Gender::Female);
-    const auto &hair = ModelLibrary::Hair(HairStyle::SidePart, false);
+    const auto &hair = ModelLibrary::Hair(HairStyle::SidePart);
     CharacterPose pose = ModelRig::Pose(1.2f, true, false);
     Transform3D t;
     Drawing::DrawModel3D(body, {560.f, 400.f}, {1, 1, 1}, t, 0, {}, &pose, 0.f, 0.f, &sharedSlot, 0x7);
@@ -611,6 +611,20 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
     renderer.EndModels();
     assert(renderer.GetFrameStatistics().skinSlotReuses >= 1);
     assert(glGetError() == GL_NO_ERROR);
+
+    // UI previews can request full detail independently of the current world zoom.
+    Begin();
+    const float zoomBeforePreview = WorldCamera::zoom;
+    WorldCamera::zoom = .25f;
+    renderer.BeginModels();
+    Drawing::DrawModel3D(body, {360.f, 400.f}, {1, 1, 1}, t, 0, {}, &pose);
+    Drawing::DrawModel3D(body, {760.f, 400.f}, {1, 1, 1}, t, 0, {}, &pose, 0.f, 0.f, nullptr, 0, true);
+    renderer.EndModels();
+    WorldCamera::zoom = zoomBeforePreview;
+    const auto &previewMesh = ResourceAssets::Get(body.resourceId);
+    const auto previewStats = renderer.GetFrameStatistics();
+    assert(previewStats.lod1Instances == 0 && previewStats.lod2Instances == 1);
+    assert(previewStats.triangles == previewMesh.TriangleCount() + previewMesh.TriangleCount(LodLevel::Lod2));
 
     // CQ-11 Mixamo 3-tier modular 4-part character render + skinSlot sharing + rigid socket attachment + visual capture.
     const Model *coat = ModelLibrary::ModularPart("modular/outfit/Field_Medic_Coat");
@@ -1071,6 +1085,40 @@ void TestR4PbrAndSkinSharing(const std::filesystem::path *output = nullptr)
         Hud::Render();
         assert(glGetError() == GL_NO_ERROR);
         Save(*output / "part2-wardrobe-3d.bmp");
+
+        // Exercise the actual wardrobe action on a female base outfit at a fixed turntable angle.
+        w.playerGender = Gender::Female;
+        w.playerHair = HairStyle::Bob;
+        const auto drawWardrobe = [&]() {
+            Begin();
+            game::SceneManager::Get(game::SceneKind::Interior).Draw();
+            renderer.EndScene(0.f);
+            Hud::Render();
+        };
+        drawWardrobe();
+        const auto shortHair = Pixels();
+        Save(*output / "wardrobe-hair-bob.bmp");
+        const auto wardrobeControls = Hud::Controls();
+        const auto hairControl = std::find_if(wardrobeControls.begin(), wardrobeControls.end(),
+                                              [](const auto &c) { return c.action == UiAction::WardrobeHair; });
+        assert(hairControl != wardrobeControls.end());
+        w.ui.focus = int(hairControl - wardrobeControls.begin());
+        assert(Hud::HandleKey(13));
+        assert(w.playerHair == HairStyle::Ponytail && w.ui.wardrobePreviewHair);
+        drawWardrobe();
+        const auto longHair = Pixels();
+        Save(*output / "wardrobe-hair-ponytail.bmp");
+        unsigned changed = 0;
+        for (unsigned y = 185; y < 300; ++y)
+        {
+            for (unsigned x = 570; x < 710; ++x)
+            {
+                const size_t i = 4 * ((kCanvasHeight - 1 - y) * kCanvasWidth + x);
+                changed += shortHair[i] != longHair[i] || shortHair[i+1] != longHair[i+1] ||
+                           shortHair[i+2] != longHair[i+2];
+            }
+        }
+        assert(changed > 100);
 
         // 14) Part 2 GPU capture: Visual Home Storage with fixed 3/4 centered ColonyV4 3D props inside glass windows.
         Hud::OpenMenu(UiScreen::HomeStorage);

@@ -1,5 +1,7 @@
 # 초기 모델 고도화 및 차량·비행체 적용
 
+남녀 개별 두상·의복 피팅과 현재 게임 연결은 [인간 역할별 V4 피팅](CHARACTER_ROSTER_V4_FITS_ko.md)에 기록했다.
+
 리아 기술자와 민간 부상차 쿠페를 각각 한 종 제작했다. 비교 렌더의 왼쪽은 기존 납품본, 오른쪽은 시제품이다. 시제품의 원본, LOD별 조립 GLB, 재질 사용 내역은 별도로 보관한다.
 
 | 시제품 | LOD0 | LOD1 | LOD2 | 그림자 프록시 |
@@ -19,7 +21,7 @@
 
 전완 스캐너, 등 계측팩, 허리 공구 케이스는 `Ria_Equipment` 1024×1024 PBR 아틀라스를 공유한다. BaseColor는 도장 금속, 폴리머, 직조 스트랩을 구분하고 Normal과 ORM은 체결 홈·통풍구·마모와 소재별 반사를 표현한다. 스캐너의 파형과 계측팩 상태등은 Emissive에 들어 있다. 장비별 UV를 기존 장착 메시 안에 배치했다. [부착물 확대](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Equipment.png)
 
-기존 프로젝트의 Mixamo 22본과 동일한 본 순서·부모·역바인드를 사용했다. 공용 Idle, Walk의 네 구간, Run 한 구간에서 발목 접합을 검수했다. 시제품은 기존 게임의 HUMAN_7H 조립체와 별도로 검토할 수 있다. [Blender](../Source/Prototypes/Ria_Engineer_Prototype.blend) · [전후 비교](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Comparison.png) · [디테일](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Details.png) · [후면 착용](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Assembly.png) · [조립 명세](../Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/assembly.json)
+기존 프로젝트의 Mixamo 22본과 동일한 본 순서·부모·역바인드를 사용했다. 공용 Idle, Walk의 네 구간, Run 한 구간에서 발목 접합을 검수했다. 시제품은 보관 경로에서 검토할 수 있다. [Blender](../Archive/RetiredModels/Source/Prototypes/Ria_Engineer_Prototype.blend) · [전후 비교](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Comparison.png) · [디테일](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Details.png) · [후면 착용](../Archive/ReferenceMedia/Preview/Prototypes/Ria_Engineer_Prototype_Assembly.png) · [조립 명세](../Archive/RetiredModels/Export/Prototypes/LegacyPolish/Ria_Engineer_Prototype/assembly.json)
 
 ## 민간용 쿠페
 

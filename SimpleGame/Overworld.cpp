@@ -7068,6 +7068,7 @@ void PlanetCommunity::SpawnEjectedDriver(const world::SurfacePoint &position, co
     drv.id = nextDriverId++;
     drv.appearance = seed ^ 0x9e3779b97f4a7c15ULL;
     drv.reaction = reaction;
+    drv.armedOutfit = reaction == EjectedDriver::Reaction::ArmedRetaliate;
     drv.position = position;
     if (const auto *session = Game::Get().Surface(); session && session->Ready())
     {

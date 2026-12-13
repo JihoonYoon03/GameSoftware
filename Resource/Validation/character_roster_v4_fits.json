@@ -1,0 +1,96 @@
+{
+  "models": {
+    "NPC_Pilot_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Player_Explorer_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Kain_Guard_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Mara_Medic_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Researcher_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Miner_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_HeavyCombat_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Civilian_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Ria_Engineer_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Ria_Engineer_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Pilot": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Player_Explorer": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Kain_Guard": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "Mara_Medic": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Researcher": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Miner": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_HeavyCombat": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "NPC_Civilian": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "roundtrips": 72,
+  "pose_samples": 252
+}

@@ -1,0 +1,44 @@
+{
+  "preset": "Female_Heart",
+  "head_form": {
+    "family": "feminine",
+    "build": "athletic",
+    "fullness": 0.2
+  },
+  "animation_source": "Export/Characters/Player_Explorer.glb",
+  "lods": {
+    "LOD0": {
+      "file": "Export/CharacterHeadsV4/Player_Explorer_Female/Player_Explorer_Female_LOD0.glb",
+      "triangles": 2078,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD1": {
+      "file": "Export/CharacterHeadsV4/Player_Explorer_Female/Player_Explorer_Female_LOD1.glb",
+      "triangles": 958,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD2": {
+      "file": "Export/CharacterHeadsV4/Player_Explorer_Female/Player_Explorer_Female_LOD2.glb",
+      "triangles": 290,
+      "inverse_bind_delta": 4.76837158203125e-07
+    },
+    "ShadowProxy": {
+      "file": "Export/CharacterHeadsV4/Player_Explorer_Female/Player_Explorer_Female_ShadowProxy.glb",
+      "triangles": 214,
+      "inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "selectable_hair": {
+    "file": "Export/CharacterHeadsV4/Player_Explorer_Female/Player_Explorer_Female_SelectableHair.glb",
+    "triangles": {
+      "hair_Bob": 396,
+      "hair_Bun": 396,
+      "hair_Buzz": 384,
+      "hair_Curls": 396,
+      "hair_Ponytail": 396,
+      "hair_SidePart": 396
+    },
+    "inverse_bind_delta": 4.76837158203125e-07
+  },
+  "used_reviewed_geometry": false
+}

@@ -10,8 +10,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const folder = path.join(root, 'Resource', 'Runtime');
 const data = fs.readFileSync(path.join(folder, 'game-assets.bin'));
 const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
-const recipes = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/assembly_recipes.json')));
-const characterDetail = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/character_detail_assemblies.json')));
 const facility = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/facility_animation_bank.json')));
 const facilityClips = Object.keys(facility.clips);
 const boarding = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/vehicle_boarding_bank.json')));
@@ -24,12 +22,13 @@ function glbDocument(relative) {
     }
     return documents.get(relative);
 }
-function sourceTriangles(relative) {
+function sourceTriangles(relative, partRole) {
     const source = glbDocument(relative);
     let triangles = 0;
     function visit(index) {
         const node = source.nodes[index];
-        if (node.mesh !== undefined) for (const primitive of source.meshes[node.mesh].primitives)
+        if (node.mesh !== undefined && (!partRole || node.extras?.part_role === partRole))
+            for (const primitive of source.meshes[node.mesh].primitives)
             triangles += source.accessors[primitive.indices ?? primitive.attributes.POSITION].count / 3;
         for (const child of node.children ?? []) visit(child);
     }
@@ -110,7 +109,7 @@ for (let bank = 0; bank < bankCount; ++bank) {
 }
 const signalDigests = new Set();
 assert.equal(count, manifest.assets.length);
-assert.ok(count <= 512, 'Resource pack exceeds runtime asset limit');
+assert.ok(count <= 1024, 'Resource pack exceeds runtime asset limit');
 for (let asset = 0; asset < count; ++asset) {
     const name = text(), source = text();
     const uniqueVertexCount = u32(), totalIndexCount = u32(), indexBytes = u32();
@@ -129,9 +128,7 @@ for (let asset = 0; asset < count; ++asset) {
     const { clipNames, gear } = bank ? banks[bank - 1] : { clipNames: [], gear: new Map() };
     if (bank) assert.equal(bones, banks[bank - 1].bones);
     const report = manifest.assets[asset];
-    const recipe = name.startsWith('character/') ? recipes[path.basename(source)] : undefined;
-    const skinColor = recipe?.skin ? glbDocument(source).materials.find(material => material.name === recipe.skin)
-        ?.pbrMetallicRoughness?.baseColorFactor : undefined;
+    const isCharacter = name.startsWith('modular/roster/');
     assert.ok(!names.has(name)); names.add(name);
     assert.equal(name, report.name); assert.equal(source, report.source);
     assert.equal(lodCounts[0], report.triangles * 3); assert.equal(bones, report.bones);
@@ -151,7 +148,7 @@ for (let asset = 0; asset < count; ++asset) {
         assert.ok(sockets[0] < sockets[6] && sockets[3] < sockets[9], 'Reversed vehicle attachments');
         assert.ok(sockets[1] > sockets[4] && sockets[7] > sockets[10], 'Reversed left/right sockets');
     }
-    if (name.startsWith('character/')) assert.equal(bones, 23);
+    if (isCharacter) assert.equal(bones, 23);
     if (name.startsWith('aircraft/')) {
         assert.equal(bones, 17);
         assert.ok(physical[0] > 2 && physical[1] > 3 && physical[2] > .8, 'Aircraft must retain meter-derived scale');
@@ -164,8 +161,10 @@ for (let asset = 0; asset < count; ++asset) {
         const onx = i16(), ony = i16();
         const hu = u16(), hv = u16();
         assert.ok((hu & 0x7c00) !== 0x7c00 && (hv & 0x7c00) !== 0x7c00, 'Nonfinite half UV');
-        const rgba = [u8() / 255, u8() / 255, u8() / 255, u8() / 255];
-        const palette = u8(), visibility = u8(), surface = u8(), flags = u8();
+        offset += 4; // Vertex color, which is sampled with the authored PBR texture.
+        const palette = u8(), visibility = u8();
+        offset += 1; // Surface class.
+        const flags = u8();
         const joints = [u8(), u8(), u8(), u8()];
         const weights = [u8(), u8(), u8(), u8()];
         for (let axis = 0; axis < 3; ++axis) {
@@ -185,9 +184,7 @@ for (let asset = 0; asset < count; ++asset) {
         }
         assert.equal(sum, 255, 'Unnormalized packed skin weights');
         if (name.startsWith('ground/')) assert.equal(pos[2], 0, 'Ground must meet actor floor');
-        if (skinColor && surface === 7) for (let channel = 0; channel < 4; ++channel)
-            assert.ok(Math.abs(rgba[channel] - skinColor[channel]) <= (1 / 255) + 1e-6,
-                'Authored character skin color was replaced: ' + name);
+        if (isCharacter) assert.ok((flags & 1) !== 0 && (flags >> 1) > 0, 'Missing character PBR mapping: ' + name);
     }
     const indexStart = offset;
     for (let i = 0; i < totalIndexCount; ++i) {
@@ -197,8 +194,8 @@ for (let asset = 0; asset < count; ++asset) {
     if (name.startsWith('scenery/City_TrafficSignal'))
         signalDigests.add(crypto.createHash('sha256').update(data.subarray(vertexStart, offset)).digest('hex'));
     assert.deepEqual(clipNames, report.clips);
-    if (name.startsWith('character/')) for (const clip of ['Idle', 'Run', 'Aim_Base', 'Attack_Fire', 'Ride']) assert.ok(clipNames.includes(clip));
-    if (recipe) {
+    if (isCharacter) {
+        for (const clip of ['Idle', 'Run', 'Aim_Base', 'Attack_Fire', 'Ride']) assert.ok(clipNames.includes(clip));
         const sourceClips = glbDocument(source).animations.map(clip => clip.name);
         const supportClips = glbDocument('AnimationBanks/HUMAN_7H_Support').animations.map(clip => clip.name);
         const transitionClips = glbDocument('AnimationBanks/HUMAN_7H_Transitions').animations.map(clip => clip.name);
@@ -331,30 +328,60 @@ for (const name of Object.keys(measuredBuildings.prefabs)) {
     assert.equal(report.bounds[1][2], 1);
     assert.ok(report.physical_world_units.every(size => size > 1.5));
 }
-const rosterV4Examples = new Set(['Player_Explorer', 'Kain_Guard', 'Mara_Medic', 'NPC_Researcher', 'NPC_Miner', 'NPC_HeavyCombat', 'NPC_Pilot', 'NPC_Civilian']);
-for (const report of manifest.assets.filter(asset => asset.name.startsWith('character/'))) {
-    const ex = path.basename(report.source);
-    const v4Lod0 = `CharacterRosterV4/${ex}/${ex}_LOD0`;
-    if (rosterV4Examples.has(ex) && manifest.sources[v4Lod0]) {
-        assert.equal(report.triangles, sourceTriangles(v4Lod0), 'CharacterRosterV4 detail mismatch: ' + report.name);
-        continue;
+const characterReports = manifest.assets.filter(asset => asset.name.startsWith('modular/roster/'));
+const characterSlots = new Map();
+for (const report of characterReports) {
+    const [, , gender, role, slot] = report.name.split('/');
+    assert.equal(report.meshSources.length, 4, report.name);
+    const fit = path.basename(path.dirname(report.meshSources[0]));
+    const donor = path.basename(report.source);
+    assert.ok(fit === donor || fit === `${donor}_${gender}`, report.name);
+    const head = slot === 'head_neck';
+    const folder = `${head ? 'CharacterHeadsV4' : 'CharacterRosterV4'}/${fit}`;
+    const assembly = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Export', folder, 'assembly.json')));
+    assert.equal(assembly.head_form.family, gender === 'Male' ? 'masculine' : 'feminine', report.name);
+    assert.equal(assembly.animation_source, `Export/${report.source}.glb`, report.name);
+    const key = `${gender}/${role}`;
+    if (!characterSlots.has(key)) characterSlots.set(key, { fit, slots: new Set(), donor });
+    const outfit = characterSlots.get(key);
+    assert.equal(fit, outfit.fit);
+    assert.equal(donor, outfit.donor);
+    assert.ok(!outfit.slots.has(slot), report.name);
+    outfit.slots.add(slot);
+    for (const [index, tier] of ['LOD0', 'LOD1', 'LOD2', 'ShadowProxy'].entries()) {
+        const source = report.meshSources[index];
+        assert.equal(source, `${folder}/${fit}_${tier}`);
+        assert.ok(manifest.sources[source], 'Missing fit: ' + source);
+        const mesh = assembly.lods[tier];
+        const expected = head ? mesh.triangles : mesh.parts[slot].triangles;
+        assert.equal(expected, sourceTriangles(source, slot), 'Source detail mismatch: ' + source);
+        assert.equal(report.lods[tier === 'ShadowProxy' ? 'shadow' : tier.toLowerCase()],
+            expected, 'Character detail mismatch: ' + report.name + ' ' + tier);
+        if (head) assert.ok(glbDocument(source).images.every(image => image.uri.includes('Cartoon_Portraits')), source);
     }
-    const gender = report.name.split('/')[1], recipe = recipes[ex];
-    const body = gender + '_' + recipe.body.split('_')[1];
-    const parts = new Set(recipe.parts.filter(part => !part.startsWith('Hair'))
-        .map(part => part.replace(/(?:Male|Female)_(?:Lean|Normal|Heavy)/g, body)));
-    for (const part of [...parts]) {
-        const outer = characterDetail.outer_assemblies[part];
-        if (/_Torso$/.test(part)) assert.ok(outer, 'Missing matching outer assembly: ' + part);
-        if (outer) parts.add(outer);
-    }
-    let triangles = 0;
-    for (const part of parts) {
-        assert.ok(manifest.sources['Modules/' + part], 'Character module not included: ' + part);
-        triangles += sourceTriangles('Modules/' + part);
-    }
-    assert.equal(report.triangles, triangles, 'Character gender/profile/outer assembly is incomplete or duplicated: ' + report.name);
 }
+assert.equal(characterSlots.size, 18);
+const presets = new Set();
+for (const [key, { fit, slots }] of characterSlots) {
+    const loadFit = folder => JSON.parse(fs.readFileSync(path.join(root, 'Resource/Export', folder, fit, 'assembly.json')));
+    const expected = new Set(Object.keys(loadFit('CharacterRosterV4').lods.LOD0.parts));
+    if (key === 'Male/Engineer') expected.delete('hair');
+    assert.deepEqual(slots, expected, 'Incomplete character assembly: ' + key);
+    presets.add(loadFit('CharacterHeadsV4').preset);
+}
+assert.equal(presets.size, 12);
+for (const [key, { fit, donor }] of characterSlots) {
+    const source = `CharacterHeadsV4/${fit}/${fit}_SelectableHair`;
+    const prefix = key === 'Male/Engineer' ? 'hair' : `hair/fitted/${key}`;
+    for (const style of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
+        const hair = manifest.assets.find(asset => asset.name === `${prefix}/${style}`);
+        assert.deepEqual(hair?.meshSources, [source]);
+        assert.equal(hair.source, `Characters/${donor}`);
+        assert.equal(hair.triangles, sourceTriangles(source, `hair_${style}`));
+    }
+}
+assert.ok(manifest.assets.every(asset => !asset.name.startsWith('hair/covered/') &&
+    asset.name !== 'modular/outfit/Ria_Engineer_V4'));
 // Road delivery is kept at authored scale and every independent part survives conversion.
 const roadPlan = JSON.parse(fs.readFileSync(path.join(root, 'Resource/Documentation/road_plan_modules.json')));
 for (const [name, module] of Object.entries(roadPlan.modules)) {

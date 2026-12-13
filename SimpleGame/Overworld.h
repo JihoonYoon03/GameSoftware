@@ -542,6 +542,7 @@ struct EjectedDriver
     std::uint64_t id = 0;
     std::uint64_t appearance = 0;
     Reaction reaction = Reaction::Flee;
+    bool armedOutfit = false;
     world::SurfacePoint position;
     world::Vector3d heading = {0, 1, 0};
     float speed = 0, hitFlash = 0, corpseSeconds = 0, lifetimeSeconds = 0;

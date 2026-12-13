@@ -4121,7 +4121,8 @@ void CivicPresentation::DrawWorld()
             officer.tier >= 3 ? models::CharacterType::HeavyCombat : models::CharacterType::Guard,
             officer.facing.walking, officer.facing.yaw, models::Gender::Male, models::HairStyle::Buzz, true,
             officer.muzzleFlash, officer.health <= 0 || officer.impact.response == BodyResponse::Knockdown,
-            2.5f, officer.weapon.IsReloading() ? officer.weapon.GetReloadProgress() : -1, &officer.facing);
+            2.5f, officer.weapon.IsReloading() ? officer.weapon.GetReloadProgress() : -1, &officer.facing,
+            nullptr, 0, officer.id);
         renderqueue::PopMatrix();
     }
     if (!surfaceMode)

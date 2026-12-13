@@ -1,0 +1,273 @@
+{
+  "asset": "Ria_Engineer_Male",
+  "scene": "Ria_Engineer_Male",
+  "label": "Engineer",
+  "skeleton": "HUMAN_7H",
+  "skeleton_count": 23,
+  "lods": {
+    "LOD0": {
+      "file": "Export/CharacterRosterV4/Ria_Engineer_Male/Ria_Engineer_Male_LOD0.glb",
+      "triangles": 6076,
+      "assembly_cap": 12000,
+      "parts": {
+        "head_neck": {
+          "triangles": 2078,
+          "cap": 6000
+        },
+        "work_jacket": {
+          "triangles": 1378,
+          "cap": 6000
+        },
+        "work_trousers": {
+          "triangles": 760,
+          "cap": 6000
+        },
+        "hand.R": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "hand.L": {
+          "triangles": 200,
+          "cap": 400
+        },
+        "boot.R": {
+          "triangles": 304,
+          "cap": 400
+        },
+        "boot.L": {
+          "triangles": 304,
+          "cap": 400
+        },
+        "hair": {
+          "triangles": 384,
+          "cap": 400
+        },
+        "forearm_scanner": {
+          "triangles": 112,
+          "cap": 400
+        },
+        "field_pack": {
+          "triangles": 244,
+          "cap": 800
+        },
+        "belt_pouch": {
+          "triangles": 112,
+          "cap": 400
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD1": {
+      "file": "Export/CharacterRosterV4/Ria_Engineer_Male/Ria_Engineer_Male_LOD1.glb",
+      "triangles": 3865,
+      "assembly_cap": 5500,
+      "parts": {
+        "head_neck": {
+          "triangles": 958,
+          "cap": 2600
+        },
+        "work_jacket": {
+          "triangles": 1076,
+          "cap": 2600
+        },
+        "work_trousers": {
+          "triangles": 531,
+          "cap": 2600
+        },
+        "hand.R": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "hand.L": {
+          "triangles": 172,
+          "cap": 200
+        },
+        "boot.R": {
+          "triangles": 188,
+          "cap": 200
+        },
+        "boot.L": {
+          "triangles": 188,
+          "cap": 200
+        },
+        "hair": {
+          "triangles": 192,
+          "cap": 200
+        },
+        "forearm_scanner": {
+          "triangles": 80,
+          "cap": 200
+        },
+        "field_pack": {
+          "triangles": 196,
+          "cap": 200
+        },
+        "belt_pouch": {
+          "triangles": 112,
+          "cap": 200
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "LOD2": {
+      "file": "Export/CharacterRosterV4/Ria_Engineer_Male/Ria_Engineer_Male_LOD2.glb",
+      "triangles": 1968,
+      "assembly_cap": 2000,
+      "parts": {
+        "head_neck": {
+          "triangles": 290,
+          "cap": 1000
+        },
+        "work_jacket": {
+          "triangles": 610,
+          "cap": 1000
+        },
+        "work_trousers": {
+          "triangles": 296,
+          "cap": 1000
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 108,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 108,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 112,
+          "cap": 150
+        },
+        "forearm_scanner": {
+          "triangles": 48,
+          "cap": 150
+        },
+        "field_pack": {
+          "triangles": 140,
+          "cap": 150
+        },
+        "belt_pouch": {
+          "triangles": 56,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    },
+    "ShadowProxy": {
+      "file": "Export/CharacterRosterV4/Ria_Engineer_Male/Ria_Engineer_Male_ShadowProxy.glb",
+      "triangles": 1650,
+      "assembly_cap": 1800,
+      "parts": {
+        "head_neck": {
+          "triangles": 214,
+          "cap": 800
+        },
+        "work_jacket": {
+          "triangles": 551,
+          "cap": 800
+        },
+        "work_trousers": {
+          "triangles": 265,
+          "cap": 800
+        },
+        "hand.R": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "hand.L": {
+          "triangles": 100,
+          "cap": 150
+        },
+        "boot.R": {
+          "triangles": 72,
+          "cap": 150
+        },
+        "boot.L": {
+          "triangles": 72,
+          "cap": 150
+        },
+        "hair": {
+          "triangles": 112,
+          "cap": 150
+        },
+        "forearm_scanner": {
+          "triangles": 24,
+          "cap": 150
+        },
+        "field_pack": {
+          "triangles": 84,
+          "cap": 150
+        },
+        "belt_pouch": {
+          "triangles": 56,
+          "cap": 150
+        }
+      },
+      "max_inverse_bind_delta": 4.76837158203125e-07
+    }
+  },
+  "animation_source": "Export/Characters/Ria_Engineer.glb",
+  "inherited_animations": 98,
+  "replaced_slots": {
+    "head_neck": [
+      "Body_Neck",
+      "Face_Neutral",
+      "Head_Round"
+    ],
+    "work_jacket": [
+      "Outfit_Engineer_Female_Normal_Sleeve_R",
+      "Outfit_Engineer_Female_Normal_Cuff_R",
+      "Outfit_Engineer_Female_Normal_Cuff_L",
+      "Outfit_Engineer_Female_Normal_Sleeve_L",
+      "Outfit_Engineer_Female_Normal_Torso",
+      "Outfit_Engineer_Female_Normal_Torso_OuterAssembly"
+    ],
+    "work_trousers": [
+      "Outfit_Engineer_Female_Normal_Trouser_R",
+      "Outfit_Engineer_Female_Normal_Greave_R",
+      "Body_Female_Normal_Pelvis",
+      "Outfit_Engineer_Female_Normal_Greave_L",
+      "Outfit_Engineer_Female_Normal_Trouser_L"
+    ],
+    "hand.L": [
+      "Body_Hand_L"
+    ],
+    "hand.R": [
+      "Body_Hand_R"
+    ],
+    "boot.L": [
+      "Boot_L"
+    ],
+    "boot.R": [
+      "Boot_R"
+    ],
+    "hair": [
+      "Hair_Ponytail"
+    ]
+  },
+  "hidden_source_slots": [],
+  "hairstyle": "crop",
+  "source_hair_alternate": null,
+  "face_style": "Bram",
+  "head_form": {
+    "family": "masculine",
+    "build": "medium",
+    "fullness": 0.26
+  },
+  "wear_layers": [
+    "work_trousers",
+    "work_jacket"
+  ],
+  "source_hand_item": [
+    "Weapon_CoilPistol_35cm"
+  ],
+  "source": "Source/Prototypes/Character_Roster_V4_Fits.blend"
+}

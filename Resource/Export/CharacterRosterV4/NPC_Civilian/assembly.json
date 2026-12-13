@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/NPC_Civilian/NPC_Civilian_LOD0.glb",
-      "triangles": 6008,
+      "triangles": 6064,
       "assembly_cap": 12000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 1322,
+          "triangles": 1378,
           "cap": 6000
         },
         "work_trousers": {
@@ -42,12 +42,12 @@
           "triangles": 396,
           "cap": 400
         },
-        "Accessory_Utility_Pouch_L": {
-          "triangles": 104,
-          "cap": 400
-        },
         "Accessory_Civilian_Rucksack": {
           "triangles": 196,
+          "cap": 400
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 104,
           "cap": 400
         }
       },
@@ -55,7 +55,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/NPC_Civilian/NPC_Civilian_LOD1.glb",
-      "triangles": 3701,
+      "triangles": 3731,
       "assembly_cap": 5500,
       "parts": {
         "head_neck": {
@@ -63,7 +63,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 1046,
+          "triangles": 1076,
           "cap": 2600
         },
         "work_trousers": {
@@ -90,12 +90,12 @@
           "triangles": 198,
           "cap": 200
         },
-        "Accessory_Utility_Pouch_L": {
-          "triangles": 104,
-          "cap": 200
-        },
         "Accessory_Civilian_Rucksack": {
           "triangles": 164,
+          "cap": 200
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 104,
           "cap": 200
         }
       },
@@ -103,7 +103,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/NPC_Civilian/NPC_Civilian_LOD2.glb",
-      "triangles": 1782,
+      "triangles": 1772,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -111,7 +111,7 @@
           "cap": 1000
         },
         "work_jacket": {
-          "triangles": 620,
+          "triangles": 610,
           "cap": 1000
         },
         "work_trousers": {
@@ -138,11 +138,11 @@
           "triangles": 116,
           "cap": 150
         },
-        "Accessory_Utility_Pouch_L": {
+        "Accessory_Civilian_Rucksack": {
           "triangles": 44,
           "cap": 150
         },
-        "Accessory_Civilian_Rucksack": {
+        "Accessory_Utility_Pouch_L": {
           "triangles": 44,
           "cap": 150
         }
@@ -151,7 +151,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/NPC_Civilian/NPC_Civilian_ShadowProxy.glb",
-      "triangles": 1573,
+      "triangles": 1562,
       "assembly_cap": 1800,
       "parts": {
         "head_neck": {
@@ -159,7 +159,7 @@
           "cap": 800
         },
         "work_jacket": {
-          "triangles": 562,
+          "triangles": 551,
           "cap": 800
         },
         "work_trousers": {
@@ -186,11 +186,11 @@
           "triangles": 116,
           "cap": 150
         },
-        "Accessory_Utility_Pouch_L": {
+        "Accessory_Civilian_Rucksack": {
           "triangles": 44,
           "cap": 150
         },
-        "Accessory_Civilian_Rucksack": {
+        "Accessory_Utility_Pouch_L": {
           "triangles": 44,
           "cap": 150
         }
@@ -203,23 +203,23 @@
   "replaced_slots": {
     "head_neck": [
       "Head_Round",
-      "Face_Neutral",
-      "Body_Neck"
+      "Body_Neck",
+      "Face_Neutral"
     ],
     "work_jacket": [
-      "Outfit_Civilian_Female_Heavy_Torso",
       "Outfit_Civilian_Female_Heavy_Cuff_L",
-      "Outfit_Civilian_Female_Heavy_Sleeve_R",
-      "Outfit_Civilian_Female_Heavy_Cuff_R",
       "Outfit_Civilian_Female_Heavy_Sleeve_L",
+      "Outfit_Civilian_Female_Heavy_Cuff_R",
+      "Outfit_Civilian_Female_Heavy_Sleeve_R",
+      "Outfit_Civilian_Female_Heavy_Torso",
       "Outfit_Civilian_Female_Heavy_Torso_OuterAssembly"
     ],
     "work_trousers": [
-      "Body_Female_Heavy_Pelvis",
-      "Outfit_Civilian_Female_Heavy_Greave_R",
-      "Outfit_Civilian_Female_Heavy_Greave_L",
       "Outfit_Civilian_Female_Heavy_Trouser_L",
-      "Outfit_Civilian_Female_Heavy_Trouser_R"
+      "Body_Female_Heavy_Pelvis",
+      "Outfit_Civilian_Female_Heavy_Greave_L",
+      "Outfit_Civilian_Female_Heavy_Trouser_R",
+      "Outfit_Civilian_Female_Heavy_Greave_R"
     ],
     "hand.L": [
       "Body_Hand_L"

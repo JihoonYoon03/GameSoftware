@@ -382,11 +382,11 @@ void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &la
 void Drawing::DrawModel3D(const models::Model &model, Vector2 screen, models::Point scale,
                           const models::Transform3D &transform, float depth, const models::Palette &palette,
                           const models::CharacterPose *pose, float shadowGroundZ, float damage,
-                          int *sharedSkinSlot, std::uint8_t visibilityMask)
+                          int *sharedSkinSlot, std::uint8_t visibilityMask, bool forceLod0)
 {
     if (GameRenderer::Get().Backend().SubmitModel(model, {screen.x, screen.y}, scale, transform, depth,
                                                   palette, pose, shadowGroundZ, damage, sharedSkinSlot,
-                                                  visibilityMask))
+                                                  visibilityMask, forceLod0))
     {
         return;
     }
@@ -505,7 +505,7 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
                          bool walking, float facingYaw, models::Gender gender, models::HairStyle hair,
                          bool npcArmed, float npcFlash, bool downed, float locomotionSpeed,
                          float reloadProgress, const MovementFacing *motion, const ai::SupportState *support,
-                         float npcMeleeSeconds)
+                         float npcMeleeSeconds, std::uint64_t appearanceSeed)
 {
     auto &world = Game::Get().GetState();
     Vector2 screen = WorldToScreen(position.x, position.y);
@@ -637,38 +637,31 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
         rotation.position.y = std::sin(yaw) * kSupinePivotOffset;
         rotation.position.z = .16f;
     }
-    const models::Model *riaV4 =
-        (type == models::CharacterType::Engineer && gender == models::Gender::Female)
-            ? models::ModelLibrary::ModularPart("modular/outfit/Ria_Engineer_V4")
-            : nullptr;
-    const auto &characterModel = riaV4 ? *riaV4 : models::ModelLibrary::Character(type, gender);
-    int skinSlot = -1;
-    DrawModel3D(characterModel, screen,
-                {models::WorldScale::characterScale, models::WorldScale::characterScale,
-                 models::WorldScale::characterScale},
-                rotation, (position.x + position.y) * 36, palette, &pose, 0, 0, &skinSlot);
-    if (!riaV4)
+    constexpr float bodyScale = models::WorldScale::characterScale;
+    const models::Point scale{bodyScale, bodyScale, bodyScale};
+    const float depth = (position.x + position.y) * 36;
+    if (isPlayer)
     {
-        DrawHair(screen,
-                 {models::WorldScale::characterScale, models::WorldScale::characterScale,
-                  models::WorldScale::characterScale},
-                 rotation, (position.x + position.y) * 36, pose, type, gender, hair, &skinSlot);
+        DrawPlayerModel(screen, scale, rotation, depth, palette, pose);
     }
-    if (carryingSupply && characterModel.resourceId)
+    else
     {
-        // CQ-07C2 carry prop contract: attach Interior_Med_Kit to animated hand.R socket.
-        const float bodyScale = models::WorldScale::characterScale;
-        const auto hand = models::ResourceAssets::HandR(characterModel.resourceId, pose);
-        models::Transform3D propTransform = rotation;
-        propTransform.position =
-            rotation.Apply({hand.x * bodyScale, hand.y * bodyScale, hand.z * bodyScale});
-        DrawModel3D(models::ModelLibrary::Get().recoveryKit, screen, {.85f, .85f, .85f}, propTransform,
-                    (position.x + position.y) * 36 + 1.f, models::Palette{});
+        const auto appearance = models::ModelLibrary::CharacterForNpc(type, gender, hair, appearanceSeed);
+        int skinSlot = -1;
+        DrawModel3D(appearance.model, screen, scale, rotation, depth, palette, &pose, 0, 0, &skinSlot);
+        DrawHair(screen, scale, rotation, depth, pose, type, gender, appearance.hair, &skinSlot);
+        if (carryingSupply && appearance.model.resourceId)
+        {
+            const auto hand = models::ResourceAssets::HandR(appearance.model.resourceId, pose);
+            auto propTransform = rotation;
+            propTransform.position = rotation.Apply({hand.x * bodyScale, hand.y * bodyScale, hand.z * bodyScale});
+            DrawModel3D(models::ModelLibrary::Get().recoveryKit, screen, {.85f, .85f, .85f}, propTransform,
+                        depth + 1.f, models::Palette{});
+        }
     }
     if (armed && flash > 0)
     {
         auto muzzle = models::ModelRig::Muzzle(pose);
-        float bodyScale = models::WorldScale::characterScale;
         muzzle = rotation.Apply({muzzle.x * bodyScale, muzzle.y * bodyScale, muzzle.z * bodyScale});
         DrawGlow(WorldToScreen(position.x + muzzle.x, position.y + muzzle.y, muzzle.z * 44), 19,
                  {1, .85f, .4f});
@@ -676,29 +669,41 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
                       1.85f * std::clamp(flash / .055f, .25f, 1.f));
     }
 }
-void Drawing::DrawHair(Vector2 screen, models::Point scale, const models::Transform3D &rotation, float depth,
-                       const models::CharacterPose &pose, models::CharacterType type, models::Gender gender,
-                       models::HairStyle hair, int *sharedSkinSlot)
+namespace
 {
-    // CharacterRosterV4 roles already include sculpted ribbon hair / helmets in their authored GLB meshes;
-    // only legacy modular Male Engineer uses a separate hair wig attachment.
-    if (type != models::CharacterType::Engineer)
-    {
-        return;
-    }
-    bool covered = type == models::CharacterType::Miner;
+void DrawHairPart(const models::Model &model, Vector2 screen, models::Point scale, const models::Transform3D &rotation,
+                  float depth, const models::CharacterPose &pose, models::HairStyle hair, int *slot, bool forceLod0)
+{
     models::Palette palette;
     static constexpr float colors[][3] = {{.14f, .10f, .08f}, {.22f, .13f, .085f}, {.11f, .08f, .065f},
                                           {.34f, .18f, .10f}, {.13f, .09f, .075f}, {.23f, .16f, .12f}};
     const auto &color = colors[size_t(hair)];
     palette.body = {color[0], color[1], color[2], 1};
-    if (gender == models::Gender::Female && !models::ModelLibrary::Hair(hair, covered).resourceId)
-    {
-        scale.x *= .94f;
-        scale.y *= .91f;
-    }
-    DrawModel3D(models::ModelLibrary::Hair(hair, covered), screen, scale, rotation, depth, palette, &pose, 0,
-                0, sharedSkinSlot);
+    Drawing::DrawModel3D(model, screen, scale, rotation, depth, palette, &pose, 0, 0, slot, 0, forceLod0);
+}
+} // namespace
+
+void Drawing::DrawHair(Vector2 screen, models::Point scale, const models::Transform3D &rotation, float depth,
+                       const models::CharacterPose &pose, models::CharacterType type, models::Gender gender,
+                       models::HairStyle hair, int *sharedSkinSlot, bool forceLod0)
+{
+    if (type == models::CharacterType::Engineer && gender == models::Gender::Male)
+        DrawHairPart(models::ModelLibrary::Hair(hair), screen, scale, rotation, depth, pose, hair,
+                     sharedSkinSlot, forceLod0);
+}
+
+void Drawing::DrawPlayerModel(Vector2 screen, models::Point scale, const models::Transform3D &rotation,
+                              float depth, const models::Palette &palette, const models::CharacterPose &pose,
+                              bool forceLod0, bool previewHair)
+{
+    auto &game = Game::Get();
+    const auto &world = game.GetState();
+    const auto look = models::ModelLibrary::CharacterForPlayer(game.EquippedOutfit(), world.playerGender,
+                                                              world.playerHair, previewHair);
+    int slot = -1;
+    DrawModel3D(look.body, screen, scale, rotation, depth, palette, &pose, 0, 0, &slot, 0, forceLod0);
+    if (look.hair)
+        DrawHairPart(*look.hair, screen, scale, rotation, depth, pose, world.playerHair, &slot, forceLod0);
 }
 void Drawing::DrawModularCharacter(const models::ModularCharacter &character, Vector2 worldPosition,
                                    float facingYaw, const models::CharacterPose &pose,

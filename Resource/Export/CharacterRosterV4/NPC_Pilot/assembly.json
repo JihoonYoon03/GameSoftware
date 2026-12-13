@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/NPC_Pilot/NPC_Pilot_LOD0.glb",
-      "triangles": 6126,
+      "triangles": 6182,
       "assembly_cap": 12000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 1322,
+          "triangles": 1378,
           "cap": 6000
         },
         "work_trousers": {
@@ -38,6 +38,10 @@
           "triangles": 376,
           "cap": 400
         },
+        "Accessory_Wrist_Scanner_L": {
+          "triangles": 120,
+          "cap": 400
+        },
         "Accessory_EVA_Helmet": {
           "triangles": 346,
           "cap": 400
@@ -46,16 +50,12 @@
           "triangles": 32,
           "cap": 400
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 120,
-          "cap": 400
-        },
-        "Accessory_Wrist_Scanner_L": {
-          "triangles": 120,
-          "cap": 400
-        },
         "Accessory_Pilot_CompactPack": {
           "triangles": 196,
+          "cap": 400
+        },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 120,
           "cap": 400
         }
       },
@@ -63,7 +63,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/NPC_Pilot/NPC_Pilot_LOD1.glb",
-      "triangles": 3841,
+      "triangles": 3871,
       "assembly_cap": 5500,
       "parts": {
         "head_neck": {
@@ -71,7 +71,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 1046,
+          "triangles": 1076,
           "cap": 2600
         },
         "work_trousers": {
@@ -94,6 +94,10 @@
           "triangles": 178,
           "cap": 200
         },
+        "Accessory_Wrist_Scanner_L": {
+          "triangles": 120,
+          "cap": 200
+        },
         "Accessory_EVA_Helmet": {
           "triangles": 178,
           "cap": 200
@@ -102,16 +106,12 @@
           "triangles": 24,
           "cap": 200
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 120,
-          "cap": 200
-        },
-        "Accessory_Wrist_Scanner_L": {
-          "triangles": 120,
-          "cap": 200
-        },
         "Accessory_Pilot_CompactPack": {
           "triangles": 164,
+          "cap": 200
+        },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 120,
           "cap": 200
         }
       },
@@ -119,7 +119,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/NPC_Pilot/NPC_Pilot_LOD2.glb",
-      "triangles": 1816,
+      "triangles": 1806,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -127,7 +127,7 @@
           "cap": 1000
         },
         "work_jacket": {
-          "triangles": 620,
+          "triangles": 610,
           "cap": 1000
         },
         "work_trousers": {
@@ -150,6 +150,10 @@
           "triangles": 86,
           "cap": 150
         },
+        "Accessory_Wrist_Scanner_L": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_EVA_Helmet": {
           "triangles": 96,
           "cap": 150
@@ -158,15 +162,11 @@
           "triangles": 10,
           "cap": 150
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Wrist_Scanner_L": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Pilot_CompactPack": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Belt_LifeSupport": {
           "triangles": 44,
           "cap": 150
         }
@@ -175,7 +175,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/NPC_Pilot/NPC_Pilot_ShadowProxy.glb",
-      "triangles": 1583,
+      "triangles": 1572,
       "assembly_cap": 1800,
       "parts": {
         "head_neck": {
@@ -183,7 +183,7 @@
           "cap": 800
         },
         "work_jacket": {
-          "triangles": 562,
+          "triangles": 551,
           "cap": 800
         },
         "work_trousers": {
@@ -206,6 +206,10 @@
           "triangles": 64,
           "cap": 150
         },
+        "Accessory_Wrist_Scanner_L": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_EVA_Helmet": {
           "triangles": 74,
           "cap": 150
@@ -214,15 +218,11 @@
           "triangles": 8,
           "cap": 150
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Wrist_Scanner_L": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Pilot_CompactPack": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Belt_LifeSupport": {
           "triangles": 44,
           "cap": 150
         }
@@ -234,22 +234,22 @@
   "inherited_animations": 98,
   "replaced_slots": {
     "head_neck": [
-      "Body_Neck",
+      "Head_Oval",
       "Face_Alert",
-      "Head_Oval"
+      "Body_Neck"
     ],
     "work_jacket": [
+      "Outfit_Pilot_Female_Lean_Sleeve_L",
+      "Outfit_Pilot_Female_Lean_Torso",
+      "Outfit_Pilot_Female_Lean_Cuff_L",
       "Outfit_Pilot_Female_Lean_Cuff_R",
       "Outfit_Pilot_Female_Lean_Sleeve_R",
-      "Outfit_Pilot_Female_Lean_Cuff_L",
-      "Outfit_Pilot_Female_Lean_Torso",
-      "Outfit_Pilot_Female_Lean_Sleeve_L",
       "Outfit_Pilot_Female_Lean_Torso_OuterAssembly"
     ],
     "work_trousers": [
-      "Outfit_Pilot_Female_Lean_Greave_R",
-      "Body_Female_Lean_Pelvis",
       "Outfit_Pilot_Female_Lean_Greave_L",
+      "Body_Female_Lean_Pelvis",
+      "Outfit_Pilot_Female_Lean_Greave_R",
       "Outfit_Pilot_Female_Lean_Trouser_L",
       "Outfit_Pilot_Female_Lean_Trouser_R"
     ],

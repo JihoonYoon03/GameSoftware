@@ -323,7 +323,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
     const meshData = options.meshSource ? load(options.meshSource) : template;
     const authoredLods = options.lods?.map(relative => ({ data: load(relative), vertices: [] }));
     const components = options.components ?? [{ data: meshData }, ...(authoredLods ?? [])];
-    const keepParts = name.startsWith('character/') || name.startsWith('modular/');
+    const keepParts = name.startsWith('modular/');
     for (const [partIndex, { data, vertices: output = vertices, offset = [0, 0, 0], skinOverride }] of components.entries()) {
         const world = globals(data), scene = data.json.scenes[data.json.scene ?? 0];
         const visible = new Set();
@@ -331,6 +331,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
         scene.nodes.forEach(visit);
         for (const i of visible) {
             const node = data.json.nodes[i]; if (node.mesh === undefined) continue;
+            if (options.partRole && node.extras?.part_role !== options.partRole) continue;
             const nodeSkin = node.skin === undefined ? null : data.json.skins[node.skin];
             const remap = nodeSkin?.joints.map(index => {
                 const j = jointNames.indexOf(data.json.nodes[index].name); if (j < 0) throw Error('Joint mismatch'); return j;
@@ -450,10 +451,7 @@ function convert(name, relative, kind = 'prop', options = {}) {
                     for (let corner = 0; corner < 3; ++corner) {
                         const [index] = indices[k + corner];
                         const source = point(transform, positions[index]);
-                        const rawPos = point(c, source.map((v, axis) => v + offset[axis]));
-                        const pos = options.vertexScale
-                            ? [rawPos[0] * options.vertexScale[0], rawPos[1] * options.vertexScale[1], rawPos[2] * options.vertexScale[2]]
-                            : rawPos;
+                        const pos = point(c, source.map((v, axis) => v + offset[axis]));
                         if (partIndex === 0 && (kind === 'vehicle' || kind === 'aircraft')) {
                             if (slot && palette === 3) attachments[slot].push(pos);
                             if (slot && slot !== 'nose') engineSurfaces[slot].push(pos);
@@ -716,7 +714,8 @@ function convert(name, relative, kind = 'prop', options = {}) {
     }
     const packed = buildIndexedLodMesh(name, vertices, skin?.joints.length ?? 0, lo, hi,
         authoredLods?.map(lod => lod.vertices));
-    assets.push({ name, relative, packed, boneCount: skin?.joints.length ?? 0, clips,
+    const meshSources = options.partRole ? [options.meshSource, ...(options.lods ?? [])] : undefined;
+    assets.push({ name, relative, meshSources, packed, boneCount: skin?.joints.length ?? 0, clips,
         rig: animationRigs.get(animationKey), lo, hi, physical, sockets });
 }
 
@@ -988,63 +987,41 @@ function buildIndexedLodMesh(name, rawVertices, boneCount, lo, hi, authoredLods)
     };
 }
 
-const recipes = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/assembly_recipes.json')));
-const fitting = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/accessory_fitting_offsets.json')));
-const characterDetail = JSON.parse(fs.readFileSync(path.join(resources, 'Documentation/character_detail_assemblies.json')));
-if (characterDetail.skeleton !== 'HUMAN_7H') throw Error('Character detail skeleton changed');
-const roles = ['Explorer', 'Engineer', 'Guard', 'Medic', 'Researcher', 'Miner', 'HeavyCombat', 'Pilot', 'Civilian'];
-const examples = ['Player_Explorer', 'Ria_Engineer', 'Kain_Guard', 'Mara_Medic', 'NPC_Researcher', 'NPC_Miner', 'NPC_HeavyCombat', 'NPC_Pilot', 'NPC_Civilian'];
-const rosterV4Roles = new Set(['Player_Explorer', 'Kain_Guard', 'Mara_Medic', 'NPC_Researcher', 'NPC_Miner', 'NPC_HeavyCombat', 'NPC_Pilot', 'NPC_Civilian']);
-const rosterV4FemaleAuthored = new Set(['Mara_Medic', 'NPC_Researcher', 'NPC_Civilian']);
-for (let role = 0; role < roles.length; ++role) for (const gender of ['Male', 'Female']) {
-    const ex = examples[role];
-    const v4Stem = `CharacterRosterV4/${ex}/${ex}`;
-    if (rosterV4Roles.has(ex) && fs.existsSync(path.join(resources, 'Export', v4Stem + '_LOD0.glb'))) {
-        // Upgraded CharacterRosterV4 mesh with authored LOD0/1/2/ShadowProxy and 1024px PBR atlases,
-        // bound onto the exact 23-bone HUMAN_7H animation rig from Characters/<ex>.glb.
-        const authoredFemale = rosterV4FemaleAuthored.has(ex);
-        const vertexScale = (gender === 'Female' && !authoredFemale) ? [0.95, 0.95, 0.97]
-            : (gender === 'Male' && authoredFemale) ? [1.04, 1.04, 1.02]
-            : undefined;
-        convert(`character/${gender}/${roles[role]}`, 'Characters/' + ex, 'human', {
-            meshSource: v4Stem + '_LOD0',
-            lods: [v4Stem + '_LOD1', v4Stem + '_LOD2', v4Stem + '_ShadowProxy'],
+const characterFits = {
+    Explorer: ['Player_Explorer', 'Male'],
+    Engineer: ['Ria_Engineer', null],
+    Guard: ['Kain_Guard', 'Male'],
+    Medic: ['Mara_Medic', 'Female'],
+    Researcher: ['NPC_Researcher', 'Male'],
+    Miner: ['NPC_Miner', 'Male'],
+    HeavyCombat: ['NPC_HeavyCombat', 'Male'],
+    Pilot: ['NPC_Pilot', 'Female'],
+    Civilian: ['NPC_Civilian', 'Female'],
+};
+for (const [role, [asset, originalGender]] of Object.entries(characterFits)) for (const gender of ['Male', 'Female']) {
+    const fit = gender === originalGender ? asset : `${asset}_${gender}`;
+    const stem = `CharacterRosterV4/${fit}/${fit}`;
+    const parts = load(stem + '_LOD0').json.nodes.filter(node => node.mesh !== undefined)
+        .map(node => node.extras?.part_role);
+    if (parts.some(part => !part) || new Set(parts).size !== parts.length)
+        throw Error('Character parts need unique roles: ' + fit);
+    for (const partRole of parts) {
+        // Male engineers keep the existing independently selectable hair attachment.
+        if (partRole === 'hair' && role === 'Engineer' && gender === 'Male') continue;
+        const partStem = partRole === 'head_neck' ? `CharacterHeadsV4/${fit}/${fit}` : stem;
+        convert(`modular/roster/${gender}/${role}/${partRole}`, `Characters/${asset}`, 'human', {
+            meshSource: partStem + '_LOD0',
+            lods: [partStem + '_LOD1', partStem + '_LOD2', partStem + '_ShadowProxy'],
             tintable: false,
-            vertexScale
+            partRole,
         });
-        continue;
     }
-    const recipe = recipes[ex], body = gender + '_' + recipe.body.split('_')[1];
-    if (!characterDetail.body_profiles.includes(body)) throw Error('Character body profile missing: ' + body);
-    const originalParts = new Map();
-    for (const original of recipe.parts.filter(part => !part.startsWith('Hair'))) {
-        const part = original.replace(/(?:Male|Female)_(?:Lean|Normal|Heavy)/g, body);
-        if (!originalParts.has(part)) originalParts.set(part, original);
-        const outer = characterDetail.outer_assemblies[part];
-        if (/_Torso$/.test(part) && !outer) throw Error('Character outer assembly missing: ' + part);
-        if (outer && !originalParts.has(outer)) {
-            originalParts.set(outer, characterDetail.outer_assemblies[original] ?? outer);
-        }
-    }
-    const template = load('Characters/' + ex);
-    const skinColor = recipe.skin ? template.json.materials.find(material => material.name === recipe.skin)
-        ?.pbrMetallicRoughness?.baseColorFactor : undefined;
-    if (recipe.skin && !skinColor) throw Error('Authored character skin missing: ' + recipe.skin);
-    const components = [...originalParts].map(([part, original]) => {
-        // An outer harness shares its torso's bind coordinates and fitting offset, exactly once.
-        const torso = part.endsWith('_OuterAssembly') ? part.slice(0, -'_OuterAssembly'.length) : part;
-        const originalTorso = original.endsWith('_OuterAssembly') ? original.slice(0, -'_OuterAssembly'.length) : original;
-        const offset = fitting[body]?.[roles[role]]?.[part] ?? recipe.offsets?.[original]
-            ?? fitting[body]?.[roles[role]]?.[torso] ?? recipe.offsets?.[originalTorso] ?? [0, 0, 0];
-        // Blender offset (x,y,z) -> GLB (x,z,-y).
-        return { data: load('Modules/' + part), offset: [offset[0], offset[2], -offset[1]], skinOverride: skinColor };
-    });
-    convert(`character/${gender}/${roles[role]}`, 'Characters/' + ex, 'human', { components });
-}
-for (const hair of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
-    for (const covered of [false, true]) {
-        const part = covered ? ['Ponytail', 'Bun'].includes(hair) ? 'Hair_HatClearance_' + hair : 'Hair_HatClearance_Buzz' : 'Hair_' + hair;
-        convert(`hair/${covered ? 'covered/' : ''}${hair}`, 'Characters/Player_Explorer', 'human', { components: [{ data: load('Modules/' + part) }] });
+    for (const hair of ['Buzz', 'SidePart', 'Curls', 'Bob', 'Ponytail', 'Bun']) {
+        const hairPrefix = role === 'Engineer' && gender === 'Male' ? 'hair' : `hair/fitted/${gender}/${role}`;
+        convert(`${hairPrefix}/${hair}`, `Characters/${asset}`, 'human', {
+            meshSource: `CharacterHeadsV4/${fit}/${fit}_SelectableHair`,
+            partRole: `hair_${hair}`,
+        });
     }
 }
 const coupeProtoStem = 'Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype';
@@ -1319,15 +1296,6 @@ if (fs.existsSync(storyCharsPath)) {
             });
         }
     }
-    // Upgraded Ria Engineer V4 Prototype (Mixamo 22-bone skinned full character + ribbon hair + equipment atlas).
-    const riaV4Stem = 'Prototypes/LegacyPolish/Ria_Engineer_Prototype/Ria_Engineer_Prototype';
-    if (fs.existsSync(path.join(resources, 'Export', riaV4Stem + '_LOD0.glb'))) {
-        convert('modular/outfit/Ria_Engineer_V4', riaV4Stem + '_LOD0', 'mixamo_part', {
-            lods: [riaV4Stem + '_LOD1', riaV4Stem + '_LOD2', riaV4Stem + '_ShadowProxy'],
-            animationBanks: sharedBanks, defaultSurface: 'fabric',
-            tintable: false, gpuAlbedo: true
-        });
-    }
 }
 
 const chunks = [];
@@ -1411,6 +1379,7 @@ const report = { schema: 'game_resource_pack_v4', converter: 'tools/pack-resourc
     buildInputs: buildInputHashes(root),
     textureInputs: Object.fromEntries([...textureInputs].sort()),
     sources: Object.fromEntries([...inputs].sort()), assets: assets.map(a => ({ name: a.name, source: a.relative,
+        meshSources: a.meshSources,
         triangles: a.packed.lodCounts[0] / 3,
         uniqueVertices: a.packed.uniqueVertexCount,
         indexBytes: a.packed.indexBytes,

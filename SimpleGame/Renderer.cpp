@@ -1125,7 +1125,7 @@ struct Renderer::MeshData
         {
             return;
         }
-        const size_t packCount = models::ResourceAssets::PackMeshCount();
+        const size_t packCount = models::ResourceAssets::SharedMeshCount();
         if (packCount == 0)
         {
             return;
@@ -1134,6 +1134,7 @@ struct Renderer::MeshData
         for (size_t id = 1; id <= packCount; ++id)
         {
             const auto &res = models::ResourceAssets::Get(unsigned(id));
+            if (res.IsRosterPart()) continue;
             totalVerts += res.packedVertices.size();
             totalIndices += res.indexBytes == 2 ? res.indices16.size() : res.indices32.size();
         }
@@ -1145,6 +1146,7 @@ struct Renderer::MeshData
         for (size_t id = 1; id <= packCount; ++id)
         {
             const auto &res = models::ResourceAssets::Get(unsigned(id));
+            if (res.IsRosterPart()) continue;
             auto &slice = megaSlices[id];
             slice.baseVertex = GLint(verts.size());
             const std::uint32_t baseIndex = std::uint32_t(indices.size());
@@ -1394,7 +1396,7 @@ struct Renderer::MeshData
 bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, models::Point scale,
                            const models::Transform3D &transform, float depth, const models::Palette &palette,
                            const models::CharacterPose *pose, float shadowGroundZ, float damage,
-                           int *sharedSkinSlot, std::uint8_t visibilityMask)
+                           int *sharedSkinSlot, std::uint8_t visibilityMask, bool forceLod0)
 {
     if (!m_meshes->program)
     {
@@ -1437,6 +1439,11 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
             }
             geometry.ground = geometry.ground || resource.name.find("ground/") == 0;
             geometry.holographic = resource.name.find("Transit_AirGuide_") != std::string::npos;
+            if (resource.name.rfind("character/", 0) == 0)
+            {
+                geometry.roughness = .9f;
+                geometry.metallic = 0;
+            }
             geometry.boundSpan = (std::max)({resource.maximum.x - resource.minimum.x,
                                              resource.maximum.y - resource.minimum.y,
                                              resource.maximum.z - resource.minimum.z});
@@ -1461,14 +1468,6 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
             if (&model == &m)
             {
                 geometry.ground = true;
-            }
-        }
-        for (const auto &m : library.characters)
-        {
-            if (&model == &m || &model == &library.femaleCharacters[&m - library.characters.data()])
-            {
-                geometry.roughness = .9f;
-                geometry.metallic = 0;
             }
         }
         for (const auto &m : library.vehicles)
@@ -1561,7 +1560,8 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
             }
         }
         const bool sharedGeometry = model.resourceId && !model.count;
-        if (sharedGeometry && model.resourceId <= models::ResourceAssets::PackMeshCount())
+        if (sharedGeometry && model.resourceId <= models::ResourceAssets::SharedMeshCount() &&
+            !models::ResourceAssets::Get(model.resourceId).IsRosterPart())
         {
             data.EnsureMegaBuffer();
             const auto &slice = data.megaSlices[model.resourceId];
@@ -1671,14 +1671,14 @@ bool Renderer::SubmitModel(const models::Model &model, RenderPoint screen, model
                               (std::max)({std::fabs(scale.x), std::fabs(scale.y), std::fabs(scale.z)});
     const float screenPx = worldExtent * 36.f * tutorial::WorldCamera::zoom;
     const float screenCoverage = screenPx / 800.f;
-    if (!mesh->data->ground && mesh->data->staticResource && !mesh->data->holographic && model.resourceId &&
+    if (!forceLod0 && !mesh->data->ground && mesh->data->staticResource && !mesh->data->holographic && model.resourceId &&
         !data.owner && tutorial::WorldCamera::zoom < .75f && screenPx < 7.f)
     {
         ++data.statistics.culledObjects;
         return true;
     }
     std::uint8_t lod = 0;
-    if (!mesh->data->ground && mesh->data->hasLods)
+    if (!forceLod0 && !mesh->data->ground && mesh->data->hasLods)
     {
         if (screenCoverage < .028f)
         {

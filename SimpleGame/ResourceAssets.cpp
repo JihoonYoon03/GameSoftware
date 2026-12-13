@@ -13,6 +13,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
@@ -215,10 +216,93 @@ std::filesystem::path FindPack()
 }
 struct Store
 {
+    static constexpr std::string_view rosterPrefix = "modular/roster/";
     std::vector<ResourceMesh> meshes;
     ResourceMaterialTextures materialTextures;
     std::vector<std::unique_ptr<ResourceMesh>> assemblies;
     std::map<std::string, unsigned int> names;
+    std::map<std::string, std::vector<unsigned int>> rosterRecipes;
+    size_t defaultRosterCount = 0;
+
+    unsigned AssembleCharacter(const std::string &name, const std::vector<unsigned int> &partIds)
+    {
+        if (const auto found = names.find(name); found != names.end())
+        {
+            const auto recipe = rosterRecipes.find(name);
+            if (recipe == rosterRecipes.end() || recipe->second != partIds)
+                throw std::runtime_error("Character assembly name already bound to other parts: " + name);
+            return found->second;
+        }
+        if (partIds.empty()) throw std::runtime_error("Empty character assembly: " + name);
+        auto assembled = std::make_unique<ResourceMesh>();
+        auto &result = *assembled;
+        result.name = name;
+        std::set<std::string> slots;
+        std::vector<const ResourceMesh *> parts;
+        std::vector<std::uint32_t> baseVertices;
+        for (const unsigned id : partIds)
+        {
+            if (!id || id > meshes.size()) throw std::runtime_error("Invalid character part ID: " + name);
+            const auto &part = meshes[id - 1];
+            if (!part.IsRosterPart() || !part.rig ||
+                !slots.insert(part.name.substr(part.name.find_last_of('/') + 1)).second)
+                throw std::runtime_error("Invalid or duplicate character part slot: " + part.name);
+            if (parts.empty())
+            {
+                result.source = part.source;
+                result.boneCount = part.boneCount;
+                result.rig = part.rig;
+                result.animations = part.animations;
+                result.sockets = part.sockets;
+                result.minimum = part.minimum;
+                result.maximum = part.maximum;
+            }
+            else if (part.rig != result.rig &&
+                     (part.rig->names != result.rig->names || part.rig->parents != result.rig->parents ||
+                      part.rig->inverseBind != result.rig->inverseBind))
+                throw std::runtime_error("Incompatible character rig: " + part.name);
+            baseVertices.push_back(std::uint32_t(result.packedVertices.size()));
+            parts.push_back(&part);
+            result.packedVertices.insert(result.packedVertices.end(), part.packedVertices.begin(), part.packedVertices.end());
+            result.minimum = {(std::min)(result.minimum.x, part.minimum.x),
+                              (std::min)(result.minimum.y, part.minimum.y),
+                              (std::min)(result.minimum.z, part.minimum.z)};
+            result.maximum = {(std::max)(result.maximum.x, part.maximum.x),
+                              (std::max)(result.maximum.y, part.maximum.y),
+                              (std::max)(result.maximum.z, part.maximum.z)};
+        }
+        if (!slots.count("head_neck") || !slots.count("work_jacket") || !slots.count("work_trousers"))
+            throw std::runtime_error("Incomplete character assembly: " + name);
+        result.indexBytes = result.packedVertices.size() <= 65535 ? 2 : 4;
+        std::uint32_t indexCount = 0;
+        for (size_t lod = 0; lod < result.lods.size(); ++lod)
+        {
+            const auto start = indexCount;
+            for (size_t i = 0; i < parts.size(); ++i)
+            {
+                const auto &part = *parts[i];
+                const auto &range = part.lods[lod];
+                for (std::uint32_t j = 0; j < range.indexCount; ++j)
+                {
+                    const auto idx = baseVertices[i] + part.IndexAt(size_t(range.firstIndex) + j);
+                    if (result.indexBytes == 2) result.indices16.push_back(std::uint16_t(idx));
+                    else result.indices32.push_back(idx);
+                }
+                indexCount += range.indexCount;
+            }
+            result.lods[lod] = {start, indexCount - start};
+        }
+        const auto scale = WorldScale::characterScale;
+        result.physicalSize = {(result.maximum.x - result.minimum.x) * scale,
+                               (result.maximum.y - result.minimum.y) * scale,
+                               (result.maximum.z - result.minimum.z) * scale};
+        const auto id = unsigned(meshes.size() + assemblies.size() + 1);
+        assemblies.push_back(std::move(assembled));
+        names.emplace(name, id);
+        rosterRecipes.emplace(name, partIds);
+        return id;
+    }
+
     Store()
     {
         profiling::Scope timer(profiling::Timer::DiskCacheRead);
@@ -232,7 +316,7 @@ struct Store
             throw std::runtime_error(
                 "Unsupported resource pack version: rebuild or run node tools/ensure-resources.mjs");
         }
-        const auto count = reader.Count(512);
+        const auto count = reader.Count(1024);
         const auto bankCount = reader.Count(512);
         struct Bank
         {
@@ -523,6 +607,18 @@ struct Store
         }
         if (maxTextureSlot > materialTextures.layers)
             throw std::runtime_error("Missing authored material texture layer");
+        std::map<std::string, std::vector<unsigned int>> defaults;
+        for (size_t index = 0; index < meshes.size(); ++index)
+        {
+            const auto &name = meshes[index].name;
+            if (!meshes[index].IsRosterPart()) continue;
+            const auto slot = name.find_last_of('/');
+            defaults["character/" + name.substr(rosterPrefix.size(), slot - rosterPrefix.size())]
+                .push_back(unsigned(index + 1));
+        }
+        for (const auto &[name, parts] : defaults)
+            AssembleCharacter(name, parts);
+        defaultRosterCount = defaults.size();
         profiling::Count(profiling::Counter::DiskCacheHits);
         std::printf("{\"event\":\"resource_pack_loaded\",\"schema\":\"v4\",\"asset_count\":%zu,"
                     "\"triangles\":%zu,\"unique_vertices\":%zu,\"skin_palette_limit\":%u,"
@@ -652,6 +748,19 @@ const ResourceMaterialTextures &ResourceAssets::MaterialTextures()
 size_t ResourceAssets::PackMeshCount()
 {
     return Assets().meshes.size();
+}
+size_t ResourceAssets::SharedMeshCount()
+{
+    const auto &store = Assets();
+    return store.meshes.size() + store.defaultRosterCount;
+}
+unsigned int ResourceAssets::AssembleCharacter(const std::string &name, const std::vector<unsigned int> &partIds)
+{
+    return Assets().AssembleCharacter(name, partIds);
+}
+const std::vector<unsigned int> &ResourceAssets::CharacterParts(const std::string &name)
+{
+    return Assets().rosterRecipes.at(name);
 }
 PackedResourceVertex ResourceAssets::PackVertex(const ResourceVertex &vertex)
 {

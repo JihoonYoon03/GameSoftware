@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/Kain_Guard/Kain_Guard_LOD0.glb",
-      "triangles": 6244,
+      "triangles": 6300,
       "assembly_cap": 12000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 1322,
+          "triangles": 1378,
           "cap": 6000
         },
         "work_trousers": {
@@ -46,16 +46,16 @@
           "triangles": 92,
           "cap": 400
         },
-        "Accessory_Utility_Pouch_R": {
-          "triangles": 104,
-          "cap": 400
-        },
         "Accessory_Combat_Reactor": {
           "triangles": 196,
           "cap": 400
         },
         "Accessory_Shoulder_Tactical_L": {
           "triangles": 92,
+          "cap": 400
+        },
+        "Accessory_Utility_Pouch_R": {
+          "triangles": 104,
           "cap": 400
         },
         "chest_shell": {
@@ -67,7 +67,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/Kain_Guard/Kain_Guard_LOD1.glb",
-      "triangles": 3887,
+      "triangles": 3917,
       "assembly_cap": 5500,
       "parts": {
         "head_neck": {
@@ -75,7 +75,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 1046,
+          "triangles": 1076,
           "cap": 2600
         },
         "work_trousers": {
@@ -106,16 +106,16 @@
           "triangles": 72,
           "cap": 200
         },
-        "Accessory_Utility_Pouch_R": {
-          "triangles": 104,
-          "cap": 200
-        },
         "Accessory_Combat_Reactor": {
           "triangles": 164,
           "cap": 200
         },
         "Accessory_Shoulder_Tactical_L": {
           "triangles": 72,
+          "cap": 200
+        },
+        "Accessory_Utility_Pouch_R": {
+          "triangles": 104,
           "cap": 200
         },
         "chest_shell": {
@@ -127,7 +127,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/Kain_Guard/Kain_Guard_LOD2.glb",
-      "triangles": 1898,
+      "triangles": 1888,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -135,7 +135,7 @@
           "cap": 1000
         },
         "work_jacket": {
-          "triangles": 620,
+          "triangles": 610,
           "cap": 1000
         },
         "work_trousers": {
@@ -166,16 +166,16 @@
           "triangles": 48,
           "cap": 150
         },
-        "Accessory_Utility_Pouch_R": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Combat_Reactor": {
           "triangles": 44,
           "cap": 150
         },
         "Accessory_Shoulder_Tactical_L": {
           "triangles": 48,
+          "cap": 150
+        },
+        "Accessory_Utility_Pouch_R": {
+          "triangles": 44,
           "cap": 150
         },
         "chest_shell": {
@@ -187,7 +187,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/Kain_Guard/Kain_Guard_ShadowProxy.glb",
-      "triangles": 1673,
+      "triangles": 1662,
       "assembly_cap": 1800,
       "parts": {
         "head_neck": {
@@ -195,7 +195,7 @@
           "cap": 800
         },
         "work_jacket": {
-          "triangles": 562,
+          "triangles": 551,
           "cap": 800
         },
         "work_trousers": {
@@ -226,16 +226,16 @@
           "triangles": 40,
           "cap": 150
         },
-        "Accessory_Utility_Pouch_R": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Combat_Reactor": {
           "triangles": 44,
           "cap": 150
         },
         "Accessory_Shoulder_Tactical_L": {
           "triangles": 40,
+          "cap": 150
+        },
+        "Accessory_Utility_Pouch_R": {
+          "triangles": 44,
           "cap": 150
         },
         "chest_shell": {
@@ -255,18 +255,18 @@
       "Head_Angular"
     ],
     "work_jacket": [
-      "Outfit_Guard_Male_Normal_Sleeve_R",
+      "Outfit_Guard_Male_Normal_Cuff_L",
       "Outfit_Guard_Male_Normal_Cuff_R",
+      "Outfit_Guard_Male_Normal_Sleeve_R",
       "Outfit_Guard_Male_Normal_Torso",
-      "Outfit_Guard_Male_Normal_Sleeve_L",
-      "Outfit_Guard_Male_Normal_Cuff_L"
+      "Outfit_Guard_Male_Normal_Sleeve_L"
     ],
     "work_trousers": [
-      "Outfit_Guard_Male_Normal_Greave_R",
       "Outfit_Guard_Male_Normal_Trouser_R",
       "Outfit_Guard_Male_Normal_Greave_L",
-      "Body_Male_Normal_Pelvis",
-      "Outfit_Guard_Male_Normal_Trouser_L"
+      "Outfit_Guard_Male_Normal_Trouser_L",
+      "Outfit_Guard_Male_Normal_Greave_R",
+      "Body_Male_Normal_Pelvis"
     ],
     "hand.L": [
       "Body_Hand_L"
@@ -281,8 +281,8 @@
       "Boot_R"
     ],
     "chest_shell": [
-      "Accessory_Ablative_RibPlate",
-      "Outfit_Guard_Male_Normal_Torso_OuterAssembly"
+      "Outfit_Guard_Male_Normal_Torso_OuterAssembly",
+      "Accessory_Ablative_RibPlate"
     ],
     "hair": [
       "Hair_Buzz"

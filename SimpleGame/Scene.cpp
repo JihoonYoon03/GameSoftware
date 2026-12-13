@@ -29,6 +29,23 @@ namespace game
 using namespace tutorial;
 namespace
 {
+std::uint64_t AppearanceSeed(std::string_view id, std::uint64_t ordinal = 0)
+{
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char c : id)
+        hash = (hash ^ c) * 1099511628211ull;
+    hash ^= ordinal * 0x9e3779b97f4a7c15ull;
+    return hash ? hash : 1;
+}
+
+std::uint64_t StoryNpcAppearance(const story::OpNpc &npc)
+{
+    if (npc.isCompanion || npc.survivorIndex >= 0 || npc.id == "ria" || npc.id == "kain" || npc.id == "mara" ||
+        npc.id == "sera" || npc.id == "orin" || npc.id == "vera" || npc.id == "obs_director")
+        return 0;
+    return AppearanceSeed(npc.id);
+}
+
 float EffectDepth(Vector2 position, float height)
 {
     return (position.x + position.y) * 36.f + height * (1296.f / 44.f);
@@ -228,13 +245,15 @@ bool DrawResonanceNest(const encounters::EncounterInstance &enc, const encounter
     return true;
 }
 
-void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 position, ColorRGBA color)
+void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 position, ColorRGBA color,
+                        std::uint64_t appearance = 0)
 {
     if (enemy.kind == encounters::EncounterEnemyKind::Human)
     {
         Drawing::DrawPerson(position, color, false,
             enemy.isBoss ? models::CharacterType::HeavyCombat : models::CharacterType::Guard,
-            true, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly);
+            true, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly,
+            0, false, 2.1f, -1, nullptr, nullptr, 0, enemy.isBoss ? 0 : appearance);
         return;
     }
     const bool drone = enemy.kind == encounters::EncounterEnemyKind::Drone;
@@ -506,12 +525,8 @@ void InteriorScene::Draw()
         pal.body = {coat.r, coat.g, coat.b, 1.f};
         pal.accent = {.38f, .92f, .88f, 1.f};
         pal.emission = {.38f, .92f, .88f, 1.f};
-        int sharedSlot = -1;
-        Drawing::DrawModel3D(models::ModelLibrary::Character(Game::Get().EquippedOutfit(), w.playerGender), anchor,
-                             {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pal, &pose, 0.f,
-                             0.f, &sharedSlot);
-        Drawing::DrawHair(anchor, {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pose,
-                          Game::Get().EquippedOutfit(), w.playerGender, w.playerHair, &sharedSlot);
+        Drawing::DrawPlayerModel(anchor, {fullBodyScale, fullBodyScale, fullBodyScale}, rot, 0.f, pal, pose,
+                                 true, w.ui.wardrobePreviewHair);
         backend.EndModels();
         backend.SetProjectionBasis(WorldCamera::IsoYScale(), WorldCamera::IsoZScale(), false);
         renderqueue::Flush();
@@ -795,6 +810,9 @@ void FacilityInteriorScene::Draw()
                                         : kind == UrbanFacilityKind::Workshop ? models::HairStyle::Buzz
                                         : kind == UrbanFacilityKind::CivicHall ? models::HairStyle::SidePart
                                                                                : models::HairStyle::Bob;
+    const auto &facility = w.facilityInterior;
+    const auto clerkAppearance = models::ModelLibrary::CharacterForNpc(clerkType, clerkGender, clerkHair,
+        AppearanceSeed(facility.facilityId.empty() ? facility.regionId : facility.facilityId, unsigned(kind)));
 
     // First-person player-perspective view when conversing with the facility NPC across the counter.
     if (w.ui.screen == UiScreen::FacilityShop)
@@ -884,11 +902,11 @@ void FacilityInteriorScene::Draw()
         const float swayX = std::sin(t * 0.85f) * 5.0f;
         const Vector2 npcAnchor{cxOff + 295.f + swayX, 920.f + breatheY};
         int sharedSlot = -1;
-        Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender), npcAnchor,
+        Drawing::DrawModel3D(clerkAppearance.model, npcAnchor,
                              {portraitScale, portraitScale, portraitScale}, rot, 0.f, npcPal, &talkPose, 0.f,
-                             0.f, &sharedSlot);
+                             0.f, &sharedSlot, 0, true);
         Drawing::DrawHair(npcAnchor, {portraitScale, portraitScale, portraitScale}, rot, 0.f, talkPose,
-                          clerkType, clerkGender, clerkHair, &sharedSlot);
+                          clerkType, clerkGender, clerkAppearance.hair, &sharedSlot, true);
         // Also render live spinning 3D item models inside the right-side shop visual cards where applicable.
         const auto services = Game::Get().FacilityServices();
         const auto &lib = models::ModelLibrary::Get();
@@ -1017,7 +1035,7 @@ void FacilityInteriorScene::Draw()
             }
         });
         scene.PlaceWorldActor("fclerk", -.2f, -2.05f, WorldBounds(-.2f, -2.05f, 0, 0, 90), 1, 2.5f,
-                              [this, &w, clerkCoat, clerkType, clerkGender, clerkHair, clerkRole, accentCol]() {
+                              [this, &w, clerkCoat, clerkType, clerkGender, clerkAppearance, clerkRole, accentCol]() {
                                   models::CharacterPose idlePose = models::ModelRig::Pose(
                                       w.animationTimeSeconds, false, false, 0, false, clerkGender);
                                   idlePose.facilityClip = 0; // Shop_Idle_Counter_Loop
@@ -1032,11 +1050,11 @@ void FacilityInteriorScene::Draw()
                                   int sharedSlot = -1;
                                   models::Palette pal;
                                   pal.body = {clerkCoat.r, clerkCoat.g, clerkCoat.b, 1.f};
-                                  Drawing::DrawModel3D(models::ModelLibrary::Character(clerkType, clerkGender),
+                                  Drawing::DrawModel3D(clerkAppearance.model,
                                                        screen, {s, s, s}, rot, depth, pal, &idlePose, 0.f, 0.f,
                                                        &sharedSlot);
                                   Drawing::DrawHair(screen, {s, s, s}, rot, depth, idlePose, clerkType,
-                                                    clerkGender, clerkHair, &sharedSlot);
+                                                    clerkGender, clerkAppearance.hair, &sharedSlot);
                                   Vector2 pt = Drawing::WorldToScreen(-.2f, -2.05f, 84);
                                   Drawing::DrawLabel(pt.x - 42, pt.y, std::string(clerkRole) + " · E 대화", accentCol);
                               });
@@ -1476,7 +1494,8 @@ void CityScene::DrawDepthSortedObjects(game::Scene &scene)
                     resident.type, resident.facing.walking, resident.facing.yaw, resident.gender,
                     resident.hair, false, 0,
                     resident.health <= 0 || resident.impact.response == BodyResponse::Knockdown,
-                    resident.speed, -1, &resident.facing);
+                    resident.speed, -1, &resident.facing, nullptr, 0,
+                    item.index == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", item.index));
                 if (Game::Distance(Game::Get().GetState().playerPosition, resident.position) < 2.2f)
                 {
                     Vector2 label = Drawing::WorldToScreen(resident.position.x, resident.position.y, 62);
@@ -1790,7 +1809,8 @@ void CityScene::Draw()
                                           }
                                           const Vector2 wp = we.ToLegacyWorld(enc, npc.offset);
                                           Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw,
-                                                              npc.gender, npc.hair);
+                                                              npc.gender, npc.hair, false, 0, false, 2.1f, -1,
+                                                              nullptr, nullptr, 0, AppearanceSeed(enc.id, &npc - enc.npcs.data()));
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
                                           Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
                                       }
@@ -1806,7 +1826,7 @@ void CityScene::Draw()
                                           const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .78f)
                                                                 : e.isBoss       ? ColorRGBA(.86f, .24f, .22f)
                                                                                  : ColorRGBA(.56f, .28f, .26f);
-                                          DrawFieldCombatant(e, wp, col);
+                                          DrawFieldCombatant(e, wp, col, AppearanceSeed(enc.id, unsigned(e.id)));
                                           if (e.health <= 0) continue;
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
                                           const float ratio =
@@ -2022,7 +2042,7 @@ void MineScene::PlacePerson(game::Scene &scene, const std::string &id, Vector2 p
                 combat.engaged && !downed && (type == models::CharacterType::Guard || id == "ria"),
                 combat.muzzleFlash, downed, 2.1f,
                 combat.pistol.IsReloading() ? combat.pistol.GetReloadProgress() : -1, &motion,
-                &combat.support);
+                &combat.support, 0, id.rfind("survivor/", 0) == 0 ? AppearanceSeed(id) : 0);
             if (Game::Distance(position, Game::Get().GetState().playerPosition) < 3 && !label.empty())
             {
                 auto screen = Drawing::WorldToScreen(position.x, position.y, 66);
@@ -2723,14 +2743,15 @@ void FrontierScene::Draw()
         auto p = npc.position;
         PlaceWorldActor(
             id, p.x, p.y, WorldBounds(p.x, p.y, 0, 0, 85, 110), 1, p.x + p.y,
-            [npc, role, gender, hair, color, label, armed]() {
+            [npc, role, gender, hair, color, label, armed, id]() {
                 Drawing::DrawPerson(npc.position, color, false, role, npc.facing.walking,
                                     npc.combat.engaged ? npc.combat.aimYaw : npc.facing.yaw, gender, hair,
                                     armed && npc.combat.engaged && npc.combat.health > 0,
                                     npc.combat.muzzleFlash, npc.combat.health <= 0, 2.1f,
                                     npc.combat.pistol.IsReloading() ? npc.combat.pistol.GetReloadProgress()
                                                                     : -1,
-                                    &npc.facing, &npc.combat.support);
+                                    &npc.facing, &npc.combat.support, 0,
+                                    id.rfind("companion/", 0) == 0 ? 0 : AppearanceSeed(id));
                 if (Game::Distance(npc.position, Game::Get().GetState().playerPosition) < 4 && !label.empty())
                 {
                     auto screen = Drawing::WorldToScreen(npc.position.x, npc.position.y, 60);
@@ -5231,9 +5252,8 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
     int ambientBubblesDrawn = 0;
     for (const auto &site : community->State().sites)
     {
-        for (size_t i = 0; i < site.residents.size(); ++i)
+        for (const auto &person : site.residents)
         {
-            const auto &person = site.residents[i];
             if (!withinDrawRange(person.position) || (person.health <= 0 && person.corpseSeconds >= 30) ||
                 drawn >= PlanetCommunity::ActiveLimit)
             {
@@ -5259,10 +5279,12 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
                                              ? ColorRGBA(.86f, .24f, .16f)
                                              : ColorRGBA(.3f + float(person.appearance % 5) * .08f, .5f, .6f);
             Drawing::DrawPerson(
-                position, coat, false, person.hostile ? models::CharacterType::HeavyCombat : types[i % 4],
+                position, coat, false, person.hostile ? models::CharacterType::HeavyCombat
+                                                     : types[(person.appearance >> 16) % std::size(types)],
                 person.speed > .1f, yaw, models::Gender(person.appearance % 2),
                 models::HairStyle((person.appearance >> 8) % size_t(models::HairStyle::Count)), person.hostile,
-                0, person.health <= 0, person.speed / 2, -1, &person.motion);
+                0, person.health <= 0, person.speed / 2, -1, &person.motion, nullptr, 0,
+                AppearanceSeed(person.id));
             if (ambientBubblesDrawn < 2 && person.health > 0 && person.speechTimer > 0.f &&
                 !person.ambientLine.empty() && !Dialogue::Active() &&
                 world::SurfaceGeometry::Distance(session.Planet().radiusMeters, hero, person.position) < 16.0)
@@ -5324,11 +5346,11 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
                                : melee            ? ColorRGBA(.78f, .52f, .22f)
                                                   : ColorRGBA(.36f + float(drv.appearance % 4) * .08f, .52f, .64f);
         Drawing::DrawPerson(position, coat, false,
-                            armed ? models::CharacterType::HeavyCombat : types[size_t(drv.appearance % 4)],
+                            drv.armedOutfit ? models::CharacterType::HeavyCombat : types[drv.appearance % std::size(types)],
                             drv.speed > .1f, yaw, models::Gender(drv.appearance % 2),
                             models::HairStyle((drv.appearance >> 8) % size_t(models::HairStyle::Count)), armed,
                             drv.muzzleFlash, drv.health <= 0, drv.speed / 2.f, -1.f, &drv.motion, nullptr,
-                            drv.meleeSeconds);
+                            drv.meleeSeconds, AppearanceSeed("ejected-driver", drv.id));
         renderqueue::PopMatrix();
     }
     // CQ-04 C2: Render visible doorway markers and color-coded facility signs on all nearby enterable
@@ -5416,7 +5438,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
     auto person = [&](int city, Vector2 legacy, ColorRGBA coat, models::CharacterType type, bool walking,
                       float yaw, models::Gender gender, models::HairStyle hair, bool downed,
                       const std::string &name, const MovementFacing *motion = nullptr,
-                      const std::string &ambient = {}) {
+                      const std::string &ambient = {}, std::uint64_t appearance = 0) {
         auto point = place(city, legacy);
         if (!point)
         {
@@ -5432,7 +5454,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         Drawing::DrawPerson(local, coat, false, type, walking, cities->Yaw(session, city, yaw), gender, hair,
-                            false, 0, downed, 0, -1, motion);
+                            false, 0, downed, 0, -1, motion, nullptr, 0, appearance);
         const float distToHero = Game::Distance(local, state.playerPosition);
         if (distToHero < 2.2f)
         {
@@ -5464,7 +5486,8 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         }
         person(r.cityIndex, r.position, {r.coat[0], r.coat[1], r.coat[2]}, r.type, r.facing.walking,
                r.facing.yaw, r.gender, r.hair, r.health <= 0, r.name, &r.facing,
-               r.peerChatSeconds > 0.f ? r.ambientLine : std::string{});
+               r.peerChatSeconds > 0.f ? r.ambientLine : std::string{},
+               i == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", i));
     }
     if (!story::StoryArc::Get().IsRiaMissing() &&
         (!Game::Get().SurfaceParty() || !Game::Get().SurfaceParty()->Joined(CompanionId::Ria)))
@@ -5979,7 +6002,8 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         return float(session.Local(point).z / 2);
     };
     auto person = [&](const FrontierPerson &npc, models::CharacterType role, models::Gender gender,
-                      models::HairStyle hair, ColorRGBA color, const char *label, bool armed) {
+                      models::HairStyle hair, ColorRGBA color, const char *label, bool armed,
+                      std::uint64_t appearance = 0) {
         auto point = surface.Project(npc.position);
         if (!point)
         {
@@ -5993,7 +6017,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                             hair, armed && npc.combat.engaged && npc.combat.health > 0,
                             npc.combat.muzzleFlash, npc.combat.health <= 0, 2.1f,
                             npc.combat.pistol.IsReloading() ? npc.combat.pistol.GetReloadProgress() : -1,
-                            &npc.facing, &npc.combat.support);
+                            &npc.facing, &npc.combat.support, 0, appearance);
         if (Game::Distance(*point, Game::Get().GetState().playerPosition) < 4 && label[0])
         {
             auto at = Drawing::WorldToScreen(point->x, point->y, 60);
@@ -6016,6 +6040,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         const auto survivorType = i % 3 ? models::CharacterType::Engineer : models::CharacterType::Explorer;
         const auto survivorGender = i % 2 ? models::Gender::Female : models::Gender::Male;
         const auto survivorHair = models::HairStyle(i % 6);
+        const auto appearance = AppearanceSeed("convoy/person/" + std::to_string(i));
         const ColorRGBA survivorCoat{.65f, .69f, .51f};
         const bool barricadeInjured = !state.escortStarted && !state.convoyRescued && (i == 0 || i == 1);
         const bool pocketTrapped =
@@ -6037,7 +6062,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                 Drawing::DrawPerson(*point, survivorCoat, false, survivorType, false,
                                     surface.Yaw(state.survivors[i].facing.yaw),
                                     survivorGender, survivorHair,
-                                    false, 0.f, true);
+                                    false, 0.f, true, 2.1f, -1, nullptr, nullptr, 0, appearance);
                 const auto at = Drawing::WorldToScreen(point->x, point->y, 46.f);
                 Drawing::DrawLabel(at.x - 40.f, at.y,
                                    pocketTrapped ? "고립 대원 (구출 필요)" : "부상 대원 (엄호 필요)",
@@ -6048,7 +6073,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         else
         {
             person(state.survivors[i], survivorType, survivorGender, survivorHair,
-                   survivorCoat, i == 0 ? "운송대 생존자" : "", false);
+                   survivorCoat, i == 0 ? "운송대 생존자" : "", false, appearance);
         }
     }
     for (size_t i = 0; i < state.scrappers.size(); ++i)
@@ -6057,7 +6082,8 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         {
             person(state.scrappers[i], i ? models::CharacterType::Guard : models::CharacterType::Explorer,
                    i == 1 ? models::Gender::Female : models::Gender::Male, models::HairStyle::Curls,
-                   {.7f, .36f, .25f}, state.negotiated ? "철수 중" : "폐설비 점거자", true);
+                   {.7f, .36f, .25f}, state.negotiated ? "철수 중" : "폐설비 점거자", true,
+                   AppearanceSeed("scrapper/" + std::to_string(i)));
             if (state.hostile && state.scrappers[i].combat.health > 0)
             {
                 if (auto sp = surface.Project(state.scrappers[i].position))
@@ -6111,7 +6137,9 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
         {
             const float yaw = surface.Yaw(threat.yaw);
             Drawing::DrawPerson(*p, {.76f, .28f, .22f}, false, models::CharacterType::Guard, threat.walking, yaw,
-                                models::Gender::Male, models::HairStyle::Buzz, true, threat.muzzleFlash);
+                                models::Gender::Male, models::HairStyle::Buzz, true, threat.muzzleFlash,
+                                false, 2.1f, -1, nullptr, nullptr, 0,
+                                AppearanceSeed("frontier-threat", &threat - state.frontierThreats.data()));
             const auto lbl = Drawing::WorldToScreen(p->x, p->y, 78.f);
             Drawing::DrawLabel(lbl.x - 32.f, lbl.y,
                                threat.maxHealth >= 60 ? "중무장 습격자" : "약탈자 습격조", {1.f, .50f, .42f});
@@ -8000,7 +8028,8 @@ void PlanetScene::Draw()
                     const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
                     const float recoil = Game::Clamp(1.f - (animT - e.attackedAt) / .22f, 0.f, 1.f);
                     Drawing::DrawPerson(xy, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw,
-                                        models::Gender::Male, models::HairStyle::Buzz, true, recoil, false);
+                                        models::Gender::Male, models::HairStyle::Buzz, true, recoil, false,
+                                        2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)));
                 }
                 if (e.active && e.health > 0)
                 {
@@ -8027,7 +8056,7 @@ void PlanetScene::Draw()
                 renderqueue::PushMatrix();
                 renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
                 Drawing::DrawPerson(xy, npc.coat, false, npc.type, npc.walking, npc.yaw, npc.gender, npc.hair, false,
-                                    0.f, false);
+                                    0.f, false, 2.1f, -1, nullptr, nullptr, 0, StoryNpcAppearance(npc));
                 const Vector2 sp = Drawing::WorldToScreen(xy.x, xy.y);
                 Drawing::DrawLabel(sp.x - 24.f, sp.y - 58.f, npc.name, {.88f, .96f, 1.f, .92f});
                 renderqueue::PopMatrix();
@@ -8106,7 +8135,9 @@ void PlanetScene::Draw()
                 }
                 const Vector2 wp = toWorld(npc.offset);
                 onGround(npc.offset);
-                Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair);
+                Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair,
+                                    false, 0, false, 2.1f, -1, nullptr, nullptr, 0,
+                                    AppearanceSeed(enc.id, &npc - enc.npcs.data()));
                 if (npc.type == models::CharacterType::Researcher ||
                     enc.archetype == encounters::Archetype::RuinsResonance)
                 {
@@ -8133,7 +8164,7 @@ void PlanetScene::Draw()
                 const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .78f)
                                       : e.isBoss       ? ColorRGBA(.88f, .24f, .22f)
                                                        : ColorRGBA(.58f, .28f, .26f);
-                DrawFieldCombatant(e, wp, col);
+                DrawFieldCombatant(e, wp, col, AppearanceSeed(enc.id, unsigned(e.id)));
                 if (e.health > 0)
                 {
                     const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 62.f);
@@ -9641,7 +9672,8 @@ void StoryOperationScene::Draw()
             const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
             const float recoil = Game::Clamp(1.f - (animT - e.attackedAt) / .22f, 0.f, 1.f);
             Drawing::DrawPerson(e.position, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw,
-                                models::Gender::Male, models::HairStyle::Buzz, true, recoil, false);
+                                models::Gender::Male, models::HairStyle::Buzz, true, recoil, false,
+                                2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)));
         }
     }
     for (const auto &npc : arc.npcs)
@@ -9651,7 +9683,8 @@ void StoryOperationScene::Draw()
             continue;
         }
         Drawing::DrawPerson(npc.position, npc.coat, false, npc.type, npc.walking, npc.yaw,
-                            npc.gender, npc.hair, npc.isCompanion, 0.f, false);
+                            npc.gender, npc.hair, npc.isCompanion, 0.f, false, 2.1f, -1,
+                            nullptr, nullptr, 0, StoryNpcAppearance(npc));
     }
     Drawing::DrawPerson(w.playerPosition, {.32f, .62f, .76f}, true, models::CharacterType::Explorer,
                         w.movementSpeed > .1f, w.facingYaw, w.playerGender, w.playerHair);

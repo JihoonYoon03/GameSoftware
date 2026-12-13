@@ -311,9 +311,20 @@ struct Library
     std::array<Model, static_cast<size_t>(CharacterType::Count)> characters;
     std::array<Model, static_cast<size_t>(CharacterType::Count)> femaleCharacters;
     std::array<Model, static_cast<size_t>(HairStyle::Count)> hairs;
-    std::array<Model, static_cast<size_t>(HairStyle::Count)> coveredHairs;
     std::array<Model, static_cast<size_t>(BuildingType::Count)> buildings;
     std::array<Model, static_cast<size_t>(MeasuredBuildingType::Count)> measuredBuildings;
+};
+
+struct NpcAppearance
+{
+    const Model &model;
+    HairStyle hair;
+};
+
+struct PlayerAppearance
+{
+    const Model &body;
+    const Model *hair;
 };
 
 // Heap-owned immutable bindings. ResourceAssets owns the converted GLB geometry and animation cache.
@@ -322,7 +333,10 @@ class ModelLibrary
   public:
     static const Library &Get();
     static const Model &Character(CharacterType type, Gender gender);
-    static const Model &Hair(HairStyle style, bool covered);
+    static NpcAppearance CharacterForNpc(CharacterType type, Gender gender, HairStyle hair, std::uint64_t seed);
+    static PlayerAppearance CharacterForPlayer(CharacterType type, Gender gender, HairStyle hair,
+                                               bool previewHair = false);
+    static const Model &Hair(HairStyle style);
     static const Model &Aircraft(AircraftType type, bool alternate = false);
     static const Model &Scenery(SceneryType type);
     static const char *SceneryName(SceneryType type);

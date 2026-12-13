@@ -42,12 +42,13 @@ LOOKS={
 
 def hair_style(kind):
     sections=(FRINGE,TEMPLES,NAPE,CROWN)
-    if kind=="knot":
+    if kind in ("knot","ponytail"):
         fringe=tuple(replace(g,tip_drop=49+abs(g.tip_angle)*.28,
                               sweep=g.sweep*.73+12) for g in FRINGE)
         temples=tuple(replace(g,tip_drop=g.tip_drop*.87,sweep=g.sweep*.88) for g in TEMPLES)
         crown=(CROWN[2],CROWN[5],CROWN[7])
-        return dict(guides=(fringe,temples,NAPE,crown),knot=True,
+        return dict(guides=(fringe,temples,NAPE,crown),knot=kind=="knot",
+                    length="ponytail" if kind=="ponytail" else None,
                     volume=lambda shape,a,p:shape*.61+.004*cos(a-.70)**2*sin(p)**2)
     if kind in ("crop","hardhat"):
         lengths=(.87,.87,.92,.88) if kind=="crop" else (.78,.85,.87,.85)

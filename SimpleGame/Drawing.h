@@ -47,10 +47,15 @@ class Drawing
                            models::HairStyle hair = models::HairStyle::SidePart, bool npcArmed = false,
                            float npcFlash = 0, bool downed = false, float locomotionSpeed = 2.1f,
                            float reloadProgress = -1, const MovementFacing *motion = nullptr,
-                           const ai::SupportState *support = nullptr, float npcMeleeSeconds = 0);
+                           const ai::SupportState *support = nullptr, float npcMeleeSeconds = 0,
+                           std::uint64_t appearanceSeed = 0);
     static void DrawHair(Vector2 screen, models::Point scale, const models::Transform3D &rotation,
                          float depth, const models::CharacterPose &pose, models::CharacterType type,
-                         models::Gender gender, models::HairStyle hair, int *sharedSkinSlot = nullptr);
+                         models::Gender gender, models::HairStyle hair, int *sharedSkinSlot = nullptr,
+                         bool forceLod0 = false);
+    static void DrawPlayerModel(Vector2 screen, models::Point scale, const models::Transform3D &rotation,
+                                float depth, const models::Palette &palette, const models::CharacterPose &pose,
+                                bool forceLod0 = false, bool previewHair = false);
     static void DrawModularCharacter(const models::ModularCharacter &character, Vector2 worldPosition,
                                      float facingYaw, const models::CharacterPose &pose,
                                      const models::Palette &bodyPalette = {}, float scaleMultiplier = 1.f);
@@ -89,6 +94,6 @@ class Drawing
                             const models::Transform3D &transform, float depth, const models::Palette &palette,
                             const models::CharacterPose *pose = nullptr, float shadowGroundZ = 0,
                             float damage = 0, int *sharedSkinSlot = nullptr,
-                            std::uint8_t visibilityMask = 0);
+                            std::uint8_t visibilityMask = 0, bool forceLod0 = false);
 };
 } // namespace tutorial

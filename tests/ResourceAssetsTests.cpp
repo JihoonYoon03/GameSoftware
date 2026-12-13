@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 
 namespace
@@ -254,18 +255,35 @@ int main()
         for (const char *role : {"Explorer", "Engineer", "Guard", "Medic", "Researcher", "Miner",
                                  "HeavyCombat", "Pilot", "Civilian"})
         {
-            const auto id = ResourceAssets::Find(std::string("character/") + gender + "/" + role);
+            const auto name = std::string("character/") + gender + "/" + role;
+            const auto id = ResourceAssets::Find(name);
             const auto &mesh = ResourceAssets::Get(id);
+            const auto &parts = ResourceAssets::CharacterParts(name);
+            assert(parts.size() >= 7 && id > ResourceAssets::PackMeshCount());
+            for (unsigned lod = 0; lod < unsigned(LodLevel::Count); ++lod)
+            {
+                size_t triangles = 0;
+                for (const auto partId : parts)
+                    triangles += ResourceAssets::Get(partId).TriangleCount(LodLevel(lod));
+                assert(triangles == mesh.TriangleCount(LodLevel(lod)));
+            }
             assert(mesh.boneCount == 23 && !mesh.packedVertices.empty() && mesh.TriangleCount() > 100);
             assert(mesh.TriangleCount(LodLevel::Lod1) < mesh.TriangleCount(LodLevel::Lod0));
             assert(mesh.TriangleCount(LodLevel::Lod2) < mesh.TriangleCount(LodLevel::Lod1));
             assert(mesh.TriangleCount(LodLevel::ShadowProxy) < mesh.TriangleCount(LodLevel::Lod0));
             // Civic reactions plus the original clips and generated Ride exceed the old 32-clip cap.
             assert(mesh.Clips().size() > 32);
-            for (const char *name : {"Idle", "Run", "Ride", "Hit_Front", "GetUp_Back"})
+            for (const char *name : {"Idle", "Run", "Ride", "Aim_Walk_Back", "Aim_Walk_Left",
+                                     "Hit_Front", "GetUp_Back"})
             {
                 assert(std::any_of(mesh.Clips().begin(), mesh.Clips().end(),
                                    [name](const ResourceClip &clip) { return clip.name == name; }));
+            }
+            const auto textureLayers = ResourceAssets::MaterialTextures().layers;
+            for (const auto &vertex : mesh.packedVertices)
+            {
+                const auto layer = unsigned(vertex.flags >> 1);
+                assert((vertex.flags & 1) && layer > 0 && layer <= textureLayers);
             }
             SkinMatrices matrices;
             ResourceAssets::Sample(id, nullptr, matrices);
@@ -317,6 +335,95 @@ int main()
             pose.riding = false;
             pose.armed = false;
             compare();
+        }
+    }
+    // Swap only the portrait part and retain the same body, rig and animation bank.
+    const auto &pilot = ResourceAssets::Get(ResourceAssets::Find("character/Male/Pilot"));
+    auto pilotParts = ResourceAssets::CharacterParts(pilot.name);
+    const auto pilotHead = ResourceAssets::Find("modular/roster/Male/Pilot/head_neck");
+    const auto guardHead = ResourceAssets::Find("modular/roster/Male/Guard/head_neck");
+    auto headSlot = std::find(pilotParts.begin(), pilotParts.end(), pilotHead);
+    assert(headSlot != pilotParts.end());
+    *headSlot = guardHead;
+    const auto variant = ResourceAssets::AssembleCharacter("character/test/PilotAlternateHead", pilotParts);
+    assert(ResourceAssets::AssembleCharacter("character/test/PilotAlternateHead", pilotParts) == variant);
+    const auto &alternate = ResourceAssets::Get(variant);
+    assert(alternate.rig == pilot.rig && alternate.animations == pilot.animations);
+    assert(alternate.packedVertices.size() == pilot.packedVertices.size() -
+        ResourceAssets::Get(pilotHead).packedVertices.size() + ResourceAssets::Get(guardHead).packedVertices.size());
+    SkinMatrices pilotPose, swappedPose;
+    const auto walk = ModelRig::Pose(.63f, true);
+    ResourceAssets::Sample(ResourceAssets::Find(pilot.name), &walk, pilotPose);
+    ResourceAssets::Sample(variant, &walk, swappedPose);
+    assert(pilotPose == swappedPose);
+
+    // All player fits expose six different hair parts with a shared, hairless body for the wardrobe.
+    for (const auto gender : {Gender::Male, Gender::Female})
+    {
+        for (unsigned role = 0; role < unsigned(CharacterType::Count); ++role)
+        {
+            const auto type = CharacterType(role);
+            const auto &base = ModelLibrary::Character(type, gender);
+            const auto &baseMesh = ResourceAssets::Get(base.resourceId);
+            const auto first = ModelLibrary::CharacterForPlayer(type, gender, HairStyle::Buzz, true);
+            std::set<unsigned> hairstyleIds;
+            for (unsigned style = 0; style < unsigned(HairStyle::Count); ++style)
+            {
+                const auto look = ModelLibrary::CharacterForPlayer(type, gender, HairStyle(style), true);
+                assert(&look.body == &first.body && look.hair);
+                const auto &hair = ResourceAssets::Get(look.hair->resourceId);
+                assert(hair.boneCount == baseMesh.boneCount && hair.rig->inverseBind == baseMesh.rig->inverseBind);
+                assert(hairstyleIds.insert(look.hair->resourceId).second);
+            }
+            const auto &previewMesh = ResourceAssets::Get(first.body.resourceId);
+            for (auto id : ResourceAssets::CharacterParts(previewMesh.name))
+            {
+                const auto &name = ResourceAssets::Get(id).name;
+                assert(name.substr(name.find_last_of('/') + 1) != "hair");
+                assert(name.find("Helmet") == std::string::npos && name.find("Hardhat") == std::string::npos &&
+                       name.find("Visor") == std::string::npos);
+            }
+            const auto inWorld = ModelLibrary::CharacterForPlayer(type, gender, HairStyle::Buzz);
+            if (type == CharacterType::Miner || type == CharacterType::Pilot || type == CharacterType::HeavyCombat ||
+                type == CharacterType::Researcher)
+                assert(&inWorld.body == &base && !inWorld.hair);
+            else
+                assert(&inWorld.body == &first.body && inWorld.hair == first.hair);
+        }
+    }
+
+    // Ordinary NPCs reuse a finite set of assemblies, with the same base outfit and animation rig.
+    for (const auto gender : {Gender::Male, Gender::Female})
+    {
+        for (unsigned role = 0; role < unsigned(CharacterType::Count); ++role)
+        {
+            const auto type = CharacterType(role);
+            const auto &base = ModelLibrary::Character(type, gender);
+            const auto fixed = ModelLibrary::CharacterForNpc(type, gender, HairStyle::Buzz, 0);
+            assert(&fixed.model == &base && fixed.hair == HairStyle::Buzz);
+            const auto &baseMesh = ResourceAssets::Get(base.resourceId);
+            const auto &baseParts = ResourceAssets::CharacterParts(baseMesh.name);
+            std::set<unsigned> ids;
+            for (unsigned seed = 1; seed <= 128; ++seed)
+            {
+                const auto appearance = ModelLibrary::CharacterForNpc(type, gender, HairStyle::Bob, seed);
+                const auto again = ModelLibrary::CharacterForNpc(type, gender, HairStyle::Bob, seed);
+                assert(&appearance.model == &again.model && appearance.hair == again.hair);
+                if (!ids.insert(appearance.model.resourceId).second)
+                    continue;
+                const auto &mesh = ResourceAssets::Get(appearance.model.resourceId);
+                const auto &parts = ResourceAssets::CharacterParts(mesh.name);
+                assert(mesh.rig == baseMesh.rig && mesh.animations == baseMesh.animations);
+                for (auto id : baseParts)
+                {
+                    const auto &name = ResourceAssets::Get(id).name;
+                    const auto slot = name.substr(name.find_last_of('/') + 1);
+                    if (slot == "work_jacket" || slot == "work_trousers" || slot.find("Helmet") != std::string::npos ||
+                        slot.find("Visor") != std::string::npos || slot.find("Hardhat") != std::string::npos)
+                        assert(std::find(parts.begin(), parts.end(), id) != parts.end());
+                }
+            }
+            assert(ids.size() >= 2 && ids.size() <= 16);
         }
     }
     bool rejected = false;

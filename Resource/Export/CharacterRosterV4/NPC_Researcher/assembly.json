@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/NPC_Researcher/NPC_Researcher_LOD0.glb",
-      "triangles": 6799,
+      "triangles": 6827,
       "assembly_cap": 12000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 375,
+          "triangles": 443,
           "cap": 6000
         },
         "work_trousers": {
@@ -43,8 +43,16 @@
           "cap": 800
         },
         "outer_coat": {
-          "triangles": 1602,
+          "triangles": 1562,
           "cap": 6000
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 104,
+          "cap": 400
+        },
+        "Accessory_Wrist_Scanner_R": {
+          "triangles": 120,
+          "cap": 400
         },
         "Accessory_Research_Visor": {
           "triangles": 164,
@@ -54,16 +62,8 @@
           "triangles": 20,
           "cap": 400
         },
-        "Accessory_Wrist_Scanner_R": {
-          "triangles": 120,
-          "cap": 400
-        },
         "Accessory_Research_SampleRack": {
           "triangles": 208,
-          "cap": 400
-        },
-        "Accessory_Utility_Pouch_L": {
-          "triangles": 104,
           "cap": 400
         }
       },
@@ -71,7 +71,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/NPC_Researcher/NPC_Researcher_LOD1.glb",
-      "triangles": 4003,
+      "triangles": 4004,
       "assembly_cap": 5500,
       "parts": {
         "head_neck": {
@@ -79,7 +79,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 285,
+          "triangles": 323,
           "cap": 2600
         },
         "work_trousers": {
@@ -107,8 +107,16 @@
           "cap": 400
         },
         "outer_coat": {
-          "triangles": 930,
+          "triangles": 893,
           "cap": 2600
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 104,
+          "cap": 200
+        },
+        "Accessory_Wrist_Scanner_R": {
+          "triangles": 120,
+          "cap": 200
         },
         "Accessory_Research_Visor": {
           "triangles": 116,
@@ -118,16 +126,8 @@
           "triangles": 16,
           "cap": 200
         },
-        "Accessory_Wrist_Scanner_R": {
-          "triangles": 120,
-          "cap": 200
-        },
         "Accessory_Research_SampleRack": {
           "triangles": 160,
-          "cap": 200
-        },
-        "Accessory_Utility_Pouch_L": {
-          "triangles": 104,
           "cap": 200
         }
       },
@@ -135,7 +135,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/NPC_Researcher/NPC_Researcher_LOD2.glb",
-      "triangles": 1735,
+      "triangles": 1724,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -171,8 +171,16 @@
           "cap": 150
         },
         "outer_coat": {
-          "triangles": 388,
+          "triangles": 377,
           "cap": 1000
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Wrist_Scanner_R": {
+          "triangles": 44,
+          "cap": 150
         },
         "Accessory_Research_Visor": {
           "triangles": 76,
@@ -182,15 +190,7 @@
           "triangles": 12,
           "cap": 150
         },
-        "Accessory_Wrist_Scanner_R": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Research_SampleRack": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Utility_Pouch_L": {
           "triangles": 44,
           "cap": 150
         }
@@ -199,7 +199,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/NPC_Researcher/NPC_Researcher_ShadowProxy.glb",
-      "triangles": 1521,
+      "triangles": 1495,
       "assembly_cap": 1800,
       "parts": {
         "head_neck": {
@@ -235,8 +235,16 @@
           "cap": 150
         },
         "outer_coat": {
-          "triangles": 335,
+          "triangles": 309,
           "cap": 800
+        },
+        "Accessory_Utility_Pouch_L": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Wrist_Scanner_R": {
+          "triangles": 44,
+          "cap": 150
         },
         "Accessory_Research_Visor": {
           "triangles": 76,
@@ -246,15 +254,7 @@
           "triangles": 12,
           "cap": 150
         },
-        "Accessory_Wrist_Scanner_R": {
-          "triangles": 44,
-          "cap": 150
-        },
         "Accessory_Research_SampleRack": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Utility_Pouch_L": {
           "triangles": 44,
           "cap": 150
         }
@@ -266,23 +266,23 @@
   "inherited_animations": 98,
   "replaced_slots": {
     "head_neck": [
+      "Face_Alert",
       "Head_Oval",
-      "Body_Neck",
-      "Face_Alert"
+      "Body_Neck"
     ],
     "work_jacket": [
+      "Outfit_Researcher_Male_Normal_Cuff_L",
       "Outfit_Researcher_Male_Normal_Cuff_R",
-      "Outfit_Researcher_Male_Normal_Sleeve_R",
-      "Outfit_Researcher_Male_Normal_Torso",
       "Outfit_Researcher_Male_Normal_Sleeve_L",
-      "Outfit_Researcher_Male_Normal_Cuff_L"
+      "Outfit_Researcher_Male_Normal_Sleeve_R",
+      "Outfit_Researcher_Male_Normal_Torso"
     ],
     "work_trousers": [
-      "Outfit_Researcher_Male_Normal_Greave_R",
+      "Outfit_Researcher_Male_Normal_Trouser_R",
+      "Body_Male_Normal_Pelvis",
       "Outfit_Researcher_Male_Normal_Greave_L",
       "Outfit_Researcher_Male_Normal_Trouser_L",
-      "Body_Male_Normal_Pelvis",
-      "Outfit_Researcher_Male_Normal_Trouser_R"
+      "Outfit_Researcher_Male_Normal_Greave_R"
     ],
     "hand.L": [
       "Body_Hand_L"

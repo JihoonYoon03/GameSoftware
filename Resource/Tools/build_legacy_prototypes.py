@@ -237,7 +237,7 @@ def workwear_chart(p,jacket):
     return "back",lambda v:(.5-v.x/.442,(v.z-1.028)/.486)
 
 
-def coverall(body, group, rig, mats, tier, jacket):
+def coverall(body, group, rig, mats, tier, jacket, collar_reserve=0):
     cuts=[((0,0,1.516),(0,0,1)),((0,0,1.026),(0,0,-1)),
           ((.663,0,0),(1,0,0)),((-.663,0,0),(-1,0,0))] if jacket else [
           ((0,0,1.066),(0,0,1)),((0,0,.197),(0,0,-1))]
@@ -259,7 +259,8 @@ def coverall(body, group, rig, mats, tier, jacket):
             vert.co.y+=(.006+(y-.006)*.74-y)*cuff
     obj.data.update()
     if tier>=0:
-        budget_part(obj,((1280,610,318,280) if jacket else (1150,535,300,270))[tier])
+        cap=(1280,610,318,280) if jacket else (1150,535,300,270)
+        budget_part(obj,cap[tier]-collar_reserve)
     data=obj.data
     if jacket:
         cut_yoke(data)

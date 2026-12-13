@@ -1,0 +1,132 @@
+{
+  "models": {
+    "NPC_Pilot_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Lean",
+      "used_reviewed_geometry": false
+    },
+    "Player_Explorer_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Heart",
+      "used_reviewed_geometry": false
+    },
+    "Kain_Guard_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Square",
+      "used_reviewed_geometry": false
+    },
+    "Mara_Medic_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Medium",
+      "used_reviewed_geometry": false
+    },
+    "NPC_Researcher_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Square",
+      "used_reviewed_geometry": false
+    },
+    "NPC_Miner_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Full",
+      "used_reviewed_geometry": false
+    },
+    "NPC_HeavyCombat_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Lean",
+      "used_reviewed_geometry": false
+    },
+    "NPC_Civilian_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Full",
+      "used_reviewed_geometry": false
+    },
+    "Ria_Engineer_Female": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Medium",
+      "used_reviewed_geometry": false
+    },
+    "Ria_Engineer_Male": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Medium",
+      "used_reviewed_geometry": false
+    },
+    "NPC_Pilot": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Lean",
+      "used_reviewed_geometry": true
+    },
+    "Player_Explorer": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Oval",
+      "used_reviewed_geometry": true
+    },
+    "Kain_Guard": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Long",
+      "used_reviewed_geometry": true
+    },
+    "Mara_Medic": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Medium",
+      "used_reviewed_geometry": true
+    },
+    "NPC_Researcher": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Medium",
+      "used_reviewed_geometry": true
+    },
+    "NPC_Miner": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Full",
+      "used_reviewed_geometry": true
+    },
+    "NPC_HeavyCombat": {
+      "gender": "Male",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Male_Round",
+      "used_reviewed_geometry": true
+    },
+    "NPC_Civilian": {
+      "gender": "Female",
+      "inherited_clips": 98,
+      "maximum_inverse_bind_delta": 4.76837158203125e-07,
+      "preset": "Female_Round",
+      "used_reviewed_geometry": true
+    }
+  },
+  "roundtrips": 144,
+  "pose_samples": 252
+}

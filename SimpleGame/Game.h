@@ -549,6 +549,7 @@ struct UiState
     int activityDetailPage = 0;
     float wardrobeYawOffset = 0.f;
     bool wardrobeAutoRotate = true;
+    bool wardrobePreviewHair = false;
     bool wardrobeDragging = false;
     float wardrobeDragStartX = 0.f;
     float wardrobeDragStartYaw = 0.f;

@@ -42,7 +42,8 @@ CROWN = (
 )
 
 
-def hair_forms(body, depsgraph, tier, guides=None, volume=None, knot=False, wave=None, length=None):
+def hair_forms(body, depsgraph, tier, guides=None, volume=None, knot=False, wave=None, length=None,
+               scalp_clearance=0, ribbon_width=1):
     tree = BVHTree.FromObject(body, depsgraph)
     center = Vector((0, -.042, 1.686))
     g = Form()
@@ -66,7 +67,8 @@ def hair_forms(body, depsgraph, tier, guides=None, volume=None, knot=False, wave
         shape=.006+.013*max(0,cos(p))**.91+.005*max(0,sin(a+.20))*sin(p)**1.35
         if volume:
             shape=volume(shape,a,p)
-        return hit+ray*(shape+relief)
+        margin=scalp_clearance*(.65+.35*max(0,cos(p)))
+        return hit+ray*(shape+relief+margin)
 
     def add_ribbon(rows, reverse=False):
         for a,b in zip(rows,rows[1:]):
@@ -83,7 +85,7 @@ def hair_forms(body, depsgraph, tier, guides=None, volume=None, knot=False, wave
                 curve = v**.96 if section>=1 else v**1.21
                 angle = guide.tip_angle-guide.sweep*(1-curve)
                 drop = guide.root_drop+(guide.tip_drop-guide.root_drop)*(v**.93)
-                width = guide.width*(.86+.34*sin(pi*v*.91))*(1.15 if tier>=1 else 1)
+                width = guide.width*(.86+.34*sin(pi*v*.91))*(1.15 if tier>=1 else 1)*ribbon_width
                 height = .0012*sin(pi*v)+.0006*cos(index*2.2+v*3)
                 if section==0:
                     height+=.0028*sin(pi*v)*(.31+.69*max(0,cos(radians(guide.tip_angle-30))))
@@ -133,6 +135,17 @@ def hair_forms(body, depsgraph, tier, guides=None, volume=None, knot=False, wave
                 vertices.append(q)
                 coordinates.append((q,(.292+.144*j/steps,.19+.12*row),"Nape"))
             rows.append(vertices[::-1])
+        g.rings(rows,key,close=True)
+    if length=="ponytail":
+        rows=[]
+        for row,(y,z,r) in enumerate(((.087,1.654,.019),(.117,1.610,.027),(.142,1.55,.022),(.139,1.486,.006))):
+            vertices=[]
+            for j in range(8):
+                a=j*pi/4
+                q=Vector((r*cos(a),y+.72*r*sin(a),z))
+                vertices.append(q)
+                coordinates.append((q,(.268+.205*j/8,.17+.21*row),"Nape"))
+            rows.append(vertices)
         g.rings(rows,key,close=True)
     if length=="bob":
         count=8 if tier<=1 else 6

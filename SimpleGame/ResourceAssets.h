@@ -76,6 +76,7 @@ struct ResourceMesh
     {
         return (!packedVertices.empty() && lods[0].indexCount > 0) || !vertices.empty();
     }
+    bool IsRosterPart() const { return name.rfind("modular/roster/", 0) == 0; }
     size_t LodIndexCount(LodLevel lod = LodLevel::Lod0) const
     {
         if (!packedVertices.empty())
@@ -130,11 +131,15 @@ class ResourceAssets
     static unsigned int TryFind(const std::string &name);
     static const ResourceMesh &Get(unsigned int id);
     static size_t PackMeshCount();
+    static size_t SharedMeshCount();
     static const ResourceMaterialTextures &MaterialTextures();
     static void Bind(Model &model, const std::string &name);
     static bool BindOptional(Model &model, const std::string &name);
     // Immutable runtime assembly of imported transit surfaces; source pack remains unchanged.
     static unsigned int RegisterStatic(ResourceMesh mesh);
+    // Register a skinned roster assembled from individually addressable parts.
+    static const std::vector<unsigned int> &CharacterParts(const std::string &name);
+    static unsigned int AssembleCharacter(const std::string &name, const std::vector<unsigned int> &partIds);
     static PackedResourceVertex PackVertex(const ResourceVertex &vertex);
     static ResourceVertex UnpackVertex(const PackedResourceVertex &packed);
     static ResourceVertex TriangleVertex(const ResourceMesh &mesh, size_t lodVertexIndex,

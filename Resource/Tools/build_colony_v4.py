@@ -62,7 +62,8 @@ def make_materials():
 
 
 def texture_file(family, channel):
-    basename = family+"_"+channel+".png"
+    shared = family.startswith("Cartoon_Portraits_") and channel in ("Normal", "ORM")
+    basename = ("Cartoon_Portraits_Shared" if shared else family)+"_"+channel+".png"
     for folder in (TEX, TEX.parent, TEX.parent/"OpenWorldV4", TEX.parent/"HumanSheet",
                    TEX.parent/"Pilot", TEX.parent/"Prototypes", TEX.parent/"RuntimeSurfaces"):
         current = folder/basename
@@ -82,7 +83,7 @@ def images_for_blender(mats):
             path=texture_file(family,prefix)
             if prefix=="Emissive" and not strength and not path.is_file():
                 continue
-            image=bpy.data.images.get(family+"_"+prefix+".png")
+            image=bpy.data.images.get(path.name)
             if image is None:
                 image=bpy.data.images.load(str(path))
                 image.colorspace_settings.name="Non-Color" if prefix in {"ORM","Normal"} else "sRGB"

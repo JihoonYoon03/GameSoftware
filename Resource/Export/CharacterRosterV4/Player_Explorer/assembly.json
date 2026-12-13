@@ -7,7 +7,7 @@
   "lods": {
     "LOD0": {
       "file": "Export/CharacterRosterV4/Player_Explorer/Player_Explorer_LOD0.glb",
-      "triangles": 6496,
+      "triangles": 6552,
       "assembly_cap": 18000,
       "parts": {
         "head_neck": {
@@ -15,7 +15,7 @@
           "cap": 6000
         },
         "work_jacket": {
-          "triangles": 1322,
+          "triangles": 1378,
           "cap": 6000
         },
         "work_trousers": {
@@ -42,6 +42,14 @@
           "triangles": 396,
           "cap": 400
         },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 120,
+          "cap": 400
+        },
+        "Accessory_Navigation_Console": {
+          "triangles": 120,
+          "cap": 400
+        },
         "Accessory_Wrist_Scanner_L": {
           "triangles": 120,
           "cap": 400
@@ -54,14 +62,6 @@
           "triangles": 104,
           "cap": 400
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 120,
-          "cap": 400
-        },
-        "Accessory_Navigation_Console": {
-          "triangles": 120,
-          "cap": 400
-        },
         "chest_shell": {
           "triangles": 64,
           "cap": 400
@@ -71,7 +71,7 @@
     },
     "LOD1": {
       "file": "Export/CharacterRosterV4/Player_Explorer/Player_Explorer_LOD1.glb",
-      "triangles": 4093,
+      "triangles": 4123,
       "assembly_cap": 8000,
       "parts": {
         "head_neck": {
@@ -79,7 +79,7 @@
           "cap": 2600
         },
         "work_jacket": {
-          "triangles": 1046,
+          "triangles": 1076,
           "cap": 2600
         },
         "work_trousers": {
@@ -106,6 +106,14 @@
           "triangles": 198,
           "cap": 200
         },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 120,
+          "cap": 200
+        },
+        "Accessory_Navigation_Console": {
+          "triangles": 120,
+          "cap": 200
+        },
         "Accessory_Wrist_Scanner_L": {
           "triangles": 120,
           "cap": 200
@@ -118,14 +126,6 @@
           "triangles": 104,
           "cap": 200
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 120,
-          "cap": 200
-        },
-        "Accessory_Navigation_Console": {
-          "triangles": 120,
-          "cap": 200
-        },
         "chest_shell": {
           "triangles": 48,
           "cap": 200
@@ -135,7 +135,7 @@
     },
     "LOD2": {
       "file": "Export/CharacterRosterV4/Player_Explorer/Player_Explorer_LOD2.glb",
-      "triangles": 1982,
+      "triangles": 1972,
       "assembly_cap": 4000,
       "parts": {
         "head_neck": {
@@ -143,7 +143,7 @@
           "cap": 1000
         },
         "work_jacket": {
-          "triangles": 620,
+          "triangles": 610,
           "cap": 1000
         },
         "work_trousers": {
@@ -170,6 +170,14 @@
           "triangles": 116,
           "cap": 150
         },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Navigation_Console": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_Wrist_Scanner_L": {
           "triangles": 44,
           "cap": 150
@@ -182,14 +190,6 @@
           "triangles": 44,
           "cap": 150
         },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Navigation_Console": {
-          "triangles": 44,
-          "cap": 150
-        },
         "chest_shell": {
           "triangles": 24,
           "cap": 150
@@ -199,7 +199,7 @@
     },
     "ShadowProxy": {
       "file": "Export/CharacterRosterV4/Player_Explorer/Player_Explorer_ShadowProxy.glb",
-      "triangles": 1773,
+      "triangles": 1762,
       "assembly_cap": 2000,
       "parts": {
         "head_neck": {
@@ -207,7 +207,7 @@
           "cap": 800
         },
         "work_jacket": {
-          "triangles": 562,
+          "triangles": 551,
           "cap": 800
         },
         "work_trousers": {
@@ -234,6 +234,14 @@
           "triangles": 116,
           "cap": 150
         },
+        "Accessory_Belt_LifeSupport": {
+          "triangles": 44,
+          "cap": 150
+        },
+        "Accessory_Navigation_Console": {
+          "triangles": 44,
+          "cap": 150
+        },
         "Accessory_Wrist_Scanner_L": {
           "triangles": 44,
           "cap": 150
@@ -243,14 +251,6 @@
           "cap": 150
         },
         "Accessory_Utility_Pouch_R": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Belt_LifeSupport": {
-          "triangles": 44,
-          "cap": 150
-        },
-        "Accessory_Navigation_Console": {
           "triangles": 44,
           "cap": 150
         },
@@ -266,9 +266,9 @@
   "inherited_animations": 98,
   "replaced_slots": {
     "head_neck": [
+      "Body_Neck",
       "Face_Neutral",
-      "Head_Oval",
-      "Body_Neck"
+      "Head_Oval"
     ],
     "work_jacket": [
       "Outfit_Explorer_Male_Normal_Cuff_R",
