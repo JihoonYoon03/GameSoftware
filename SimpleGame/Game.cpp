@@ -1981,18 +1981,10 @@ void Game::BindSurfaceDynamicRules(world::SurfaceSession &session)
     session.SetStructureFilter([](const world::GeneratedPlanet &plan, const world::SurfaceStructure &s) {
         return Game::ShouldRenderAndCollideStructure(plan, s);
     });
-    session.SetDynamicObstacleCheck([](const world::SurfacePoint &pt, double /*radius*/, bool hovering) {
-        if (!story::StoryArc::Get().IsOutdoorSurfaceActive())
-        {
-            return false;
-        }
-        const auto *surf = Game::Get().Surface();
-        if (!surf || !surf->Ready())
-        {
-            return false;
-        }
-        const auto loc = surf->Local(pt);
-        return story::StoryArc::Get().SurfaceBlocked({float(loc.x * .5), float(loc.y * .5)}, hovering);
+    session.SetDynamicObstacleCheck([&session](const world::SurfacePoint &pt, double radius, bool) {
+        const auto snapshot = session.Stream().Snapshot();
+        return snapshot && snapshot->planet &&
+               story::StoryArc::Get().SurfaceBlocked(*snapshot->planet, pt, radius);
     });
 }
 void Game::StartSurface(bool insideHome)

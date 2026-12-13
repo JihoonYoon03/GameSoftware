@@ -151,6 +151,14 @@ OperationZone StoryArc::ExpectedOutdoorZone() const
         const auto &pid = g.Surface()->Planet().id;
         if (pid == "nereus")
         {
+            if (!state.nereusSignalReceived)
+            {
+                return OperationZone::None;
+            }
+            if (!state.ch2SeraJoined)
+            {
+                return OperationZone::BrinaHarbor;
+            }
             const auto snap = g.Surface()->Stream().Snapshot();
             if (snap && snap->planet)
             {
@@ -180,6 +188,14 @@ OperationZone StoryArc::ExpectedOutdoorZone() const
         }
         if (pid == "arka")
         {
+            if (!state.chapter2NereusComplete)
+            {
+                return OperationZone::None;
+            }
+            if (!state.ch3UnnamedDescended)
+            {
+                return OperationZone::SolisPort;
+            }
             const auto snap = g.Surface()->Stream().Snapshot();
             if (snap && snap->planet)
             {
@@ -247,20 +263,9 @@ struct OutdoorAnchor
     double radiusMeters = 0.0;
 };
 
-std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
+std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone, const world::GeneratedPlanet &planet)
 {
-    auto &g = Game::Get();
-    if (!g.GetState().surfaceExploration || !g.Surface() || !g.Surface()->Ready())
-    {
-        return std::nullopt;
-    }
-    const auto snap = g.Surface()->Stream().Snapshot();
-    if (!snap || !snap->planet)
-    {
-        return std::nullopt;
-    }
-    const auto &planet = *snap->planet;
-    const double R = g.Surface()->Planet().radiusMeters;
+    const double R = planet.terrain.Planet().radiusMeters;
     auto findReg = [&](const char *id) -> const world::GeneratedRegion * {
         for (const auto &reg : planet.regions)
         {
@@ -339,6 +344,17 @@ std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
         northM = 0.0;
     }
     return OutdoorAnchor{world::SurfaceGeometry::Frame(n0->access.position), origin, eastM, northM, R};
+}
+
+std::optional<OutdoorAnchor> ResolveOutdoorAnchor(OperationZone zone)
+{
+    auto &g = Game::Get();
+    if (!g.GetState().surfaceExploration || !g.Surface() || !g.Surface()->Ready())
+    {
+        return std::nullopt;
+    }
+    const auto snapshot = g.Surface()->Stream().Snapshot();
+    return snapshot && snapshot->planet ? ResolveOutdoorAnchor(zone, *snapshot->planet) : std::nullopt;
 }
 
 bool gObservingStorySurface = false;
@@ -582,13 +598,31 @@ bool StoryArc::SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering) const
     {
         return false;
     }
-    const float radius = hovering ? .55f : .32f;
-    const auto worldPt = surf->PointAt(surfaceLocalPos.x * 2., surfaceLocalPos.y * 2.);
+    const auto snapshot = surf->Stream().Snapshot();
+    return snapshot && snapshot->planet &&
+           SurfaceBlocked(*snapshot->planet, surf->PointAt(surfaceLocalPos.x * 2., surfaceLocalPos.y * 2.),
+                          hovering ? .65 : .32);
+}
+
+bool StoryArc::SurfaceBlocked(const world::GeneratedPlanet &planet, const world::SurfacePoint &worldPt,
+                             double radiusMeters) const
+{
+    const float radius = float(radiusMeters * .5);
+    const auto localIn = [&](OperationZone zone) -> std::optional<Vector2> {
+        const auto anchor = ResolveOutdoorAnchor(zone, planet);
+        if (!anchor)
+        {
+            return std::nullopt;
+        }
+        const auto loc = world::SurfaceGeometry::ToLocal(anchor->frame, worldPt, anchor->radiusMeters);
+        return Vector2{anchor->zoneOrigin.x + float((loc.x - anchor->offsetEastMeters) * .5),
+                       anchor->zoneOrigin.y + float((loc.y - anchor->offsetNorthMeters) * .5)};
+    };
     // Permanent N-0 Outskirts Waterway canal troughs ALWAYS collide in the open world (from minute 0
     // until Act 4 Loss Zone shears N-0 away), matching the permanent concrete Waterway_CanalWall_v4 geometry!
     if (!HasActiveLossZone())
     {
-        if (auto wwPos = SurfaceLocalFrom(worldPt, OperationZone::Waterway))
+        if (auto wwPos = localIn(OperationZone::Waterway))
         {
             if (wwPos->x >= 14.f && wwPos->x <= 42.f && wwPos->y >= 2.f && wwPos->y <= 42.f)
             {
@@ -606,22 +640,42 @@ bool StoryArc::SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering) const
                     }
                 }
             }
+            if (std::any_of(WaterwayStructures().begin(), WaterwayStructures().end(),
+                            [&](const auto &obstacle) {
+                                return CircleIntersectsRect(*wwPos, radius, obstacle.min, obstacle.max);
+                            }))
+            {
+                return true;
+            }
+        }
+        if (planet.terrain.Planet().storyPlanet)
+        {
+            if (auto cutoff = localIn(OperationZone::CutoffFacility);
+                cutoff && std::any_of(CutoffStructures().begin(), CutoffStructures().end(), [&](const auto &obstacle) {
+                    return CircleIntersectsRect(*cutoff, radius, obstacle.min, obstacle.max);
+                }))
+            {
+                return true;
+            }
         }
     }
-    if (!IsOutdoorSurfaceActive())
+    if (!IsOutdoorZone(state.activeZone))
     {
         return false;
     }
-    const auto zonePos = SurfaceLocalFrom(worldPt, state.activeZone);
+    const auto zonePos = localIn(state.activeZone);
     if (!zonePos)
     {
         return false;
     }
-    for (const auto &obs : state.obstacles)
+    if (state.activeZone != OperationZone::Waterway && state.activeZone != OperationZone::CutoffFacility)
     {
-        if (CircleIntersectsRect(*zonePos, radius, obs.min, obs.max))
+        for (const auto &obs : state.obstacles)
         {
-            return true;
+            if (CircleIntersectsRect(*zonePos, radius, obs.min, obs.max))
+            {
+                return true;
+            }
         }
     }
     // Solid small pedestal footprint on structural story nodes so actors walk around pillars/consoles cleanly.
@@ -1180,12 +1234,9 @@ void StoryArc::LeaveZoneToHalo(bool preserveResume)
     w.cameraPosition = w.playerPosition;
 }
 
-void StoryArc::BuildWaterwayZone()
+const std::array<OpObstacle, 13> &StoryArc::WaterwayStructures()
 {
-    state.worldSize = {52.f, 44.f};
-    state.playerStart = {6.5f, 22.f};
-
-    state.obstacles = {
+    static const std::array<OpObstacle, 13> structures = {{
         {{12.f, 16.5f}, {14.5f, 19.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
         {{12.f, 24.5f}, {14.5f, 27.5f}, 2.8f, {.30f, .34f, .37f}, {.32f, .72f, .76f}, true},
         // Keep cover blocks on solid causeway aprons strictly outside footbridge spans (16.2..23.3 & 33.2..40.3).
@@ -1200,11 +1251,20 @@ void StoryArc::BuildWaterwayZone()
         {{38.f, 27.5f}, {48.f, 29.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{46.5f, 16.5f}, {48.5f, 27.5f}, 4.2f, {.18f, .24f, .30f}, {.34f, .90f, .96f}, true},
         {{27.6f, 20.6f}, {29.6f, 23.4f}, 1.6f, {.28f, .33f, .35f}, {.42f, .54f, .62f}, false},
-    };
+    }};
+    return structures;
+}
+
+void StoryArc::BuildWaterwayZone()
+{
+    state.worldSize = {52.f, 44.f};
+    state.playerStart = {6.5f, 22.f};
+    const auto &structures = WaterwayStructures();
+    state.obstacles.assign(structures.begin(), structures.end());
 
     state.anomalies = {
-        {{18.5f, 14.5f}, 3.6f, 0.f, false, state.stabilizedPylons >= 1},
-        {{18.5f, 29.5f}, 3.6f, 0.f, false, state.stabilizedPylons >= 2},
+        {{18.5f, 14.5f}, 3.6f, 0.f, false, (state.stabilizedPylonMask & 1u) != 0},
+        {{18.5f, 29.5f}, 3.6f, 0.f, false, (state.stabilizedPylonMask & 2u) != 0},
         {{35.5f, 22.0f}, 3.4f, 0.f, false, state.stabilizedPylons >= 2},
     };
 
@@ -1277,12 +1337,9 @@ void StoryArc::BuildWaterwayZone()
     }
 }
 
-void StoryArc::BuildCutoffFacilityZone()
+const std::array<OpObstacle, 9> &StoryArc::CutoffStructures()
 {
-    state.worldSize = {50.f, 42.f};
-    state.playerStart = {6.f, 21.f};
-
-    state.obstacles = {
+    static const std::array<OpObstacle, 9> structures = {{
         {{15.f, 10.f}, {17.5f, 17.5f}, 3.4f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, true},
         {{15.f, 24.5f}, {17.5f, 32.f}, 3.4f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, true},
         {{22.f, 16.5f}, {24.2f, 18.5f}, 1.7f, {.24f, .28f, .34f}, {.96f, .64f, .28f}, false},
@@ -1292,7 +1349,16 @@ void StoryArc::BuildCutoffFacilityZone()
         {{32.5f, 27.5f}, {35.0f, 30.f}, 1.9f, {.22f, .26f, .32f}, {.96f, .48f, .26f}, false},
         {{36.f, 7.f}, {45.f, 9.2f}, 4.0f, {.18f, .22f, .29f}, {.96f, .38f, .30f}, true},
         {{36.f, 32.8f}, {45.f, 35.f}, 4.0f, {.18f, .22f, .29f}, {.96f, .38f, .30f}, true},
-    };
+    }};
+    return structures;
+}
+
+void StoryArc::BuildCutoffFacilityZone()
+{
+    state.worldSize = {50.f, 42.f};
+    state.playerStart = {6.f, 21.f};
+    const auto &structures = CutoffStructures();
+    state.obstacles.assign(structures.begin(), structures.end());
     state.anomalies = {
         {{31.5f, 21.f}, 3.2f, 0.f, false, state.cutoffRelaysDisabled >= 2},
     };
@@ -1850,11 +1916,7 @@ void StoryArc::RefreshNodeStates()
             n.completed = state.returnBeaconPlaced;
             break;
         case OpNodeKind::DistortionPylon:
-            n.completed = n.completed || state.stabilizedPylons >= 2 ||
-                          (state.stabilizedPylons > n.index &&
-                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
-                               return o.kind == OpNodeKind::DistortionPylon && o.completed;
-                           }));
+            n.completed = (state.stabilizedPylonMask & (1u << n.index)) != 0;
             break;
         case OpNodeKind::SurveySensorArray:
             n.completed = state.surveySensorsInspected;
@@ -1872,21 +1934,13 @@ void StoryArc::RefreshNodeStates()
             n.completed = state.oldCampInvestigated && state.kainRetreatRevealed;
             break;
         case OpNodeKind::RelaySwitch:
-            n.completed = n.completed || state.relaySwitchesRestored >= 2 ||
-                          (state.relaySwitchesRestored > n.index &&
-                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
-                               return o.kind == OpNodeKind::RelaySwitch && o.completed;
-                           }));
+            n.completed = (state.restoredRelayMask & (1u << n.index)) != 0;
             break;
         case OpNodeKind::VeilVaultTerminal:
             n.completed = state.veilHypothesisFound && state.observatoryDocsFound;
             break;
         case OpNodeKind::CutoffActuator:
-            n.completed = n.completed || state.cutoffRelaysDisabled >= 3 ||
-                          (state.cutoffRelaysDisabled > n.index &&
-                           std::none_of(state.nodes.begin(), state.nodes.end(), [](const OpNode &o) {
-                               return o.kind == OpNodeKind::CutoffActuator && o.completed;
-                           }));
+            n.completed = (state.disabledCutoffMask & (1u << n.index)) != 0;
             break;
         case OpNodeKind::MainPowerBreaker:
             n.completed = state.cutoffEchoTriggered;
@@ -2562,6 +2616,16 @@ bool StoryArc::TriggerScanner()
     state.scannerCooldown = 4.5f;
     state.scannerOrigin = w.playerPosition;
     state.scannerPulseRadius = 0.5f;
+    if (state.activeZone == OperationZone::BrinaHarbor && state.ch2BuoyRepaired && !state.ch2CableScanned)
+    {
+        const auto *node = NearbyNode(w.playerPosition, 2.7f);
+        if (node && node->kind == OpNodeKind::SubseaCableScan)
+        {
+            return Interact(true);
+        }
+        Game::Get().ShowNotice("스캔 범위에 전선 분기점이 없습니다. 부표에서 이어지는 분기점으로 접근하세요.");
+        return true;
+    }
     if (state.activeZone == OperationZone::Waterway)
     {
         Game::Get().ShowNotice("스캐너 파동: 수로 왜곡 경계와 보정 표식·측량소/야영지 좌표를 표시했습니다.");
@@ -2808,7 +2872,7 @@ void StoryArc::TriggerSectorLossSequence()
         });
 }
 
-bool StoryArc::Interact()
+bool StoryArc::Interact(bool fromScanner)
 {
     if (!IsActive())
     {
@@ -2898,13 +2962,12 @@ bool StoryArc::Interact()
         if (!node->completed && state.stabilizedPylons < 2)
         {
             node->completed = true;
-            state.stabilizedPylons = (std::min)(2, state.stabilizedPylons + 1);
+            state.stabilizedPylonMask |= 1u << node->index;
+            ++state.stabilizedPylons;
             for (size_t i = 0; i < state.anomalies.size(); ++i)
             {
-                if (int(i) < state.stabilizedPylons || (state.stabilizedPylons >= 2 && i == 2))
-                {
-                    state.anomalies[i].stabilized = true;
-                }
+                state.anomalies[i].stabilized =
+                    i < 2 ? (state.stabilizedPylonMask & (1u << i)) != 0 : state.stabilizedPylons == 2;
             }
             Game::Get().ShowNotice("왜곡 보정 표식 정렬 완료 (" + std::to_string(state.stabilizedPylons) + "/2)");
             RefreshNodeStates();
@@ -3005,7 +3068,8 @@ bool StoryArc::Interact()
         if (!node->completed && state.relaySwitchesRestored < 2)
         {
             node->completed = true;
-            state.relaySwitchesRestored = (std::min)(2, state.relaySwitchesRestored + 1);
+            state.restoredRelayMask |= 1u << node->index;
+            ++state.relaySwitchesRestored;
             Game::Get().ShowNotice("중계실 보조 전원 복구 (" + std::to_string(state.relaySwitchesRestored) + "/2)");
             RefreshNodeStates();
         }
@@ -3034,7 +3098,8 @@ bool StoryArc::Interact()
         if (!node->completed && state.cutoffRelaysDisabled < 3)
         {
             node->completed = true;
-            state.cutoffRelaysDisabled = (std::min)(3, state.cutoffRelaysDisabled + 1);
+            state.disabledCutoffMask |= 1u << node->index;
+            ++state.cutoffRelaysDisabled;
             if (state.cutoffRelaysDisabled == 2)
             {
                 for (auto &a : state.anomalies)
@@ -3246,8 +3311,6 @@ bool StoryArc::Interact()
         break;
 
     case OpNodeKind::BoundaryTestConsole:
-        state.boundaryTestDone = true;
-        state.chapter3Complete = true;
         Dialogue::Start(
             "MQ03D/boundary-test",
             {{"s36_1", "윤서진 · 탐사 통신관", "현장",
@@ -3257,6 +3320,8 @@ bool StoryArc::Interact()
              {"s36_4", "카인", "현장",
               "두 채널 끝말이 달랐습니다. 우선 전원 이름부터 점호합니다. 리아 씨, 외부 기록에 현재 응답을 묶어 주십시오."}},
             [this](const std::string &) {
+                state.boundaryTestDone = true;
+                state.chapter3Complete = true;
                 int nextId = int(state.enemies.size()) + 10;
                 state.enemies.push_back(
                     {nextId++, OpEnemyKind::VoidSentinel, {24.f, 22.f}, {24.f, 22.f}, 3.14f, .50f, 80, 80});
@@ -3382,6 +3447,11 @@ bool StoryArc::Interact()
         if (!state.ch2BuoyRepaired)
         {
             Game::Get().ShowNotice("먼저 간조 중계 부표를 수리해 수신 잡음을 제거하세요.");
+            return true;
+        }
+        if (!fromScanner)
+        {
+            Game::Get().ShowNotice("부표에서 내려오는 전선의 응답을 스캐너(F)로 대조하세요.");
             return true;
         }
         state.ch2CableScanned = true;
@@ -4294,11 +4364,13 @@ void StoryArc::PrepareActThreeEntry()
     PrepareActTwoEntry();
     state.returnBeaconPlaced = true;
     state.stabilizedPylons = 2;
+    state.stabilizedPylonMask = 3;
     state.surveyStationInvestigated = true;
     state.oldCampInvestigated = true;
     state.kainRetreatRevealed = true;
     state.kainChoice = KainChoice::Understand;
     state.relaySwitchesRestored = 2;
+    state.restoredRelayMask = 3;
     state.veilHypothesisFound = true;
     state.observatoryDocsFound = true;
     state.chapter2Reported = true;
@@ -4311,6 +4383,7 @@ void StoryArc::PrepareActFourEntry()
 {
     PrepareActThreeEntry();
     state.cutoffRelaysDisabled = 3;
+    state.disabledCutoffMask = 7;
     state.cutoffEchoTriggered = true;
     state.cityPhase = CityPhase::Evacuation;
     state.evacRouteSecured = true;
@@ -4490,7 +4563,7 @@ std::string StoryArc::CurrentObjectiveAction() const
         }
         if (!state.ch2BuoyRepaired || !state.ch2SeraJoined)
         {
-            return "간조 중계 부표 수리 및 해저 전선 추적";
+            return "간조 부표 수리 후 해저 전선 분기점에서 F 스캔";
         }
         if (!state.ch2HaloReefFound || !state.ch2LampSerialChecked || !state.ch2OrinJoined)
         {

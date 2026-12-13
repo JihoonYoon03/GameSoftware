@@ -29,7 +29,7 @@ namespace tutorial
 namespace
 {
 constexpr std::uint64_t kMaximumFile = 16 * 1024 * 1024;
-constexpr unsigned kSchema = 19;
+constexpr unsigned kSchema = 20;
 bool IsSagaPlanet(const world::PlanetDefinition &planet)
 {
     return planet.storyPlanet || planet.id == "nereus" || planet.id == "arka";
@@ -283,6 +283,7 @@ class SaveArchive
         writer.EncounterNodeRecords(c.encounters);
         writer.WardrobeRecord(c.game);
         writer.StorySagaRecord(c.storyArc);
+        writer.OperationProgressRecord(c.storyArc);
         Checkpoint clean;
         SaveArchive reader(true, writer.Bytes());
         reader.Value(clean);
@@ -302,6 +303,7 @@ class SaveArchive
         reader.EncounterNodeRecords(clean.encounters);
         reader.WardrobeRecord(clean.game);
         reader.StorySagaRecord(clean.storyArc);
+        reader.OperationProgressRecord(clean.storyArc);
         Require(reader.Finished(), "메모리 월드 기록에 지원하지 않는 데이터가 있습니다.");
         clean.game.playerMotion.mobility.RestoreStamina(c.game.playerMotion.mobility.Stamina(),
                                                         c.game.playerMotion.mobility.RegenDelay());
@@ -1321,6 +1323,13 @@ class SaveArchive
                sa.epilogueShelterVisited, sa.epilogueClinicVisited, sa.epilogueWorkshopVisited,
                sa.epilogueRecoveryTaskDone, sa.shelterLampOn, sa.epilogueDaySkipped, sa.nereusSignalReceived,
                sa.backupWarehouseRevealed, sa.warehouseCluesFound);
+        if (reading)
+        {
+            // Earlier schemas recorded counts only and displayed the first N devices as completed.
+            sa.stabilizedPylonMask = (1u << std::clamp(sa.stabilizedPylons, 0, 2)) - 1u;
+            sa.restoredRelayMask = (1u << std::clamp(sa.relaySwitchesRestored, 0, 2)) - 1u;
+            sa.disabledCutoffMask = (1u << std::clamp(sa.cutoffRelaysDisabled, 0, 3)) - 1u;
+        }
     }
     void StoryArcRecords(Campaign &v)
     {
@@ -1455,6 +1464,15 @@ class SaveArchive
         enumField(sa.sagaEnding, int(story::SagaEnding::Count),
                   "저장된 최종 결말 상태가 올바르지 않습니다.");
     }
+    void OperationProgressRecord(story::StoryArcState &sa, unsigned schema = kSchema)
+    {
+        if (schema >= 20)
+        {
+            Fields(sa.stabilizedPylonMask, sa.restoredRelayMask, sa.disabledCutoffMask);
+            Require(sa.stabilizedPylonMask <= 3 && sa.restoredRelayMask <= 3 && sa.disabledCutoffMask <= 7,
+                    "저장된 작전 설비 상태가 올바르지 않습니다.");
+        }
+    }
     void MineCombatRecords(Campaign &v, unsigned schema)
     {
         std::uint64_t count = v.worlds.size();
@@ -1478,6 +1496,7 @@ class SaveArchive
                     enemy.patternCycle = 0;
                 }
             if (schema >= 19) StorySagaRecord(v.worlds.at(key).storyArc);
+            OperationProgressRecord(v.worlds.at(key).storyArc, schema);
         }
     }
     void Value(Checkpoint &v)
@@ -1736,7 +1755,9 @@ void Validate(const Checkpoint &c)
                     (saga || (w.dialogue.scenes.empty() && w.dialogue.events.empty() && w.dialogue.history.empty())) &&
                     !w.homeMessageRead && !w.gateSignalHeard && !w.hasDescendedObservatory &&
                     !w.isSideQuestAccepted && !w.isPowerRestored && !w.isSideQuestComplete && !w.isComplete &&
-                    !f.kainJoined && (saga || c.storyArc.IsDefaultClean()),
+                    !f.kainJoined &&
+                    (saga || (c.storyArc.activeZone == story::OperationZone::None &&
+                              c.storyArc.resumeZone == story::OperationZone::None)),
                 "일반 행성에 에르마 전용 현장/인물/진행 기록이 섞여 있습니다.");
         for (int i = 0; i < int(MissionId::Count); ++i)
         {
@@ -2436,7 +2457,7 @@ void Prepare(PendingLoad &load)
     }
     load.session->Start(std::move(generator));
 }
-void CarryTraveler(const Checkpoint &source, Checkpoint &target)
+void CarryTraveler(const Checkpoint &source, const story::StoryArcState &progress, Checkpoint &target)
 {
     // Ownership and growth travel with the player; each planet owns its own people, sites and wanted
     // response.
@@ -2460,19 +2481,16 @@ void CarryTraveler(const Checkpoint &source, Checkpoint &target)
     target.civic.lostLevels = source.civic.lostLevels;
     target.civic.lostCredits = source.civic.lostCredits;
     target.civic.lostSalvage = source.civic.lostSalvage;
-    if (IsSagaPlanet(source.planet) && IsSagaPlanet(target.planet))
-    {
-        target.storyArc = source.storyArc;
-        target.storyArc.activeZone = story::OperationZone::None;
-        target.storyArc.resumeZone = story::OperationZone::None;
-        target.storyArc.obstacles.clear();
-        target.storyArc.nodes.clear();
-        target.storyArc.enemies.clear();
-        target.storyArc.npcs.clear();
-        target.storyArc.anomalies.clear();
-        target.storyArc.bullets.clear();
-        target.storyArc.tracers.clear();
-    }
+    target.storyArc = progress;
+    target.storyArc.activeZone = story::OperationZone::None;
+    target.storyArc.resumeZone = story::OperationZone::None;
+    target.storyArc.obstacles.clear();
+    target.storyArc.nodes.clear();
+    target.storyArc.enemies.clear();
+    target.storyArc.npcs.clear();
+    target.storyArc.anomalies.clear();
+    target.storyArc.bullets.clear();
+    target.storyArc.tracers.clear();
 }
 void FreezeInput()
 {
@@ -2799,7 +2817,21 @@ bool SaveSystem::SwitchPlanet(std::string_view id)
             c.game.isInsideHome = false;
             c.game.relayNetwork.Bind(*profile);
         }
-        CarryTraveler(source, load->checkpoint);
+        const Checkpoint *progress = &source;
+        if (!IsSagaPlanet(source.planet) && source.storyArc.IsDefaultClean())
+        {
+            // A save made on a neutral planet before campaign progress was carried may have no local copy.
+            for (const auto &entry : load->candidate.worlds)
+            {
+                const auto &visited = entry.second;
+                if (IsSagaPlanet(visited.planet) && !visited.storyArc.IsDefaultClean() &&
+                    (progress == &source || visited.game.playTimeSeconds > progress->game.playTimeSeconds))
+                {
+                    progress = &visited;
+                }
+            }
+        }
+        CarryTraveler(source, progress->storyArc, load->checkpoint);
         load->candidate.active = key;
         Prepare(*load);
         pending = std::move(load);

@@ -1139,8 +1139,9 @@ void WorldEncounters::Update(float dt)
     {
         return;
     }
+    const auto &arc = story::StoryArc::Get();
     if (w.IsInsideAny() || game::GameLevels::Mine().IsActive() || game::GameLevels::Chapter().IsActive() ||
-        story::StoryArc::Get().IsActive())
+        arc.IsStandaloneInteriorActive())
     {
         if (!state.activeEncounterId.empty())
         {
@@ -1152,6 +1153,15 @@ void WorldEncounters::Update(float dt)
 
     for (auto &enc : state.live)
     {
+        if (enc.surfaceSpace && arc.IsOutdoorSurfaceActive())
+        {
+            const auto local = arc.SurfaceLocalFrom(enc.surfaceAnchor, arc.State().activeZone);
+            if (local && Game::Distance(*local, {22.f, 22.f}) < 50.f)
+            {
+                enc.activeInRange = false;
+                continue;
+            }
+        }
         const auto playerOffOpt = PlayerOffsetIn(enc);
         if (!playerOffOpt)
         {

@@ -7690,6 +7690,53 @@ void PlanetScene::Draw()
             }
         }
     }
+    const auto &storyArc = story::StoryArc::Get();
+    if (session->Planet().storyPlanet && !storyArc.HasActiveLossZone())
+    {
+        const auto drawFixedStructures = [&](story::OperationZone zone, const auto &structures) {
+            const auto center = storyArc.SurfacePointFor({26.f, 21.f}, zone);
+            if (!center || world::SurfaceGeometry::Distance(session->Planet().radiusMeters,
+                                                            *center, session->Pose().origin) >= 230.)
+            {
+                return;
+            }
+            const bool waterway = zone == story::OperationZone::Waterway;
+            const auto *conduit = waterway ? nullptr : models::ModelLibrary::ColonyV4("Cutoff_PowerConduit_v4");
+            for (size_t i = 0; i < structures.size(); ++i)
+            {
+                const auto &structure = structures[i];
+                const Vector2 position{(structure.min.x + structure.max.x) * .5f,
+                                       (structure.min.y + structure.max.y) * .5f};
+                if (const auto point = storyArc.SurfacePointFor(position, zone))
+                {
+                    const auto local = SurfaceProjection(*point, session->Origin(), session->Planet().radiusMeters);
+                    const float lengthX = structure.max.x - structure.min.x;
+                    const float lengthY = structure.max.y - structure.min.y;
+                    const float length = (std::max)(lengthX, lengthY);
+                    using Type = models::SceneryType;
+                    const auto scenery = !waterway           ? Type::Transformer
+                                         : length >= 6.f    ? Type::CargoContainer
+                                         : structure.height >= 2.2f ? Type::FracturedArch
+                                         : i % 2            ? Type::CrashBarrier
+                                                            : Type::FieldShelter;
+                    const auto &model = conduit ? *conduit : models::ModelLibrary::Scenery(scenery);
+                    const auto size = models::ResourceAssets::Get(model.resourceId).physicalSize;
+                    const models::Point scale{
+                        length / (std::max)(.01f, size.x),
+                        (std::min)(lengthX, lengthY) / (std::max)(.01f, size.y),
+                        structure.height / (std::max)(.01f, size.z)};
+                    const float z = float(local.z * .5);
+                    renderqueue::PushMatrix();
+                    renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                    Drawing::DrawProp(model, {float(local.x * .5), float(local.y * .5)}, scale, {},
+                                      lengthX >= lengthY ? 0.f : kPi * .5f);
+                    renderqueue::PopMatrix();
+                }
+            }
+        };
+        drawFixedStructures(story::OperationZone::Waterway, story::StoryArc::WaterwayStructures());
+        drawFixedStructures(story::OperationZone::CutoffFacility, story::StoryArc::CutoffStructures());
+    }
     // Open-world mounted outdoor StoryArc operations (Erma Acts 2-3, Nereus Ch 2, Arka Ch 3):
     // render tactical cover props, busbars, anomalies, nodes, animated enemies, NPCs & tracers
     // directly onto true 3D planet terrain!
@@ -7772,6 +7819,11 @@ void PlanetScene::Draw()
             // 3D Tactical cover props & obstacles — aligned 1:1 with each obstacle's collision AABB & orientation!
             for (size_t oi = 0; oi < arc.obstacles.size(); ++oi)
             {
+                if (arc.activeZone == story::OperationZone::CutoffFacility ||
+                    arc.activeZone == story::OperationZone::Waterway)
+                {
+                    break; // These facilities already use the permanent surface layout.
+                }
                 const auto &obs = arc.obstacles[oi];
                 const float ow = obs.max.x - obs.min.x;
                 const float od = obs.max.y - obs.min.y;
@@ -7781,14 +7833,7 @@ void PlanetScene::Draw()
                 const float yaw = longX ? 0.f : (kPi * .5f);
                 const bool tall = obs.height >= 2.2f;
                 const models::SceneryType st =
-                    arc.activeZone == story::OperationZone::Waterway
-                        ? (major >= 6.f ? models::SceneryType::CargoContainer
-                           : tall       ? models::SceneryType::FracturedArch
-                           : (oi % 2)   ? models::SceneryType::CrashBarrier
-                                        : models::SceneryType::FieldShelter)
-                    : arc.activeZone == story::OperationZone::CutoffFacility
-                        ? (major >= 5.f ? models::SceneryType::PipeRack : models::SceneryType::Transformer)
-                    : arc.activeZone == story::OperationZone::HaloEvacuation
+                    arc.activeZone == story::OperationZone::HaloEvacuation
                         ? (major >= 4.5f ? models::SceneryType::CargoContainer : models::SceneryType::CrashBarrier)
                         : (tall ? models::SceneryType::FieldShelter : models::SceneryType::SolarArray);
                 const int reps = major >= 6.5f ? (std::min)(3, int(std::round(major / 3.6f))) : 1;
@@ -7807,11 +7852,7 @@ void PlanetScene::Draw()
                     const float sx = Game::Clamp(spanPerRep / 3.4f, .72f, 1.35f);
                     const float sy = Game::Clamp(minor / 2.2f, .72f, 1.25f);
                     const models::Model *v4Obs = nullptr;
-                    if (arc.activeZone == story::OperationZone::CutoffFacility)
-                    {
-                        v4Obs = models::ModelLibrary::ColonyV4("Cutoff_PowerConduit_v4");
-                    }
-                    else if (arc.activeZone == story::OperationZone::OuterControl && tall && oi == 0)
+                    if (arc.activeZone == story::OperationZone::OuterControl && tall && oi == 0)
                     {
                         v4Obs = models::ModelLibrary::ColonyV4("N0_ControlStation_v4");
                     }

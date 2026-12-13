@@ -1843,7 +1843,7 @@ void WriteLegacyCheckpoint(const std::filesystem::path &current, const std::file
         return result;
     };
     const auto schema = number(8);
-    assert(schema >= 8 && schema <= 19 &&
+    assert(schema >= 8 && schema <= 20 &&
            ((version >= 1 && version <= 8) || version == 11 || version == 12 || version == 13 || version == 14 ||
             version == 15));
     const size_t schema16End =
@@ -6238,9 +6238,14 @@ void TestFullChapterOneStoryArc()
            arc.State().kainChoice == KainChoice::Criticize);
 
     // S23 Relay Switches + Veil Vault comparison
-    interactNode(OpNodeKind::RelaySwitch, 0);
     interactNode(OpNodeKind::RelaySwitch, 1);
+    assert(arc.State().restoredRelayMask == 2);
+    arc.RebuildActiveZone();
+    interactNode(OpNodeKind::RelaySwitch, 1);
+    assert(arc.State().relaySwitchesRestored == 1);
+    interactNode(OpNodeKind::RelaySwitch, 0);
     assert(arc.State().relaySwitchesRestored == 2);
+    clearZoneHostiles();
     interactNode(OpNodeKind::VeilVaultTerminal);
     finishDialogue();
     assert(arc.State().veilHypothesisFound && arc.State().observatoryDocsFound &&
@@ -7693,6 +7698,8 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         drainDialogue();
         assert(arc.State().ch2BuoyRepaired);
         interactNode(story::OpNodeKind::SubseaCableScan);
+        assert(!arc.State().ch2CableScanned);
+        assert(arc.TriggerSurfaceScanner());
         drainDialogue();
         assert(arc.State().ch2CableScanned && arc.State().ch2SeraJoined);
         interactNode(story::OpNodeKind::PersonalSeraLighthouse);
@@ -7740,16 +7747,17 @@ void TestSagaChaptersTwoThreeAndSidewalks()
     // 4. Switch to Arka via SaveSystem::SwitchPlanet & verify full StoryArcState carry-over + Chapter 3 (S80-S98) + 4 Endings
     {
         g.GetState().isBikeMounted = false;
-        if (!SaveSystem::SwitchPlanet("arka"))
+        for (const auto *planet : {"seira", "arka"})
         {
-            std::cerr << "SwitchPlanet(arka) failed: " << SaveSystem::Message() << "\n";
-            assert(false);
-        }
-        const auto started = std::chrono::steady_clock::now();
-        while (SaveSystem::Loading() && std::chrono::steady_clock::now() - started < std::chrono::seconds(25))
-        {
-            SaveSystem::Update();
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            assert(SaveSystem::SwitchPlanet(planet));
+            const auto started = std::chrono::steady_clock::now();
+            while (SaveSystem::Loading() && std::chrono::steady_clock::now() - started < std::chrono::seconds(25))
+            {
+                SaveSystem::Update();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            assert(!SaveSystem::Loading() && g.Surface() && g.Surface()->Planet().id == planet);
+            assert(arc.State().chapter2NereusComplete);
         }
         assert(!SaveSystem::Loading() && g.Surface() && g.Surface()->Planet().id == "arka");
         assert(arc.State().chapter2NereusComplete &&
@@ -7808,10 +7816,10 @@ void TestSagaChaptersTwoThreeAndSidewalks()
                                [](const InvestigationRecord &e) { return e.id == "personal/vera"; }));
         }
 
-        // 5. Schema 19 Save/Load round-trip on Arka
+        // 5. Save/load round-trip on Arka
         const auto saveDir = std::filesystem::path("x64/RevisionChecks");
         std::filesystem::create_directories(saveDir);
-        const auto saveFile = saveDir / "saga-schema19.sav";
+        const auto saveFile = saveDir / "saga.sav";
         assert(SaveSystem::Save(saveFile) && SaveSystem::CheckFile(saveFile));
         assert(SaveSystem::Load(saveFile));
         const auto loadStart = std::chrono::steady_clock::now();
@@ -7828,7 +7836,7 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         std::error_code ec;
         std::filesystem::remove(saveFile, ec);
     }
-    std::cout << "Saga Chapters 2-3 (Nereus & Arka), 4 Endings, 4 Personal Quests, and Schema 19 Save passed.\n";
+    std::cout << "Saga Chapters 2-3, neutral-planet transit, 4 endings, personal quests and save/load passed.\n";
 }
 
 int main(int argc, char **argv)

@@ -269,11 +269,13 @@ struct StoryArcState
     // Act 2 (MQ02A-D, S20-S25) + Companion Side Quests
     bool returnBeaconPlaced = false;
     int stabilizedPylons = 0;
+    unsigned stabilizedPylonMask = 0;
     bool surveySensorsInspected = false;
     bool surveyStationInvestigated = false;
     bool oldCampInvestigated = false;
     bool kainRetreatRevealed = false;
     int relaySwitchesRestored = 0;
+    unsigned restoredRelayMask = 0;
     bool veilHypothesisFound = false;
     bool observatoryDocsFound = false;
     bool sideEmergencyGridReady = false;
@@ -283,6 +285,7 @@ struct StoryArcState
 
     // Act 3 (MQ03A-D, S30-S36)
     int cutoffRelaysDisabled = 0;
+    unsigned disabledCutoffMask = 0;
     bool cutoffEchoTriggered = false;
     bool evacRouteSecured = false;
     bool evacSideRescueDone = false;
@@ -442,6 +445,10 @@ class StoryArc
     bool InteractSurface();
     bool TriggerSurfaceScanner();
     bool SurfaceBlocked(Vector2 surfaceLocalPos, bool hovering = false) const;
+    bool SurfaceBlocked(const world::GeneratedPlanet &planet, const world::SurfacePoint &point,
+                        double radiusMeters) const;
+    static const std::array<OpObstacle, 9> &CutoffStructures();
+    static const std::array<OpObstacle, 13> &WaterwayStructures();
     bool TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool playerOwned);
     const OpNode *SurfaceNearbyNode(float maxDistance = 2.8f) const;
     std::string SurfaceNearbyLabel() const;
@@ -470,7 +477,7 @@ class StoryArc
     bool TryAttack(Vector2 origin, Vector2 target);
     bool TryMelee(Vector2 origin, float yaw);
     bool TriggerScanner();
-    bool Interact();
+    bool Interact(bool fromScanner = false);
     const OpNode *NearbyNode(Vector2 position, float maxDistance = 2.6f) const;
     std::string NearbyInteractionLabel(Vector2 position) const;
 

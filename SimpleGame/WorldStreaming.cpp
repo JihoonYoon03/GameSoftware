@@ -2219,7 +2219,8 @@ bool SurfaceSession::LandingClear(const SurfacePoint &point, double clearance) c
     }
     auto grounded = point;
     grounded.altitudeMeters = contact.heightMeters;
-    if (stream.RoadWallBlocked(*snapshot, grounded, clearance))
+    if ((dynamicObstacle && dynamicObstacle(grounded, clearance, false)) ||
+        stream.RoadWallBlocked(*snapshot, grounded, clearance))
     {
         return false;
     }
