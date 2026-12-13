@@ -28,6 +28,12 @@ enum class RouteMode : std::uint8_t
     Road,
     Air
 };
+enum class RoadSurface : std::uint8_t
+{
+    Paved,
+    Gravel,
+    Dirt
+};
 struct TerrainSample
 {
     double elevationMeters = 0, slope = 0, moisture = 0, temperature = 0, minerals = 0;
@@ -134,6 +140,13 @@ struct TravelConnection
     RouteMode mode = RouteMode::Road;
     std::vector<SurfacePoint> points;
     double lengthMeters = 0;
+    RoadSurface surface = RoadSurface::Dirt;
+    bool serviceRoad = false;
+};
+struct RuralRoadJunction
+{
+    SurfacePoint position;
+    bool joinsSettlement = false;
 };
 // ============================================================================
 // GeneratedPlanet — immutable-by-convention manifest for streaming and later systems
@@ -141,7 +154,7 @@ struct TravelConnection
 class GeneratedPlanet
 {
   public:
-    static constexpr unsigned CurrentLayoutRevision = 5, LegacyLayoutRevision = 3;
+    static constexpr unsigned CurrentLayoutRevision = 8, LegacyLayoutRevision = 3;
     unsigned layoutRevision = CurrentLayoutRevision;
     explicit GeneratedPlanet(PlanetTerrain terrain);
     PlanetTerrain terrain;
@@ -150,11 +163,19 @@ class GeneratedPlanet
     std::vector<RelayCandidate> relays;
     std::vector<TravelNode> nodes;
     std::vector<TravelConnection> connections;
+    std::vector<RuralRoadJunction> roadJunctions;
+    std::vector<TravelConnection> surfaceRoutes;
     std::vector<SurfacePoint> clusters;
     std::shared_ptr<const CityCorePlan> cityCores;
     double relayCoverageMeters = 1200;
     double regionGapMeters = 100, maximumRoadGrade = .09;
     const GeneratedRegion &Region(std::string_view id) const;
+    bool HasSurfaceRoadNetwork() const { return layoutRevision >= 7 && !surfaceRoutes.empty(); }
+    const std::vector<TravelConnection> &SurfaceRoutes() const
+    {
+        return HasSurfaceRoadNetwork() ? surfaceRoutes : connections;
+    }
+    void BuildSurfaceRoadNetwork(const std::atomic_bool *cancel = nullptr);
     // Conservative geometry query, independent of visit/load order. Includes surface entrances.
     std::vector<std::size_t> RegionsInChunk(const ChunkKey &key) const;
     bool Connected(bool roadsOnly = false) const;

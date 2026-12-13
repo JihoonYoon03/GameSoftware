@@ -960,7 +960,7 @@ void ResolveRelayStations(GeneratedPlanet &result, const std::atomic_bool *cance
                 for (const auto &road : core->roads)
                     append(G::FromLocal(region.frame, road.start, planet.radiusMeters),
                            G::FromLocal(region.frame, road.end, planet.radiusMeters), road.lanes * 1.5 + 1.5);
-        for (const auto &connection : result.connections)
+        for (const auto &connection : result.SurfaceRoutes())
         {
             if (connection.mode != RouteMode::Road)
                 continue;
@@ -1010,9 +1010,10 @@ RouteSpatialIndex::RouteSpatialIndex(const GeneratedPlanet &planet)
     : planetRadius(planet.terrain.Planet().radiusMeters)
 {
     planet.terrain.Planet().Validate();
-    bounds.reserve(planet.connections.size());
+    const auto &routes = planet.SurfaceRoutes();
+    bounds.reserve(routes.size());
     std::size_t totalSegments = 0;
-    for (const auto &route : planet.connections)
+    for (const auto &route : routes)
     {
         if (route.points.size() >= 2)
         {
@@ -1020,7 +1021,7 @@ RouteSpatialIndex::RouteSpatialIndex(const GeneratedPlanet &planet)
         }
     }
     segmentLengths.reserve(totalSegments);
-    for (const auto &route : planet.connections)
+    for (const auto &route : routes)
     {
         Bound bound;
         bound.angle = -1;
@@ -1717,6 +1718,10 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
     AddRelays(result, settings, cancel);
     cancelled();
     BuildConnections(result, settings, cancel);
+    if (layoutRevision >= 7)
+    {
+        result.BuildSurfaceRoadNetwork(cancel);
+    }
     ResolveRelayStations(result, cancel);
     cancelled();
     result.Validate();
@@ -1761,12 +1766,14 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
     {
         return {a, b};
     }
+    const bool ruralLayout = result.layoutRevision >= 6;
+    const bool smoothRoads = result.layoutRevision >= 8;
     auto frame = G::Frame(a);
     auto delta = G::ToLocal(frame, b, p.radiusMeters);
     double dx = delta.x / distance, dy = delta.y / distance;
     constexpr int columns = 25, rows = 13, count = columns * rows;
     constexpr int start = rows / 2, goal = (columns - 1) * rows + rows / 2;
-    double width = (std::max)(1400., distance * .35);
+    double width = (std::max)(ruralLayout ? 32. : 1400., distance * .35);
     struct Cap
     {
         Vector3d normal;
@@ -1779,9 +1786,21 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
     };
     for (const auto &region : result.regions)
     {
-        if (region.center.space != SpaceKind::Surface || region.definition.id == from.regionId ||
-            region.definition.id == to.regionId)
+        if (region.center.space != SpaceKind::Surface)
         {
+            continue;
+        }
+        if (region.definition.id == from.regionId || region.definition.id == to.regionId)
+        {
+            const auto kind = region.definition.kind;
+            const auto &access = region.access.position;
+            constexpr double campBypass = 32.;
+            if (ruralLayout &&
+                (kind == RegionKind::Wilderness || kind == RegionKind::Outlaw || kind == RegionKind::AncientRuins) &&
+                Distance(p, a, access) > campBypass && Distance(p, b, access) > campBypass)
+            {
+                addCap(access.normal, campBypass);
+            }
             continue;
         }
         double radius = region.boundingRadiusMeters;
@@ -1850,6 +1869,16 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
                G::Dot(G::Cross(projected, last.normal), normal) >= -1.e-18 &&
                G::Dot(projected, cap.normal) > cap.dot;
     };
+    const auto obstructed = [&](const SurfacePoint &first, const SurfacePoint &last) {
+        return std::any_of(forbidden.begin(), forbidden.end(), [&](const auto &cap) {
+            return crosses(first, last, cap);
+        });
+    };
+    if (ruralLayout && (smoothRoads || distance < 1800.) && !obstructed(a, b) &&
+        GroundSegment(result.terrain, a, b, settings.maximumRoadGrade))
+    {
+        return {a, b};
+    }
     std::array<SurfacePoint, count> points;
     std::array<bool, count> allowed;
     for (int x = 0; x < columns; ++x)
@@ -1894,8 +1923,14 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
         }
     };
     std::priority_queue<Item, std::vector<Item>, Later> queue;
-    Random rng{WorldIdentity::StreamSeed(p, from.id, to.id)};
-    double bend = (rng.Unit() > .5 ? 1 : -1) * (1 + rng.Unit() * 1.5);
+    double bend = 0.;
+    if (!ruralLayout)
+    {
+        Random rng{WorldIdentity::StreamSeed(p, from.id, to.id)};
+        // Keep the saved layouts' draw order independent of compiler inlining.
+        const int sign = rng.Unit() > .5 ? 1 : -1;
+        bend = sign * (1 + rng.Unit() * 1.5);
+    }
     costs[start] = 0;
     queue.push({distance, 0, start});
     while (!queue.empty())
@@ -1930,9 +1965,7 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
                     continue;
                 }
                 // A road segment must avoid an authored building even between distant search samples.
-                if (result.cityCores && std::any_of(forbidden.begin(), forbidden.end(), [&](const auto &cap) {
-                        return crosses(points[current.index], points[next], cap);
-                    }))
+                if ((ruralLayout || result.cityCores) && obstructed(points[current.index], points[next]))
                 {
                     continue;
                 }
@@ -1943,6 +1976,18 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
                 }
                 double preferred = rows / 2 + std::sin(G::Pi * nx / (columns - 1)) * bend;
                 double cost = current.cost + step * (1 + grade * 8 + std::fabs(ny - preferred) * .16);
+                if (smoothRoads && parent[current.index] >= 0)
+                {
+                    const int previous = parent[current.index];
+                    const double ix = (x - previous / rows) * distance / (columns - 1);
+                    const double iy = (y - previous % rows) * width / (rows / 2);
+                    const double oxMeters = ox * distance / (columns - 1);
+                    const double oyMeters = oy * width / (rows / 2);
+                    const double turn = 1. - std::clamp((ix * oxMeters + iy * oyMeters) /
+                                                           (std::hypot(ix, iy) * std::hypot(oxMeters, oyMeters)),
+                                                       -1., 1.);
+                    cost += (36. + step * .65) * turn * turn;
+                }
                 if (cost >= costs[next])
                 {
                     continue;
@@ -1975,9 +2020,7 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
     auto usable = [&](const std::vector<SurfacePoint> &candidate) {
         for (std::size_t i = 1; i < candidate.size(); ++i)
         {
-            if (result.cityCores && std::any_of(forbidden.begin(), forbidden.end(), [&](const auto &cap) {
-                    return crosses(candidate[i - 1], candidate[i], cap);
-                }))
+            if ((ruralLayout || result.cityCores) && obstructed(candidate[i - 1], candidate[i]))
             {
                 return false;
             }
@@ -2004,6 +2047,77 @@ std::vector<SurfacePoint> GroundPath(const GeneratedPlanet &result, const Travel
     if (!usable(path))
     {
         return {};
+    }
+    if (smoothRoads)
+    {
+        // Remove grid turns whenever the terrain permits a shortcut along the same corridor.
+        auto canUse = [&](const SurfacePoint &first, const SurfacePoint &last) {
+            return !obstructed(first, last) && GroundSegment(result.terrain, first, last, settings.maximumRoadGrade);
+        };
+        std::vector<SurfacePoint> line{path.front()};
+        for (size_t i = 0; i + 1 < path.size();)
+        {
+            size_t next = path.size() - 1;
+            while (next > i + 1 && !canUse(path[i], path[next]))
+                --next;
+            line.push_back(path[next]);
+            i = next;
+        }
+
+        std::vector<SurfacePoint> rounded{line.front()};
+        for (size_t i = 1; i + 1 < line.size(); ++i)
+        {
+            const auto &corner = line[i];
+            const auto local = G::Frame(corner);
+            const auto incoming = G::ToLocal(local, line[i-1], p.radiusMeters);
+            const auto outgoing = G::ToLocal(local, line[i+1], p.radiusMeters);
+            const double before = std::hypot(incoming.x, incoming.y), after = std::hypot(outgoing.x, outgoing.y);
+            if (before < 2. || after < 2.)
+            {
+                rounded.push_back(corner);
+                continue;
+            }
+            const double change = std::acos(std::clamp(-(incoming.x * outgoing.x + incoming.y * outgoing.y) /
+                                                          (before * after), -1., 1.));
+            const double tangent = std::tan(change * .5);
+            const double cut = (std::min)({before * .45, after * .45, 85., 24. * tangent});
+            bool accepted = false;
+            for (double fraction : {1., .7, .45, .25, .15})
+            {
+                const double setback = cut * fraction;
+                if (setback < 1. || change > G::Pi - .001 || (fraction == .15 && setback / tangent < 3.5)) break;
+                const double cx = incoming.x / before + outgoing.x / after;
+                const double cy = incoming.y / before + outgoing.y / after;
+                const double centerScale = setback / (1. - std::cos(change));
+                const double centerX = cx * centerScale, centerY = cy * centerScale;
+                const double ax = setback * incoming.x / before - centerX;
+                const double ay = setback * incoming.y / before - centerY;
+                const double bx = setback * outgoing.x / after - centerX;
+                const double by = setback * outgoing.y / after - centerY;
+                const double sweep = std::atan2(ax * by - ay * bx, ax * bx + ay * by);
+                std::vector<SurfacePoint> curve{rounded.back()};
+                const unsigned steps = (std::max)(4u, unsigned(std::ceil(std::abs(sweep) * setback / tangent / 2.)));
+                for (unsigned j = 0; j <= steps; ++j)
+                {
+                    const double angle = sweep * j / steps;
+                    auto point = G::FromLocal(local, {centerX + ax * std::cos(angle) - ay * std::sin(angle),
+                                                     centerY + ax * std::sin(angle) + ay * std::cos(angle), 0.},
+                                              p.radiusMeters);
+                    point.altitudeMeters = result.terrain.Height(point);
+                    curve.push_back(point);
+                }
+                if (usable(curve) && canUse(curve.back(), line[i+1]))
+                {
+                    rounded.insert(rounded.end(), std::next(curve.begin()), curve.end());
+                    accepted = true;
+                    break;
+                }
+            }
+            if (!accepted)
+                rounded.push_back(corner);
+        }
+        rounded.push_back(line.back());
+        return usable(rounded) ? rounded : line;
     }
     for (unsigned pass = 0; pass < 2; ++pass)
     {
@@ -2104,6 +2218,13 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
                 {
                     const double ang = baseAngle + double(k) * G::Pi;
                     Vector3d local{std::cos(ang) * bypassR, std::sin(ang) * bypassR, 0.};
+                    if (result.layoutRevision >= 6)
+                    {
+                        // Put both ends on the same side of the site so the access spur joins a through road.
+                        const double offset = bypassR * .55 + 14.;
+                        local.x -= std::sin(baseAngle) * offset;
+                        local.y += std::cos(baseAngle) * offset;
+                    }
                     auto pt = G::FromLocal(region.frame, local, p.radiusMeters);
                     pt.altitudeMeters = result.terrain.Height(pt);
                     if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 10.)
@@ -2269,7 +2390,13 @@ void BuildConnections(GeneratedPlanet &result, const GenerationSettings &setting
         {
             return true;
         }
-        if (!distributed || degree[regionIdx] < regionalLimit(regionIdx))
+        unsigned fallbackLimit = regionalLimit(regionIdx);
+        if (result.layoutRevision >= 6 && !regionPortals[regionIdx].empty() &&
+            result.regions[regionIdx].definition.kind != RegionKind::Settlement)
+        {
+            fallbackLimit = (std::min)(fallbackLimit, 2u);
+        }
+        if (!distributed || degree[regionIdx] < fallbackLimit)
         {
             outNode = regionIdx;
             return true;
@@ -2567,6 +2694,20 @@ void GeneratedPlanet::Validate() const
         }
         Require(std::fabs(length - edge.lengthMeters) < .01, "Travel length does not match its path");
     }
+    if (HasSurfaceRoadNetwork())
+    {
+        Require(roadJunctions.size() >= nodes.size(), "Surface roads are missing their original endpoints");
+        for (const auto &edge : surfaceRoutes)
+        {
+            if (edge.mode != RouteMode::Road) continue;
+            Require(edge.from < roadJunctions.size() && edge.to < roadJunctions.size() && edge.from != edge.to &&
+                        edge.points.size() >= 2 && std::isfinite(edge.lengthMeters) && edge.lengthMeters > 0.,
+                    "Invalid physical road edge");
+            Require(Distance(p, edge.points.front(), roadJunctions[edge.from].position) < .01 &&
+                        Distance(p, edge.points.back(), roadJunctions[edge.to].position) < .01,
+                    "Physical road is detached from its junction");
+        }
+    }
     if (layoutRevision >= 4)
     {
         std::vector<unsigned> degree(nodes.size(), 0);
@@ -2743,6 +2884,30 @@ std::uint64_t GeneratedPlanet::Digest() const
         for (auto position : edge.points)
         {
             point(position);
+        }
+    }
+    if (HasSurfaceRoadNetwork())
+    {
+        number(roadJunctions.size());
+        for (const auto &junction : roadJunctions)
+        {
+            point(junction.position);
+            number(junction.joinsSettlement);
+        }
+        number(surfaceRoutes.size());
+        for (const auto &edge : surfaceRoutes)
+        {
+            number(edge.from);
+            number(edge.to);
+            number(unsigned(edge.mode));
+            number(unsigned(edge.surface));
+            number(edge.serviceRoad);
+            scalar(edge.lengthMeters);
+            number(edge.points.size());
+            for (const auto &position : edge.points)
+            {
+                point(position);
+            }
         }
     }
     if (cityCores)

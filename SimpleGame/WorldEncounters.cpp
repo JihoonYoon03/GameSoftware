@@ -677,6 +677,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
     const double R = planet.terrain.Planet().radiusMeters;
     world::ContentCollision contentCollision;
     world::RouteSpatialIndex routeIndex(planet);
+    const auto &surfaceRoutes = planet.SurfaceRoutes();
     std::vector<std::size_t> nearbyRoutes;
     std::map<world::ContentCellKey, world::ContentCell> cellCache;
     auto isAnchorClear = [&](const world::SurfacePoint &pt) -> bool {
@@ -793,7 +794,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         const auto hwyFrame = world::SurfaceGeometry::Frame(pt);
         for (const auto idx : nearbyRoutes)
         {
-            const auto &edge = planet.connections[idx];
+            const auto &edge = surfaceRoutes[idx];
             if (edge.mode != world::RouteMode::Road)
             {
                 continue;
@@ -943,11 +944,12 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
                                            Archetype::FieldCampTrade,        Archetype::MeteoriteCrash,
                                            Archetype::SignalRelayRepair,     Archetype::AncientMonolithPuzzle};
         size_t corridorIdx = 0;
-        const size_t stride = (std::max)(size_t(1), planet.connections.size() / 24u);
-        for (size_t ci = 0; ci < planet.connections.size() && state.live.size() < 92; ci += stride)
+        const size_t stride = (std::max)(size_t(1), surfaceRoutes.size() / 24u);
+        for (size_t ci = 0; ci < surfaceRoutes.size() && state.live.size() < 92; ci += stride)
         {
-            const auto &conn = planet.connections[ci];
-            if (conn.mode != world::RouteMode::Road || conn.points.size() < 2)
+            const auto &conn = surfaceRoutes[ci];
+            if (conn.mode != world::RouteMode::Road || conn.points.size() < 2 ||
+                (planet.HasSurfaceRoadNetwork() && (conn.serviceRoad || conn.lengthMeters < 140.)))
             {
                 continue;
             }

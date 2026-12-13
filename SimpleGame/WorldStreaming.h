@@ -34,12 +34,6 @@ struct TerrainVertex
     Biome biome = Biome::Grassland;
     float temperature = .5f, moisture = .5f, slope = 0.f;
 };
-enum class RoadSurface : std::uint8_t
-{
-    Paved = 0,
-    Gravel = 1,
-    Dirt = 2
-};
 struct RoadRibbon
 {
     std::vector<SurfacePoint> points;

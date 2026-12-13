@@ -42,6 +42,7 @@ set(GAME_SOURCES
     SimpleGame/SecurityResponse.cpp
     SimpleGame/World.cpp
     SimpleGame/WorldGeneration.cpp
+    SimpleGame/RuralRoads.cpp
     SimpleGame/WorldContent.cpp
     SimpleGame/WorldStreaming.cpp
 )

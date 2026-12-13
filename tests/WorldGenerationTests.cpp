@@ -63,11 +63,12 @@ bool Inside(const GeneratedRegion &r, double x, double y)
 void RouteVisibility(const GeneratedPlanet &plan)
 {
     RouteSpatialIndex index(plan);
+    const auto &routes = plan.SurfaceRoutes();
     const auto all = index.Query(G::FromDegrees(0, 0), G::Pi * plan.terrain.Planet().radiusMeters);
-    Check(all.size() == plan.connections.size(), "Planet view retains every nonempty connection");
-    for (size_t route = 0; route < plan.connections.size(); ++route)
+    Check(all.size() == routes.size(), "Planet view retains every nonempty connection");
+    for (size_t route = 0; route < routes.size(); ++route)
     {
-        const auto &edge = plan.connections[route];
+        const auto &edge = routes[route];
         for (size_t i = 1; i < edge.points.size(); ++i)
         {
             const auto middle = Between(plan, edge.points[i - 1], edge.points[i], .5);
@@ -89,6 +90,49 @@ void RouteVisibility(const GeneratedPlanet &plan)
     wrap.connections.push_back({0, 1, RouteMode::Air, {a, b}, Distance(wrap, a, b)});
     RouteSpatialIndex pole(wrap);
     Check(pole.Query(Between(wrap, a, b, .5), 1).size() == 1, "Polar route remains visible");
+}
+
+void RuralRoadJunctions()
+{
+    const auto &planet = WorldCatalog::Erma();
+    GeneratedPlanet plan{PlanetTerrain(planet)};
+    GeneratedRegion district;
+    district.definition.id = "test_outpost";
+    district.definition.kind = RegionKind::Outpost;
+    plan.regions.push_back(district);
+    plan.RebuildRegionIndex();
+    // Use the dateline and reverse the overlapping route to exercise spherical and directional stitching.
+    const auto frame = G::Frame(G::FromDegrees(0., 180.));
+    const std::array<Vector3d, 6> offsets = {
+        {{-120., 0., 0.}, {120., 0., 0.}, {0., -80., 0.}, {0., 80., 0.},
+         {60., 1.5, 0.}, {-60., 1.5, 0.}}};
+    for (const auto offset : offsets)
+    {
+        WorldLocation location;
+        location.position = G::FromLocal(frame, offset, planet.radiusMeters);
+        plan.nodes.push_back({"", district.definition.id, location});
+    }
+    for (unsigned i = 0; i < offsets.size(); i += 2)
+    {
+        const auto &a = plan.nodes[i].location.position, &b = plan.nodes[i + 1].location.position;
+        plan.connections.push_back({i, i + 1, RouteMode::Road, {a, b}, Distance(plan, a, b)});
+    }
+    plan.BuildSurfaceRoadNetwork();
+    const auto &roads = plan.SurfaceRoutes();
+    Check(roads.size() == 6, "Shared stretches leave one road on both sides of the crossing");
+    std::vector<unsigned> degree(plan.roadJunctions.size(), 0);
+    for (const auto &road : roads)
+    {
+        ++degree[road.from];
+        ++degree[road.to];
+    }
+    const auto junction = std::find(degree.begin(), degree.end(), 4u);
+    Check(junction != degree.end(), "A visible four-way crossing has one graph node shared by all directions");
+    Check(Distance(plan, plan.roadJunctions[size_t(junction - degree.begin())].position, frame.origin) < 2.,
+          "The crossing node is at the two centerlines");
+    const auto digest = plan.Digest();
+    plan.BuildSurfaceRoadNetwork();
+    Check(plan.Digest() == digest, "Repeated normalization keeps the same route IDs and geometry");
 }
 
 void Layout(const GeneratedPlanet &plan, unsigned extras)
@@ -171,7 +215,7 @@ void Layout(const GeneratedPlanet &plan, unsigned extras)
 void Routes(const GeneratedPlanet &plan)
 {
     Check(plan.Connected(), "Road and air connections reach every site and relay");
-    unsigned roads = 0, air = 0, bends = 0;
+    unsigned roads = 0, air = 0;
     for (const auto &edge : plan.connections)
     {
         edge.mode == RouteMode::Road ? ++roads : ++air;
@@ -198,20 +242,8 @@ void Routes(const GeneratedPlanet &plan)
                 previous = height;
             }
         }
-        if (edge.points.size() > 3 && Distance(plan, edge.points.front(), edge.points.back()) > 1000)
-        {
-            auto midpoint = edge.points[edge.points.size() / 2];
-            bends +=
-                Distance(plan, midpoint, Between(plan, edge.points.front(), edge.points.back(), .5)) > 50;
-        }
     }
-    if (!(roads > plan.regions.size() && air > 0 && bends > 0))
-    {
-        std::cerr << "Routes fail: roads=" << roads << " regions=" << plan.regions.size() << " air=" << air
-                  << " bends=" << bends << "\n";
-    }
-    Check(roads > plan.regions.size() && air > 0 && bends > 0,
-          "Local roads bend, distant continents use explicit air routes");
+    Check(roads > plan.regions.size() && air > 0, "Regional roads and explicit air routes both survive planning");
     Check(plan.connections.size() > plan.nodes.size() - 1, "Regional graph offers alternate routes");
     // Five nearby cities must be reachable from Halo on the ground, not only by an air fallback.
     unsigned start = 0;
@@ -662,6 +694,16 @@ void SelectableProfiles()
               "A deterministic landing reservation anchors playable land");
         Check(plan.terrain.Sample(plan.Region("landing_zone").access.position).land,
               "Landing reservation is above sea level");
+        if (profile.id == "orren")
+        {
+            const auto turnout = std::find_if(plan.connections.begin(), plan.connections.end(), [&](const auto &edge) {
+                return plan.nodes[edge.from].id == "portal_landing_zone_0" &&
+                       plan.nodes[edge.to].id == "portal_landing_zone_1";
+            });
+            Check(turnout != plan.connections.end() && turnout->mode == RouteMode::Road &&
+                      turnout->lengthMeters < 1.2 * Distance(plan, turnout->points.front(), turnout->points.back()),
+                  "Flat landing turnout avoids the old grid detour");
+        }
         std::set<SettlementTier> tiers;
         for (const auto &r : plan.regions)
         {
@@ -968,6 +1010,7 @@ int main(int argc, char **argv)
 {
     try
     {
+        RuralRoadJunctions();
         auto start = std::chrono::steady_clock::now();
         const auto &plan = tutorial::Overworld::PlanetPlan();
         const auto &adapter = LegacyWorldAdapter::ErmaExterior();

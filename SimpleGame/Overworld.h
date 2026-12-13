@@ -349,9 +349,11 @@ struct PlanetTrafficActor
     float bank = 0, wreckSeconds = 0, fallSpeed = 0, farSeconds = 0;
     int city = -1;
     std::uint64_t cityVehicle = 0;
-    // Previous link is needed only while finishing a turn in live simulation.
+    // Junction paths are transient. A save captures the actor on its assigned lane.
     std::string incomingRoute;
     int incomingDirection = 1;
+    std::string bypassRoute;
+    double bypassOffset = 0., incomingOffset = 0., stalledSeconds = 0.;
 };
 struct PlanetTrafficLink
 {
@@ -425,12 +427,17 @@ class PlanetTraffic
         std::array<world::Vector3d, 4> control, exitControl;
         double ringRadius = 0., ringStart = 0., ringSweep = 0., ringHeight = 0.;
         double entering = 0., leaving = 0.;
+        world::Vector3d shoulderOffset{};
         TrafficTurn turn = TrafficTurn::Straight;
         world::Vector3d Sample(double t) const;
         bool Conflicts(const JunctionPath &other, double radius) const;
     };
     const PlanetTrafficRoute *NextRoad(const PlanetTrafficRoute &route, int direction, std::uint64_t actor) const;
-    JunctionPath Connect(const PlanetTrafficRoute &from, int forward, const PlanetTrafficRoute &to, int onward) const;
+    JunctionPath Connect(const PlanetTrafficRoute &from, int forward, const PlanetTrafficRoute &to, int onward,
+                         double offset = 0.) const;
+    bool BypassClear(const PlanetTrafficActor &actor, const PlanetTrafficRoute &from,
+                     const PlanetTrafficRoute &exit, int onward, const JunctionPath &path,
+                     const GameState &world, const world::SurfaceSession &session) const;
     void BindLayout(std::shared_ptr<const world::GeneratedPlanet> planet, bool leftTraffic);
     bool leftTraffic = false;
     unsigned Random();

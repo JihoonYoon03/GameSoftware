@@ -156,6 +156,7 @@
     <ClCompile Include="Save.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="World.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="WorldGeneration.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RuralRoads.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="WorldStreaming.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="WorldContent.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Hud.cpp">

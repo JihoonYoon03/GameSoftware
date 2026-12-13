@@ -6397,7 +6397,7 @@ void PlanetHud::DrawMap(bool full)
             double cosInner;
         };
         std::vector<MapSettlementClip> mapClips;
-        const bool rev5Map = snapshot->planet->layoutRevision >= 5;
+        const bool rev5Map = snapshot->planet->layoutRevision >= 5 && !snapshot->planet->HasSurfaceRoadNetwork();
         if (rev5Map && range < 10000)
         {
             for (const auto &region : snapshot->planet->regions)
@@ -6453,11 +6453,11 @@ void PlanetHud::DrawMap(bool full)
             return false;
         };
         routeIndex->QueryInto(focus, range * 1.5, nearbyRoutes);
-        profiling::Count(profiling::Counter::PlanetMapRoutesRejected,
-                         snapshot->planet->connections.size() - nearbyRoutes.size());
+        const auto &routes = snapshot->planet->SurfaceRoutes();
+        profiling::Count(profiling::Counter::PlanetMapRoutesRejected, routes.size() - nearbyRoutes.size());
         for (const auto route : nearbyRoutes)
         {
-            const auto &edge = snapshot->planet->connections[route];
+            const auto &edge = routes[route];
             if (edge.mode != world::RouteMode::Road && (!full || range < 10000))
             {
                 continue;

@@ -268,6 +268,7 @@
     <ClCompile Include="SecurityResponse.cpp" />
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldGeneration.cpp" />
+    <ClCompile Include="RuralRoads.cpp" />
     <ClCompile Include="WorldContent.cpp" />
     <ClCompile Include="WorldStreaming.cpp" />
     <ClCompile Include="stdafx.cpp">

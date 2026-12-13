@@ -99,10 +99,15 @@ std::size_t SurfaceChunk::Bytes() const
     std::size_t bytes = sizeof(*this) + key.planetId.capacity() +
                         vertices.capacity() * sizeof(TerrainVertex) +
                         regions.capacity() * sizeof(std::size_t) + roads.capacity() * sizeof(RoadRibbon) +
+                        paintRoads.capacity() * sizeof(RoadRibbon) +
                         intersections.capacity() * sizeof(SurfaceIntersection) +
                         structures.capacity() * sizeof(SurfaceStructure) +
                         contactRoads.capacity() * sizeof(RoadContactSegment) + traversalPads.capacity() * sizeof(Vector3d);
     for (const auto &road : roads)
+    {
+        bytes += road.points.capacity() * sizeof(SurfacePoint);
+    }
+    for (const auto &road : paintRoads)
     {
         bytes += road.points.capacity() * sizeof(SurfacePoint);
     }
@@ -555,7 +560,8 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
     };
     std::vector<SettlementClip> settlementClips;
     std::vector<const GeneratedRegion *> nearbySettlements;
-    if (plan.layoutRevision >= 5)
+    const bool plannedRoads = plan.HasSurfaceRoadNetwork();
+    if (plan.layoutRevision >= 5 && !plannedRoads)
     {
         for (const auto &region : plan.regions)
         {
@@ -625,7 +631,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         return r;
     };
     std::size_t roadPoints = 0;
-    for (const auto &edge : plan.connections)
+    for (const auto &edge : plan.SurfaceRoutes())
     {
         if (cancel.load())
         {
@@ -637,8 +643,8 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         }
         // In Rev 5+, intra-settlement logical graph edges (site <-> portal, portal <-> portal) are
         // physically represented by the city's own hierarchical street grid and 4-lane Ring Road.
-        RoadSurface edgeSurface = RoadSurface::Dirt;
-        if (plan.layoutRevision >= 5 && edge.from < plan.nodes.size() && edge.to < plan.nodes.size())
+        RoadSurface edgeSurface = edge.surface;
+        if (plan.layoutRevision >= 5 && !plannedRoads && edge.from < plan.nodes.size() && edge.to < plan.nodes.size())
         {
             const auto &fromNode = plan.nodes[edge.from];
             const auto &toNode = plan.nodes[edge.to];
@@ -733,7 +739,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                     flush();
                     continue;
                 }
-                if (roadPoints + (ribbon.points.empty() ? 2u : 1u) > 1024)
+                if (!plannedRoads && roadPoints + (ribbon.points.empty() ? 2u : 1u) > 1024)
                 {
                     flush();
                     roadPoints = 1024;
@@ -752,7 +758,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
         }
         flush();
         flushPaint();
-        if (roadPoints >= 1024)
+        if (!plannedRoads && roadPoints >= 1024)
         {
             break;
         }
@@ -1083,7 +1089,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                     return false;
                 }
             }
-            for (const auto &edge : plan.connections)
+            for (const auto &edge : plan.SurfaceRoutes())
             {
                 if (edge.mode != RouteMode::Road || edge.points.size() < 2)
                 {

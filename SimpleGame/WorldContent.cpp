@@ -250,13 +250,10 @@ bool IntercityClear(const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d
     auto center = G::FromLocal(r.frame, local, p.terrain.Planet().radiusMeters);
     const double planetR = p.terrain.Planet().radiusMeters;
     const double clearMargin = radius + 9.5;
-    for (const auto &connection : p.connections)
+    const auto &routes = p.SurfaceRoutes();
+    for (const auto &connection : routes)
     {
         if (connection.mode != RouteMode::Road)
-        {
-            continue;
-        }
-        if (connection.from >= p.nodes.size() || connection.to >= p.nodes.size())
         {
             continue;
         }
@@ -280,13 +277,15 @@ bool IntercityClear(const GeneratedPlanet &p, const GeneratedRegion &r, Vector3d
     }
     // Keep rural highway roundabouts and settlement portal roundabouts clear of structures.
     const double nodeCos = std::cos((radius + 26.5) / planetR);
-    for (std::size_t nIdx = 0; nIdx < p.nodes.size(); ++nIdx)
+    const bool plannedRoads = p.HasSurfaceRoadNetwork();
+    const auto count = plannedRoads ? p.roadJunctions.size() : p.nodes.size();
+    for (std::size_t nIdx = 0; nIdx < count; ++nIdx)
     {
-        const auto &node = p.nodes[nIdx];
-        if (G::Dot(center.normal, node.location.position.normal) > nodeCos)
+        const auto &position = plannedRoads ? p.roadJunctions[nIdx].position : p.nodes[nIdx].location.position;
+        if (G::Dot(center.normal, position.normal) > nodeCos)
         {
             unsigned roadDeg = 0;
-            for (const auto &edge : p.connections)
+            for (const auto &edge : routes)
             {
                 if (edge.mode == RouteMode::Road && (edge.from == nIdx || edge.to == nIdx))
                 {
@@ -2454,7 +2453,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
     // CQ-10 (Rev 5+): Populate non-city zones with distinct high-density thematic formations:
     // central (0,0) gets a 3x3 signature compound/sanctuary, surrounding ring (|x|<=1,|y|<=1) gets 2x2
     // contextual yards/outcrops, and outer cells get denser 2x2 scattered landmarks/biome features.
-    const bool denseUrban = city && p.layoutRevision >= GeneratedPlanet::CurrentLayoutRevision &&
+    const bool denseUrban = city && p.layoutRevision >= 5 &&
                             cellZoneRatio <= .68;
     const bool rev5NonCity = !city && !entrance && p.layoutRevision >= 5;
     const bool nonCityCore = rev5NonCity && key.x == 0 && key.y == 0;
@@ -2585,7 +2584,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 {9, ContentUse::Administration, {37., 48., 19.85}},  // Capital_PublicForum
             };
             const bool useMeasured =
-                p.layoutRevision >= GeneratedPlanet::CurrentLayoutRevision && (random % 5 < 3);
+                p.layoutRevision >= 5 && (random % 5 < 3);
             const MeasuredSpec *picked = nullptr;
             if (useMeasured)
             {
@@ -2669,7 +2668,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 structure.use = ContentUse::Expedition;
                 structure.palette = SurfaceStructure::Palette{
                     {.26f, .39f, .44f, 1.f}, {.34f, .76f, .74f, 1.f}, {.26f, .92f, .86f, 1.f}};
-                if (p.layoutRevision >= GeneratedPlanet::CurrentLayoutRevision &&
+                if (p.layoutRevision >= 5 &&
                     ((nonCityCore && (slot == 4 || slot == 1 || slot == 3)) || random % 3 == 0))
                 {
                     structure.form = ContentForm::MeasuredBuilding;
@@ -2697,7 +2696,7 @@ static ContentCell GenerateCell(const GeneratedPlanet &p, ContentCellKey key,
                 structure.use = ContentUse::Mining;
                 structure.palette = SurfaceStructure::Palette{
                     {.42f, .33f, .24f, 1.f}, {.86f, .58f, .22f, 1.f}, {.96f, .68f, .20f, 1.f}};
-                if (p.layoutRevision >= GeneratedPlanet::CurrentLayoutRevision &&
+                if (p.layoutRevision >= 5 &&
                     (entrance || (nonCityCore && (slot == 4 || slot == 1)) || random % 4 == 0))
                 {
                     structure.form = ContentForm::MeasuredBuilding;
