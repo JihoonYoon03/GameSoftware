@@ -3456,6 +3456,57 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         return false;
     };
     carvedTrench.assign(positions.size(), false);
+    auto waterColor = [&](const world::SurfacePoint &point) {
+        const auto pid = std::string_view(chunk.key.planetId);
+        const float aboveSea = float(point.altitudeMeters - seaLevel);
+        const auto &normal = point.normal;
+        const double x = normal.x * 27411.9, y = normal.y * 44141.1, z = normal.z * 57693.3;
+        const float coarse = float(std::sin(x * .17 + y * .23) * std::cos(z * .19 - x * .11));
+        const float fine = float(std::sin(x * 1.13 + y * 1.41 + z * .87));
+        std::array<float, 4> color{0.f, 0.f, 0.f, 1.f};
+        // Bathymetric ocean depth shading tailored per planet (pelagic reef vs glacial fjord vs obsidian sea)
+        const float depth = Game::Clamp(-aboveSea / 140.f, 0.f, 1.f);
+        const float shelf = Game::Clamp(-aboveSea / 24.f, 0.f, 1.f);
+        const float ripple = coarse * .028f + fine * .018f;
+        if (pid == "nereus")
+        {
+            color[0] = std::clamp(0.02f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
+            color[1] = std::clamp(0.16f + (1.f - shelf) * 0.36f + (1.f - depth) * 0.18f + ripple, 0.f, 1.f);
+            color[2] = std::clamp(0.28f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.22f + ripple * 1.2f, 0.f, 1.f);
+        }
+        else if (pid == "arka")
+        {
+            color[0] = std::clamp(0.06f + (1.f - shelf) * 0.08f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
+            color[1] = std::clamp(0.08f + (1.f - shelf) * 0.12f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
+            color[2] = std::clamp(0.16f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.12f + ripple * 1.1f, 0.f, 1.f);
+        }
+        else if (pid == "seira")
+        {
+            color[0] = std::clamp(0.09f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
+            color[1] = std::clamp(0.20f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.10f + ripple, 0.f, 1.f);
+            color[2] = std::clamp(0.24f + (1.f - shelf) * 0.18f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
+        }
+        else if (pid == "orren")
+        {
+            color[0] = std::clamp(0.05f + (1.f - shelf) * 0.10f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
+            color[1] = std::clamp(0.12f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
+            color[2] = std::clamp(0.24f + (1.f - shelf) * 0.26f + (1.f - depth) * 0.20f + ripple * 1.2f, 0.f, 1.f);
+        }
+        else
+        {
+            color[0] = std::clamp(0.03f + (1.f - shelf) * 0.14f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
+            color[1] = std::clamp(0.11f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.14f + ripple, 0.f, 1.f);
+            color[2] = std::clamp(0.20f + (1.f - shelf) * 0.24f + (1.f - depth) * 0.18f + ripple * 1.2f, 0.f, 1.f);
+        }
+        if (-aboveSea < 3.6f)
+        {
+            const float foam = Game::Clamp(1.f - (-aboveSea) / 3.6f, 0.f, 1.f) * (.55f + .25f * fine);
+            color[0] = color[0] * (1.f - foam) + .84f * foam;
+            color[1] = color[1] * (1.f - foam) + .93f * foam;
+            color[2] = color[2] * (1.f - foam) + .95f * foam;
+        }
+        return color;
+    };
     auto add = [&](unsigned a, unsigned b, unsigned c) {
         if (!chunk.contactRoads.empty())
         {
@@ -3472,135 +3523,109 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 return;
             }
         }
-        const std::string_view pid = chunk.key.planetId;
-        const auto ca = TerrainColor(chunk.vertices[a].biome, pid);
-        const auto cb = TerrainColor(chunk.vertices[b].biome, pid);
-        const auto cc = TerrainColor(chunk.vertices[c].biome, pid);
-        std::array<float, 4> color{(ca[0] + cb[0] + cc[0]) / 3.f, (ca[1] + cb[1] + cc[1]) / 3.f,
-                                   (ca[2] + cb[2] + cc[2]) / 3.f, 1.f};
-        const bool ocean = chunk.vertices[a].biome == world::Biome::Ocean &&
-                           chunk.vertices[b].biome == world::Biome::Ocean &&
-                           chunk.vertices[c].biome == world::Biome::Ocean;
-        const bool shoreline = !ocean && (chunk.vertices[a].biome == world::Biome::Ocean ||
-                                          chunk.vertices[b].biome == world::Biome::Ocean ||
-                                          chunk.vertices[c].biome == world::Biome::Ocean);
-        const auto &pa = chunk.vertices[a].point.normal;
-        const auto &pb = chunk.vertices[b].point.normal;
-        const auto &pc = chunk.vertices[c].point.normal;
-        const double mx = (pa.x + pb.x + pc.x) * 9137.3;
-        const double my = (pa.y + pb.y + pc.y) * 14713.7;
-        const double mz = (pa.z + pb.z + pc.z) * 19231.1;
-        const float coarse = float(std::sin(mx * .17 + my * .23) * std::cos(mz * .19 - mx * .11));
-        const float fine = float(std::sin(mx * 1.13 + my * 1.41 + mz * .87));
-        const double sea = world::PlanetTerrain::SeaLevelMeters;
-        const double avgRawAlt = (rawAltMeters[a] + rawAltMeters[b] + rawAltMeters[c]) / 3.0;
-        const float aboveSea = float(avgRawAlt - sea);
-        models::Surface triSurf = models::Surface::Default;
+        const std::array<unsigned, 3> corners{a, b, c};
+        const auto underwater = [&](unsigned i) { return rawAltMeters[i] < seaLevel; };
+        const bool ocean = underwater(a) && underwater(b) && underwater(c);
+        const bool shoreline = !ocean && (underwater(a) || underwater(b) || underwater(c));
+        constexpr std::array<std::array<float, 2>, 3> uv{};
         if (ocean)
         {
-            // Bathymetric ocean depth shading tailored per planet (pelagic reef vs glacial fjord vs obsidian sea)
-            const float depth = Game::Clamp(-aboveSea / 140.f, 0.f, 1.f);
-            const float shelf = Game::Clamp(-aboveSea / 24.f, 0.f, 1.f);
-            const float ripple = coarse * .028f + fine * .018f;
-            if (pid == "nereus")
+            triangleBlended({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]},
+                            {waterColor(chunk.vertices[a].point), waterColor(chunk.vertices[b].point),
+                             waterColor(chunk.vertices[c].point)}, uv, models::Surface::Default);
+            return;
+        }
+        if (shoreline)
+        {
+            struct CoastVertex
             {
-                color[0] = std::clamp(0.02f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
-                color[1] = std::clamp(0.16f + (1.f - shelf) * 0.36f + (1.f - depth) * 0.18f + ripple, 0.f, 1.f);
-                color[2] = std::clamp(0.28f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.22f + ripple * 1.2f, 0.f, 1.f);
-            }
-            else if (pid == "arka")
+                models::Point position, normal;
+                std::array<float, 4> color;
+            };
+            for (bool water : {false, true})
             {
-                color[0] = std::clamp(0.06f + (1.f - shelf) * 0.08f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
-                color[1] = std::clamp(0.08f + (1.f - shelf) * 0.12f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
-                color[2] = std::clamp(0.16f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.12f + ripple * 1.1f, 0.f, 1.f);
+                std::array<CoastVertex, 4> polygon{};
+                unsigned count = 0;
+                for (unsigned i = 0; i < corners.size(); ++i)
+                {
+                    const unsigned from = corners[i], to = corners[(i + 1) % corners.size()];
+                    if (underwater(from) == water)
+                    {
+                        polygon[count++] = {positions[from], normals[from],
+                                            water ? waterColor(chunk.vertices[from].point) : vertCol[from]};
+                    }
+                    if (underwater(from) == underwater(to))
+                    {
+                        continue;
+                    }
+                    const double t = (seaLevel - rawAltMeters[from]) / (rawAltMeters[to] - rawAltMeters[from]);
+                    const auto &f = chunk.vertices[from].point.normal;
+                    const auto &q = chunk.vertices[to].point.normal;
+                    const auto n = world::SurfaceGeometry::Unit(
+                        {f.x + (q.x - f.x) * t, f.y + (q.y - f.y) * t, f.z + (q.z - f.z) * t});
+                    const world::SurfacePoint edge{n, seaLevel};
+                    const auto v = SurfaceProjection(edge, chunk.frame, radius);
+                    const models::Point position{float(v.x * .5), float(v.y * .5), float(v.z * .5)};
+                    const models::Point normal{float(world::SurfaceGeometry::Dot(n, chunk.frame.right)),
+                                               float(world::SurfaceGeometry::Dot(n, chunk.frame.forward)),
+                                               float(world::SurfaceGeometry::Dot(n, chunk.frame.origin.normal))};
+                    const auto land = underwater(from) ? to : from;
+                    polygon[count++] = {position, normal, water ? waterColor(edge) : vertCol[land]};
+                }
+                const auto material = water ? models::Surface::Default : models::Surface::TerrainCoast;
+                for (unsigned i = 1; i + 1 < count; ++i)
+                {
+                    const auto &v = polygon[0], &u = polygon[i], &w = polygon[i + 1];
+                    triangleBlended({v.position, u.position, w.position}, {v.normal, u.normal, w.normal},
+                                    {v.color, u.color, w.color}, uv, material);
+                }
             }
-            else if (pid == "seira")
-            {
-                color[0] = std::clamp(0.09f + (1.f - shelf) * 0.16f + (1.f - depth) * 0.06f + ripple, 0.f, 1.f);
-                color[1] = std::clamp(0.20f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.10f + ripple, 0.f, 1.f);
-                color[2] = std::clamp(0.24f + (1.f - shelf) * 0.18f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
-            }
-            else if (pid == "orren")
-            {
-                color[0] = std::clamp(0.05f + (1.f - shelf) * 0.10f + (1.f - depth) * 0.05f + ripple, 0.f, 1.f);
-                color[1] = std::clamp(0.12f + (1.f - shelf) * 0.22f + (1.f - depth) * 0.12f + ripple, 0.f, 1.f);
-                color[2] = std::clamp(0.24f + (1.f - shelf) * 0.26f + (1.f - depth) * 0.20f + ripple * 1.2f, 0.f, 1.f);
-            }
-            else
-            {
-                color[0] = std::clamp(0.03f + (1.f - shelf) * 0.14f + (1.f - depth) * 0.04f + ripple, 0.f, 1.f);
-                color[1] = std::clamp(0.11f + (1.f - shelf) * 0.30f + (1.f - depth) * 0.14f + ripple, 0.f, 1.f);
-                color[2] = std::clamp(0.20f + (1.f - shelf) * 0.24f + (1.f - depth) * 0.18f + ripple * 1.2f, 0.f, 1.f);
-            }
-            if (-aboveSea < 3.6f)
-            {
-                const float foam = Game::Clamp(1.f - (-aboveSea) / 3.6f, 0.f, 1.f) * (.55f + .25f * fine);
-                color[0] = color[0] * (1.f - foam) + .84f * foam;
-                color[1] = color[1] * (1.f - foam) + .93f * foam;
-                color[2] = color[2] * (1.f - foam) + .95f * foam;
-            }
+            return;
+        }
+        models::Surface triSurf = models::Surface::Default;
+        const float avgNz = (normals[a].z + normals[b].z + normals[c].z) / 3.f;
+        const float steep = Game::Clamp((1.f - avgNz) * 4.2f, 0.f, .78f);
+        const auto domBiome = chunk.vertices[a].biome;
+        if (steep > .30f)
+        {
+            triSurf = models::Surface::TerrainCliffBasalt;
+        }
+        else if (steep > .15f && domBiome != world::Biome::Ice && domBiome != world::Biome::Desert)
+        {
+            triSurf = models::Surface::TerrainSoilDirt;
+        }
+        else if (domBiome == world::Biome::Coast)
+        {
+            triSurf = models::Surface::TerrainCoast;
+        }
+        else if (domBiome == world::Biome::Desert)
+        {
+            triSurf = models::Surface::TerrainDunes;
+        }
+        else if (domBiome == world::Biome::Forest)
+        {
+            triSurf = models::Surface::TerrainForest;
+        }
+        else if (domBiome == world::Biome::Ice || domBiome == world::Biome::Alpine)
+        {
+            triSurf = models::Surface::TerrainSnowIce;
+        }
+        else if (domBiome == world::Biome::Rocky)
+        {
+            triSurf = models::Surface::TerrainRegolith;
         }
         else
         {
-            const float avgNz = (normals[a].z + normals[b].z + normals[c].z) / 3.f;
-            const float steep = Game::Clamp((1.f - avgNz) * 4.2f, 0.f, .78f);
-            const auto domBiome = chunk.vertices[a].biome;
-            if (steep > .30f)
-            {
-                triSurf = models::Surface::TerrainCliffBasalt;
-            }
-            else if (steep > .15f && domBiome != world::Biome::Ice && domBiome != world::Biome::Desert)
-            {
-                triSurf = models::Surface::TerrainSoilDirt;
-            }
-            else if (shoreline || domBiome == world::Biome::Coast)
-            {
-                triSurf = models::Surface::TerrainCoast;
-            }
-            else if (domBiome == world::Biome::Desert)
-            {
-                triSurf = models::Surface::TerrainDunes;
-            }
-            else if (domBiome == world::Biome::Forest)
-            {
-                triSurf = models::Surface::TerrainForest;
-            }
-            else if (domBiome == world::Biome::Ice || domBiome == world::Biome::Alpine)
-            {
-                triSurf = models::Surface::TerrainSnowIce;
-            }
-            else if (domBiome == world::Biome::Rocky)
-            {
-                triSurf = models::Surface::TerrainRegolith;
-            }
-            else
-            {
-                triSurf = models::Surface::TerrainGrass;
-            }
-            auto vca = vertCol[a], vcb = vertCol[b], vcc = vertCol[c];
-            if (shoreline)
-            {
-                const float surf = .34f + .18f * fine;
-                for (auto *vc : {&vca, &vcb, &vcc})
-                {
-                    (*vc)[0] = (*vc)[0] * (1.f - surf) + .82f * surf;
-                    (*vc)[1] = (*vc)[1] * (1.f - surf) + .90f * surf;
-                    (*vc)[2] = (*vc)[2] * (1.f - surf) + .92f * surf;
-                }
-            }
-            triangleBlended({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]},
-                            {vca, vcb, vcc}, {{{0.f, 0.f}, {0.f, 0.f}, {0.f, 0.f}}}, triSurf);
-            return;
+            triSurf = models::Surface::TerrainGrass;
         }
-        triangle({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]}, color, triSurf);
+        triangleBlended({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]},
+                        {vertCol[a], vertCol[b], vertCol[c]}, uv, triSurf);
     };
     auto emitCell = [&](unsigned a, unsigned b, unsigned c, unsigned d) {
         if (!unpavedSegs.empty())
         {
-            const bool anyOcean = chunk.vertices[a].biome == world::Biome::Ocean &&
-                                  chunk.vertices[b].biome == world::Biome::Ocean &&
-                                  chunk.vertices[c].biome == world::Biome::Ocean &&
-                                  chunk.vertices[d].biome == world::Biome::Ocean;
+            const bool anyOcean = rawAltMeters[a] < seaLevel || rawAltMeters[b] < seaLevel ||
+                                  rawAltMeters[c] < seaLevel || rawAltMeters[d] < seaLevel;
             const double qmx = double(positions[a].x + positions[b].x + positions[c].x + positions[d].x) * .5;
             const double qmy = double(positions[a].y + positions[b].y + positions[c].y + positions[d].y) * .5;
             bool nearUnpaved = false;
@@ -8705,7 +8730,8 @@ void PlanetScene::Draw()
         Drawing::DrawWorldAircraft(
             {ax, ay}, aglWorld, models::AircraftType::Courier, false, aircraftYaw, aircraftBank,
             w.aircraft.health <= 0, VehicleWreck::Opacity(w.aircraft.wreckSeconds, w.aircraft.grounded),
-            1.f - float((std::max)(0, w.aircraft.health)) / float(PlayerAircraft::MaxHealth), aircraftThrottle);
+            1.f - float((std::max)(0, w.aircraft.health)) / float(PlayerAircraft::MaxHealth), aircraftThrottle,
+            w.aircraft.mounted);
         if (!w.Mounted() && w.aircraft.health > 0 && w.aircraft.grounded)
         {
             Drawing::DrawInteractionMarker({ax, ay}, "공용 비행체 / E 탑승", {.4f, .9f, 1});

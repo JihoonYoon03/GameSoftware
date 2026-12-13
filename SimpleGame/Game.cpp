@@ -3437,10 +3437,18 @@ bool Game::GroundVehicleBlocked(Vector2 position, float yaw, bool includePeople)
     const auto &mesh = ServiceCarMesh();
     const float c = std::cos(yaw), s = std::sin(yaw);
     // Check the centerline and both edges along the actual model bounds.
-    for (float front : {mesh.minimum.x, (mesh.minimum.x + mesh.maximum.x) * .5f, mesh.maximum.x})
+    const std::array forward{mesh.minimum.x, (mesh.minimum.x + mesh.maximum.x) * .5f, mesh.maximum.x};
+    const std::array across{mesh.minimum.y, (mesh.minimum.y + mesh.maximum.y) * .5f, mesh.maximum.y};
+    std::array<std::array<double, 3>, 3> heights{};
+    const auto unsupportedStep = [](double a, double b, float span) {
+        // Allow the authored curb and ordinary grades. Reject a drop or ledge even if both faces are level.
+        return std::abs(a - b) > .18 + span * 2 * .32;
+    };
+    for (size_t i = 0; i < forward.size(); ++i)
     {
-        for (float side : {mesh.minimum.y, (mesh.minimum.y + mesh.maximum.y) * .5f, mesh.maximum.y})
+        for (size_t j = 0; j < across.size(); ++j)
         {
+            const float front = forward[i], side = across[j];
             const Vector2 probe{position.x + c * front - s * side, position.y + s * front + c * side};
             auto point = surface->PointAt(probe.x * 2, probe.y * 2);
             point.altitudeMeters =
@@ -3455,6 +3463,12 @@ bool Game::GroundVehicleBlocked(Vector2 position, float yaw, bool includePeople)
                 (surfaceCities && surfaceCities->OccupiedAt(state, *surface, point, -1, includePeople)) ||
                 (surfaceTraffic && surfaceTraffic->Blocked(point, .16)) ||
                 (includePeople && !SurfaceLandingClear(point, -1, true)))
+            {
+                return true;
+            }
+            heights[i][j] = contact.heightMeters;
+            if ((i > 0 && unsupportedStep(heights[i - 1][j], heights[i][j], front - forward[i - 1])) ||
+                (j > 0 && unsupportedStep(heights[i][j - 1], heights[i][j], side - across[j - 1])))
             {
                 return true;
             }
@@ -3611,6 +3625,18 @@ void Game::UpdateGroundVehicleLifecycle(float dt)
     const auto frame = G::Frame(*anchor);
     const auto direction = G::TransformDirection({0, -1, 0}, region.frame, surface->Origin());
     const float yaw = float(std::atan2(direction.y, direction.x));
+    const auto blocksBikeExit = [&](const world::SurfacePoint &point) {
+        if (!surfaceBike || std::abs(surfaceBike->altitudeMeters - point.altitudeMeters) > 1.5)
+        {
+            return false;
+        }
+        const auto origin = surface->Local(*surfaceBike);
+        const auto local = surface->Local(point);
+        const double dx = local.x - origin.x, dy = local.y - origin.y;
+        const double fx = std::cos(state.bikeYaw), fy = std::sin(state.bikeYaw);
+        const double ahead = std::clamp(dx * fx + dy * fy, 0., 6.);
+        return std::hypot(dx - ahead * fx, dy - ahead * fy) < 3.2;
+    };
     for (double meters : {5., 8., 12., 16.})
     {
         for (unsigned i = 0; i < 8; ++i)
@@ -3625,6 +3651,10 @@ void Game::UpdateGroundVehicleLifecycle(float dt)
                 continue;
             }
             candidate.altitudeMeters = surface->ContactAt(local.x, local.y).heightMeters;
+            if (blocksBikeExit(candidate))
+            {
+                continue;
+            }
             car.position = candidate;
             car.SetYaw(yaw, surface->Origin());
             return;
@@ -3768,31 +3798,31 @@ void Game::InteractGroundVehicle()
         world::SurfacePoint pos{};
         world::Vector3d heading{};
         int hp = GroundVehicle::MaxHealth;
-        if (surfaceTraffic->CommandeerNearest(surface->Pose().origin, 4.8, pos, heading, hp,
-                                              commandeeredOccupied, &commandeeredActorId))
-        {
-            // Verify line-of-sight/approach before hijacking so players cannot commandeer cars through walls.
-            const auto carLoc = surface->Local(pos);
+        const auto canBoard = [&](const PlanetTrafficActor &actor) {
+            const auto carLoc = surface->Local(actor.position);
             const Vector2 cPos{float(carLoc.x / 2), float(carLoc.y / 2)};
-            bool wallBlocked = false;
-            for (float frac : {.3f, .6f})
+            for (float frac : {.25f, .5f, .75f})
             {
                 const Vector2 p{state.playerPosition.x + (cPos.x - state.playerPosition.x) * frac,
                                 state.playerPosition.y + (cPos.y - state.playerPosition.y) * frac};
                 if (surface->Blocked(p.x * 2, p.y * 2, false))
                 {
-                    wallBlocked = true;
-                    break;
+                    return false;
                 }
             }
-            if (!wallBlocked)
-            {
-                car = {};
-                car.position = pos;
-                car.heading = heading;
-                car.health = hp;
-                commandeered = true;
-            }
+            GroundVehicle candidate;
+            candidate.heading = actor.heading;
+            return !GroundVehicleBlocked(cPos, candidate.Yaw(surface->Origin()), false) &&
+                   surface->RestorePose(world::SurfaceGeometry::Frame(actor.position), surface->Origin(), false);
+        };
+        if (surfaceTraffic->CommandeerNearest(surface->Pose().origin, 4.8, pos, heading, hp,
+                                              commandeeredOccupied, &commandeeredActorId, canBoard))
+        {
+            car = {};
+            car.position = pos;
+            car.heading = heading;
+            car.health = hp;
+            commandeered = true;
         }
     }
     if (!car.position || car.health <= 0)
@@ -3817,14 +3847,6 @@ void Game::InteractGroundVehicle()
     std::optional<EjectedDriver::Reaction> ejectedReaction;
     if (commandeered)
     {
-        if (!surface->RestorePose(world::SurfaceGeometry::Frame(*car.position), surface->Origin(), false))
-        {
-            if (surface->Relocate(*car.position, .32, 3.0))
-            {
-                car.position = surface->Pose().origin;
-            }
-        }
-        yaw = car.Yaw(surface->Origin());
         if (commandeeredOccupied)
         {
             PlanetSecurity::Report(Offense::Assault, *car.position);

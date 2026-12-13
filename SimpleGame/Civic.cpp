@@ -3599,13 +3599,13 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
                     session->Stream().Snapshot()->planet->Region(Overworld::Cities()[size_t(city)].id).frame;
                 auto v = world::SurfaceGeometry::TransformDirection({impulse.x, impulse.y, 0},
                                                                     session->Origin(), frame);
-                CivicCombat::DamageResident(index, damage, {float(v.x), float(v.y)}, false);
+                CivicCombat::DamageResident(index, damage, {float(v.x), float(v.y)}, true);
             });
         }
         else if (target.landmark >= 0 && civic.landmarkHealth[size_t(target.landmark)] > 0)
         {
             offer(target.position, target.elevation, [index = size_t(target.landmark), damage](Vector2) {
-                CivicCombat::DamageLandmark(index, damage, false);
+                CivicCombat::DamageLandmark(index, damage, true);
             });
         }
     }
@@ -3625,7 +3625,7 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
         offer(officer.position, PlanetSecurity::Elevation(record->position), [&, i](Vector2 impulse) {
             if (civic.officers[i].impact.invulnerability <= 0)
             {
-                CivicCombat::DamageOfficer(i, damage, impulse, false);
+                CivicCombat::DamageOfficer(i, damage, impulse, true);
             }
         });
     }
@@ -3643,7 +3643,7 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
             offer({float(p.x / 2), float(p.y / 2)}, float(p.z / 2), [party, i, damage](Vector2) {
                 if (party->State().members[i].combat.hitGrace <= 0)
                 {
-                    party->Damage(CompanionId(i), damage, false);
+                    party->Damage(CompanionId(i), damage, true);
                 }
             });
         }
@@ -3667,7 +3667,7 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
                               {
                                   if (person.id == id && person.hitFlash <= 0)
                                   {
-                                      community->Damage(id, damage, false);
+                                      community->Damage(id, damage, true);
                                       return;
                                   }
                               }

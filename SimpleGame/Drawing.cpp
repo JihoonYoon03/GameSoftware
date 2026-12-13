@@ -800,7 +800,7 @@ namespace
 void VehicleEffects(const std::array<models::Point, 2> &exhausts,
                     const std::array<models::Point, 2> &headlights, Vector2 screen, float scale,
                     const models::Transform3D &rotation, const models::Palette &palette, float throttle,
-                    float baseDepth)
+                    float baseDepth, const std::array<models::Point, 2> &exhaustAxes = {{{-1, 0, 0}, {-1, 0, 0}}})
 {
     auto project = [&](models::Point p) {
         p = rotation.Apply({p.x * scale, p.y * scale, p.z * scale});
@@ -808,7 +808,7 @@ void VehicleEffects(const std::array<models::Point, 2> &exhausts,
                        screen.y + (p.x + p.y) * WorldCamera::IsoYScale() - p.z * WorldCamera::IsoZScale()};
     };
     if (GameRenderer::Get().Backend().DeferOverlay([=]() {
-            VehicleEffects(exhausts, headlights, screen, scale, rotation, palette, throttle, baseDepth);
+            VehicleEffects(exhausts, headlights, screen, scale, rotation, palette, throttle, baseDepth, exhaustAxes);
         }))
     {
         return;
@@ -830,16 +830,17 @@ void VehicleEffects(const std::array<models::Point, 2> &exhausts,
     ColorRGBA emission(palette.emission[0], palette.emission[1], palette.emission[2],
                        .86f * palette.emission[3]);
     float power = Game::Clamp(throttle, 0, 1);
-    for (auto socket : exhausts)
+    for (size_t i = 0; i < exhausts.size(); ++i)
     {
         if (power <= .001f)
         {
             continue;
         }
+        const auto socket = exhausts[i];
         Vector2 nozzle = project(socket);
         const float nozzleDepth = depthAt(socket);
-        auto back = socket;
-        back.x -= 1;
+        const auto &axis = exhaustAxes[i];
+        const models::Point back{socket.x + axis.x, socket.y + axis.y, socket.z + axis.z};
         auto projectedBack = project(back);
         float dx = projectedBack.x - nozzle.x, dy = projectedBack.y - nozzle.y;
         float magnitude = std::sqrt(dx * dx + dy * dy);
@@ -1001,7 +1002,7 @@ void Drawing::DrawProp(const models::Model &model, Vector2 position, models::Poi
 }
 void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::AircraftType type, bool alternate,
                                 float yaw, float bank, bool destroyed, float wreckOpacity, float damage,
-                                float throttle)
+                                float throttle, bool playerDriven)
 {
     models::Transform3D transform;
     transform.yaw = yaw;
@@ -1010,13 +1011,14 @@ void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::Aircra
     const float clampedThrottle = Game::Clamp(throttle, 0.f, 1.f);
     auto pose = models::ModelRig::Pose(Game::Get().GetState().animationTimeSeconds * 10, clampedThrottle > .05f);
     const auto &model = models::ModelLibrary::Aircraft(type, alternate);
-    const auto palette =
-        OcclusionPalette(model, position, altitude, yaw, bank,
-                         destroyed ? VehicleWreck::Appearance(wreckOpacity) : models::Palette{});
+    const auto appearance = destroyed ? VehicleWreck::Appearance(wreckOpacity) : models::Palette{};
+    const auto palette = playerDriven ? appearance : OcclusionPalette(model, position, altitude, yaw, bank,
+                                                                       appearance);
     if (!destroyed && clampedThrottle > .02f)
     {
         const auto &resource = models::ResourceAssets::Get(model.resourceId);
         std::array<models::Point, 2> exhausts = {resource.sockets[0], resource.sockets[1]};
+        std::array<models::Point, 2> axes{};
         models::SkinMatrices matrices;
         models::ResourceAssets::Sample(model.resourceId, &pose, matrices);
         for (int side = 0; side < 2; ++side)
@@ -1029,9 +1031,12 @@ void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::Aircra
             attachment.joints = {joint, 31, 31, 31};
             attachment.weights = {1, 0, 0, 0};
             exhausts[side] = models::ResourceAssets::SkinPoint(attachment, matrices);
+            attachment.x -= 1.f;
+            const auto rear = models::ResourceAssets::SkinPoint(attachment, matrices);
+            axes[side] = {rear.x - exhausts[side].x, rear.y - exhausts[side].y, rear.z - exhausts[side].z};
         }
         VehicleEffects(exhausts, {}, WorldToScreen(position.x, position.y), 1, transform, palette, clampedThrottle,
-                       (position.x + position.y) * 36);
+                       (position.x + position.y) * 36, axes);
     }
     Drawing::DrawModel3D(model, WorldToScreen(position.x, position.y), {1, 1, 1}, transform,
                          (position.x + position.y) * 36, palette, &pose, 0, destroyed ? 1.f : damage);
@@ -1056,14 +1061,9 @@ void Drawing::DrawWorldBike(Vector2 position, float yaw, float throttle, bool mo
     rotation.yaw = yaw;
     rotation.position = rotation.Apply({vehicle.seat.x, vehicle.seat.y, vehicle.seat.z - .17f * bodyScale});
     auto pose = models::ModelRig::Pose(0, false, false, 0, true, world.playerGender);
-    const auto outfit = Game::Get().EquippedOutfit();
     models::Palette clothing;
     clothing.body = {.55f, .68f, .72f, 1};
-    int sharedSkinSlot = -1;
-    DrawModel3D(models::ModelLibrary::Character(outfit, world.playerGender), screen,
-                {bodyScale, bodyScale, bodyScale}, rotation, depth, clothing, &pose, 0, 0, &sharedSkinSlot);
-    DrawHair(screen, {bodyScale, bodyScale, bodyScale}, rotation, depth, pose,
-             outfit, world.playerGender, world.playerHair, sharedSkinSlot >= 0 ? &sharedSkinSlot : nullptr);
+    DrawPlayerModel(screen, {bodyScale, bodyScale, bodyScale}, rotation, depth, clothing, pose);
 }
 void Drawing::DrawBuilding(Building building)
 {

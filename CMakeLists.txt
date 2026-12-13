@@ -43,6 +43,8 @@ add_custom_target(GameResources
         -File "${PROJECT_SOURCE_DIR}/tools/prepare-resources.ps1" -NodeExecutable "${NodeExecutable}"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" VERBATIM)
 add_dependencies(GameCore GameResources)
+set(GameTextureDir "${PROJECT_SOURCE_DIR}/Resource/Export/Textures")
+file(GLOB GameTerrainTextures CONFIGURE_DEPENDS "${GameTextureDir}/*.png")
 # Stage before every game build, even when only assets changed and no link runs.
 add_custom_target(GameRuntime
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:SimpleGame>/Resource/Runtime"
@@ -56,6 +58,17 @@ add_custom_target(GameRuntime
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${PROJECT_SOURCE_DIR}/Resource/Export/Textures/OpenWorldV4"
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/OpenWorldV4"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${GameTerrainTextures} "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${GameTextureDir}/Pilot" "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/Pilot"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${GameTextureDir}/ColonyV4" "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/ColonyV4"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${GameTextureDir}/SharedDamage" "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/Textures/SharedDamage"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${PROJECT_SOURCE_DIR}/Resource/Export/MaterialPilot/Textures"
+        "$<TARGET_FILE_DIR:SimpleGame>/Resource/Export/MaterialPilot/Textures"
     COMMAND ${CMAKE_COMMAND} -E rm -rf
         "$<TARGET_FILE_DIR:SimpleGame>/Resource/UI/Export"
     COMMAND ${CMAKE_COMMAND} -E copy_directory

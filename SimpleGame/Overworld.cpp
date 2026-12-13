@@ -3521,7 +3521,8 @@ std::optional<double> PlanetTraffic::NearestGroundDistance(const world::SurfaceP
 }
 bool PlanetTraffic::CommandeerNearest(const world::SurfacePoint &origin, double rangeMeters,
                                       world::SurfacePoint &outPos, world::Vector3d &outHeading,
-                                      int &outHealth, bool &outOccupied, std::uint64_t *outActorId)
+                                      int &outHealth, bool &outOccupied, std::uint64_t *outActorId,
+                                      const std::function<bool(const PlanetTrafficActor &)> &canBoard)
 {
     if (!planet)
     {
@@ -3550,6 +3551,10 @@ bool PlanetTraffic::CommandeerNearest(const world::SurfacePoint &origin, double 
         return false;
     }
     const auto actor = state.actors[bestIndex];
+    if (canBoard && !canBoard(actor))
+    {
+        return false;
+    }
     state.actors.erase(state.actors.begin() + std::ptrdiff_t(bestIndex));
     outPos = actor.position;
     outHeading = actor.heading;

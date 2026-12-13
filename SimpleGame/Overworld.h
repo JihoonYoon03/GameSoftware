@@ -409,7 +409,8 @@ class PlanetTraffic
     std::optional<double> NearestGroundDistance(const world::SurfacePoint &origin, double rangeMeters) const;
     bool CommandeerNearest(const world::SurfacePoint &origin, double rangeMeters,
                            world::SurfacePoint &outPos, world::Vector3d &outHeading, int &outHealth,
-                           bool &outOccupied, std::uint64_t *outActorId = nullptr);
+                           bool &outOccupied, std::uint64_t *outActorId = nullptr,
+                           const std::function<bool(const PlanetTrafficActor &)> &canBoard = {});
     bool Damage(std::uint64_t id, int amount, bool playerOwned = false);
     bool Contains(const PlanetTrafficActor &actor, const world::SurfacePoint &point,
                   double padding = 0) const;

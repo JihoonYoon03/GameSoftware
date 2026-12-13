@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "ResourceAssets.h"
 #include "RenderQueue.h"
 #include "Profiler.h"
@@ -15,6 +15,7 @@
 #include <vector>
 #include <iterator>
 #include <filesystem>
+#include <future>
 #include <tuple>
 #include <list>
 #include <stdexcept>
@@ -718,6 +719,7 @@ struct RenderAssets::Data
     GLuint cloudCumulusTex = 0, cloudWispsTex = 0, waterwayRipplesTex = 0, lossZoneDistortionTex = 0;
     std::unordered_map<std::string, GLuint> planetAlbedoTex;
     std::unordered_map<std::string, GLuint> generatedPlanetAlbedoTex;
+    std::unordered_map<std::string, std::future<std::vector<std::uint8_t>>> pendingPlanetAlbedo;
     std::unordered_map<std::string, GLuint> planetCloudTex;
     std::unordered_map<std::string, GLuint> planetRingTex;
     GLuint spaceNebulaTex = 0;
@@ -1831,17 +1833,16 @@ unsigned int RenderAssets::PlanetAlbedoTexture(const std::string &planetId) cons
     auto it = m_data->planetAlbedoTex.find(planetId);
     return it != m_data->planetAlbedoTex.end() ? it->second : 0u;
 }
-unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const
+namespace
 {
-    const auto &def = planet.terrain.Planet();
-    const std::string key =
-        def.id + ":" + std::to_string(def.seed) + ":" + std::to_string(def.generatorVersion);
-    if (auto it = m_data->generatedPlanetAlbedoTex.find(key); it != m_data->generatedPlanetAlbedoTex.end())
-    {
-        return it->second;
-    }
-    constexpr int kW = 1024;
-    constexpr int kH = 512;
+constexpr int kGeneratedPlanetWidth = 1024;
+constexpr int kGeneratedPlanetHeight = 512;
+
+std::vector<std::uint8_t> BuildPlanetAlbedo(const world::PlanetTerrain &terrain)
+{
+    const auto &def = terrain.Planet();
+    constexpr int kW = kGeneratedPlanetWidth;
+    constexpr int kH = kGeneratedPlanetHeight;
     constexpr double kPi = 3.14159265358979323846;
     std::vector<float> elev(size_t(kW) * kH, 0.f);
     std::vector<double> cosLat(size_t(kH), 1.);
@@ -1870,7 +1871,7 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
         for (int x = 0; x < kW; ++x)
         {
             const world::SurfacePoint pt{{cl * cosLon[size_t(x)], cl * sinLon[size_t(x)], sl}, 0.};
-            elev[size_t(y) * kW + size_t(x)] = float(planet.terrain.Height(pt));
+            elev[size_t(y) * kW + size_t(x)] = float(terrain.Height(pt));
         }
     }
     // Pass 2: blend biome colors, bathymetry, hillshade relief, and fine procedural grain directly from world terrain.
@@ -1948,7 +1949,7 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
             }
             else
             {
-                const auto env = planet.terrain.Environment({normal, h}, h, slope);
+                const auto env = terrain.Environment({normal, h}, h, slope);
                 if (isSeira)
                 {
                     switch (env.biome)
@@ -2045,6 +2046,41 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
             rgba[outIdx + 3] = 255u;
         }
     }
+    return rgba;
+}
+} // namespace
+
+unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPlanet &planet) const
+{
+    const auto &def = planet.terrain.Planet();
+    const std::string key =
+        def.id + ":" + std::to_string(def.seed) + ":" + std::to_string(def.generatorVersion);
+    if (auto it = m_data->generatedPlanetAlbedoTex.find(key); it != m_data->generatedPlanetAlbedoTex.end())
+    {
+        return it->second;
+    }
+    auto pending = m_data->pendingPlanetAlbedo.find(key);
+    if (pending == m_data->pendingPlanetAlbedo.end())
+    {
+        m_data->pendingPlanetAlbedo.emplace(key, std::async(std::launch::async, BuildPlanetAlbedo, planet.terrain));
+        return 0;
+    }
+    if (pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    {
+        return 0;
+    }
+    std::vector<std::uint8_t> rgba;
+    try
+    {
+        rgba = pending->second.get();
+    }
+    catch (const std::exception &)
+    {
+        m_data->pendingPlanetAlbedo.erase(pending);
+        m_data->generatedPlanetAlbedoTex.emplace(key, 0);
+        return 0;
+    }
+    m_data->pendingPlanetAlbedo.erase(pending);
     GLuint tex = 0;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -2052,7 +2088,8 @@ unsigned int RenderAssets::GeneratedPlanetAlbedoTexture(const world::GeneratedPl
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kW, kH, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kGeneratedPlanetWidth, kGeneratedPlanetHeight, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, rgba.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
     profiling::Count(profiling::Counter::TextureUploadBytes, rgba.size());

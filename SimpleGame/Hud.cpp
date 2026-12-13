@@ -3918,9 +3918,13 @@ void Hud::DrawVitals()
         if (w.aircraft.mounted)
         {
             const auto *session = Game::Get().Surface();
+            const double sea = world::PlanetTerrain::SeaLevelMeters;
+            const int msl = w.aircraft.position ? int(std::lround(w.aircraft.position->altitudeMeters - sea)) : 0;
             const int altitude = session && w.aircraft.position
-                                     ? int(w.aircraft.position->altitudeMeters -
-                                           session->Stream().Contact(*w.aircraft.position).heightMeters)
+                                     ? int(std::lround((std::max)(
+                                           0., w.aircraft.position->altitudeMeters -
+                                                   (std::max)(sea, session->Stream().Contact(*w.aircraft.position)
+                                                                      .heightMeters))))
                                      : 0;
             const float hpRatio = Game::Clamp(float(w.aircraft.health) / float(PlayerAircraft::MaxHealth), 0, 1);
             const ColorRGBA hpInk = hpRatio < .3f ? ColorRGBA(1, .88f, .65f) : ColorRGBA(.65f, .9f, .81f);
@@ -3938,8 +3942,9 @@ void Hud::DrawVitals()
                                                                         : ColorRGBA(1, .88f, .65f));
             }
             UiText(1248, 671,
-                   "고도 " + std::to_string((std::max)(0, altitude)) + " m · " + flightState, 16, kUiInk, true,
+                   "MSL " + std::to_string(msl) + " m · AGL " + std::to_string(altitude) + " m", 15, kUiInk, true,
                    true);
+            UiText(1248, 650, flightState, 15, hpInk, true, true);
             UiText(1248, 700,
                    "내구도 " + std::to_string(w.aircraft.health) + " / " +
                        std::to_string(PlayerAircraft::MaxHealth),

@@ -259,7 +259,7 @@ bool PlayerAircraftController::Exit(Game &g)
                         continue;
                     }
                 }
-                else if (g.surface->ContentBlocked(p, .32))
+                else if (!g.surface->LandingClear(p, .32))
                 {
                     continue;
                 }
@@ -277,7 +277,7 @@ bool PlayerAircraftController::Exit(Game &g)
                     }
                     else
                     {
-                        clear = clear && !g.surface->ContentBlocked(probe, .32);
+                        clear = clear && g.surface->LandingClear(probe, .32);
                     }
                 }
                 if (!clear || !g.surface->RestorePose(G::Frame(p), g.surface->Origin(), false))
@@ -301,7 +301,8 @@ void PlayerAircraftController::Interact(Game &g)
     {
         if (!a.grounded)
         {
-            const double groundH = g.surface->Stream().Contact(*a.position).heightMeters;
+            const double groundH = (std::max)(world::PlanetTerrain::SeaLevelMeters,
+                                              g.surface->Stream().Contact(*a.position).heightMeters);
             const double agl = (std::max)(0., a.position->altitudeMeters - groundH);
             if (!a.landingRequested && agl < .35 && std::hypot(a.velocity.x, a.velocity.y) < 1.0 && CanLand(g))
             {
@@ -389,7 +390,8 @@ void PlayerAircraftController::Drive(Game &g, float dt)
         a.landingAvailable = false;
         a.velocity.z = 0;
     }
-    const double groundHeight = g.surface->Stream().Contact(*a.position).heightMeters;
+    const double groundHeight = (std::max)(world::PlanetTerrain::SeaLevelMeters,
+                                           g.surface->Stream().Contact(*a.position).heightMeters);
     const double agl = (std::max)(0., a.position->altitudeMeters - groundHeight);
     const bool cruiseHeld = keys[platform::SprintKey] != 0;
     // Scale cruise ceiling smoothly with altitude so low-altitude city flight remains precise (42 m/s)
@@ -436,7 +438,10 @@ void PlayerAircraftController::Drive(Game &g, float dt)
                         PlayerAircraft::RadiusMeters(), PlayerAircraft::HeightMeters(),
                         [&](const auto &p) { return Occupied(g, p, liftingOff); }))
     {
-        if (wasGrounded && agl < .25)
+        const auto &reached = g.surface->Pose().origin;
+        const bool leftPad = G::Distance(g.surface->Planet().radiusMeters, *a.position, reached) > .01 ||
+                             std::abs(a.position->altitudeMeters - reached.altitudeMeters) > .01;
+        if (wasGrounded && !leftPad)
         {
             a.grounded = true;
             a.Stop();
@@ -461,6 +466,21 @@ void PlayerAircraftController::Drive(Game &g, float dt)
     a.position = g.surface->Pose().origin;
     a.SetYaw(yaw, g.surface->Origin());
     a.bank += (float(-steering * std::min(1., std::abs(along) / 20) * .2) - a.bank) * (1 - std::exp(-6 * dt));
+    if (std::abs(a.bank) > .001f)
+    {
+        // The flight sweep uses an upright hull. Keep the rolled model within its lower clearance.
+        const double radius = PlayerAircraft::RadiusMeters();
+        double clearance = radius;
+        for (unsigned i = 0; i <= 8; ++i)
+        {
+            const auto sample = HullSample(*g.surface, *a.position, i);
+            const double floor = (std::max)(world::PlanetTerrain::SeaLevelMeters,
+                                            g.surface->Stream().Contact(sample).heightMeters);
+            clearance = (std::min)(clearance, a.position->altitudeMeters - floor);
+        }
+        const float limit = float(std::asin(std::clamp(clearance / radius, 0., 1.)));
+        a.bank = std::clamp(a.bank, -limit, limit);
+    }
     g.state.facingYaw = yaw;
     g.state.playerMotion.mobility.Update(dt, {}, yaw, false, false, false, false);
     if (landing && std::abs(along) < .5 && (landing = LandingHeight(g, *a.position)) &&

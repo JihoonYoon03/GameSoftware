@@ -2603,11 +2603,14 @@ void TestPlanetCommunity()
     w.bikeYaw = 0;
     w.bikeSpeed = 12;
     w.bikeVelocity = {12, 0};
+    const auto previousCivic = CivicJustice::State();
+    const auto previousSecurity = PlanetSecurity::State();
     PlanetSecurity::Project();
     const auto stopped = BodyCollision::SurfaceVehicleContacts(from, to, 0, 12);
     assert(stopped.x < personLocal.x / 2 - .5 &&
            community->State().sites.front().residents.back().health < 100);
-    assert(CivicJustice::State().wanted == 0 && CivicJustice::State().heat == 0);
+    assert(CivicJustice::State().heat > 0); // The player's lethal sweep is reported to civic justice.
+    const float impactHeat = CivicJustice::State().heat;
     assert(!community->Blocked(personPosition, .32)); // Lethal impact leaves no invisible corpse wall.
     *community = PlanetCommunity(collisionFixture);
     community->Bind(plan);
@@ -2622,9 +2625,12 @@ void TestPlanetCommunity()
         personPosition, g.Surface()->PointAt(personLocal.x - 6, personLocal.y), 0, .65f);
     assert(escape.x < personLocal.x / 2 - 2.9 &&
            community->State().sites.front().residents.back().health == 100);
+    assert(CivicJustice::State().heat == impactHeat);
     w.isBikeMounted = false;
     w.bikeSpeed = 0;
     w.bikeVelocity = {};
+    CivicJustice::State() = previousCivic;
+    PlanetSecurity::State() = previousSecurity;
     auto visionFixture = initial;
     for (auto &site : visionFixture.sites)
     {

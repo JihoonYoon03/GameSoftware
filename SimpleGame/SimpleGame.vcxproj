@@ -331,10 +331,20 @@
       <GameResourcePack Include="$(ProjectDir)..\Resource\Runtime\game-assets.bin;$(ProjectDir)..\Resource\Runtime\manifest.json" />
       <SharedEffectTexture Include="$(ProjectDir)..\Resource\Export\Textures\SharedEffects\*.png" />
       <OpenWorldTexture Include="$(ProjectDir)..\Resource\Export\Textures\OpenWorldV4\*.png" />
+      <TerrainTexture Include="$(ProjectDir)..\Resource\Export\Textures\*.png" />
+      <PilotTexture Include="$(ProjectDir)..\Resource\Export\Textures\Pilot\*.png" />
+      <PlanetTexture Include="$(ProjectDir)..\Resource\Export\Textures\ColonyV4\*.png" />
+      <DamageTexture Include="$(ProjectDir)..\Resource\Export\Textures\SharedDamage\*.png" />
+      <MaterialPilotTexture Include="$(ProjectDir)..\Resource\Export\MaterialPilot\Textures\*.png" />
     </ItemGroup>
     <Copy SourceFiles="@(GameResourcePack)" DestinationFolder="$(OutDir)Resource\Runtime\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SharedEffectTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\SharedEffects\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(OpenWorldTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\OpenWorldV4\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(TerrainTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PilotTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\Pilot\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PlanetTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\ColonyV4\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(DamageTexture)" DestinationFolder="$(OutDir)Resource\Export\Textures\SharedDamage\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(MaterialPilotTexture)" DestinationFolder="$(OutDir)Resource\Export\MaterialPilot\Textures\" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="CopyGameUiResources" AfterTargets="Build">
     <ItemGroup>

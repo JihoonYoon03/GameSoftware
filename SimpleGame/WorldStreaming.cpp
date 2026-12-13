@@ -2052,27 +2052,17 @@ bool SurfaceSession::AirClear(const SurfacePoint &base, double radius, double he
             return false;
         }
     }
-    // Fast path at cruising altitude (> 22 m AGL): terrain bumps and street props cannot be clipped.
-    if (centerAgl <= 22.)
+    if (centerAgl <= 16. && stream.RoadWallBlocked(*snap, base, radius))
+        return false;
+    const auto frame = G::Frame(base);
+    // Terrain or a raised deck at the edge of the hull may be higher than the ground below its center.
+    for (unsigned i = 0; i < 16; ++i)
     {
-        if (centerAgl <= 16. && stream.RoadWallBlocked(*snap, base, radius))
-        {
+        const double angle = i * G::Pi / 8;
+        const auto p = G::FromLocal(frame, {radius * std::cos(angle), radius * std::sin(angle), 0}, planet.radiusMeters);
+        const auto ground = stream.Contact(*snap, p);
+        if (base.altitudeMeters + .05 < (std::max)(PlanetTerrain::SeaLevelMeters, ground.heightMeters))
             return false;
-        }
-        const auto frame = G::Frame(base);
-        for (unsigned i = 0; i < 8; ++i)
-        {
-            const double angle = i * G::Pi / 4;
-            const auto p =
-                G::FromLocal(frame, {radius * std::cos(angle), radius * std::sin(angle), 0}, planet.radiusMeters);
-            const auto ground = stream.Contact(*snap, p);
-            const double floor =
-                ground.land ? ground.heightMeters : (std::max)(PlanetTerrain::SeaLevelMeters, ground.heightMeters);
-            if (base.altitudeMeters + .05 < floor)
-            {
-                return false;
-            }
-        }
     }
     auto center = base;
     center.altitudeMeters += height / 2;
@@ -2083,14 +2073,8 @@ bool SurfaceSession::Fly(Vector3d delta, double radius, double height,
 {
     const double length = std::sqrt(G::Dot(delta, delta));
     Require(std::isfinite(length) && length <= 4096, "Invalid flight sweep");
-    double stepMeters = .4;
-    if (Ready())
-    {
-        const double ground = (std::max)(PlanetTerrain::SeaLevelMeters, stream.Contact(pose.origin).heightMeters);
-        const double agl = (std::max)(0., pose.origin.altitudeMeters - ground);
-        stepMeters = std::clamp(agl * .25, .4, 3.5);
-    }
-    const unsigned steps = (std::max)(1u, unsigned(std::ceil(length / stepMeters)));
+    // Takeoff, descent and flight across a ridge use the same swept footprint resolution.
+    const unsigned steps = (std::max)(1u, unsigned(std::ceil(length / .65)));
     bool complete = true;
     for (unsigned i = 0; i < steps; ++i)
     {
