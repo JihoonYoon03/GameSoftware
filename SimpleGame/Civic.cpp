@@ -4013,7 +4013,7 @@ void HospitalRecovery::Begin()
     }
     Dialogue::Interrupt();
     FieldMinigame::Cancel();
-    encounters::WorldEncounters::Get().FailActiveEncounter();
+    encounters::WorldEncounters::Get().FailActiveEncounter(true);
     civic.recovery = RecoveryPhase::FadeOut;
     civic.recoverySeconds = 0;
     world.mouseFiring = world.mouseAiming = false;

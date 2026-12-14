@@ -6672,11 +6672,18 @@ void TestWorldEncounters()
             we.Update(0.05f);
         }
         assert(enc.phase == Phase::Stage4);
-        w.playerPosition = enc.legacyAnchor;
+        // Recreate the runtime layout from compact records before settlement.
+        we.SyncSaveRecords();
+        we.State().live.clear();
+        we.PopulateForCurrentWorld();
+        auto &restored = we.State().live[0];
+        assert(restored.phase == Phase::Stage4);
+        w.playerPosition = restored.legacyAnchor;
+        we.Update(0.f);
         const int crBefore = g.Player().credits;
-        assert(we.Interact());
+        assert(we.HasNearbyInteraction() && we.Interact());
         finishDialogue(0); // OptionA
-        assert(enc.phase == Phase::Completed && enc.rewardClaimed && g.Player().credits > crBefore + 200 &&
+        assert(restored.phase == Phase::Completed && restored.rewardClaimed && g.Player().credits > crBefore + 200 &&
                we.State().totalCompleted == 1);
     }
 
@@ -6748,6 +6755,126 @@ void TestWorldEncounters()
         assert(enc.phase == Phase::Completed && we.State().totalCompleted == 3);
     }
 
+    // Mid-defense reload must not regenerate a broken beacon or spawn reinforcements early.
+    {
+        g.Reset();
+        w.isInsideHome = false;
+        we.PopulateForCurrentWorld();
+        auto &relay = we.State().live[3];
+        w.playerPosition = relay.legacyAnchor;
+        we.Update(0.f);
+        assert(we.Interact());
+        finishDialogue();
+        for (const auto &node : relay.nodes)
+        {
+            if (node.requiredStage != 2) continue;
+            w.playerPosition = we.ToLegacyWorld(relay, node.offset);
+            assert(we.Interact());
+        }
+        assert(relay.phase == Phase::Stage3);
+        relay.beaconHealth = 42;
+        relay.defenseHoldSeconds = 9.25f;
+        we.SyncSaveRecords();
+        we.State().live.clear();
+        we.PopulateForCurrentWorld();
+        auto &loaded = we.State().live[3];
+        assert(loaded.beaconHealth == 42 && std::abs(loaded.defenseHoldSeconds - 9.25f) < .01f);
+        assert(!loaded.wave2Spawned);
+        for (int i = 0; i < 16; ++i) we.Update(.05f);
+        assert(loaded.wave2Spawned);
+    }
+
+    // 1D) Smuggler raid swaps the dialogue character for the combat boss.
+    // Exercise both settlements, and the trade branch, before/after rebuilding compact records.
+    for (int branch = 0; branch < 3; ++branch)
+    {
+        g.Reset();
+        w.isInsideHome = false;
+        we.PopulateForCurrentWorld();
+        auto smuggler = [&]() -> EncounterInstance & { return we.State().live[2]; };
+        auto reloadEncounterLayout = [&]() {
+            we.SyncSaveRecords();
+            we.State().live.clear();
+            we.PopulateForCurrentWorld();
+            we.Update(0.f);
+        };
+        auto goToStageNode = [&](int stage) {
+            for (const auto &node : smuggler().nodes)
+            {
+                if (node.requiredStage == stage && !node.completed)
+                {
+                    w.playerPosition = we.ToLegacyWorld(smuggler(), node.offset);
+                    return true;
+                }
+            }
+            return false;
+        };
+        auto aliveCount = [&]() {
+            return std::count_if(smuggler().enemies.begin(), smuggler().enemies.end(),
+                                 [](const EncounterEnemy &e) { return e.active && e.health > 0; });
+        };
+        assert(goToStageNode(0));
+        we.Update(0.f);
+        assert(we.Interact());
+        finishDialogue(0);
+        for (int i = 0; i < 2; ++i)
+        {
+            assert(goToStageNode(2) && we.Interact());
+        }
+        assert(smuggler().phase == Phase::Stage3);
+        assert(goToStageNode(3));
+        reloadEncounterLayout();
+        assert(smuggler().phase == Phase::Stage3 && !smuggler().wave2Spawned && aliveCount() == 0);
+        assert(smuggler().npcs[0].visible && smuggler().npcs[1].visible);
+        assert(we.HasNearbyInteraction() && we.Interact());
+        const int crBeforeChoice = g.Player().credits;
+        const int salvBeforeChoice = g.Player().salvage;
+        if (branch == 2)
+        {
+            finishDialogue(2); // Trade, no combat.
+            assert(smuggler().phase == Phase::Completed && smuggler().choice == ResolutionChoice::OptionC);
+            assert(g.Player().credits == crBeforeChoice + 350 && g.Player().salvage == salvBeforeChoice + 4);
+        }
+        else
+        {
+            finishDialogue(0); // Raid.
+            assert(smuggler().phase == Phase::Stage3 && smuggler().wave2Spawned && aliveCount() == 4);
+            assert(smuggler().npcs[0].visible && !smuggler().npcs[1].visible && !we.HasNearbyInteraction());
+            reloadEncounterLayout();
+            assert(smuggler().phase == Phase::Stage3 && smuggler().wave2Spawned && aliveCount() == 4);
+            assert(smuggler().npcs[0].visible && !smuggler().npcs[1].visible && !we.Interact());
+            for (const auto &e : smuggler().enemies)
+            {
+                if (e.active)
+                {
+                    assert(we.HitAtLegacyPoint(we.ToLegacyWorld(smuggler(), e.offset), 300, true));
+                }
+            }
+            assert(smuggler().phase == Phase::Stage4 && aliveCount() == 0);
+            assert(smuggler().npcs[0].visible && !smuggler().npcs[1].visible && !we.HasNearbyInteraction());
+            reloadEncounterLayout();
+            assert(smuggler().phase == Phase::Stage4 && aliveCount() == 0);
+            assert(smuggler().npcs[0].visible && !smuggler().npcs[1].visible);
+            assert(goToStageNode(0) && we.HasNearbyInteraction() && we.Interact());
+            const int crBeforeSettlement = g.Player().credits;
+            const int salvBeforeSettlement = g.Player().salvage;
+            finishDialogue(branch); // Official handover / salvage split.
+            assert(smuggler().phase == Phase::Completed);
+            assert(smuggler().choice == (branch == 0 ? ResolutionChoice::OptionA : ResolutionChoice::OptionB));
+            assert(g.Player().credits == crBeforeSettlement + (branch == 0 ? 260 : 185));
+            assert(g.Player().salvage == salvBeforeSettlement + (branch == 0 ? 2 : 5));
+        }
+        assert(smuggler().rewardClaimed && we.State().totalCompleted == 1);
+        const int credits = g.Player().credits;
+        const int salvage = g.Player().salvage;
+        reloadEncounterLayout();
+        assert(smuggler().phase == Phase::Completed && smuggler().rewardClaimed);
+        w.playerPosition = smuggler().legacyAnchor;
+        we.Update(0.f);
+        assert(!we.HasNearbyInteraction() && !we.Interact() && we.State().totalCompleted == 1);
+        assert(g.Player().credits == credits && g.Player().salvage == salvage);
+    }
+
     // 2) Planet Surface: 16+ encounters covering ALL 10 archetypes + F scanner reveals hidden nodes + Schema 16 Save/Load
     PrepareCheckpointFixture();
     assert(g.LeaveSurfaceMine());
@@ -6790,6 +6917,142 @@ void TestWorldEncounters()
     WaitForCheckpointLoad();
     we.PopulateForCurrentWorld();
     assert(we.State().totalCompleted == 4 && !we.State().activeEncounterId.empty());
+    assert(we.TrackedEncounter() && we.TrackedEncounter()->nodes[1].revealed &&
+           we.TrackedEncounter()->nodes[2].revealed);
+    CivicJustice::State().wanted = 0;
+    CivicJustice::State().heat = 0;
+    auto fieldSite = [&](Archetype a) -> EncounterInstance & {
+        auto &sites = we.State().live;
+        const auto found = std::find_if(sites.begin(), sites.end(), [a](const auto &e) { return e.archetype == a; });
+        assert(found != sites.end());
+        return *found;
+    };
+    auto approach = [&](const EncounterInstance &e, Vector2 offset) {
+        assert(g.RelocateSurfaceSurvey(we.ToSurfaceWorld(e, offset)));
+        we.Update(0.f);
+    };
+    auto restore = [&]() {
+        we.SyncSaveRecords();
+        we.State().live.clear();
+        we.PopulateForCurrentWorld();
+        we.Update(0.f);
+    };
+    auto accept = [&](EncounterInstance &e) {
+        approach(e, {});
+        assert(we.Interact() && Dialogue::Active());
+        finishDialogue();
+        assert(e.phase == Phase::Stage2 && we.TrackedEncounter() == &e);
+    };
+    auto work = [&](EncounterInstance &e) {
+        for (const auto &node : e.nodes)
+        {
+            if (node.requiredStage != 2) continue;
+            approach(e, node.offset);
+            assert(we.Interact());
+        }
+    };
+    // Visiting a lead adds it to J without accepting it or overwriting a manual destination.
+    {
+        auto &site = fieldSite(Archetype::SignalRelayRepair);
+        approach(site, {});
+        assert(site.discoveredNotified && site.phase == Phase::Dormant);
+        const auto destination = g.Surface()->Pose().origin;
+        w.planetDestination = destination;
+        w.journalVisible = true;
+        auto press = [&](UiAction action, int choice) {
+            const auto controls = ActivityJournalUi::Controls();
+            const auto button = std::find_if(controls.begin(), controls.end(), [&](const UiControl &c) {
+                return c.action == action && c.choice == choice;
+            });
+            assert(button != controls.end() && button->enabled);
+            w.ui.focus = int(button - controls.begin());
+            assert(Hud::HandleKey(13));
+        };
+        const int index = int(&site - we.State().live.data());
+        press(UiAction::ActivityTab, 2);
+        const auto entries = we.JournalEntries();
+        const auto at = std::find(entries.begin(), entries.end(), size_t(index));
+        assert(at != entries.end());
+        for (int page = 0; page < int(at - entries.begin()) / ActivityJournal::LocalEntriesPerPage; ++page)
+            press(UiAction::ActivityPage, 1);
+        press(UiAction::TrackEncounter, index);
+        assert(we.TrackedEncounter() == &site && site.phase == Phase::Dormant);
+        assert(ActivityJournal::Current().surfaceTarget);
+        press(UiAction::TrackEncounter, index);
+        assert(!we.TrackedEncounter());
+        press(UiAction::ViewActivity, index);
+        assert(w.mapVisible && !w.journalVisible && w.planetDestination);
+        assert(world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, destination, *w.planetDestination) < .01);
+        w.mapVisible = false;
+        w.journalEncounters = false;
+        restore();
+    }
+    {
+        auto &site = fieldSite(Archetype::SignalRelayRepair);
+        assert(site.discoveredNotified && we.TrackedEncounter() == &site && site.phase == Phase::Dormant);
+        accept(site);
+        work(site);
+        assert(FieldMinigame::Active() && site.stageObjectivesDone == 1);
+        FieldMinigame::Cancel();
+        assert(site.phase == Phase::Stage2 && !site.nodes[2].completed);
+        assert(we.Interact() && FieldMinigame::Active());
+        FieldMinigame::CompleteForTest();
+        assert(site.phase == Phase::Stage4 && site.quietResolution && !site.wave2Spawned);
+        assert(!we.RelayOnline());
+        restore();
+    }
+    {
+        auto &site = fieldSite(Archetype::SignalRelayRepair);
+        assert(site.quietResolution && site.phase == Phase::Stage4);
+        approach(site, {});
+        assert(we.Interact());
+        finishDialogue();
+        assert(we.RelayOnline() && !we.Interact());
+    }
+    // Forced activation must engage the guards. Medical recovery leaves other regions intact.
+    {
+        auto &site = fieldSite(Archetype::AncientMonolithPuzzle);
+        accept(site);
+        work(site);
+        assert(FieldMinigame::Active() && FieldMinigame::HandleKey('\t'));
+        assert(!site.quietResolution && site.phase == Phase::Stage3 && site.wave2Spawned);
+        const auto &enemy = site.enemies.front();
+        assert(enemy.active && we.HitAtWorldPoint(we.ToSurfaceWorld(site, enemy.offset), 999, true));
+        restore();
+        auto &reloaded = fieldSite(Archetype::AncientMonolithPuzzle);
+        assert(!reloaded.enemies.front().active && reloaded.enemies.back().active);
+        we.FailActiveEncounter(true);
+        assert(reloaded.phase == Phase::Dormant && reloaded.discoveredNotified);
+        assert(fieldSite(Archetype::OutlawBountyRaid).phase == Phase::Stage2 && we.RelayOnline());
+    }
+    // The camp remains a usable store after rebuilding, with no second completion payout.
+    {
+        auto &camp = fieldSite(Archetype::FieldCampTrade);
+        accept(camp);
+        work(camp);
+        for (const auto &enemy : camp.enemies)
+            if (enemy.active)
+                assert(we.HitAtWorldPoint(we.ToSurfaceWorld(camp, enemy.offset), 999, true));
+        assert(camp.phase == Phase::Stage4);
+        approach(camp, {});
+        assert(we.Interact());
+        finishDialogue();
+        assert(camp.IsTradingPost());
+        restore();
+        const auto count = we.State().totalCompleted;
+        const int before = g.Player().credits, kits = g.Player().recoveryKits;
+        assert(we.Interact());
+        finishDialogue(0);
+        assert(g.Player().credits == before - 30 && g.Player().recoveryKits == kits + 1);
+        const int scrap = g.Player().salvage;
+        assert(we.Interact());
+        finishDialogue(1);
+        assert(g.Player().salvage == scrap - 1 && g.Player().recoveryKits == kits + 2);
+        g.Player().credits = 0;
+        assert(we.Interact());
+        finishDialogue(0);
+        assert(g.Player().credits == 0 && g.Player().recoveryKits == kits + 2 && we.State().totalCompleted == count);
+    }
     g.Reset();
 }
 

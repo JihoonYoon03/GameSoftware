@@ -519,7 +519,8 @@ enum class UiAction
     TrackCommunity,
     ViewActivity,
     SelectActivity,
-    ActivityDetailPage
+    ActivityDetailPage,
+    TrackEncounter
 };
 struct UiPreferences
 {
@@ -752,6 +753,7 @@ struct GameState
     bool journalVisible = false, dialogueHistoryVisible = false;
     // Open panels/pages are transient; activity selection is stored in a separate archive extension.
     bool journalLocalActivities = false;
+    bool journalEncounters = false;
     int journalActivityPage = 0;
     std::string trackedCommunityRegion, trackedCommunityWorldKey;
     DialogueState dialogue;

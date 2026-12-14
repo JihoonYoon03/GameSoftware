@@ -562,6 +562,7 @@ void ActivityJournal::RestoreTracking(GameState &state, const ActivityTrackingSt
     }
     state.trackedCommunityRegion.clear();
     state.trackedCommunityWorldKey.clear();
+    state.journalEncounters = false;
     state.journalLocalActivities = false;
     state.journalActivityPage = 0;
     world::RelayNetwork identity;
@@ -623,10 +624,7 @@ bool ActivityJournal::TrackMission(MissionId id)
     w.trackedCommunityWorldKey.clear();
     w.guidanceOverrideTarget.reset();
     w.guidanceLabel.clear();
-    if (id == MissionId::Signal || id == MissionId::Mine || id == MissionId::Frontier)
-    {
-        encounters::WorldEncounters::Get().Untrack();
-    }
+    encounters::WorldEncounters::Get().Untrack();
     return true;
 }
 bool ActivityJournal::TrackCommunity(const std::string &id)
@@ -643,6 +641,7 @@ bool ActivityJournal::TrackCommunity(const std::string &id)
         if (site.regionId == id && CommunityTaskProgress::IsActive(site))
         {
             auto &w = g.GetState();
+            encounters::WorldEncounters::Get().Untrack();
             w.trackedCommunityRegion = id;
             w.trackedCommunityWorldKey = community->State().worldKey;
             w.guidanceOverrideTarget.reset();
@@ -709,6 +708,8 @@ ActivityObjective ActivityJournal::Current()
         }
         return goal;
     }
+    if (auto field = encounters::WorldEncounters::Get().TrackedObjective())
+        return *field;
     const auto plan = g.Surface()->Stream().Snapshot()->planet;
     if (const auto *site = TrackedCommunity())
     {
@@ -2566,11 +2567,8 @@ void Game::KeyDown(unsigned char key, int, int)
         }
         else if (key == 'f' && !repeated && !state.mapVisible && !state.IsInsideAny())
         {
-            if (story::StoryArc::Get().IsOutdoorSurfaceActive())
-            {
-                story::StoryArc::Get().TriggerSurfaceScanner();
-            }
-            encounters::WorldEncounters::Get().TriggerScannerPing();
+            if (!story::StoryArc::Get().IsOutdoorSurfaceActive() || !story::StoryArc::Get().TriggerSurfaceScanner())
+                encounters::WorldEncounters::Get().TriggerScannerPing();
         }
         return;
     }
@@ -4887,7 +4885,40 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
         const bool isNodeInvestigation =
             id.find("MQ02A/") == 0 || id.find("MQ02C/") == 0 || id.find("MQ03A/") == 0 ||
             id.find("MQ03B/") == 0 || id.find("MQ03D/") == 0 || id.find("MQ04") == 0;
-        if (!isRemote && !isNodeInvestigation)
+        // Field speakers live outside the city roster. Match the actual encounter before
+        // considering bystanders, so a nearby companion never becomes the dialogue focus.
+        const bool fieldDialogue = id.rfind("enc/", 0) == 0;
+        if (fieldDialogue && !isRemote && first.speaker != "현장 단말")
+        {
+            const auto &field = encounters::WorldEncounters::Get();
+            const auto slash = id.rfind('/');
+            for (const auto &site : field.State().live)
+            {
+                if (!site.activeInRange || site.surfaceSpace != world.surfaceExploration ||
+                    id.compare(slash + 1, std::string::npos, site.id) != 0)
+                    continue;
+                const auto pos = field.PlayerOffsetIn(site);
+                if (!pos) break;
+                for (const auto &npc : site.npcs)
+                {
+                    if (!npc.visible || npc.name != first.speaker ||
+                        Game::Distance(*pos, npc.offset) > (site.surfaceSpace ? 9.f : 4.5f))
+                        continue;
+                    if (site.surfaceSpace)
+                    {
+                        d.speakerSurfacePosition = field.ToSurfaceWorld(site, npc.offset);
+                        const auto local = Game::Get().Surface()->Local(*d.speakerSurfacePosition);
+                        d.speakerLocalPosition = {float(local.x * .5), float(local.y * .5)};
+                    }
+                    else
+                        d.speakerLocalPosition = field.ToLegacyWorld(site, npc.offset);
+                    d.hasSpeakerAnchor = true;
+                    break;
+                }
+                break;
+            }
+        }
+        else if (!fieldDialogue && !isRemote && !isNodeInvestigation)
         {
             auto &game = Game::Get();
             if (world.surfaceExploration && !game.IsSurfaceMine() &&
@@ -5024,18 +5055,17 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
                     d.speakerLocalPosition = bestPos;
                 }
             }
-            // Apply smooth cinematic zoom-in only when the physical speaker is actually nearby face-to-face.
-            if (d.hasSpeakerAnchor)
+        }
+        if (d.hasSpeakerAnchor)
+        {
+            if (!d.zoomApplied)
             {
-                if (!d.zoomApplied)
-                {
-                    d.preDialogueZoom = WorldCamera::targetZoom;
-                    d.zoomApplied = true;
-                }
-                const float dialogueZoom =
-                    (std::min)(WorldCamera::kMaxZoom, (std::max)(d.preDialogueZoom * 1.38f, 2.05f));
-                WorldCamera::SetZoom(dialogueZoom, false);
+                d.preDialogueZoom = WorldCamera::targetZoom;
+                d.zoomApplied = true;
             }
+            const float dialogueZoom =
+                (std::min)(WorldCamera::kMaxZoom, (std::max)(d.preDialogueZoom * 1.38f, 2.05f));
+            WorldCamera::SetZoom(dialogueZoom, false);
         }
     }
     world.mapVisible = false;

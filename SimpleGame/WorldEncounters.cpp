@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "WorldEncounters.h"
 #include "Civic.h"
+#include "FieldMinigame.h"
 #include "Level.h"
 #include "Overworld.h"
 #include "StoryArc.h"
@@ -19,6 +20,16 @@ using namespace tutorial;
 
 constexpr float kPi = 3.14159265f;
 
+// SmugglerStandoff layout: informant at index 0, dialogue-only boss at index 1.
+// Combat uses a separate EncounterEnemy, so the dialogue representation must not coexist with it.
+void HideSmugglerDialogueBoss(EncounterInstance &enc)
+{
+    if (enc.archetype == Archetype::SmugglerStandoff && enc.npcs.size() > 1)
+    {
+        enc.npcs[1].visible = false;
+    }
+}
+
 std::uint64_t HashString(const std::string &s)
 {
     std::uint64_t h = 14695981039346656037ull;
@@ -28,6 +39,107 @@ std::uint64_t HashString(const std::string &s)
         h *= 1099511628211ull;
     }
     return h;
+}
+
+// Existing schema 17 records used only node indices 1..3. Keep the low 16 bits
+// compatible. Other bits record cleared opponents, antenna discovery and relay state.
+constexpr std::uint64_t kNodeMask = 0xffff;
+constexpr int kEnemyShift = 16;
+constexpr int kHealthShift = 32;
+constexpr int kTimerShift = 40;
+constexpr std::uint64_t kScanned = 1ull << 56;
+constexpr std::uint64_t kQuiet = 1ull << 57;
+constexpr std::uint64_t kFieldProgress = 1ull << 63;
+
+bool HasEscort(Archetype a)
+{
+    return a == Archetype::ConvoyAmbush || a == Archetype::MineCollapseRescue || a == Archetype::MissingPatrol;
+}
+
+void SetEscort(EncounterInstance &enc, bool arrived)
+{
+    for (size_t i = enc.archetype == Archetype::ConvoyAmbush ? 0 : 1; i < enc.npcs.size(); ++i)
+    {
+        auto &npc = enc.npcs[i];
+        npc.escorting = !arrived;
+        npc.rescued = npc.arrived = arrived;
+        if (arrived)
+            npc.offset = npc.escortTarget;
+    }
+    // The captain moves with the convoy. Keep the legacy terminal at the old rendezvous.
+    if (arrived && enc.surfaceSpace && enc.archetype == Archetype::ConvoyAmbush && !enc.nodes.empty())
+        enc.nodes.front().offset = enc.npcs.front().offset;
+}
+
+bool GuardedObjectives(Archetype a)
+{
+    return a == Archetype::OutlawBountyRaid || a == Archetype::RogueDroneSwarm ||
+           a == Archetype::RelayDefenseHold || a == Archetype::BanditRoadblock || a == Archetype::FieldCampTrade;
+}
+
+std::optional<FieldMinigameKind> FieldChallenge(Archetype a)
+{
+    switch (a)
+    {
+    case Archetype::StrandedTraveler: return FieldMinigameKind::CircuitBalance;
+    case Archetype::AncientMonolithPuzzle: return FieldMinigameKind::GlyphCipher;
+    case Archetype::SignalRelayRepair:
+    case Archetype::MeteoriteCrash: return FieldMinigameKind::SignalTuner;
+    default: return std::nullopt;
+    }
+}
+
+const char *FieldMessage(Archetype a)
+{
+    switch (a)
+    {
+    case Archetype::ConvoyAmbush: return "차가 두 대나 멈췄습니다. 정비원이 차를 살리면 함께 동쪽 집결지로 빠지죠.";
+    case Archetype::OutlawBountyRaid: return "구조 신호를 보냈더니 놈들이 왔어요. F로 가짜 안테나 둘을 찾아 주세요.";
+    case Archetype::RuinsResonance: return "세 비석이 같은 음을 내면 지하에서 대답이 와요. 마지막 비석을 울리기 전에 준비하세요.";
+    case Archetype::MineCollapseRescue: return "벽 너머에서 세 번, 또 세 번. 우리 조의 구조 신호입니다. 잔해를 치우면 제가 여기서 받을게요.";
+    case Archetype::RogueDroneSwarm: return "드론들이 주민 태그를 못 읽어요. 세 제어 노드를 되찾으면 지휘기가 모습을 드러낼 겁니다.";
+    case Archetype::CrashedFreighter: return "항법 기록이 있어야 추락 이유를 밝힐 수 있어요. 약탈단이 오기 전에 세 구역을 뒤져 주세요.";
+    case Archetype::WildernessAnomaly: return "이곳의 진동은 일정한 간격으로 움직입니다. 표본을 다 채취하면 진동의 주인이 따라올 거예요.";
+    case Archetype::MissingPatrol: return "마지막 교신에선 다친 대원이 있다고 했습니다. 흔적을 따라가 둘 다 전초로 데려와 주세요.";
+    case Archetype::SmugglerStandoff: return "같은 화물이 두 번 출항했어요. 적하 목록과 발주 암호가 있으면 조직장도 발뺌 못 할 겁니다.";
+    case Archetype::RelayDefenseHold: return "26초만 버텨 주세요. 내구도 60% 이상으로 마치면 추가 보급이 옵니다. 보고 후 탐색 반경은 2 km입니다.";
+    case Archetype::DroneSalvage: return "폐쇄 명령 수신 실패. 방어 설비 정지 후 축전지 세 개를 분리하십시오.";
+    case Archetype::NestContainment: return "지표 아래에서 부화 신호 감지. 첫 둥지가 깨지는 순간 나머지 개체가 깨어납니다.";
+    case Archetype::StrandedTraveler: return "시동 소리가 나면 약탈자들이 돌아올 거예요. 마지막 회로의 전력을 맞추면 조용히 빠져나갈 수 있어요.";
+    case Archetype::MeteoriteCrash: return "위성의 구조 주파수가 경비대를 호출하고 있습니다. 잔해 두 곳을 조사하고 마지막 신호를 맞춰 호출을 해제하세요.";
+    case Archetype::FieldCampTrade: return "야영지를 지켜 주면 이 길을 지날 때마다 보급해 드리죠. 회복 키트는 30 Cr, 고철도 받습니다.";
+    case Archetype::AncientMonolithPuzzle: return "돌에 새긴 경고가 보인다. 세 비석을 잇고 마지막 문양을 맞춰라. 봉인을 억지로 열면 파수꾼이 깨어난다.";
+    case Archetype::BanditRoadblock: return "도로 통제 명령의 서명이 위조되었습니다. 양쪽 교란기를 끄고 불법 검문소를 해체하세요.";
+    case Archetype::SignalRelayRepair: return "발전기와 안테나를 연결한 뒤 주파수를 맞추면 드론을 재울 수 있어요. 보고하면 탐색 범위가 2 km로 늘어납니다.";
+    default: return "현장 신호를 확인합니다.";
+    }
+}
+
+const EncounterNode *NearestObjective(const EncounterInstance &enc, Vector2 player)
+{
+    const EncounterNode *nearest = nullptr;
+    float best = 1e9f;
+    for (const auto &n : enc.nodes)
+    {
+        if (!n.revealed || n.completed ||
+            (n.requiredStage != int(enc.phase) && !(n.requiredStage == 0 && enc.phase == Phase::Stage4)))
+            continue;
+        const float d = Game::Distance(player, n.offset);
+        if (d < best)
+        {
+            best = d;
+            nearest = &n;
+        }
+    }
+    return nearest;
+}
+
+const EncounterNode *InteractionNode(const EncounterInstance &enc, Vector2 player)
+{
+    const auto *n = NearestObjective(enc, player);
+    if (!n || Game::Distance(player, n->offset) > n->radius + (enc.surfaceSpace ? 1.8f : .9f))
+        return nullptr;
+    return n;
 }
 
 float WrapAngle(float a)
@@ -291,6 +403,7 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
     const float sc = enc.surfaceSpace ? 2.0f : 1.0f; // meters on surface vs legacy world units
     enc.title = ArchetypeName(enc.archetype);
     enc.stageObjectivesDone = 0;
+    enc.quietResolution = false;
     enc.wave2Spawned = false;
     enc.defenseHoldSeconds = 0.f;
     enc.beaconHealth = enc.beaconMaxHealth = 100;
@@ -340,8 +453,8 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
                             models::HairStyle::Ponytail, {.36f, .64f, .72f, 1.f}, {-1.4f * sc, 1.2f * sc},
                             {15.f * sc, -5.f * sc}});
         addNode(0, 0, {0.f, 0.f}, "호송대장 / 조난 브리핑 · 정산", {1.f, .82f, .36f, 1.f});
-        addNode(1, 2, {4.5f, -3.5f}, "호송 차량 구동계 수리 (1/2)", {.36f, .92f, .96f, 1.f});
-        addNode(2, 2, {-4.5f, 3.8f}, "호송 차량 차폐기 수리 (2/2)", {.36f, .92f, .96f, 1.f});
+        addNode(1, 2, {4.5f, -3.5f}, "호송 차량 구동계 수리", {.36f, .92f, .96f, 1.f});
+        addNode(2, 2, {-4.5f, 3.8f}, "호송 차량 차폐기 수리", {.36f, .92f, .96f, 1.f});
         addEnemy(eid++, "약탈자 척후", {9.f, -5.f}, 60, 1, false, false);
         addEnemy(eid++, "약탈자 돌격수", {10.f, 4.f}, 68, 1, false, false);
         addEnemy(eid++, "약탈자 산탄병", {-8.f, -6.f}, 65, 1, false, false);
@@ -355,8 +468,8 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"피습 상인", models::CharacterType::Civilian, models::Gender::Male,
                             models::HairStyle::Buzz, {.64f, .48f, .36f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "현장 제보자 / 교란 추적 · 현상금 정산", {1.f, .66f, .28f, 1.f});
-        addNode(1, 2, {11.f, -7.f}, "위장 교란 안테나 북부 파괴 (1/2)", {1.f, .42f, .32f, 1.f}, true);
-        addNode(2, 2, {10.f, 8.f}, "위장 교란 안테나 남부 파괴 (2/2)", {1.f, .42f, .32f, 1.f}, true);
+        addNode(1, 2, {11.f, -7.f}, "위장 교란 안테나 북부 파괴", {1.f, .42f, .32f, 1.f}, true);
+        addNode(2, 2, {10.f, 8.f}, "위장 교란 안테나 남부 파괴", {1.f, .42f, .32f, 1.f}, true);
         addNode(3, 4, {16.f, 0.f}, "무법자 본거지 암호 단말 해독", {.38f, .96f, .74f, 1.f});
         addEnemy(eid++, "무법자 경비 A", {10.f, -5.f}, 65, 1, false, false);
         addEnemy(eid++, "무법자 경비 B", {9.f, 6.f}, 65, 1, false, false);
@@ -371,9 +484,9 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"유적 학자", models::CharacterType::Researcher, models::Gender::Female,
                             models::HairStyle::Bun, {.44f, .52f, .86f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "유적 탐사 학자 / 공명 의뢰 · 보고", {.56f, .72f, 1.f, 1.f});
-        addNode(1, 2, {0.f, -11.f}, "북부 고대 석비 공명 동기화 (1/3)", {.42f, .88f, 1.f, 1.f});
-        addNode(2, 2, {11.f, 4.f}, "동부 고대 석비 공명 동기화 (2/3)", {.42f, .88f, 1.f, 1.f});
-        addNode(3, 2, {-10.f, 5.f}, "서부 고대 석비 공명 동기화 (3/3)", {.42f, .88f, 1.f, 1.f});
+        addNode(1, 2, {0.f, -11.f}, "북부 고대 석비 공명 동기화", {.42f, .88f, 1.f, 1.f});
+        addNode(2, 2, {11.f, 4.f}, "동부 고대 석비 공명 동기화", {.42f, .88f, 1.f, 1.f});
+        addNode(3, 2, {-10.f, 5.f}, "서부 고대 석비 공명 동기화", {.42f, .88f, 1.f, 1.f});
         addEnemy(eid++, "유적 수호 드론 A", {6.f, -8.f}, 65, 2, false, false);
         addEnemy(eid++, "유적 수호 드론 B", {8.f, 6.f}, 65, 2, false, false);
         addEnemy(eid++, "유적 수호 드론 C", {-7.f, 6.f}, 65, 2, false, false);
@@ -391,11 +504,11 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
             enc.npcs.push_back({"고립 작업자 " + std::to_string(i + 1), models::CharacterType::Civilian,
                                 i == 1 ? models::Gender::Female : models::Gender::Male, models::HairStyle::Bob,
                                 {.52f, .60f, .56f, 1.f}, {(11.f + i * 1.4f) * sc, (-2.f + i * 2.f) * sc},
-                                {1.5f * sc, 1.f * sc}});
+                                {1.5f * sc, (float(i) - 1.f) * 1.4f * sc}});
         }
         addNode(0, 0, {0.f, 0.f}, "작업반장 / 구조 브리핑 · 완료 보고", {1.f, .76f, .32f, 1.f});
-        addNode(1, 2, {6.5f, -3.f}, "북쪽 붕괴 잔해 해체 (1/2)", {1.f, .64f, .28f, 1.f});
-        addNode(2, 2, {7.5f, 4.f}, "남쪽 붕괴 잔해 해체 (2/2)", {1.f, .64f, .28f, 1.f});
+        addNode(1, 2, {6.5f, -3.f}, "북쪽 붕괴 잔해 해체", {1.f, .64f, .28f, 1.f});
+        addNode(2, 2, {7.5f, 4.f}, "남쪽 붕괴 잔해 해체", {1.f, .64f, .28f, 1.f});
         addEnemy(eid++, "광산 포식자 A", {9.f, -5.f}, 68, 2, false, true);
         addEnemy(eid++, "광산 포식자 B", {11.f, 5.f}, 68, 2, false, true);
         addEnemy(eid++, "변이 굴착체 A", {14.f, -2.f}, 80, 2, false, true);
@@ -408,9 +521,9 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"도시 제어 기술자", models::CharacterType::Engineer, models::Gender::Female,
                             models::HairStyle::SidePart, {.32f, .74f, .86f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "제어 기술자 / 드론 폭주 대응 · 정산", {.34f, .92f, 1.f, 1.f});
-        addNode(1, 2, {8.f, -6.f}, "외곽 제어 노드 A 해킹 (1/3)", {.34f, .96f, .74f, 1.f});
-        addNode(2, 2, {11.f, 4.f}, "외곽 제어 노드 B 해킹 (2/3)", {.34f, .96f, .74f, 1.f});
-        addNode(3, 2, {-6.f, 7.f}, "외곽 제어 노드 C 해킹 (3/3)", {.34f, .96f, .74f, 1.f});
+        addNode(1, 2, {8.f, -6.f}, "외곽 제어 노드 A 해킹", {.34f, .96f, .74f, 1.f});
+        addNode(2, 2, {11.f, 4.f}, "외곽 제어 노드 B 해킹", {.34f, .96f, .74f, 1.f});
+        addNode(3, 2, {-6.f, 7.f}, "외곽 제어 노드 C 해킹", {.34f, .96f, .74f, 1.f});
         addEnemy(eid++, "폭주 순찰 드론 A", {7.f, -4.f}, 55, 1, false, false);
         addEnemy(eid++, "폭주 순찰 드론 B", {9.f, 5.f}, 55, 1, false, false);
         addEnemy(eid++, "폭주 순찰 드론 C", {-5.f, 5.f}, 55, 1, false, false);
@@ -424,9 +537,9 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"생존 항법사", models::CharacterType::Explorer, models::Gender::Female,
                             models::HairStyle::Ponytail, {.76f, .44f, .34f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "생존 항법사 / 추락 인양 · 분배", {1.f, .74f, .38f, 1.f});
-        addNode(1, 2, {9.f, -6.f}, "기수 잔해 · 블랙박스 회수 (1/3)", {1.f, .86f, .38f, 1.f});
-        addNode(2, 2, {13.f, 1.f}, "화물칸 잔해 · 항법 칩 회수 (2/3)", {1.f, .86f, .38f, 1.f});
-        addNode(3, 2, {7.f, 8.f}, "엔진실 잔해 · 비상 물자 회수 (3/3)", {1.f, .86f, .38f, 1.f});
+        addNode(1, 2, {9.f, -6.f}, "기수 잔해 · 블랙박스 회수", {1.f, .86f, .38f, 1.f});
+        addNode(2, 2, {13.f, 1.f}, "화물칸 잔해 · 항법 칩 회수", {1.f, .86f, .38f, 1.f});
+        addNode(3, 2, {7.f, 8.f}, "엔진실 잔해 · 비상 물자 회수", {1.f, .86f, .38f, 1.f});
         addEnemy(eid++, "고철 약탈자 A", {12.f, -8.f}, 65, 2, false, false);
         addEnemy(eid++, "고철 약탈자 B", {15.f, 4.f}, 65, 2, false, false);
         addEnemy(eid++, "고철 약탈자 C", {6.f, 10.f}, 70, 2, false, false);
@@ -439,9 +552,9 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"생태 연구원", models::CharacterType::Researcher, models::Gender::Male,
                             models::HairStyle::SidePart, {.34f, .72f, .52f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "생태 연구원 / 지질 이상 조사 · 정산", {.38f, .96f, .64f, 1.f});
-        addNode(1, 2, {-8.f, -7.f}, "서북 지질 이상 표본 채취 (1/3)", {.44f, .94f, .76f, 1.f});
-        addNode(2, 2, {9.f, -6.f}, "동북 지질 이상 표본 채취 (2/3)", {.44f, .94f, .76f, 1.f});
-        addNode(3, 2, {5.f, 9.f}, "남부 진동원 표본 채취 (3/3)", {.44f, .94f, .76f, 1.f});
+        addNode(1, 2, {-8.f, -7.f}, "서북 지질 이상 표본 채취", {.44f, .94f, .76f, 1.f});
+        addNode(2, 2, {9.f, -6.f}, "동북 지질 이상 표본 채취", {.44f, .94f, .76f, 1.f});
+        addNode(3, 2, {5.f, 9.f}, "남부 진동원 표본 채취", {.44f, .94f, .76f, 1.f});
         addEnemy(eid++, "야생 변이 포식자 A", {6.f, 11.f}, 64, 2, false, true);
         addEnemy(eid++, "야생 변이 포식자 B", {9.f, 8.f}, 64, 2, false, true);
         addEnemy(eid++, "야생 변이 포식자 C", {2.f, 12.f}, 64, 2, false, true);
@@ -461,9 +574,9 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
                             models::HairStyle::SidePart, {.38f, .54f, .70f, 1.f}, {17.f * sc, 3.5f * sc},
                             {1.5f * sc, 1.f * sc}});
         addNode(0, 0, {0.f, 0.f}, "전초 지휘관 / 실종 순찰대 수색 · 보고", {.42f, .86f, 1.f, 1.f});
-        addNode(1, 2, {5.f, -3.f}, "흔적 1/3 · 버려진 순찰 바이크 조사", {1.f, .82f, .38f, 1.f});
-        addNode(2, 2, {10.f, -1.f}, "흔적 2/3 · 교전 탄피 흔적 조사", {1.f, .82f, .38f, 1.f});
-        addNode(3, 2, {13.f, 2.f}, "흔적 3/3 · 응급 키트 및 포위 지점 확인", {1.f, .82f, .38f, 1.f});
+        addNode(1, 2, {5.f, -3.f}, "버려진 순찰 바이크 조사", {1.f, .82f, .38f, 1.f});
+        addNode(2, 2, {10.f, -1.f}, "교전 탄피 흔적 조사", {1.f, .82f, .38f, 1.f});
+        addNode(3, 2, {13.f, 2.f}, "응급 키트 및 포위 지점 확인", {1.f, .82f, .38f, 1.f});
         addEnemy(eid++, "포위 무법자 A", {14.f, -2.f}, 68, 2, false, false);
         addEnemy(eid++, "포위 무법자 B", {19.f, 1.f}, 68, 2, false, false);
         addEnemy(eid++, "포위 무법자 C", {18.f, 6.f}, 68, 2, false, false);
@@ -521,23 +634,23 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         addEnemy(eid++, "공명 모체", {1,9}, 220,2,true,true);
         break;
     case Archetype::StrandedTraveler:
-        enc.subtitle = "주변 약탈자 견제 → 고장 차량 구동 셀 2곳 수리 → 여행자 안전 출발 확인";
+        enc.subtitle = "구동 셀과 냉각 코일 수리 → 전력 조정으로 조용히 출발 또는 추격대 격퇴";
         enc.stageObjectivesTotal = 2;
         enc.npcs.push_back({"외곽 여행자", models::CharacterType::Explorer, models::Gender::Female,
                             models::HairStyle::Ponytail, {.38f, .64f, .76f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "고립된 여행자 / 차량 구조 · 감사 정산", {.38f, .92f, 1.f, 1.f});
-        addNode(1, 2, {6.5f, -4.5f}, "고장 구동 셀 교체 (1/2)", {.96f, .82f, .34f, 1.f});
-        addNode(2, 2, {-6.5f, 5.f}, "예비 냉각 코일 연결 (2/2)", {.96f, .82f, .34f, 1.f});
+        addNode(1, 2, {6.5f, -4.5f}, "고장 구동 셀 교체", {.96f, .82f, .34f, 1.f});
+        addNode(2, 2, {-6.5f, 5.f}, "예비 냉각 코일 연결", {.96f, .82f, .34f, 1.f});
         addEnemy(eid++, "야생 약탈자 A", {9.f, -5.f}, 62, 1, false, false);
         addEnemy(eid++, "야생 약탈자 B", {-9.f, 6.f}, 62, 1, false, false);
         addEnemy(eid++, "추격 정찰병", {10.f, 7.f}, 96, 2, true, false);
         break;
     case Archetype::MeteoriteCrash:
-        enc.subtitle = "낙하 분화구 잔해 2곳 스캔 → 경비 드론 격퇴 → 궤도 위성 코어 인양";
+        enc.subtitle = "잔해 2곳 조사 → 주파수 동조 또는 경비 드론 격퇴 → 위성 코어 인양";
         enc.stageObjectivesTotal = 2;
         addNode(0, 0, {0.f, 0.f}, "추락 위성 코어 / 조사 시작 · 인양 정산", {.46f, .96f, 1.f, 1.f});
-        addNode(1, 2, {7.5f, -5.f}, "운석 외피 파편 스캔 (1/2)", {.72f, .86f, 1.f, 1.f});
-        addNode(2, 2, {-7.5f, 5.5f}, "궤도 블랙박스 회수 (2/2)", {.72f, .86f, 1.f, 1.f});
+        addNode(1, 2, {7.5f, -5.f}, "운석 외피 파편 스캔", {.72f, .86f, 1.f, 1.f});
+        addNode(2, 2, {-7.5f, 5.5f}, "궤도 블랙박스 회수", {.72f, .86f, 1.f, 1.f});
         addEnemy(eid++, "추락 위성 자동 드론 A", {8.f, 5.f}, 68, 1, false, false);
         addEnemy(eid++, "추락 위성 자동 드론 B", {-8.f, -5.f}, 68, 1, false, false);
         addEnemy(eid++, "회수 방해 드론 지휘체", {10.f, -7.f}, 125, 2, true, false);
@@ -548,19 +661,19 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"유랑 상인", models::CharacterType::Civilian, models::Gender::Male,
                             models::HairStyle::SidePart, {.72f, .54f, .30f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "유랑 상인 / 야영지 호위 · 보급 교환", {1.f, .84f, .38f, 1.f});
-        addNode(1, 2, {6.f, 5.f}, "외곽 보급 상자 봉인 확인 (1/2)", {.98f, .80f, .36f, 1.f});
-        addNode(2, 2, {-6.f, -5.f}, "야영지 경계 조명 점등 (2/2)", {.98f, .80f, .36f, 1.f});
+        addNode(1, 2, {6.f, 5.f}, "외곽 보급 상자 봉인 확인", {.98f, .80f, .36f, 1.f});
+        addNode(2, 2, {-6.f, -5.f}, "야영지 경계 조명 점등", {.98f, .80f, .36f, 1.f});
         addEnemy(eid++, "약탈 정찰병 A", {9.5f, 6.f}, 66, 1, false, false);
         addEnemy(eid++, "약탈 정찰병 B", {-9.5f, -6.f}, 66, 1, false, false);
         addEnemy(eid++, "약탈 분대장", {10.f, -6.f}, 115, 2, true, false);
         break;
     case Archetype::AncientMonolithPuzzle:
-        enc.subtitle = "고대 비석 3곳 공명 정렬 → 각성 수호체 격퇴 → 고대 데이터 코어 회수";
+        enc.subtitle = "비석 3곳 정렬 → 문양 해독 또는 수호체 격퇴 → 고대 코어 회수";
         enc.stageObjectivesTotal = 3;
         addNode(0, 0, {0.f, 0.f}, "중앙 고대 제단 / 공명 개시 · 코어 회수", {.68f, .76f, 1.f, 1.f});
-        addNode(1, 2, {-8.f, -5.f}, "서측 고대 비석 정렬 (1/3)", {.58f, .84f, 1.f, 1.f});
-        addNode(2, 2, {8.f, -5.f}, "동측 고대 비석 정렬 (2/3)", {.58f, .84f, 1.f, 1.f});
-        addNode(3, 2, {0.f, 8.5f}, "북측 고대 비석 정렬 (3/3)", {.58f, .84f, 1.f, 1.f});
+        addNode(1, 2, {-8.f, -5.f}, "서측 고대 비석 정렬", {.58f, .84f, 1.f, 1.f});
+        addNode(2, 2, {8.f, -5.f}, "동측 고대 비석 정렬", {.58f, .84f, 1.f, 1.f});
+        addNode(3, 2, {0.f, 8.5f}, "남측 고대 비석 정렬", {.58f, .84f, 1.f, 1.f});
         addEnemy(eid++, "유적 파수체 A", {6.f, 5.f}, 76, 1, false, true);
         addEnemy(eid++, "유적 파수체 B", {-6.f, 5.f}, 76, 1, false, true);
         addEnemy(eid++, "고대 공명 수호자", {0.f, 10.f}, 150, 2, true, true);
@@ -569,20 +682,20 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.subtitle = "불법 도로 검문소 경비 제압 → 통신 교란기 2곳 해제 → 도로 통행 복구";
         enc.stageObjectivesTotal = 2;
         addNode(0, 0, {0.f, 0.f}, "검문 바리케이드 단말 / 통행 복구 정산", {1.f, .52f, .34f, 1.f});
-        addNode(1, 2, {7.f, -4.f}, "도로변 교란기 A 해제 (1/2)", {1.f, .64f, .34f, 1.f});
-        addNode(2, 2, {-7.f, 4.f}, "도로변 교란기 B 해제 (2/2)", {1.f, .64f, .34f, 1.f});
+        addNode(1, 2, {7.f, -4.f}, "도로변 교란기 A 해제", {1.f, .64f, .34f, 1.f});
+        addNode(2, 2, {-7.f, 4.f}, "도로변 교란기 B 해제", {1.f, .64f, .34f, 1.f});
         addEnemy(eid++, "불법 검문 보초 A", {7.f, 4.f}, 70, 1, false, false);
         addEnemy(eid++, "불법 검문 보초 B", {-7.f, -4.f}, 70, 1, false, false);
         addEnemy(eid++, "검문소 강도 두목", {10.f, 0.f}, 135, 2, true, false);
         break;
     case Archetype::SignalRelayRepair:
-        enc.subtitle = "외곽 기상·통신 중계탑 전원 2곳 복구 → 폭주 드론 격퇴 → 관측 데이터 정산";
+        enc.subtitle = "중계탑 전원 2곳 복구 → 신호 조율 또는 드론 격퇴 → 관측 데이터 제출";
         enc.stageObjectivesTotal = 2;
         enc.npcs.push_back({"외곽 통신 기사", models::CharacterType::Engineer, models::Gender::Female,
                             models::HairStyle::Bob, {.30f, .72f, .76f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "외곽 중계탑 제어반 / 수리 개시 · 정산", {.34f, .94f, .92f, 1.f});
-        addNode(1, 2, {7.5f, 4.5f}, "풍력 보조 발전기 연결 (1/2)", {.38f, .96f, .82f, 1.f});
-        addNode(2, 2, {-7.5f, -4.5f}, "안테나 지향각 보정 (2/2)", {.38f, .96f, .82f, 1.f});
+        addNode(1, 2, {7.5f, 4.5f}, "풍력 보조 발전기 연결", {.38f, .96f, .82f, 1.f});
+        addNode(2, 2, {-7.5f, -4.5f}, "안테나 지향각 보정", {.38f, .96f, .82f, 1.f});
         addEnemy(eid++, "오작동 경비 드론 A", {9.f, -4.f}, 64, 1, false, false);
         addEnemy(eid++, "오작동 경비 드론 B", {-9.f, 4.f}, 64, 1, false, false);
         addEnemy(eid++, "고출력 간섭 드론", {0.f, -10.f}, 120, 2, true, false);
@@ -595,8 +708,8 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"통신 엔지니어", models::CharacterType::Engineer, models::Gender::Male,
                             models::HairStyle::SidePart, {.34f, .78f, .68f, 1.f}, {0.f, 0.f}, {0.f, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "통신 엔지니어 / 임시 비컨 가동 · 정산", {.32f, .96f, .86f, 1.f});
-        addNode(1, 2, {6.f, -5.5f}, "과열 냉각 밸브 A 개방 (1/2)", {.36f, .92f, 1.f, 1.f});
-        addNode(2, 2, {-6.f, 5.5f}, "과열 냉각 밸브 B 개방 (2/2)", {.36f, .92f, 1.f, 1.f});
+        addNode(1, 2, {6.f, -5.5f}, "과열 냉각 밸브 A 개방", {.36f, .92f, 1.f, 1.f});
+        addNode(2, 2, {-6.f, 5.5f}, "과열 냉각 밸브 B 개방", {.36f, .92f, 1.f, 1.f});
         addEnemy(eid++, "교란 습격 드론 A", {10.f, -6.f}, 60, 1, false, false);
         addEnemy(eid++, "교란 습격 드론 B", {-10.f, 6.f}, 60, 1, false, false);
         addEnemy(eid++, "교란 습격 드론 C", {11.f, 5.f}, 60, 1, false, false);
@@ -622,6 +735,7 @@ void WorldEncounters::SpawnWaveEnemies(EncounterInstance &enc, int wave)
     if (wave == 2)
     {
         enc.wave2Spawned = true;
+        HideSmugglerDialogueBoss(enc);
     }
 }
 
@@ -1042,17 +1156,35 @@ void WorldEncounters::PopulateForCurrentWorld()
 
 void WorldEncounters::SyncSaveRecords()
 {
+    // A load may be followed by another save before the surface is populated.
+    if (state.live.empty())
+        return;
     state.saved.clear();
     for (const auto &enc : state.live)
     {
-        if (enc.phase == Phase::Dormant && enc.stageObjectivesDone == 0 && !enc.rewardClaimed)
+        if (enc.phase == Phase::Dormant && !enc.discoveredNotified && enc.stageObjectivesDone == 0 && !enc.rewardClaimed)
         {
             continue;
         }
         state.saved.push_back({enc.id, enc.archetype, enc.phase, enc.choice, enc.stageObjectivesDone, enc.rewardClaimed});
+        auto &bits = state.saved.back().completedNodeMask;
+        bits = kFieldProgress | (enc.quietResolution ? kQuiet : 0ull);
         for (const auto &node : enc.nodes)
-            if (node.requiredStage == 2 && node.completed && node.index >= 0 && node.index < 64)
-                state.saved.back().completedNodeMask |= std::uint64_t(1) << node.index;
+        {
+            if (node.hiddenUntilScanned && node.revealed)
+                bits |= kScanned;
+            if ((node.requiredStage == 2 || (enc.archetype == Archetype::SmugglerStandoff && node.requiredStage == 3)) &&
+                node.completed && node.index >= 0 && node.index < 16)
+                bits |= 1ull << node.index;
+        }
+        for (const auto &enemy : enc.enemies)
+            if (enemy.id >= 1 && enemy.id <= 16 && enemy.health <= 0)
+                bits |= 1ull << (kEnemyShift + enemy.id - 1);
+        if (enc.archetype == Archetype::RelayDefenseHold)
+        {
+            bits |= std::uint64_t(std::clamp(enc.beaconHealth, 0, 100)) << kHealthShift;
+            bits |= std::uint64_t(std::lround(enc.defenseHoldSeconds * 100.f)) << kTimerShift;
+        }
     }
 }
 
@@ -1060,66 +1192,72 @@ void WorldEncounters::ApplySavedRecords()
 {
     for (const auto &rec : state.saved)
     {
-        if (auto *enc = FindLive(rec.id))
+        auto *enc = FindLive(rec.id);
+        if (!enc || rec.archetype != enc->archetype)
+            continue;
+        enc->discoveredNotified = true;
+        enc->phase = rec.phase;
+        enc->choice = rec.choice;
+        enc->stageObjectivesDone = rec.stageObjectivesDone;
+        enc->rewardClaimed = rec.rewardClaimed;
+        const auto bits = rec.completedNodeMask;
+        const bool extended = (bits & kFieldProgress) != 0;
+        enc->quietResolution = extended && (bits & kQuiet) != 0;
+        const bool smuggler = enc->archetype == Archetype::SmugglerStandoff;
+        const bool relay = enc->archetype == Archetype::RelayDefenseHold;
+        if (extended && relay)
         {
-            enc->phase = rec.phase;
-            enc->choice = rec.choice;
-            enc->stageObjectivesDone = rec.stageObjectivesDone;
-            enc->rewardClaimed = rec.rewardClaimed;
-            if (enc->phase == Phase::Completed)
+            enc->beaconHealth = std::clamp(int((bits >> kHealthShift) & 255), 10, 100);
+            enc->defenseHoldSeconds = (std::min)(enc->defenseHoldTarget, float((bits >> kTimerShift) & 65535) * .01f);
+        }
+        int marked = 0;
+        bool raidChosen = false;
+        for (auto &node : enc->nodes)
+        {
+            if (node.hiddenUntilScanned && (bits & kScanned))
+                node.revealed = true;
+            const bool done = node.index >= 0 && node.index < 16 && (bits & (1ull << node.index));
+            if (node.requiredStage == 2 && enc->phase == Phase::Stage2)
             {
-                for (auto &n : enc->nodes)
-                {
-                    n.completed = true;
-                }
-                for (auto &e : enc->enemies)
-                {
-                    e.active = false;
-                    e.health = 0;
-                }
+                node.completed = (bits & kNodeMask) ? done : marked < rec.stageObjectivesDone;
+                if (node.completed) ++marked;
             }
-            else if (enc->phase == Phase::Stage1)
+            if (smuggler && node.requiredStage == 3 && done)
+                raidChosen = node.completed = true;
+            // Keep stage zero available for reporting, including restored raids.
+            if (enc->phase == Phase::Completed || (node.requiredStage > 0 && node.requiredStage < int(enc->phase)))
+                node.completed = true;
+        }
+        for (auto &enemy : enc->enemies)
+        {
+            if (enc->phase >= Phase::Stage4 ||
+                (extended && enemy.id >= 1 && enemy.id <= 16 && (bits & (1ull << (kEnemyShift + enemy.id - 1)))))
             {
-                SpawnWaveEnemies(*enc,1);
+                enemy.health = 0;
+                enemy.active = false;
             }
-            else if (enc->phase == Phase::Stage2)
+        }
+        if (enc->phase == Phase::Stage1 ||
+            (extended && ((GuardedObjectives(enc->archetype) && (enc->phase == Phase::Stage2 || enc->phase == Phase::Stage3)) ||
+                          (FieldChallenge(enc->archetype) && enc->phase == Phase::Stage3))))
+            SpawnWaveEnemies(*enc, 1);
+        if (enc->archetype == Archetype::NestContainment && enc->phase == Phase::Stage2 && rec.stageObjectivesDone > 0)
+            SpawnWaveEnemies(*enc, 2);
+        if (enc->phase == Phase::Stage3)
+        {
+            if ((!smuggler || raidChosen) && (!relay || enc->defenseHoldSeconds >= 10.f))
+                SpawnWaveEnemies(*enc, 2);
+            if (HasEscort(enc->archetype) && AliveEnemies(*enc) == 0)
+                SetEscort(*enc, false);
+        }
+        if (enc->phase == Phase::Stage4)
+        {
+            if (HasEscort(enc->archetype))
+                SetEscort(*enc, true);
+            if (smuggler)
             {
-                int marked = 0;
-                for (auto &n : enc->nodes)
-                {
-                    if (n.requiredStage == 2)
-                    {
-                        n.completed = rec.completedNodeMask ?
-                            (rec.completedNodeMask & (std::uint64_t(1) << n.index)) != 0 : marked < enc->stageObjectivesDone;
-                        if (n.completed) ++marked;
-                    }
-                }
-            }
-            if (enc->archetype == Archetype::NestContainment && enc->phase == Phase::Stage2 && rec.stageObjectivesDone > 0)
-                SpawnWaveEnemies(*enc,2);
-            if (enc->phase == Phase::Stage3)
-            {
-                for (auto &n : enc->nodes)
-                {
-                    if (n.requiredStage <= 2)
-                    {
-                        n.completed = true;
-                    }
-                }
-                if (enc->archetype != Archetype::SmugglerStandoff)
-                {
-                    SpawnWaveEnemies(*enc, 2);
-                }
-            }
-            else if (enc->phase == Phase::Stage4)
-            {
-                for (auto &n : enc->nodes)
-                {
-                    if (n.requiredStage <= 3)
-                    {
-                        n.completed = true;
-                    }
-                }
+                enc->wave2Spawned = true;
+                HideSmugglerDialogueBoss(*enc);
             }
         }
     }
@@ -1145,10 +1283,7 @@ void WorldEncounters::Update(float dt)
     if (w.IsInsideAny() || game::GameLevels::Mine().IsActive() || game::GameLevels::Chapter().IsActive() ||
         arc.IsStandaloneInteriorActive())
     {
-        if (!state.activeEncounterId.empty())
-        {
-            Untrack();
-        }
+        // Keep the selected field lead while the interior owns guidance.
         return;
     }
     PopulateForCurrentWorld();
@@ -1181,7 +1316,10 @@ void WorldEncounters::Update(float dt)
         if (!enc.discoveredNotified && enc.phase == Phase::Dormant && distToCenter <= (enc.surfaceSpace ? 130.f : 26.f))
         {
             enc.discoveredNotified = true;
-            Game::Get().ShowNotice("[현장 인카운터] " + enc.title + " 신호 포착 — 현장 인원에게 접근해 확인 [E]");
+            const std::string hint = enc.archetype == Archetype::AncientFauna ? "65 m 안쪽은 위험합니다"
+                                   : enc.surfaceSpace ? "J 현장 신호에서 추적" : "근처에서 E 확인";
+            Game::Get().ShowNotice(enc.title + " · " + std::to_string(int(distToCenter * (enc.surfaceSpace ? 1.f : 2.f))) +
+                                   " m · " + hint);
         }
         if (enc.phase == Phase::Completed)
         {
@@ -1271,6 +1409,7 @@ void WorldEncounters::Update(float dt)
                     else
                     {
                         DamagePlayer(e.isBoss ? 14 : 10);
+                        if (HospitalRecovery::Active()) return; // The fight layout was rebuilt.
                     }
                 }
             }
@@ -1305,6 +1444,11 @@ void WorldEncounters::Update(float dt)
             {
                 continue;
             }
+            if (enc.surfaceSpace && (playerInAircraft || Game::Distance(pOff, npc.offset) > 14.f))
+            {
+                anyEscortPending = true;
+                continue;
+            }
             const float d = Game::Distance(npc.offset, npc.escortTarget);
             if (d > .9f * unitScale)
             {
@@ -1321,12 +1465,11 @@ void WorldEncounters::Update(float dt)
                 npc.escorting = false;
             }
         }
-        if (enc.phase == Phase::Stage3 && !anyEscortPending && AliveEnemies(enc) == 0 &&
-            (enc.archetype == Archetype::ConvoyAmbush || enc.archetype == Archetype::MineCollapseRescue ||
-             enc.archetype == Archetype::MissingPatrol))
+        if (enc.phase == Phase::Stage3 && !anyEscortPending && AliveEnemies(enc) == 0 && HasEscort(enc.archetype))
         {
+            SetEscort(enc, true);
             enc.phase = Phase::Stage4;
-            Game::Get().ShowNotice(enc.title + " / 안전 호위 완료! 의뢰인에게 최종 보상을 정산하세요.");
+            Game::Get().ShowNotice(enc.title + " · 전원 도착! " + enc.npcs.front().name + "에게 보고하세요 [E]");
             SyncSaveRecords();
         }
 
@@ -1343,8 +1486,9 @@ void WorldEncounters::Update(float dt)
             if (!b.playerOwned && !playerInAircraft && Game::Distance(b.offset, pOff) <= .55f * unitScale &&
                 !w.playerMotion.mobility.Dodging())
             {
-                DamagePlayer(b.damage);
                 b.life = 0.f;
+                DamagePlayer(b.damage);
+                if (HospitalRecovery::Active()) return;
             }
         }
         enc.bullets.erase(std::remove_if(enc.bullets.begin(), enc.bullets.end(),
@@ -1419,24 +1563,18 @@ void WorldEncounters::AdvanceStageIfReady(EncounterInstance &enc)
     if (enc.phase == Phase::Stage1 && AliveEnemies(enc, 1) == 0)
     {
         enc.phase = Phase::Stage2;
-        Game::Get().ShowNotice(enc.title + " [2/4단계] 1차 위협 격퇴! 현장 목표를 완료하세요.");
+        Game::Get().ShowNotice(enc.title + " · " + ActionFor(enc));
         SyncSaveRecords();
         return;
     }
     if (enc.phase == Phase::Stage3 && AliveEnemies(enc) == 0)
     {
-        if (enc.archetype == Archetype::ConvoyAmbush || enc.archetype == Archetype::MineCollapseRescue ||
-            enc.archetype == Archetype::MissingPatrol)
+        if (HasEscort(enc.archetype))
         {
-            // Trigger escort walk to safety!
-            for (size_t i = 0; i < enc.npcs.size(); ++i)
-            {
-                if (enc.archetype == Archetype::ConvoyAmbush || i > 0)
-                {
-                    enc.npcs[i].escorting = true;
-                }
-            }
-            Game::Get().ShowNotice(enc.title + " [3/4단계] 위협 섬멸 완료 — 생존 인원이 안전 지점으로 이동합니다!");
+            SetEscort(enc, false);
+            Game::Get().ShowNotice(enc.title + (enc.surfaceSpace ? " · 14 m 안에서 일행과 함께 이동하세요 [V]"
+                                                               : " · 일행이 안전 지점으로 이동합니다."));
+            SyncSaveRecords();
             return;
         }
         if (enc.archetype == Archetype::RelayDefenseHold && enc.defenseHoldSeconds < enc.defenseHoldTarget)
@@ -1444,7 +1582,7 @@ void WorldEncounters::AdvanceStageIfReady(EncounterInstance &enc)
             return;
         }
         enc.phase = Phase::Stage4;
-        Game::Get().ShowNotice(enc.title + " [4/4단계] 현장 제압 완료! 의뢰인/단말에서 최종 분기 정산을 진행하세요.");
+        Game::Get().ShowNotice(enc.title + " · " + ActionFor(enc));
         SyncSaveRecords();
     }
 }
@@ -1467,7 +1605,8 @@ bool WorldEncounters::DamageNode(EncounterInstance &enc, Vector2 point, int dama
                 enc.phase = Phase::Stage3;
                 AdvanceStageIfReady(enc);
             }
-            Game::Get().ShowNotice("공명 둥지 파괴 ("+std::to_string(enc.stageObjectivesDone)+"/3) · 부화 개체 접근!");
+            if (enc.phase != Phase::Stage4)
+                Game::Get().ShowNotice("공명 둥지 파괴 (" + std::to_string(enc.stageObjectivesDone) + "/3) · " + ActionFor(enc));
             SyncSaveRecords();
         }
         return true;
@@ -1601,10 +1740,12 @@ bool WorldEncounters::TriggerScannerPing()
 {
     if (scannerCooldown > 0.f)
     {
+        Game::Get().ShowNotice("스캐너 재충전 · " + std::to_string(int(std::ceil(scannerCooldown))) + "초");
         return false;
     }
     PopulateForCurrentWorld();
     const auto &w = Game::Get().GetState();
+    if (w.surfaceExploration && (!Game::Get().Surface() || !Game::Get().Surface()->Ready())) return false;
     scannerCooldown = 4.f;
     scannerPulseRadius = 1.f;
     scannerSurfaceSpace = w.surfaceExploration;
@@ -1617,57 +1758,66 @@ bool WorldEncounters::TriggerScannerPing()
         scannerOriginLegacy = w.playerPosition;
     }
 
-    int revealedCount = 0;
+    const auto *session = Game::Get().Surface();
+    const bool extended = RelayOnline();
+    const float radius = w.surfaceExploration ? (extended ? 2000.f : 750.f) : 40.f;
+    int revealed = 0, found = 0;
     const EncounterInstance *nearest = nullptr;
-    float nearestDist = 1e9f;
-    Vector2 nearestDelta{};
+    float best = radius + 1.f;
     for (auto &enc : state.live)
     {
         if (enc.surfaceSpace != w.surfaceExploration || enc.phase == Phase::Completed)
-        {
             continue;
-        }
-        const auto pOff = PlayerOffsetIn(enc);
-        if (!pOff)
-        {
+        if (enc.surfaceSpace && (!session || !session->Ready()))
             continue;
-        }
-        const float d = std::hypot(pOff->x, pOff->y);
-        if (d < nearestDist)
+        const float d = enc.surfaceSpace
+            ? float(world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin, enc.surfaceAnchor))
+            : Game::Distance(w.playerPosition, enc.legacyAnchor);
+        if (d > radius) continue;
+        if (enc.phase == Phase::Dormant && !enc.discoveredNotified)
         {
-            nearestDist = d;
+            enc.discoveredNotified = true;
+            ++found;
+        }
+        if (d < best)
+        {
+            best = d;
             nearest = &enc;
-            nearestDelta = {-pOff->x, -pOff->y};
         }
         if (d <= (enc.surfaceSpace ? 180.f : 40.f))
-        {
-            for (auto &n : enc.nodes)
-            {
-                if (n.hiddenUntilScanned && !n.revealed)
+            for (auto &node : enc.nodes)
+                if (node.hiddenUntilScanned && !node.revealed && !node.completed)
                 {
-                    n.revealed = true;
-                    ++revealedCount;
+                    node.revealed = true;
+                    ++revealed;
                 }
-            }
+    }
+    if (found || revealed) SyncSaveRecords();
+    if (revealed)
+        Game::Get().ShowNotice("은폐된 목표 " + std::to_string(revealed) + "곳 확인 · 가까운 목표부터 조사하세요");
+    else if (found && w.surfaceExploration)
+        Game::Get().ShowNotice("새 현장 신호 " + std::to_string(found) + "건 · J → 현장 신호에서 위치 확인");
+    else if (nearest)
+    {
+        Vector2 delta{};
+        if (nearest->surfaceSpace)
+        {
+            const auto local = world::SurfaceGeometry::ToLocal(world::SurfaceGeometry::Frame(session->Pose().origin),
+                                                               nearest->surfaceAnchor, session->Planet().radiusMeters);
+            delta = {float(local.x), float(local.y)};
         }
+        else
+            delta = {nearest->legacyAnchor.x - w.playerPosition.x, w.playerPosition.y - nearest->legacyAnchor.y};
+        static constexpr const char *directions[] = {"동", "북동", "북", "북서", "서", "남서", "남", "남동"};
+        const int sector = (int(std::round(std::atan2(delta.y, delta.x) * 4.f / kPi)) + 8) % 8;
+        const std::string bearing = best > 3.f ? std::string(directions[sector]) + "쪽 " : "현장 ";
+        Game::Get().ShowNotice(nearest->title + " · " + bearing +
+                               std::to_string(int(best * (nearest->surfaceSpace ? 1.f : 2.f))) +
+                               " m" + (w.surfaceExploration ? " · J 현장 신호" : ""));
     }
-    if (revealedCount > 0)
-    {
-        Game::Get().ShowNotice("스캐너 펄스: 은폐된 현장 목표 " + std::to_string(revealedCount) +
-                               "곳의 좌표를 포착했습니다!");
-        return true;
-    }
-    if (nearest)
-    {
-        const int meters = int(std::lround(nearest->surfaceSpace ? nearestDist : nearestDist * 2.f));
-        const char *dir = std::fabs(nearestDelta.x) > std::fabs(nearestDelta.y)
-                              ? (nearestDelta.x > 0 ? "동쪽" : "서쪽")
-                              : (nearestDelta.y > 0 ? "남쪽" : "북쪽");
-        Game::Get().ShowNotice("스캐너 펄스: [" + nearest->title + "] 신호 감지 (" + dir + " 약 " +
-                               std::to_string(meters) + "m)");
-        return true;
-    }
-    return false;
+    else if (w.surfaceExploration && !story::StoryArc::Get().IsOutdoorSurfaceActive())
+        Game::Get().ShowNotice(extended ? "반경 2 km 안에 미해결 신호가 없습니다." : "반경 750 m 안에 미해결 신호가 없습니다.");
+    return nearest != nullptr;
 }
 
 bool WorldEncounters::HasNearbyInteraction() const
@@ -1680,7 +1830,8 @@ std::string WorldEncounters::NearbyInteractionLabel() const
     const auto &w = Game::Get().GetState();
     for (const auto &enc : state.live)
     {
-        if (enc.surfaceSpace != w.surfaceExploration || !enc.activeInRange || enc.phase == Phase::Completed)
+        if (enc.surfaceSpace != w.surfaceExploration || !enc.activeInRange ||
+            (enc.phase == Phase::Completed && !enc.IsTradingPost()))
         {
             continue;
         }
@@ -1689,19 +1840,10 @@ std::string WorldEncounters::NearbyInteractionLabel() const
         {
             continue;
         }
-        for (const auto &n : enc.nodes)
-        {
-            if (!n.revealed || n.completed)
-            {
-                continue;
-            }
-            const bool usable = (n.requiredStage == 0 && (enc.phase == Phase::Dormant || enc.phase == Phase::Stage4)) ||
-                                (n.requiredStage == int(enc.phase));
-            if (usable && Game::Distance(*pOffOpt, n.offset) <= n.radius + (enc.surfaceSpace ? 1.8f : 0.9f))
-            {
-                return n.label;
-            }
-        }
+        if (enc.IsTradingPost() && Game::Distance(*pOffOpt, {}) <= 6.f)
+            return "유랑 상인 · 회복 키트 교환";
+        if (const auto *node = InteractionNode(enc, *pOffOpt))
+            return node->label;
     }
     return "";
 }
@@ -1711,16 +1853,17 @@ void WorldEncounters::OpenBriefingDialogue(EncounterInstance &enc)
     const std::string encId = enc.id;
     Dialogue::Start(
         "enc/brief/" + enc.id,
-        {{"b1", enc.npcs.empty() ? "현장 단말" : enc.npcs.front().name, "현장 인카운터 · 1/4단계",
-          enc.title + " — " + enc.subtitle,
+        {{"b1", enc.npcs.empty() ? "현장 단말" : enc.npcs.front().name, "현장 요청 · 1/4단계",
+          std::string(FieldMessage(enc.archetype)) + "\n" + enc.subtitle,
           {{"accept", "의뢰를 수락하고 즉시 투입한다"}, {"later", "잠시 정비한 뒤 다시 온다"}}}},
         [this, encId](const std::string &choice) {
             auto *live = FindLive(encId);
-            if (!live || choice != "accept")
+            if (!live || live->phase != Phase::Dormant || choice != "accept")
             {
                 return;
             }
-            state.activeEncounterId = live->id;
+            live->discoveredNotified = true;
+            Track(live->id);
             if (live->archetype == Archetype::ConvoyAmbush || live->archetype == Archetype::DroneSalvage ||
                 live->archetype == Archetype::NestContainment)
             {
@@ -1728,26 +1871,12 @@ void WorldEncounters::OpenBriefingDialogue(EncounterInstance &enc)
                 SpawnWaveEnemies(*live, 1);
                 Game::Get().ShowNotice(live->title + " [1/4단계] 현장 경계 개체부터 제압하세요!");
             }
-            else if (live->archetype == Archetype::OutlawBountyRaid || live->archetype == Archetype::RogueDroneSwarm ||
-                     live->archetype == Archetype::RelayDefenseHold || live->archetype == Archetype::BanditRoadblock ||
-                     live->archetype == Archetype::StrandedTraveler || live->archetype == Archetype::FieldCampTrade ||
-                     live->archetype == Archetype::SignalRelayRepair)
-            {
-                live->phase = Phase::Stage2;
-                SpawnWaveEnemies(*live, 1);
-                if (live->archetype == Archetype::OutlawBountyRaid)
-                {
-                    Game::Get().ShowNotice(live->title + " [2/4단계] F 스캔으로 은폐된 위장 안테나 2곳을 찾아 파괴하세요!");
-                }
-                else
-                {
-                    Game::Get().ShowNotice(live->title + " [2/4단계] 1파 위협을 막으며 현장 목표를 완료하세요!");
-                }
-            }
             else
             {
                 live->phase = Phase::Stage2;
-                Game::Get().ShowNotice(live->title + " [2/4단계] 현장의 모든 탐색·조사 목표를 완료하세요!");
+                if (GuardedObjectives(live->archetype))
+                    SpawnWaveEnemies(*live, 1);
+                Game::Get().ShowNotice(live->title + " · " + ActionFor(*live));
             }
             SyncSaveRecords();
         },
@@ -1758,21 +1887,33 @@ void WorldEncounters::OpenStage4ResolutionDialogue(EncounterInstance &enc)
 {
     const std::string encId = enc.id;
     std::string prompt = "모든 현장 단계를 마쳤습니다. 최종 처리 방식을 선택하세요.";
-    std::vector<DialogueChoice> choices = {{"a", "공식 인도 · 치안/학계 보고 (크레딧·경험치 중심)"},
-                                           {"b", "현장 부품 분배 · 고철 회수 (고철·실용 보상 중심)"}};
+    std::vector<DialogueChoice> choices = {{"a", "공식 보고 · 260 Cr / 130 XP / 고철 2 / 키트 1"},
+                                           {"b", "부품 분배 · 185 Cr / 110 XP / 고철 5 / 키트 1"}};
     if (enc.archetype == Archetype::RelayDefenseHold)
     {
         const bool perfect = enc.beaconHealth >= 60;
-        prompt = perfect ? "비컨 내구도 60% 이상 완벽 방어에 성공했습니다! 통신망 보너스를 수령하세요."
-                         : "비컨 동기화를 완료했습니다. 현장 방어 보상을 수령하세요.";
-        choices = {{"a", "전역 통신망 보급 수령"}, {"b", "예비 부품 · 고철 우선 수령"}};
+        prompt = "비컨 내구도 " + std::to_string(enc.beaconHealth) + "% · 중계망에 연결했습니다. F 탐색 반경 2 km";
+        if (perfect) choices[0] = {"a", "추가 보급 · 360 Cr / 170 XP / 고철 4 / 키트 2"};
+    }
+    else if (enc.archetype == Archetype::FieldCampTrade)
+        prompt = "길이 다시 열렸군요. 정산하고 나면 언제든 여기서 회복 키트를 교환해 드리죠.";
+    else if (enc.archetype == Archetype::SignalRelayRepair)
+        prompt = "바람 소리만 들리던 채널에 목소리가 돌아왔어요. 이제 F로 반경 2 km를 탐색할 수 있습니다.";
+    else if (HasEscort(enc.archetype))
+        prompt = "인원 확인 끝났습니다. 한 명도 빠짐없이 돌아왔어요. 보급품을 어떻게 나눌까요?";
+    else if (enc.archetype == Archetype::RuinsResonance)
+        prompt = "코어를 학계에 보내거나 여기서 분해할 수 있어요. 분해하면 남은 에너지로 체력을 모두 회복합니다.";
+    if (enc.quietResolution)
+    {
+        prompt = "경보 없이 작업을 마쳤습니다. 어느 쪽을 선택해도 기술 보너스 80 XP를 받습니다.";
+        if (enc.archetype == Archetype::SignalRelayRepair) prompt += " 중계망 연결 후 F 탐색 반경 2 km";
     }
     Dialogue::Start(
         "enc/resolve/" + enc.id,
-        {{"r1", enc.npcs.empty() ? "현장 단말" : enc.npcs.front().name, "현장 인카운터 · 4/4단계 정산", prompt,
+        {{"r1", enc.npcs.empty() ? "현장 단말" : enc.npcs.front().name, "현장 보고 · 4/4단계", prompt,
           std::move(choices)}},
         [this, encId](const std::string &c) {
-            if (auto *live = FindLive(encId))
+            if (auto *live = FindLive(encId); live && (c == "a" || c == "b"))
             {
                 GrantReward(*live, c == "b" ? ResolutionChoice::OptionB : ResolutionChoice::OptionA);
             }
@@ -1782,7 +1923,7 @@ void WorldEncounters::OpenStage4ResolutionDialogue(EncounterInstance &enc)
 
 void WorldEncounters::GrantReward(EncounterInstance &enc, ResolutionChoice choice)
 {
-    if (enc.rewardClaimed)
+    if (enc.rewardClaimed || enc.phase != Phase::Stage4)
     {
         return;
     }
@@ -1827,10 +1968,14 @@ void WorldEncounters::GrantReward(EncounterInstance &enc, ResolutionChoice choic
         salvage = 4;
         kits = 2;
     }
-    player.credits = (std::min)(game::PlayerStats::kMaximumCredits, player.credits + cr);
+    if (enc.quietResolution) xp += 80;
+    cr = (std::min)(cr, game::PlayerStats::kMaximumCredits - player.credits);
+    salvage = (std::min)(salvage, 9999 - player.salvage);
+    kits = (std::min)(kits, 999 - player.recoveryKits);
+    player.credits += cr;
     game::GameLevels::Mine().AddExperience(xp);
-    player.salvage = (std::min)(9999, player.salvage + salvage);
-    player.recoveryKits = (std::min)(999, player.recoveryKits + kits);
+    player.salvage += salvage;
+    player.recoveryKits += kits;
     if (choice == ResolutionChoice::OptionA &&
         (enc.archetype == Archetype::OutlawBountyRaid || enc.archetype == Archetype::RogueDroneSwarm ||
          enc.archetype == Archetype::SmugglerStandoff))
@@ -1841,8 +1986,101 @@ void WorldEncounters::GrantReward(EncounterInstance &enc, ResolutionChoice choic
     {
         player.health = player.maxHealth;
     }
-    Game::Get().ShowNotice("인카운터 완료 [" + enc.title + "] +" + std::to_string(cr) + " Cr · +" +
-                           std::to_string(xp) + " XP · 고철 +" + std::to_string(salvage));
+    const std::string result = enc.IsTradingPost() ? "보급소 개방" :
+        (enc.archetype == Archetype::SignalRelayRepair || enc.archetype == Archetype::RelayDefenseHold)
+            ? "중계망 연결 · F 2 km" : "현장 완료";
+    Game::Get().ShowNotice(result + " · +" + std::to_string(cr) + " Cr · +" + std::to_string(xp) +
+                           " XP · 고철 +" + std::to_string(salvage) + " · 키트 +" + std::to_string(kits) + RevealLead(enc));
+    SyncSaveRecords();
+}
+
+std::string WorldEncounters::RevealLead(const EncounterInstance &source)
+{
+    const auto *session = Game::Get().Surface();
+    if (!source.surfaceSpace || !session || !session->Ready()) return {};
+    EncounterInstance *next = nullptr;
+    double nearest = 5000.;
+    for (auto &other : state.live)
+    {
+        if (!other.surfaceSpace || other.discoveredNotified || other.phase != Phase::Dormant ||
+            other.archetype == source.archetype)
+            continue;
+        const double distance = world::SurfaceGeometry::Distance(session->Planet().radiusMeters,
+                                                                 source.surfaceAnchor, other.surfaceAnchor);
+        if (distance < nearest)
+        {
+            nearest = distance;
+            next = &other;
+        }
+    }
+    if (!next) return {};
+    next->discoveredNotified = true;
+    return std::string("\n") + (source.npcs.empty() ? "단말에 남은 좌표" : source.npcs.front().name + "의 제보") +
+           " · " + next->title + " (" + DistanceLabel(*next) + ") [J]";
+}
+
+void WorldEncounters::OpenTrade(EncounterInstance &enc)
+{
+    const auto &p = Game::Get().Player();
+    const std::string stock = "보유 " + std::to_string(p.credits) + " Cr · 고철 " + std::to_string(p.salvage) +
+                              "개 · 회복 키트 " + std::to_string(p.recoveryKits) + "개";
+    Dialogue::Start("enc/trade/" + enc.id,
+        {{"supply", "유랑 상인", "야영지 보급", "다시 왔군요. 길에서 쓸 물건을 챙겨 가세요.\n" + stock,
+          {{"buy", "회복 키트 1개 구매 · 30 Cr"}, {"swap", "고철 1개로 회복 키트 1개 교환"}, {"leave", "다음에 들른다"}}}},
+        [this, id = enc.id](const std::string &choice) {
+            const auto *camp = FindLive(id);
+            if (!camp || !camp->IsTradingPost() || (choice != "buy" && choice != "swap")) return;
+            const auto pos = PlayerOffsetIn(*camp);
+            if (!pos || Game::Distance(*pos, {}) > 6.f) return;
+            auto &g = Game::Get();
+            auto &player = g.Player();
+            const bool cash = choice == "buy";
+            if (player.recoveryKits >= 999)
+                g.ShowNotice("회복 키트를 더 소지할 수 없습니다.");
+            else if (cash ? player.credits < 30 : player.salvage < 1)
+                g.ShowNotice(cash ? "30 Cr가 필요합니다." : "고철이 1개 필요합니다.");
+            else
+            {
+                if (cash) player.credits -= 30;
+                else --player.salvage;
+                ++player.recoveryKits;
+                g.ShowNotice("회복 키트 +1 · 보유 " + std::to_string(player.recoveryKits) + "개");
+            }
+        }, true);
+}
+
+void WorldEncounters::CompleteObjective(EncounterInstance &enc, EncounterNode &node, bool quiet)
+{
+    if (node.completed || enc.phase != Phase::Stage2 || node.requiredStage != 2)
+        return;
+    node.completed = true;
+    ++enc.stageObjectivesDone;
+    if (enc.stageObjectivesDone < enc.stageObjectivesTotal)
+    {
+        const bool last = FieldChallenge(enc.archetype) && enc.stageObjectivesDone + 1 == enc.stageObjectivesTotal;
+        Game::Get().ShowNotice(node.label + (last ? " · 마지막 장치에서 정밀 작업 가능" : " 완료 · " + ActionFor(enc)));
+    }
+    else if (quiet)
+    {
+        enc.phase = Phase::Stage4;
+        enc.quietResolution = true;
+        Game::Get().ShowNotice("경보 해제 · 교전 없이 해결했습니다. " + ActionFor(enc));
+    }
+    else
+    {
+        enc.phase = Phase::Stage3;
+        if (enc.archetype == Archetype::SmugglerStandoff)
+            Game::Get().ShowNotice("증거 확보 완료 · 밀수 조직장과 대면하세요 [E]");
+        else if (enc.archetype == Archetype::RelayDefenseHold)
+            Game::Get().ShowNotice("비컨 동기화 26초 · 내구도 60% 이상 유지 시 추가 보급");
+        else
+        {
+            if (FieldChallenge(enc.archetype))
+                SpawnWaveEnemies(enc, 1);
+            SpawnWaveEnemies(enc, 2);
+            Game::Get().ShowNotice(enc.title + " · " + ActionFor(enc));
+        }
+    }
     SyncSaveRecords();
 }
 
@@ -1851,7 +2089,8 @@ bool WorldEncounters::Interact()
     const auto &w = Game::Get().GetState();
     for (auto &enc : state.live)
     {
-        if (enc.surfaceSpace != w.surfaceExploration || !enc.activeInRange || enc.phase == Phase::Completed)
+        if (enc.surfaceSpace != w.surfaceExploration || !enc.activeInRange ||
+            (enc.phase == Phase::Completed && !enc.IsTradingPost()))
         {
             continue;
         }
@@ -1860,17 +2099,14 @@ bool WorldEncounters::Interact()
         {
             continue;
         }
-        for (auto &n : enc.nodes)
+        if (enc.IsTradingPost() && Game::Distance(*pOffOpt, {}) <= 6.f)
         {
-            if (!n.revealed || n.completed)
-            {
-                continue;
-            }
-            const float dist = Game::Distance(*pOffOpt, n.offset);
-            if (dist > n.radius + (enc.surfaceSpace ? 1.8f : 0.9f))
-            {
-                continue;
-            }
+            OpenTrade(enc);
+            return true;
+        }
+        if (const auto *target = InteractionNode(enc, *pOffOpt))
+        {
+            auto &n = enc.nodes[size_t(target - enc.nodes.data())];
             if (n.requiredStage == 0)
             {
                 if (enc.phase == Phase::Dormant)
@@ -1900,31 +2136,26 @@ bool WorldEncounters::Interact()
                     Game::Get().ShowNotice("공명 둥지 / 총기나 근접 공격으로 핵을 파괴하세요. 첫 둥지가 깨지면 부화 개체가 몰려듭니다.");
                     return true;
                 }
-                n.completed = true;
-                ++enc.stageObjectivesDone;
-                if (enc.stageObjectivesDone >= enc.stageObjectivesTotal)
+                const auto challenge = FieldChallenge(enc.archetype);
+                if (challenge && enc.stageObjectivesDone + 1 == enc.stageObjectivesTotal)
                 {
-                    enc.phase = Phase::Stage3;
-                    if (enc.archetype == Archetype::SmugglerStandoff)
-                    {
-                        Game::Get().ShowNotice(enc.title + " [3/4단계] 증거 확보 완료! 밀수 조직장과 대면하세요.");
-                    }
-                    else if (enc.archetype == Archetype::RelayDefenseHold)
-                    {
-                        Game::Get().ShowNotice(enc.title + " [3/4단계] 비컨 26초 실시간 동기화 시작! 몰려오는 파도를 막으세요!");
-                    }
-                    else
-                    {
-                        SpawnWaveEnemies(enc, 2);
-                        Game::Get().ShowNotice(enc.title + " [3/4단계] 핵심 위협/보스 출현! 전원을 격퇴하세요!");
-                    }
+                    const std::string id = enc.id;
+                    const int index = n.index;
+                    FieldMinigame::Begin(*challenge, enc.title, "성공하면 교전 없이 해결 · Tab 강제 가동 시 적 출현",
+                        unsigned(HashString(state.worldKey + id)),
+                        [this, id, index](const FieldMinigameOutcome &outcome) {
+                            auto *live = FindLive(id);
+                            if (!live || live->phase != Phase::Stage2 || !outcome.succeeded) return;
+                            for (auto &node : live->nodes)
+                                if (node.index == index && !node.completed)
+                                {
+                                    CompleteObjective(*live, node, !outcome.bypassed);
+                                    break;
+                                }
+                        });
                 }
                 else
-                {
-                    Game::Get().ShowNotice(n.label + " 완료 (" + std::to_string(enc.stageObjectivesDone) + "/" +
-                                           std::to_string(enc.stageObjectivesTotal) + ")");
-                }
-                SyncSaveRecords();
+                    CompleteObjective(enc, n);
                 return true;
             }
             if (n.requiredStage == 3 && enc.phase == Phase::Stage3 && enc.archetype == Archetype::SmugglerStandoff)
@@ -1936,14 +2167,13 @@ bool WorldEncounters::Interact()
                     {{"sm1", "밀수 조직장", "현장 대면 · 3/4단계",
                       "우리 적하 목록까지 뒤졌군. 여기서 어떻게 끝낼 셈이지?",
                       {{"raid", "강경 압수 — 밀수단을 무력으로 제압한다"},
-                       {"negotiate", "증거 제시 협상 — 무혈 해산하고 화물을 넘긴다"},
-                       {"deal", "묵인 및 정보 거래 — 암시장 대가를 받고 물러난다"}}}},
+                       {"negotiate", "무혈 협상 · 185 Cr / 110 XP / 고철 5 / 키트 1"},
+                       {"deal", "정보 거래 · 350 Cr / 95 XP / 고철 4"}}}},
                     [this, encId, nodeIdx](const std::string &choice) {
                         auto *live = FindLive(encId);
-                        if (!live)
-                        {
+                        if (!live || live->phase != Phase::Stage3 || live->wave2Spawned ||
+                            (choice != "raid" && choice != "negotiate" && choice != "deal"))
                             return;
-                        }
                         for (auto &node : live->nodes)
                         {
                             if (node.requiredStage == 3 && node.index == nodeIdx)
@@ -1963,7 +2193,7 @@ bool WorldEncounters::Interact()
                             live->choice = ResolutionChoice::OptionB;
                             GrantReward(*live, ResolutionChoice::OptionB);
                         }
-                        else
+                        else if (choice == "deal")
                         {
                             live->phase = Phase::Stage4;
                             live->choice = ResolutionChoice::OptionC;
@@ -1983,32 +2213,168 @@ bool WorldEncounters::Interact()
     return false;
 }
 
-void WorldEncounters::FailActiveEncounter()
+void WorldEncounters::FailActiveEncounter(bool nearbyOnly)
 {
-    bool failedAny = false;
+    // A medical evacuation may happen inside a mine or on another side of the planet.
+    // Only restart the closest live fight, never pending reports or unrelated investigations.
+    EncounterInstance *failed = nullptr;
+    float nearest = 1e9f;
     for (auto &enc : state.live)
     {
-        if (enc.phase != Phase::Dormant && enc.phase != Phase::Completed)
+        if (enc.phase == Phase::Dormant || enc.phase >= Phase::Stage4)
+            continue;
+        if (!nearbyOnly)
         {
-            const bool discoveredBefore = enc.discoveredNotified;
-            enc.phase = Phase::Dormant;
-            enc.choice = ResolutionChoice::None;
-            enc.stageObjectivesDone = 0;
-            enc.wave2Spawned = false;
-            enc.defenseHoldSeconds = 0.f;
-            enc.beaconHealth = 120.f;
-            enc.rewardClaimed = false;
-            enc.activeInRange = false;
-            BuildArchetypeLayout(enc, HashString(enc.id + state.worldKey));
-            enc.discoveredNotified = discoveredBefore;
-            failedAny = true;
+            if (enc.id == state.activeEncounterId)
+                failed = &enc;
+            continue;
+        }
+        const auto mode = Game::Get().Mode();
+        if ((mode != WorldMode::SurfaceExterior && mode != WorldMode::LegacyCity) || !enc.activeInRange ||
+            AliveEnemies(enc) == 0)
+            continue;
+        if (const auto p = PlayerOffsetIn(enc))
+        {
+            const float distance = std::hypot(p->x, p->y) * (enc.surfaceSpace ? 1.f : 2.f);
+            if (distance < nearest && distance < 65.f)
+            {
+                nearest = distance;
+                failed = &enc;
+            }
         }
     }
-    state.activeEncounterId.clear();
-    if (failedAny)
+    if (!failed)
+        return;
+    failed->phase = Phase::Dormant;
+    failed->choice = ResolutionChoice::None;
+    failed->activeInRange = false;
+    BuildArchetypeLayout(*failed, HashString(failed->id + state.worldKey));
+    failed->discoveredNotified = true;
+    if (state.activeEncounterId == failed->id)
+        Untrack();
+    SyncSaveRecords();
+}
+
+bool WorldEncounters::RelayOnline() const
+{
+    return std::any_of(state.live.begin(), state.live.end(), [](const auto &e) {
+        return e.rewardClaimed && (e.archetype == Archetype::SignalRelayRepair || e.archetype == Archetype::RelayDefenseHold);
+    });
+}
+
+std::vector<size_t> WorldEncounters::JournalEntries() const
+{
+    const auto *session = Game::Get().Surface();
+    if (!session || !session->Ready())
+        return {};
+    std::vector<size_t> entries;
+    std::vector<double> distances(state.live.size());
+    for (size_t i = 0; i < state.live.size(); ++i)
     {
-        SyncSaveRecords();
+        const auto &enc = state.live[i];
+        if (!enc.surfaceSpace || (!enc.discoveredNotified && enc.phase == Phase::Dormant))
+            continue;
+        entries.push_back(i);
+        distances[i] = world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
+                                                        enc.surfaceAnchor);
     }
+    auto rank = [&](size_t i) {
+        const auto &e = state.live[i];
+        if (e.phase == Phase::Completed) return e.IsTradingPost() ? 2 : 3;
+        return e.phase == Phase::Dormant ? 1 : 0;
+    };
+    std::stable_sort(entries.begin(), entries.end(), [&](size_t a, size_t b) {
+        return rank(a) == rank(b) ? distances[a] < distances[b] : rank(a) < rank(b);
+    });
+    return entries;
+}
+
+std::string WorldEncounters::DistanceLabel(const EncounterInstance &enc) const
+{
+    const auto *session = Game::Get().Surface();
+    if (!enc.surfaceSpace || !session || !session->Ready())
+        return {};
+    const double d = world::SurfaceGeometry::Distance(session->Planet().radiusMeters, session->Pose().origin,
+                                                       enc.surfaceAnchor);
+    if (d < 1000.) return std::to_string(int(std::round(d))) + " m";
+    const auto tenths = int(std::round(d / 100.));
+    return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " km";
+}
+
+bool WorldEncounters::Track(const std::string &id)
+{
+    const auto *enc = FindLive(id);
+    if (!enc || (enc->phase == Phase::Dormant && !enc->discoveredNotified) ||
+        (enc->phase == Phase::Completed && !enc->IsTradingPost()))
+        return false;
+    state.activeEncounterId = id;
+    auto &w = Game::Get().GetState();
+    w.guidanceOverrideTarget.reset();
+    w.guidanceLabel.clear();
+    return true;
+}
+
+const EncounterInstance *WorldEncounters::TrackedEncounter() const
+{
+    if (state.activeEncounterId.empty()) return nullptr;
+    for (const auto &enc : state.live)
+        if (enc.id == state.activeEncounterId && enc.surfaceSpace == Game::Get().GetState().surfaceExploration &&
+            (enc.phase != Phase::Completed || enc.IsTradingPost()))
+            return &enc;
+    return nullptr;
+}
+
+std::optional<ActivityObjective> WorldEncounters::TrackedObjective() const
+{
+    const auto *enc = TrackedEncounter();
+    if (!enc || !enc->surfaceSpace || Game::Get().Mode() != WorldMode::SurfaceExterior ||
+        story::StoryArc::Get().IsActive() || game::GameLevels::Chapter().IsActive())
+        return std::nullopt;
+    ActivityObjective goal;
+    goal.title = CurrentObjectiveTitle();
+    goal.action = ActionFor(*enc);
+    goal.location = "현장까지 " + DistanceLabel(*enc);
+    goal.surfaceTarget = enc->surfaceAnchor;
+    const auto player = PlayerOffsetIn(*enc);
+    if (!player) return goal;
+
+    float best = 1e9f;
+    Vector2 offset{};
+    auto consider = [&](Vector2 candidate) {
+        const float distance = Game::Distance(*player, candidate);
+        if (distance < best)
+        {
+            best = distance;
+            offset = candidate;
+        }
+    };
+    if (const auto *node = NearestObjective(*enc, *player))
+        consider(node->offset);
+    if (enc->phase == Phase::Stage3 && enc->archetype != Archetype::RelayDefenseHold)
+    {
+        const EncounterNpc *waiting = nullptr;
+        for (const auto &npc : enc->npcs)
+            if (npc.escorting && Game::Distance(*player, npc.offset) > 14.f &&
+                (!waiting || Game::Distance(*player, npc.offset) > Game::Distance(*player, waiting->offset)))
+                waiting = &npc;
+        if (waiting)
+            consider(waiting->offset);
+        else
+            for (const auto &npc : enc->npcs)
+                if (npc.escorting)
+                    consider(npc.escortTarget);
+    }
+    if (best == 1e9f && (enc->phase == Phase::Stage1 ||
+        (enc->phase == Phase::Stage3 && enc->archetype != Archetype::RelayDefenseHold)))
+        for (const auto &enemy : enc->enemies)
+            if (enemy.active && enemy.health > 0)
+                consider(enemy.offset);
+    if (best != 1e9f)
+    {
+        goal.surfaceTarget = ToSurfaceWorld(*enc, offset);
+        goal.location = "다음 목표 " + std::to_string(int(std::round(best))) + " m";
+    }
+    return goal;
 }
 
 void WorldEncounters::Untrack()
@@ -2064,17 +2430,8 @@ const EncounterInstance *WorldEncounters::ActiveEncounter() const
         return nullptr;
     }
     const auto &w = Game::Get().GetState();
-    if (!state.activeEncounterId.empty())
-    {
-        for (const auto &enc : state.live)
-        {
-            if (enc.id == state.activeEncounterId && enc.surfaceSpace == w.surfaceExploration &&
-                enc.phase != Phase::Completed && enc.phase != Phase::Dormant)
-            {
-                return &enc;
-            }
-        }
-    }
+    if (const auto *tracked = TrackedEncounter())
+        return tracked;
     for (const auto &enc : state.live)
     {
         if (enc.surfaceSpace == w.surfaceExploration && enc.activeInRange && enc.phase != Phase::Dormant &&
@@ -2119,7 +2476,9 @@ std::string WorldEncounters::CurrentObjectiveTitle() const
     {
         return "";
     }
-    return "[인카운터 " + std::to_string(StageNumber(enc->phase)) + "/4] " + enc->title;
+    if (enc->IsTradingPost()) return "야영지 · 보급 교환";
+    if (enc->phase == Phase::Dormant) return "[신호] " + enc->title;
+    return "[현장 " + std::to_string(StageNumber(enc->phase)) + "/4] " + enc->title;
 }
 
 std::string WorldEncounters::CurrentObjectiveAction() const
@@ -2129,14 +2488,28 @@ std::string WorldEncounters::CurrentObjectiveAction() const
     {
         return "";
     }
+    return ActionFor(*enc);
+}
+
+std::string WorldEncounters::ActionFor(const EncounterInstance &entry) const
+{
+    const auto *enc = &entry;
+    if (enc->IsTradingPost()) return "유랑 상인에게 보급품 교환 [E]";
+    if (enc->phase == Phase::Dormant)
+    {
+        if (enc->archetype == Archetype::AncientFauna) return "포식자 서식지 · 65 m 안쪽 접근 주의";
+        return enc->npcs.empty() ? "현장 단말 조사 [E]" : enc->npcs.front().name + "에게 상황 확인 [E]";
+    }
     if (enc->phase == Phase::Stage1)
     {
         return "1차 위협 격퇴 (잔여 " + std::to_string(AliveEnemies(*enc, 1)) + "명)";
     }
     if (enc->phase == Phase::Stage2)
     {
-        return "현장 목표 완료 (" + std::to_string(enc->stageObjectivesDone) + "/" +
-               std::to_string(enc->stageObjectivesTotal) + ") · F 스캔 지원";
+        const auto p = PlayerOffsetIn(*enc).value_or(Vector2{});
+        const auto *next = NearestObjective(*enc, p);
+        const std::string action = next ? next->label : "은폐된 좌표 탐색 [F]";
+        return action + " · " + std::to_string(enc->stageObjectivesDone) + "/" + std::to_string(enc->stageObjectivesTotal);
     }
     if (enc->phase == Phase::Stage3)
     {
@@ -2153,15 +2526,46 @@ std::string WorldEncounters::CurrentObjectiveAction() const
         const int alive = AliveEnemies(*enc);
         if (alive > 0)
         {
-            return "핵심 위협/보스 격퇴 (잔여 " + std::to_string(alive) + "명)";
+            return "현장 위협 제거 · " + std::to_string(alive) + " 남음";
         }
-        return "생존 인원 안전 지점 호위 진행 중";
+        if (const auto player = PlayerOffsetIn(*enc); enc->surfaceSpace && player)
+            for (const auto &npc : enc->npcs)
+                if (npc.escorting && Game::Distance(*player, npc.offset) > 14.f)
+                    return npc.name + " 대기 중 · 14 m 안으로 접근 [V]";
+        return enc->surfaceSpace ? "일행 곁에서 안전 지점까지 동행 [V]" : "일행이 안전 지점으로 이동 중";
     }
     if (enc->phase == Phase::Stage4)
     {
-        return "의뢰인/단말에서 최종 분기 정산 [E]";
+        if (enc->archetype == Archetype::OutlawBountyRaid) return "제보자 또는 암호 단말에 보고 [E]";
+        return enc->npcs.empty() ? "현장 단말에서 회수 방식 선택 [E]" : enc->npcs.front().name + "에게 결과 보고 [E]";
     }
     return enc->subtitle;
+}
+
+std::string WorldEncounters::FieldReport(const EncounterInstance &enc) const
+{
+    std::string text = enc.subtitle + "\n\n";
+    if (enc.phase != Phase::Completed)
+        text += "다음 행동 · " + ActionFor(enc) + "\n";
+    else
+    {
+        text += enc.choice == ResolutionChoice::OptionC ? "암시장에 정보를 넘겼습니다.\n"
+              : enc.choice == ResolutionChoice::OptionB ? "현장에 물자를 나누고 부품을 챙겼습니다.\n"
+                                                        : "공식 보고를 마쳤습니다.\n";
+    }
+    if (enc.quietResolution)
+        text += "경보를 울리지 않고 작업을 마쳤습니다. 기술 보너스 80 XP.\n";
+    if (enc.archetype == Archetype::FieldCampTrade)
+        text += "야영지를 지키면 언제든 돌아와 회복 키트를 구하거나 고철을 교환할 수 있습니다.";
+    else if (enc.archetype == Archetype::SignalRelayRepair || enc.archetype == Archetype::RelayDefenseHold)
+        text += "중계망 한 곳을 복구하고 보고하면 이 행성에서 F 탐색 범위가 750 m에서 2 km로 늘어납니다.";
+    else if (enc.phase == Phase::Dormant && enc.archetype != Archetype::AncientFauna)
+        text += "위치만 기록했습니다. 현장에서 상황을 듣고 참여를 결정하세요.";
+    if (enc.phase == Phase::Stage2)
+        for (const auto &n : enc.nodes)
+            if (n.requiredStage == 2)
+                text += std::string(n.completed ? "\n[완료] " : "\n[  ] ") + (n.revealed ? n.label : "미확인 신호 [F]");
+    return text;
 }
 
 std::vector<std::string> WorldEncounters::JournalLines() const

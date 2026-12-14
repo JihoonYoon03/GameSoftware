@@ -217,6 +217,32 @@ bool DrawGuardian(const Enemy &enemy, float clock)
                               {1.f,.78f,.48f,1.f-shot/.1f}, pose);
     return true;
 }
+models::SceneryType FieldProp(encounters::Archetype type, int index)
+{
+    using A = encounters::Archetype;
+    using S = models::SceneryType;
+    switch (type)
+    {
+    case A::AncientMonolithPuzzle:
+    case A::RuinsResonance: return S::ObserverMonolith;
+    case A::MineCollapseRescue: return S::PipeRack;
+    case A::FieldCampTrade: return index == 1 ? S::CargoContainer : S::AirfieldBeacon;
+    case A::CrashedFreighter:
+    case A::SmugglerStandoff: return S::CargoContainer;
+    case A::SignalRelayRepair: return index == 1 ? S::Transformer : S::CommRelay;
+    case A::OutlawBountyRaid:
+    case A::BanditRoadblock: return S::CommRelay;
+    case A::StrandedTraveler:
+    case A::ConvoyAmbush:
+    case A::DroneSalvage: return S::ChargePost;
+    case A::WildernessAnomaly: return S::PrismBloom;
+    case A::MeteoriteCrash: return index == 1 ? S::SolarArray : S::SurveyTripod;
+    case A::RelayDefenseHold:
+    case A::RogueDroneSwarm: return S::Transformer;
+    default: return S::SurveyTripod;
+    }
+}
+
 bool DrawResonanceNest(const encounters::EncounterInstance &enc, const encounters::EncounterNode &node,
                        Vector2 position)
 {
@@ -8079,24 +8105,43 @@ void PlanetScene::Draw()
         const auto &we = encounters::WorldEncounters::Get();
         for (const auto &enc : we.State().live)
         {
-            if (!enc.surfaceSpace || !enc.activeInRange || enc.phase == encounters::Phase::Completed)
-            {
+            const bool relay = enc.archetype == encounters::Archetype::RelayDefenseHold ||
+                               enc.archetype == encounters::Archetype::SignalRelayRepair;
+            const bool complete = enc.phase == encounters::Phase::Completed;
+            if (!enc.surfaceSpace || !enc.activeInRange || (complete && !enc.IsTradingPost() && !relay))
                 continue;
-            }
             auto toWorld = [&](Vector2 offMeters) {
                 const auto sp = we.ToSurfaceWorld(enc, offMeters);
                 const auto loc = session->Local(sp);
                 return Vector2{float(loc.x * .5), float(loc.y * .5)};
             };
             auto onGround = [&](Vector2 offset) {
-                auto point = we.ToSurfaceWorld(enc, offset);
-                point.altitudeMeters = session->Stream().Contact(point).heightMeters;
+                const auto point = we.ToSurfaceWorld(enc, offset);
                 const float height = float(session->Local(point).z * .5);
                 renderqueue::PushMatrix();
                 renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
             };
             const Vector2 basePos = toWorld({0.f, 0.f});
-            Drawing::AddPointLight(basePos, 1.2f, 7.f, {1.f, .78f, .36f}, .95f);
+            const ColorRGBA accent = complete ? ColorRGBA(.35f, 1.f, .74f) : ColorRGBA(1.f, .78f, .36f);
+            Drawing::AddPointLight(basePos, 1.2f, 7.f, accent, .95f);
+            if (relay || enc.archetype == encounters::Archetype::FieldCampTrade)
+            {
+                const Vector2 landmark{-4.f, -3.f};
+                onGround(landmark);
+                models::Palette palette;
+                palette.emission = {accent.r, accent.g, accent.b, 1.f};
+                Drawing::DrawProp(models::ModelLibrary::Scenery(relay ? models::SceneryType::CommRelay
+                                                                     : models::SceneryType::FieldShelter),
+                                  toWorld(landmark), {.85f, .85f, .85f}, palette, 0.f);
+                renderqueue::PopMatrix();
+                if (complete && relay) continue;
+                if (enc.IsTradingPost())
+                {
+                    onGround({});
+                    Drawing::DrawInteractionMarker(basePos, "야영지 보급 · 교환 [E]", accent);
+                    renderqueue::PopMatrix();
+                }
+            }
             for (const auto &n : enc.nodes)
             {
                 if (!n.revealed)
@@ -8108,17 +8153,23 @@ void PlanetScene::Draw()
                      (enc.phase == encounters::Phase::Dormant || enc.phase == encounters::Phase::Stage4)) ||
                     (n.requiredStage == int(enc.phase));
                 const bool nest = enc.archetype == encounters::Archetype::NestContainment && n.requiredStage == 2;
-                if ((!usable || n.completed) && !nest)
-                {
+                // Keep the physical site in view before acceptance and after individual tasks.
+                const bool fixture = n.requiredStage == 2 && !complete;
+                if ((!usable || n.completed) && !nest && !fixture)
                     continue;
-                }
                 const Vector2 wp = toWorld(n.offset);
                 onGround(n.offset);
                 if (nest)
                     DrawResonanceNest(enc, n, wp);
-                else if (enc.archetype == encounters::Archetype::RuinsResonance)
-                    Drawing::DrawProp(models::ModelLibrary::Scenery(models::SceneryType::ObserverMonolith), wp);
-                else
+                else if (fixture)
+                {
+                    models::Palette palette;
+                    const auto tint = n.completed ? ColorRGBA(.28f, .96f, .58f) : n.glow;
+                    palette.emission = {tint.r, tint.g, tint.b, 1.f};
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(FieldProp(enc.archetype, n.index)),
+                                      wp, {.64f, .64f, .64f}, palette, float(n.index) * .65f);
+                }
+                else if (enc.npcs.empty() || n.requiredStage == 4)
                     Drawing::DrawProp(models::ModelLibrary::Get().console, wp, {.75f, .75f, .75f});
                 if (usable && !n.completed)
                 {
@@ -8129,10 +8180,11 @@ void PlanetScene::Draw()
             }
             for (const auto &npc : enc.npcs)
             {
-                if (!npc.visible)
-                {
+                const bool searching = enc.phase < encounters::Phase::Stage3 &&
+                    (enc.archetype == encounters::Archetype::MissingPatrol ||
+                     enc.archetype == encounters::Archetype::MineCollapseRescue);
+                if (!npc.visible || (searching && &npc != &enc.npcs.front()))
                     continue;
-                }
                 const Vector2 wp = toWorld(npc.offset);
                 onGround(npc.offset);
                 Drawing::DrawPerson(wp, npc.coat, false, npc.type, npc.escorting, npc.yaw, npc.gender, npc.hair,
@@ -8173,6 +8225,16 @@ void PlanetScene::Draw()
                     Drawing::DrawRectangle(sp.x - 21.f, sp.y + 1.f, 42.f * ratio, 3.f,
                                            e.isBoss ? ColorRGBA(1.f, .64f, .22f) : ColorRGBA(.96f, .32f, .30f));
                 }
+                renderqueue::PopMatrix();
+            }
+            for (const auto &bullet : enc.bullets)
+            {
+                if (bullet.life <= 0.f || bullet.playerOwned) continue;
+                const Vector2 wp = toWorld(bullet.offset);
+                onGround(bullet.offset);
+                const auto screen = Drawing::WorldToScreen(wp.x, wp.y, 18.f);
+                Drawing::DrawGlow(screen, 9.f, {1.f, .31f, .14f, .76f});
+                Drawing::DrawEllipse(screen.x, screen.y, 2.5f, 2.5f, {1.f, .85f, .46f});
                 renderqueue::PopMatrix();
             }
             for (const auto &tr : enc.tracers)

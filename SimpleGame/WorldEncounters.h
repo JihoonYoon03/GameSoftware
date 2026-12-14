@@ -156,9 +156,15 @@ struct EncounterInstance
     int beaconHealth = 100;
     int beaconMaxHealth = 100;
     bool discoveredNotified = false;
+    bool quietResolution = false;
     bool rewardClaimed = false;
     bool wave2Spawned = false;
     bool activeInRange = false;
+
+    bool IsTradingPost() const
+    {
+        return archetype == Archetype::FieldCampTrade && phase == Phase::Completed && rewardClaimed;
+    }
 
     std::vector<EncounterNode> nodes;
     std::vector<EncounterEnemy> enemies;
@@ -194,7 +200,7 @@ struct WorldEncountersState
 };
 
 // ============================================================================
-// WorldEncounters — 10-archetype, 4-stage open-world random encounters & subquests
+// WorldEncounters — 4-stage open-world random encounters & subquests
 // ============================================================================
 class WorldEncounters
 {
@@ -215,9 +221,18 @@ class WorldEncounters
     void Reset();
     void PopulateForCurrentWorld();
     void Update(float dt);
-    void FailActiveEncounter();
+    void FailActiveEncounter(bool nearbyOnly = false);
     void Untrack();
     bool IsMainStoryFocused() const;
+    bool Track(const std::string &id);
+    const EncounterInstance *TrackedEncounter() const;
+    std::vector<size_t> JournalEntries() const;
+    std::string FieldReport(const EncounterInstance &enc) const;
+    std::string DistanceLabel(const EncounterInstance &enc) const;
+    std::optional<tutorial::ActivityObjective> TrackedObjective() const;
+    bool RelayOnline() const;
+    float ScanRadius() const { return scannerSurfaceSpace ? scannerPulseRadius : 0.f; }
+    const world::SurfacePoint &ScanOrigin() const { return scannerOriginSurface; }
 
     // Combat & interaction hooks (both SurfaceExterior and LegacyCity)
     bool HitAtWorldPoint(const world::SurfacePoint &point, int damage, bool playerOwned);
@@ -265,6 +280,10 @@ class WorldEncounters
     void BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t seed);
     void SpawnWaveEnemies(EncounterInstance &enc, int wave);
     void AdvanceStageIfReady(EncounterInstance &enc);
+    void CompleteObjective(EncounterInstance &enc, EncounterNode &node, bool quiet = false);
+    void OpenTrade(EncounterInstance &enc);
+    std::string RevealLead(const EncounterInstance &source);
+    std::string ActionFor(const EncounterInstance &enc) const;
     void OpenBriefingDialogue(EncounterInstance &enc);
     void OpenStage4ResolutionDialogue(EncounterInstance &enc);
     void GrantReward(EncounterInstance &enc, ResolutionChoice choice);

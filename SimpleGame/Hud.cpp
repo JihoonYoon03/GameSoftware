@@ -131,7 +131,7 @@ void Button(const UiControl &control, int index, const char *overrideIcon = null
     }
     if (control.action == UiAction::ActivityTab)
     {
-        selected = control.choice == int(world.journalLocalActivities || !Game::Get().IsStoryWorld());
+        selected = control.choice == (world.journalEncounters ? 2 : int(world.journalLocalActivities || !Game::Get().IsStoryWorld()));
     }
     if (control.action == UiAction::TrackMission)
     {
@@ -161,7 +161,7 @@ void Button(const UiControl &control, int index, const char *overrideIcon = null
         control.action == UiAction::Mission || control.action == UiAction::TrackMission ||
         control.action == UiAction::ActivityTab || control.action == UiAction::ActivityPage ||
         control.action == UiAction::TrackCommunity || control.action == UiAction::ViewActivity ||
-        control.action == UiAction::ActivityDetailPage;
+        control.action == UiAction::ActivityDetailPage || control.action == UiAction::TrackEncounter;
     if (activity)
     {
         const bool journal = world.surfaceExploration && world.journalVisible;
@@ -2850,7 +2850,7 @@ void Hud::DrawInteraction(const std::string &label)
 }
 void Hud::DrawObjective(const std::string &objective, const std::string &context)
 {
-    const auto *site = ActivityJournal::TrackedCommunity();
+    const auto *site = encounters::WorldEncounters::Get().TrackedEncounter() ? nullptr : ActivityJournal::TrackedCommunity();
     const bool submit = site && site->task == CommunityTaskProgress::Measured;
     const bool hold = submit && game::GameLevels::Mine().GetState().player.credits >
                                     game::PlayerStats::kMaximumCredits - CommunityTaskProgress::RewardCredits;
@@ -2890,7 +2890,7 @@ void Hud::DrawActivityObjective(const std::string &context)
         return;
     }
     const auto &w = Game::Get().GetState();
-    const auto *site = ActivityJournal::TrackedCommunity();
+    const auto *site = encounters::WorldEncounters::Get().TrackedEncounter() ? nullptr : ActivityJournal::TrackedCommunity();
     const bool submit = site && site->task == CommunityTaskProgress::Measured;
     const bool hold = submit && game::GameLevels::Mine().GetState().player.credits >
                                     game::PlayerStats::kMaximumCredits - CommunityTaskProgress::RewardCredits;
@@ -3320,7 +3320,7 @@ struct ActivityRow
 bool LocalActivities()
 {
     auto &g = Game::Get();
-    return g.GetState().journalLocalActivities || !g.IsStoryWorld();
+    return g.GetState().journalEncounters || g.GetState().journalLocalActivities || !g.IsStoryWorld();
 }
 std::vector<ActivityRow> StoryChapterRows()
 {
@@ -3329,7 +3329,8 @@ std::vector<ActivityRow> StoryChapterRows()
     const auto &arc = story::StoryArc::Get();
     const auto &chapter = arc.State();
     const auto tracked = ActivityJournal::Current().mission;
-    const bool storyArcTracked = w.trackedCommunityRegion.empty() && w.missions.Tracked() != MissionId::Mara;
+    const bool storyArcTracked = w.trackedCommunityRegion.empty() && w.missions.Tracked() != MissionId::Mara &&
+                                 !encounters::WorldEncounters::Get().TrackedEncounter();
     std::vector<ActivityRow> rows;
     auto add = [&](int chapterIndex, const char *title, MissionId task, bool complete, std::string objective = {}) {
         ActivityRow row;
@@ -3399,7 +3400,8 @@ std::vector<ActivityRow> StoryChapterRows()
 }
 int ActivityPageCount()
 {
-    const auto entries = LocalActivities() ? ActivityJournal::CommunityEntries().size() : StoryChapterRows().size();
+    const auto entries = Game::Get().GetState().journalEncounters ? encounters::WorldEncounters::Get().JournalEntries().size()
+                       : LocalActivities() ? ActivityJournal::CommunityEntries().size() : StoryChapterRows().size();
     const auto perPage = LocalActivities() ? ActivityJournal::LocalEntriesPerPage : 4;
     return (std::max)(1, int((entries + perPage - 1) / perPage));
 }
@@ -3414,6 +3416,33 @@ std::vector<ActivityRow> ActivityRows()
         const int page = std::clamp(w.journalActivityPage, 0, (int(rows.size()) - 1) / 4);
         const int first = page * 4;
         return {rows.begin() + first, rows.begin() + (std::min)(first + 4, int(rows.size()))};
+    }
+    if (w.journalEncounters)
+    {
+        const auto &we = encounters::WorldEncounters::Get();
+        const auto entries = we.JournalEntries();
+        const int perPage = ActivityJournal::LocalEntriesPerPage;
+        const int first = std::clamp(w.journalActivityPage, 0, (std::max)(0, int(entries.size()) - 1) / perPage) * perPage;
+        for (int i = first; i < int(entries.size()) && i < first + perPage; ++i)
+        {
+            const auto index = entries[size_t(i)];
+            const auto &enc = we.State().live[index];
+            ActivityRow row;
+            row.choice = int(index);
+            row.region = enc.id;
+            row.title = enc.title;
+            row.subtitle = we.DistanceLabel(enc) + " · " + (enc.npcs.empty() ? "현장 단말" : enc.npcs.front().name);
+            row.trackable = enc.phase != encounters::Phase::Completed || enc.IsTradingPost();
+            row.tracked = we.TrackedEncounter() == &enc;
+            row.status = enc.IsTradingPost() ? "보급 가능" : !row.trackable ? "완료"
+                       : enc.phase == encounters::Phase::Dormant ? "신호 발견"
+                       : enc.phase == encounters::Phase::Stage4 ? "보고 대기"
+                       : "진행 " + std::to_string(we.StageNumber(enc.phase)) + "/4";
+            row.icon = !row.trackable ? "activity_complete" : enc.phase == encounters::Phase::Dormant
+                       ? "activity_offer" : "activity_active";
+            rows.push_back(std::move(row));
+        }
+        return rows;
     }
     const auto entries = ActivityJournal::CommunityEntries();
     const int pages = (std::max)(1, int((entries.size() + ActivityJournal::LocalEntriesPerPage - 1) /
@@ -3431,7 +3460,7 @@ std::vector<ActivityRow> ActivityRows()
         row.title = g.Surface()->Stream().Snapshot()->planet->Region(site.regionId).definition.name;
         row.subtitle = PlanetCommunity::TaskName(site);
         row.trackable = row.eligible = true;
-        row.tracked = ActivityJournal::TrackedCommunity() == &site;
+        row.tracked = ActivityJournal::TrackedCommunity() == &site && !encounters::WorldEncounters::Get().TrackedEncounter();
         row.paymentHold = site.task == CommunityTaskProgress::Measured &&
                           game::GameLevels::Mine().GetState().player.credits >
                               game::PlayerStats::kMaximumCredits - CommunityTaskProgress::RewardCredits;
@@ -3476,6 +3505,13 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
     ActivityDetail result;
     if (rows.empty())
     {
+        if (Game::Get().GetState().journalEncounters)
+        {
+            result.title = {"아직 수신한 신호가 없습니다."};
+            result.y = 338;
+            result.pages = Hud::TextPages("야외에서 F를 눌러 주변 750 m를 탐색하세요. 길을 따라 이동하다 가까이 있는 신호를 발견하면 자동으로 기록합니다.\n\n기록에서 추적을 선택한 뒤 V를 누르면 현장까지 길을 보여 줍니다.", 560, 20, 10);
+            return result;
+        }
         result.title = {"수락한 지역 의뢰가 없습니다."};
         result.y = 338;
         result.pages = Hud::TextPages("도시·전초기지·광구·고대 유적·야생·무법 지대의 현장 접수 단말에서 의뢰를 확인할 수 있습니다.\n\n"
@@ -3494,7 +3530,12 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
     result.y = 310 + float(headingLines) * 28;
     std::string body = (headingPages.size() > 1 ? row.title + "\n" : "") + row.status +
                        (row.tracked ? " · HUD 추적 중" : "") + "\n\n";
-    if (row.mission != MissionId::Count)
+    if (w.journalEncounters)
+    {
+        const auto &we = encounters::WorldEncounters::Get();
+        body += row.subtitle + "\n" + we.FieldReport(we.State().live[size_t(row.choice)]);
+    }
+    else if (row.mission != MissionId::Count)
     {
         const auto status = w.missions.Status(row.mission);
         if (row.status == "완료")
@@ -3593,12 +3634,13 @@ std::vector<UiControl> ActivityJournalUi::Controls()
     const auto rows = ActivityRows();
     std::vector<UiControl> controls = {
         {UiAction::ActivityTab, {96, 179}, {168, 38}, "이야기 임무", g.IsStoryWorld(), 0},
-        {UiAction::ActivityTab, {276, 179}, {168, 38}, "지역 의뢰", true, 1}};
+        {UiAction::ActivityTab, {276, 179}, {132, 38}, "지역 의뢰", true, 1},
+        {UiAction::ActivityTab, {420, 179}, {148, 38}, "현장 신호", true, 2}};
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const auto &row = rows[i];
         const float y = 232 + float(i) * (local ? 122 : 94);
-        controls.push_back({local ? UiAction::TrackCommunity : UiAction::SelectActivity,
+        controls.push_back({local && !w.journalEncounters ? UiAction::TrackCommunity : UiAction::SelectActivity,
                             {96, y},
                             {472, local ? 76.f : 42.f},
                             local ? row.title + "\n" + row.subtitle : row.title,
@@ -3633,6 +3675,14 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                                 unlocked,
                                 row.choice});
         }
+        else if (w.journalEncounters)
+        {
+            controls.push_back({UiAction::TrackEncounter, {412, y + 78}, {134, 32},
+                                row.tracked ? "추적 해제" : row.trackable ? "목표 추적" : "완료",
+                                unlocked && row.trackable && g.Mode() == WorldMode::SurfaceExterior &&
+                                    !story::StoryArc::Get().IsActive() && !game::GameLevels::Chapter().IsActive(),
+                                row.choice});
+        }
         else if (local)
         {
             controls.push_back(
@@ -3656,7 +3706,9 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                         {624, 629},
                         {134, 34},
                         "지도 보기",
-                        unlocked && !rows.empty() && rows[SelectedActivity(rows)].trackable,
+                        unlocked && !rows.empty() && rows[SelectedActivity(rows)].trackable &&
+                            (!w.journalEncounters || (g.Mode() == WorldMode::SurfaceExterior &&
+                             !story::StoryArc::Get().IsActive() && !game::GameLevels::Chapter().IsActive())),
                         rows.empty() || !local ? -1 : rows[SelectedActivity(rows)].choice});
     controls.push_back({UiAction::Continue, {1032, 697}, {152, 36}, "닫기 · Esc"});
     return controls;
@@ -3691,10 +3743,13 @@ void ActivityJournalUi::Draw()
     const auto rows = ActivityRows();
     const auto selected = SelectedActivity(rows);
     Panel(64, 40, 1152, 720);
-    UiText(96, 80, "에르마 · 활동 기록", 16, {.65f, .9f, .81f});
+    const auto *session = Game::Get().Surface();
+    UiText(96, 80, (session && session->Ready() ? session->Planet().name : std::string("현재 행성")) + " · 활동 기록", 16, {.65f, .9f, .81f});
     UiText(96, 120, "조사 기록", 28);
     UiText(96, 154, "현재 행성의 활동 · F5 저장 / F9 저장·불러오기", 16);
-    UiText(624, 205, local ? "수락한 의뢰만 표시" : "참여와 추적은 별개", 16, {.65f, .9f, .81f});
+    UiText(624, 205, w.journalEncounters ? (encounters::WorldEncounters::Get().RelayOnline()
+                   ? "중계망 연결 · F 탐색 2 km · V 경로" : "F 탐색 750 m · V 경로")
+                   : local ? "수락한 의뢰만 표시" : "참여와 추적은 별개", 16, {.65f, .9f, .81f});
     Drawing::DrawLine({590, 236}, {590, 658}, {.3f, .46f, .5f, .5f});
     for (size_t i = 0; i < rows.size(); ++i)
     {
@@ -3703,7 +3758,7 @@ void ActivityJournalUi::Draw()
         renderqueue::Opacity(w.uiPreferences.background);
         Sprite("Components/panel_fill", 96, y, 472, height, {1, 1, 1}, 1, true);
         renderqueue::Opacity(w.uiPreferences.border);
-        if (i == selected || row.tracked || row.paymentHold || w.ui.focus == 2 + int(i) * (local ? 2 : 3))
+        if (i == selected || row.tracked || row.paymentHold || w.ui.focus == 3 + int(i) * (local ? 2 : 3))
         {
             if (local)
             {
@@ -3738,7 +3793,7 @@ void ActivityJournalUi::Draw()
     }
     const auto detail = ActivityBody(rows);
     UiText(624, 258,
-           rows.empty()             ? "지역 의뢰"
+           rows.empty()             ? (w.journalEncounters ? "현장 신호" : "지역 의뢰")
            : rows[selected].tracked ? "현재 추적 중"
                                     : "선택한 기록",
            16, {.65f, .9f, .81f});
@@ -4536,6 +4591,7 @@ void Hud::Activate(const UiControl &control, int direction)
         SaveSystem::Cancel();
         break;
     case UiAction::ActivityTab:
+        w.journalEncounters = control.choice == 2;
         w.journalLocalActivities = control.choice == 1;
         w.journalActivityPage = 0;
         w.ui.activityMission = MissionId::Count;
@@ -4553,8 +4609,21 @@ void Hud::Activate(const UiControl &control, int direction)
         w.ui.focus = 0;
         break;
     }
+    case UiAction::TrackEncounter:
     case UiAction::TrackCommunity:
     case UiAction::ViewActivity: {
+        if (w.journalEncounters)
+        {
+            auto &we = encounters::WorldEncounters::Get();
+            if (control.choice < 0 || size_t(control.choice) >= we.State().live.size()) break;
+            const auto &enc = we.State().live[size_t(control.choice)];
+            ActivityJournalUi::Select(control.choice);
+            if (control.action == UiAction::TrackEncounter && we.TrackedEncounter() == &enc)
+                we.Untrack();
+            else if (we.Track(enc.id) && control.action == UiAction::ViewActivity)
+                MapHud::FocusTrackedObjective();
+            break;
+        }
         if (control.choice >= 0)
         {
             ActivityJournalUi::Select(control.choice);
@@ -4591,6 +4660,7 @@ void Hud::Activate(const UiControl &control, int direction)
         ActivityJournalUi::Select(control.choice);
         if (control.choice >= int(MissionId::Count))
         {
+            encounters::WorldEncounters::Get().Untrack();
             w.trackedCommunityRegion.clear();
             w.missions.ClearTracking();
             ActivityJournal::TriggerGuidance();
@@ -4605,7 +4675,7 @@ void Hud::Activate(const UiControl &control, int direction)
         break;
     case UiAction::SelectActivity:
         ActivityJournalUi::Select(control.choice);
-        if (LocalActivities())
+        if (LocalActivities() && !w.journalEncounters)
         {
             const auto *community = g.SurfaceCommunity();
             if (community && control.choice >= 0 && size_t(control.choice) < community->State().sites.size())
@@ -6024,7 +6094,7 @@ void PlanetHud::Draw()
         state.aircraft.mounted ? "W/S 이동 · A/D 조향 · Shift 순항 · Space/C 고도 · X 제동 · E 착륙/하차"
         : state.car.mounted    ? "W 가속 · S 제동/후진 · A/D 조향 · E 하차 · M 지도"
         : state.isBikeMounted  ? "W 가속 · S 제동/후진 · A/D 조향 · Space 부스트 · E 하차 · M 지도"
-                               : "WASD 이동 · Shift 달리기 · Space 회피 · V 경로 안내 · R 재장전 · G 회복 · E 상호작용 · M 지도";
+                               : "Shift 달리기 · Space 회피 · E 조사 · F 신호 탐색 · J 기록 · V 경로 · M 지도 · R 재장전 · G 회복";
     drawBottomControls(controls);
 }
 void PlanetHud::DrawMap(bool full)
@@ -6793,17 +6863,47 @@ void PlanetHud::DrawMap(bool full)
             }
         }
     }
-    // Item 12: Filter dormant orange random subquests to the player's current region cluster only.
+    const auto &field = encounters::WorldEncounters::Get();
+    const auto *trackedField = field.TrackedEncounter();
+    const bool guidingField = trackedField && Game::Get().Mode() == WorldMode::SurfaceExterior &&
+                              !story::StoryArc::Get().IsActive() && !game::GameLevels::Chapter().IsActive();
+    // The sweep stays at the ping position, even if the player drives on.
+    if (!full && field.ScanRadius() > 0.f &&
+        world::SurfaceGeometry::Distance(planetRadius, field.ScanOrigin(), focus) < 320.)
+    {
+        const auto origin = toScreen(field.ScanOrigin());
+        const float r = field.ScanRadius() * pxPerMeter;
+        Vector2 prev{origin.x + r, origin.y};
+        for (int i = 1; i <= 48; ++i)
+        {
+            const float angle = float(i) * 6.2831853f / 48.f;
+            const Vector2 pos{origin.x + r * std::cos(angle), origin.y + r * std::sin(angle)};
+            drawScreenLine(prev, pos, {.35f, .98f, .9f, .85f * (1.f - field.ScanRadius() / 140.f)}, 1.5f);
+            prev = pos;
+        }
+    }
+    // Filter unknown signals to the player's current region cluster.
     const int playerClusterIdx = NearestClusterIndex(*snapshot->planet, session->Pose().origin);
     const double clusterLimitMeters = (std::min)(24000.0, planetRadius * 0.045);
-    for (const auto &enc : encounters::WorldEncounters::Get().State().live)
+    for (const auto &enc : field.State().live)
     {
-        if (!enc.surfaceSpace || enc.phase == encounters::Phase::Completed)
+        if (!enc.surfaceSpace || (enc.phase == encounters::Phase::Completed && !enc.IsTradingPost()))
+            continue;
+        const bool active = enc.phase != encounters::Phase::Dormant;
+        if (!full && enc.activeInRange && active)
         {
+            for (const auto &n : enc.nodes)
+                if (n.revealed && !n.completed && n.requiredStage == int(enc.phase) && n.requiredStage > 0)
+                    drawSurfaceDot(field.ToSurfaceWorld(enc, n.offset), n.glow, 2.6f);
+        }
+        if (guidingField && trackedField == &enc)
+            continue; // The live target and off-map arrow are drawn below.
+        if (enc.IsTradingPost())
+        {
+            drawSurfacePin(enc.surfaceAnchor, {.42f, 1.f, .72f}, "야영지 · 보급", full && range <= 6000.f, 5.f, 3);
             continue;
         }
-        const bool active = enc.phase != encounters::Phase::Dormant;
-        if (!active)
+        if (!active && !enc.discoveredNotified)
         {
             const int encClusterIdx = NearestClusterIndex(*snapshot->planet, enc.surfaceAnchor);
             if (encClusterIdx != playerClusterIdx)
@@ -7380,7 +7480,8 @@ void Hud::Render()
         DrawNoticePanel();
         const auto hudMode = Game::Get().Mode();
         if (const auto *enc = encounters::WorldEncounters::Get().ActiveEncounter();
-            enc && !encounters::WorldEncounters::Get().IsMainStoryFocused() &&
+            enc && !(enc->surfaceSpace && encounters::WorldEncounters::Get().TrackedEncounter() == enc) &&
+            !encounters::WorldEncounters::Get().IsMainStoryFocused() &&
             (hudMode == WorldMode::SurfaceExterior || hudMode == WorldMode::LegacyCity))
         {
             HudCard(20.f, 168.f, 472.f, 70.f, {1.f, .78f, .34f, .92f});
