@@ -65,7 +65,9 @@ class Drawing
 
     static void DrawBackdrop();
     static void DrawBuilding(Building building);
+    static void BeginWorldPromptFrame();
     static void DrawInteractionMarker(Vector2 worldPosition, const std::string &label, ColorRGBA color);
+    static void DrawWorldNameplate(Vector2 projectedAnchor, const std::string &name, ColorRGBA color);
     static void DrawEffectRectangle(Vector2 topLeft, float width, float height, SurfaceEffect effect);
     static void DrawMaterialQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, SurfaceMaterial material,
                                  ColorRGBA color);

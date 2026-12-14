@@ -9,6 +9,7 @@
 #include "RenderAssets.h"
 #include "RenderCache.h"
 #include "RenderQueue.h"
+#include "WorldPromptLayout.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -295,6 +296,41 @@ void Drawing::DrawBackdrop()
         DrawVehicle({x, y}, .65f, models::VehicleType(i % 4), palette, .8f);
     }
 }
+namespace
+{
+worldprompt::Layout worldPromptLayout;
+}
+void Drawing::BeginWorldPromptFrame()
+{
+    const auto mode = Game::Get().Mode();
+    worldPromptLayout.Reset(WorldCamera::LogicalWidth(), float(kCanvasHeight),
+                            mode == WorldMode::LegacyCity || mode == WorldMode::SurfaceExterior);
+}
+void Drawing::DrawWorldNameplate(Vector2 projectedAnchor, const std::string &name, ColorRGBA color)
+{
+    if (GameRenderer::Get().Backend().DeferOverlay([=]() { DrawWorldNameplate(projectedAnchor, name, color); }))
+    {
+        return;
+    }
+    const auto offset = renderqueue::GetTranslation();
+    const auto anchor = WorldCamera::ToViewport({projectedAnchor.x + offset[0], projectedAnchor.y + offset[1]});
+    const float canvasW = WorldCamera::LogicalWidth();
+    if (anchor.x < 0.f || anchor.x > canvasW || anchor.y < 0.f || anchor.y > float(kCanvasHeight))
+    {
+        return;
+    }
+    const float zoom = WorldCamera::zoom;
+    const float width = float(RenderAssets::MeasureUtf8(name, int(LabelFont::Normal))) + 2.f;
+    constexpr float height = 20.f;
+    const auto placed = worldPromptLayout.Place({anchor.x - width * zoom * .5f, anchor.y - 16.f * zoom,
+                                                  width * zoom, height * zoom});
+    if (!placed)
+    {
+        return;
+    }
+    const auto draw = WorldCamera::FromViewport({placed->x, placed->y});
+    DrawLabel(draw.x - offset[0] + 1.f, draw.y - offset[1] + 16.f, name, color);
+}
 void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &label, ColorRGBA color)
 {
     if (GameRenderer::Get().Backend().DeferOverlay(
@@ -356,11 +392,16 @@ void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &la
     // Retain the original size/placement unless the pill would clip. At extreme zoom, fit the
     // entire oversized pill (including its text and keycap) rather than truncating the text.
     const float fit = (std::min)({1.f, (viewMax.x - viewMin.x) / pillW, (viewMax.y - viewMin.y) / pillH});
-    const float minX = viewMin.x - offset[0], minY = viewMin.y - offset[1];
-    const float maxX = (std::max)(minX, viewMax.x - offset[0] - pillW * fit);
-    const float maxY = (std::max)(minY, viewMax.y - offset[1] - pillH * fit);
-    const float drawX = std::clamp(std::round(sp.x - pillW * fit * .5f), minX, maxX);
-    const float drawY = std::clamp(std::round(sp.y - 16.f * fit), minY, maxY);
+    const auto preferred = WorldCamera::ToViewport({std::round(sp.x - pillW * fit * .5f) + offset[0],
+                                                    std::round(sp.y - 16.f * fit) + offset[1]});
+    const auto placed = worldPromptLayout.Place({preferred.x, preferred.y, pillW * fit * WorldCamera::zoom,
+                                                  pillH * fit * WorldCamera::zoom});
+    if (!placed)
+    {
+        return;
+    }
+    const auto draw = WorldCamera::FromViewport({placed->x, placed->y});
+    const float drawX = draw.x - offset[0], drawY = draw.y - offset[1];
     renderqueue::PushMatrix();
     renderqueue::Translate(drawX, drawY, 0.f);
     renderqueue::Scale(fit, fit, 1.f);

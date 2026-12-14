@@ -3057,6 +3057,7 @@ void Renderer::SetPresentationViewport()
 }
 void Renderer::BeginScene(int width, int height)
 {
+    tutorial::Drawing::BeginWorldPromptFrame();
     width = (std::max)(1, width);
     height = (std::max)(1, height);
     m_meshes->statistics = {};

@@ -479,8 +479,8 @@ void WorldEncounters::BuildArchetypeLayout(EncounterInstance &enc, std::uint64_t
         enc.npcs.push_back({"밀수 조직장", models::CharacterType::HeavyCombat, models::Gender::Male,
                             models::HairStyle::SidePart, {.52f, .30f, .28f, 1.f}, {13.f * sc, 0.f}, {13.f * sc, 0.f}});
         addNode(0, 0, {0.f, 0.f}, "제보자 / 밀수 현장 정보 · 사후 정산", {.86f, .62f, 1.f, 1.f});
-        addNode(1, 2, {6.5f, -5.f}, "밀수 화물 적하 목록 확보 (1/2)", {1.f, .78f, .36f, 1.f});
-        addNode(2, 2, {7.5f, 5.f}, "발주 암호 단서 확보 (2/2)", {1.f, .78f, .36f, 1.f});
+        addNode(1, 2, {6.5f, -5.f}, "밀수 화물 적하 목록 확보", {1.f, .78f, .36f, 1.f});
+        addNode(2, 2, {7.5f, 5.f}, "발주 암호 단서 확보", {1.f, .78f, .36f, 1.f});
         addNode(3, 3, {12.f, 0.f}, "밀수 조직장 대면 · 압수 / 협상 / 거래 선택", {.98f, .52f, .36f, 1.f});
         addEnemy(eid++, "밀수 경호원 A", {11.f, -3.f}, 70, 2, false, false);
         addEnemy(eid++, "밀수 경호원 B", {11.f, 3.f}, 70, 2, false, false);

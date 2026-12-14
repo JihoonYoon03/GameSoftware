@@ -1812,7 +1812,7 @@ void CityScene::Draw()
                                                               npc.gender, npc.hair, false, 0, false, 2.1f, -1,
                                                               nullptr, nullptr, 0, AppearanceSeed(enc.id, &npc - enc.npcs.data()));
                                           const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
-                                          Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
+                                          Drawing::DrawWorldNameplate(sp, npc.name, {.92f, .96f, 1.f});
                                       }
                                       for (const auto &e : enc.enemies)
                                       {
@@ -8148,7 +8148,7 @@ void PlanetScene::Draw()
                     }
                 }
                 const Vector2 sp = Drawing::WorldToScreen(wp.x, wp.y, 58.f);
-                Drawing::DrawLabel(sp.x - 24.f, sp.y, npc.name, {.92f, .96f, 1.f});
+                Drawing::DrawWorldNameplate(sp, npc.name, {.92f, .96f, 1.f});
                 renderqueue::PopMatrix();
             }
             for (const auto &e : enc.enemies)

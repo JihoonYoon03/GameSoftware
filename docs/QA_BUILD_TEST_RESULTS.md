@@ -125,3 +125,57 @@ RTX 5080, 1280×800, 장면 16개, 준비 24프레임, 표본 120프레임. 가�
 |GLFW|6.057|7.811|8.504|11.392|0/120|
 
 원본 `isolated-benchmark/{WGL,GLFW}/performance.json`, 개별 `run-meta.txt`·`benchmark.log`, `performance-hashes.csv`. 해당 장면 양쪽 p95 6.94ms 기준 초과가 별도 실행에서도 재현되므로 자동 렌더 통과를 144FPS 목표 충족으로 해석하지 않는다. 목표 노트북, 장시간 실제 플레이 FPS, 시각 품질은 별도로 판단한다.
+
+## 3차 우선 회귀 부록 — 월드 상호작용 UI 및 단서 진행 표시 (2026-12-14)
+
+### 3차 1차 수정본: 자동 검사 8/8, 동일 입력 재생 1/1
+
+- 시작 HEAD `d7251f12023974cec8d96bcb17bc10c4d510c554` + 미커밋 소스 수정본(Drawing.cpp/.h, Renderer.cpp, Scene.cpp, WorldEncounters.cpp, 신규 WorldPromptLayout.h). 21:15:32~21:16:26 KST, `cmake --build build/opt-x64 --config Release --parallel 1 -- /nr:false`: exit 0, 54.46초. 경고 C4244 26, C4305 2, C4005 2, D9025 4(assertion 활성화). 신규 헤더 포함 입력 255개 SHA-256 전후 차이 0개. 리소스 manifest/pack 해시는 2차와 동일.
+- 증거: `build/qa-round3/`의 `build-meta.txt`, `build-integrity.txt`, `source-hashes-before-build.csv` / `source-hashes-after-build.csv`, `executable-hashes.csv`, `artifact-hashes.csv`. 검증 대상 바이너리 6개를 `tested-binaries/`에 별도로 복사해 해시 일치 확인(`tested-binary-copy-integrity.txt`).
+- 1차 수정본 GameCore.lib SHA256 `301918DF62FDC67B6F66CACE23F04E2C8E9B02EF67B7218A7F2B93B056354504`, GameplayTests.exe `ABFCCEC65175EDB5EF96410C3B3CD5494B4C56B63B3EE6F7A3C2EB8920A1CBE2`, RenderingTests.exe `5AA6660EB17A79D6D9E87C3EAFA905EB6EEC92628C7838A0D70A16FC28E6E21C`, SimpleGame.exe `63E73341394153AA408D235E37F3471EF08D60A15740DA43BAD0A74D5CC679BD`.
+- CTest 원본 정의의 실행 파일/작업 경로/제한시간을 유지하고 LOCALAPPDATA와 출력 경로를 해당 QA 디렉터리에 격리. CPU 5종은 `-j 2`(동일 GameplayTests.exe 테스트 간 RESOURCE_LOCK), GPU 3종은 `-j 1`. 각각 `ctest-cpu-extended.log/.xml`, `ctest-gpu.log/.xml`, `*-detailed.log`, `*-meta.txt`. CPU 157.91초, GPU 97.13초, exit 0/0. 성능 평가는 이 회귀에 포함하지 않는다.
+
+|검사|결과|시간(초)|
+|---|---|---:|
+|MapHud|통과|0.63|
+|RenderQueueSmoke|통과|0.47|
+|Gameplay|통과|146.58|
+|FieldQuality|통과|5.96|
+|MineQuality|통과|5.37|
+|RenderingWGL|통과|43.45|
+|RenderingGLFW|통과|39.17|
+|X4 Stage3Render|통과|14.50|
+
+GPU 캡처는 WGL/GLFW 각각 123 BMP + 3 JSON, X4 11 BMP. 이 자동 통과는 플레이의 모든 UX/시각 품질 확인과 동일하지 않다.
+
+**입력 재생:** 이전 QA 드라이버 소스 그대로 새 GameCore.lib에 링크(링크 전후 라이브러리 해시 일치). 새 게임, 숨김 GLFW 창 1280×800, 고정 1/60초 입력/업데이트, 강제 스테이지·위치 조작 없이 `build/qa-event3/commands.txt`의 clue2-interact까지 재생(2차 G02 입력 prefix 동일), 분리된 LOCALAPPDATA 사용. 21:16:42~21:17:09 KST, exit 0, 27.29초 실시간, 시뮬레이션 125.13초(7,508프레임), BMP 32장, GL 오류 0, stderr 0 byte. 수정 전 3차 같은 32개 MARK와 프레임/플레이시간/좌표/속도/모드 수치 동일, 차이 0(`replay-state-integrity.txt`). 명령 입력 SHA256 `9D8394D649A20BC97A5E707AB7629FAC457B27DD9D1F18189CB9BFFC34CA83B6`.
+
+|동일 입력 캡처|시각 비교 결과|
+|---|---|
+|encounter-contact|기존 겹쳤던 익명 제보자 이름과 상호작용 pill 분리, E 표기 확인.|
+|encounter-accepted|기존 하단 우측 무기 HUD에 가려진 pill 이동, '발주 암호 단서 확보' 번호 제거, 진행 0/2 표시 유지.|
+|clue2-interact|기존 '발주 암호 단서 확보 (2/2) 완료 (1/2)'의 모순 제거, '발주 암호 단서 확보 완료 (1/2)' 및 HUD 1/2 확인. 다만 상단 우측 미니맵이 다른 단서 pill 일부를 가리고, 상단 좌측 목표 HUD와 NPC 이름이 겹치는 기존 문제는 남아 상단 예약 영역 보완 대상으로 인계. |
+
+캡처 원본 `build/qa-round3/explore-free/captures/{encounter-contact,encounter-accepted,clue2-interact}.bmp`, 비교용 PNG `explore-free/{tag}.png` 및 `explore-free/{tag}-before.png`. 해시 `explore-free/capture-hashes.csv`; 1차 증거는 후속 빌드에서 덮어쓰지 않는다.
+
+### 3차 최종 수정본: 상단 HUD 겹침 보완 후 지정 회귀 3/3, 동일 입력 재생 1/1
+
+- 21:19:36~21:19:49 KST, 전체 Release x64 재빌드 exit 0, 13.49초. 빌드 중 새 경고 없음. 첫 동결 빌드와 비교한 입력 변경은 WorldPromptLayout.h 한 개(상단 HUD 예약 및 배치 탐색 보완). 최종 빌드 / 테스트 전후 소스 입력 255개 및 Release EXE 해시 변화 0개. 근거 `build/qa-round3-final-ui/{build-integrity,test-integrity}.txt`, `source-hashes-*.csv`, `executable-hashes*.csv`, `artifact-hashes.csv`. 첫 검사 8건은 첫 바이너리에 대한 결과로 구분하며 최종 수정본에서 재실행하지 않은 5건을 최종 바이너리 통과로 주장하지 않는다.
+- 최종 GameCore.lib SHA256 `CEC2A1CF11B1245331EA83E90FEFB0EB85F1B72A534AA684068C23B45E8DA93F`, SimpleGame.exe `E0216D87823156FD187D19F69CCCBC250ACAC330080F9549E9B9A4A35035D941`, RenderingTests.exe `0C4EF02C9A3AD9C067AE5F0E75BF6DFD296F020B67AE4BDD6BC01C5686912543`, MapHudTests.exe `BA07AC338B5A67CFA797B021F3AA6A2C4D5D0D5334978F4DE59ED7F2D447286C`.
+- 새 QA 폴더의 CTest 정의와 LOCALAPPDATA로 각각 실행. CPU/GPU exit 0/0; `ctest-cpu.log/.xml`, `ctest-gpu.log/.xml` 및 상세·메타 로그. GLFW 123 BMP + 3 JSON, X4 11 BMP. 성능 평가는 제외.
+
+|최종 수정본 지정 검사|결과|시간(초)|
+|---|---|---:|
+|MapHud|통과|0.54|
+|RenderingGLFW|통과|34.73|
+|X4 Stage3Render|통과|14.21|
+
+**최종 입력 재생:** 새 GameCore.lib에 별도 재링크한 동일 드라이버 및 동일 SHA-256 입력 파일로 재생(별도 프로필). 21:20:01~21:20:27 KST, exit 0, 26.16초, 7,508프레임(125.13초 시뮬레이션), 32 BMP, GL 오류 0, stderr 0 byte. 수정 전 qa-event3의 동일 32개 MARK 수치 모두 차이 0(`replay-state-integrity.txt`).
+
+|최종 캡처|직접 비교 확인|
+|---|---|
+|encounter-contact|익명 제보자 이름과 상호작용 pill이 구분되며 E 표시가 유지된다.|
+|encounter-accepted|단서 이름 pill과 하단 무기 HUD가 분리되고 번호 오해가 사라진다. HUD 0/2 유지.|
+|clue2-interact|익명 제보자 이름이 상단 목표 HUD 오른쪽으로 이동하여 가려지지 않고, '밀수 화물 적하 목록 확보' pill을 미니맵 위에서 E까지 읽을 수 있다. 완료 표시는 HUD 1/2와 '발주 암호 단서 확보 완료 (1/2)'로 일치한다.|
+
+최종 증거 `build/qa-round3-final-ui/explore-free/captures/` 32 BMP 및 대표 3장 PNG(`explore-free/{encounter-contact,encounter-accepted,clue2-interact}.png`), `explore-free/capture-hashes.csv`와 `capture-inventory.csv`. 동일 위치/상황 재생 및 1280×800 대표 3개 캡처 범위의 개선을 직접 검증했으며, 모든 화면 비율·고밀도 프롬프트·상태별 HUD의 완전한 시각 검증은 아니다. 전체 회귀는 1차 8/8 및 후속 3/3, 입력 재생 각각 1/1이다.
