@@ -1744,6 +1744,14 @@ bool MapHud::Contains(Vector2 canvasPoint, bool fullMap)
 void MapHud::OnMapOpened()
 {
     auto &w = Game::Get().GetState();
+    // The map freezes locomotion updates. Do not carry walking momentum or a dodge
+    // into the next gameplay frame, but keep held-key latches and vehicle inertia.
+    if (!w.Mounted())
+    {
+        w.playerMotion.Stop();
+        w.playerAnimation.InterruptDodge();
+        w.movementSpeed = w.movementAmount = 0;
+    }
     w.mapDragging = false;
     w.mapDraggedMoved = false;
     w.mapSpaceMode = false;

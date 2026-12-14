@@ -306,6 +306,16 @@ void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &la
     auto &backend = GameRenderer::Get().Backend();
     const Vector2 sp =
         WorldToScreen(worldPosition.x, worldPosition.y, 49 + std::sin(world.animationTimeSeconds * 2) * 3);
+    // World prompts are drawn in the zoomed WorldView and may carry a surface elevation translation.
+    // Only onscreen anchors get an edge fit; do not collect hidden/offscreen prompts into an edge stack.
+    const auto offset = renderqueue::GetTranslation();
+    const float canvasW = WorldCamera::LogicalWidth();
+    const auto viewAnchor = WorldCamera::ToViewport({sp.x + offset[0], sp.y + offset[1]});
+    if (viewAnchor.x < 0.f || viewAnchor.x > canvasW || viewAnchor.y < 0.f ||
+        viewAnchor.y > float(kCanvasHeight))
+    {
+        return;
+    }
     std::string text = CivicCombat::LandmarkDown(worldPosition) ? "의료 지원 중 / 잠시 후 복귀" : label;
     bool hasKeyE = false;
     if (text.size() >= 3 && text.compare(text.size() - 3, 3, "[E]") == 0)
@@ -337,12 +347,24 @@ void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &la
                                ? "Icons/interact_door"
                            : hasAny({"탑승", "차량", "바이크", "비행", "공용"}) ? "Icons/interact_vehicle"
                                                                                 : "Icons/interact_quest";
-    const float textW = float(RenderAssets::MeasureUtf8(text, 14));
+    const float textW = float(RenderAssets::MeasureUtf8(text, int(LabelFont::Normal)));
     const float keyExtra = hasKeyE ? 28.f : 0.f;
     const float pillW = std::round(42.f + textW + keyExtra);
-    const float pillX = std::round(sp.x - pillW * .5f);
-    const float pillY = std::round(sp.y - 16.f);
     const float pillH = 28.f;
+    const auto viewMin = WorldCamera::FromViewport({4.f, 4.f});
+    const auto viewMax = WorldCamera::FromViewport({canvasW - 4.f, float(kCanvasHeight) - 4.f});
+    // Retain the original size/placement unless the pill would clip. At extreme zoom, fit the
+    // entire oversized pill (including its text and keycap) rather than truncating the text.
+    const float fit = (std::min)({1.f, (viewMax.x - viewMin.x) / pillW, (viewMax.y - viewMin.y) / pillH});
+    const float minX = viewMin.x - offset[0], minY = viewMin.y - offset[1];
+    const float maxX = (std::max)(minX, viewMax.x - offset[0] - pillW * fit);
+    const float maxY = (std::max)(minY, viewMax.y - offset[1] - pillH * fit);
+    const float drawX = std::clamp(std::round(sp.x - pillW * fit * .5f), minX, maxX);
+    const float drawY = std::clamp(std::round(sp.y - 16.f * fit), minY, maxY);
+    renderqueue::PushMatrix();
+    renderqueue::Translate(drawX, drawY, 0.f);
+    renderqueue::Scale(fit, fit, 1.f);
+    const float pillX = 0.f, pillY = 0.f;
     SetColor({1.f, 1.f, 1.f, .96f});
     if (!backend.DrawUiSprite("Components/world_prompt_pill", pillX, pillY, pillW, pillH, 1.f, true))
     {
@@ -371,6 +393,7 @@ void Drawing::DrawInteractionMarker(Vector2 worldPosition, const std::string &la
             DrawLabel(kx + 5.f, ky + 14.f, "E", color);
         }
     }
+    renderqueue::PopMatrix();
 }
 
 // ============================================================================

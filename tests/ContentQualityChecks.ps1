@@ -2,10 +2,15 @@
     [switch]$Build,
     [switch]$Run,
     [ValidateSet('WorldTests','WorldGenerationTests','WorldStreamingTests','GameplayTests','CivicTests','MapHudTests','MovementTests','SceneGraphTests','RoadPlanTests','ConsoleOutputTests','RenderingTests')]
-    [string[]]$Test = @('WorldTests','WorldGenerationTests','WorldStreamingTests','GameplayTests','CivicTests','MapHudTests','MovementTests','SceneGraphTests','RoadPlanTests','ConsoleOutputTests'),
+    [string[]]$Test = @('WorldTests','WorldGenerationTests','WorldStreamingTests','GameplayTests','CivicTests','MapHudTests','MovementTests','SceneGraphTests','ConsoleOutputTests'),
     [ValidateRange(10, 3600)][int]$TimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
+# RoadPlanTests was removed with the legacy source tree. Keep its selector compatible
+# by selecting the current road-network, surface-contact and gameplay coverage once.
+if ('RoadPlanTests' -in $Test) {
+    $Test = @($Test | Where-Object { $_ -ne 'RoadPlanTests' }) + @('WorldGenerationTests','WorldStreamingTests','GameplayTests')
+}
 $Test = @($Test | Sort-Object -Unique)
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $checkDirectory = Join-Path $projectRoot 'x64/H3Checks'

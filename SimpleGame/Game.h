@@ -404,10 +404,12 @@ struct QueuedDialogue
     std::vector<DialogueLine> lines;
     std::function<void(const std::string &)> completion;
     bool repeatable = false;
+    bool blocking = true;
 };
 struct DialogueState
 {
     bool active = false, blocking = false, suspended = false, repeatable = false;
+    bool requestedBlocking = true;
     std::string sceneId;
     std::vector<DialogueLine> pages, history;
     std::vector<QueuedDialogue> pending;

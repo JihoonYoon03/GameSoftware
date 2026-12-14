@@ -1547,6 +1547,23 @@ void Validate(const Checkpoint &c)
 {
     c.planet.Validate();
     Require(world::PlanetProfiles::Supported(c.planet), "지원하지 않거나 버전이 다른 행성 프로필입니다.");
+    const auto validDeviceProgress = [](unsigned mask, unsigned limit, int count) {
+        if ((mask & ~limit) != 0)
+        {
+            return false;
+        }
+        int completed = 0;
+        for (; mask != 0; mask &= mask - 1u)
+        {
+            ++completed;
+        }
+        return count == completed;
+    };
+    const auto &arc = c.storyArc;
+    Require(validDeviceProgress(arc.stabilizedPylonMask, 3u, arc.stabilizedPylons) &&
+                validDeviceProgress(arc.restoredRelayMask, 3u, arc.relaySwitchesRestored) &&
+                validDeviceProgress(arc.disabledCutoffMask, 7u, arc.cutoffRelaysDisabled),
+            "저장된 작전 설비의 완료 ID와 개수가 일치하지 않습니다.");
     const auto &car = c.game.car;
     if (car.position)
     {

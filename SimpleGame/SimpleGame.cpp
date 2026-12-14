@@ -103,6 +103,7 @@ int main(int argc, char **argv)
                 "\"world_ms\":%.3f,\"monitor_ms\":%.3f,\"total_ms\":%.3f}\n",
                 milliseconds(started, contextReady), renderResourcesMs, worldMs,
                 milliseconds(monitorStarted, ready), milliseconds(started, ready));
+    int exitCode = 0;
     try
     {
         platform::Run();
@@ -110,9 +111,10 @@ int main(int argc, char **argv)
     catch (const std::exception &error)
     {
         std::fprintf(stderr, "실행 중 예외가 발생했습니다: %s\n", error.what());
+        exitCode = 1;
     }
     tutorial::GameCallbacks::Shutdown();
     platform::Shutdown();
     monitoring::GameMonitor::Get().Shutdown();
-    return 0;
+    return exitCode;
 }

@@ -4819,7 +4819,7 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
             }
             d.pending.erase(expendable);
         }
-        d.pending.push_back({id, std::move(lines), std::move(completion), repeatable});
+        d.pending.push_back({id, std::move(lines), std::move(completion), repeatable, blocking});
         return true;
     }
     d.pages.clear();
@@ -4864,7 +4864,8 @@ bool Dialogue::Start(const std::string &id, std::vector<DialogueLine> lines,
     }
     d.active = true;
     d.suspended = false;
-    d.blocking = blocking && !Danger();
+    d.requestedBlocking = blocking;
+    d.blocking = d.requestedBlocking && !Danger();
     d.repeatable = repeatable;
     d.completion = std::move(completion);
     d.hasSpeakerAnchor = false;
@@ -5113,7 +5114,7 @@ bool Dialogue::Advance()
     {
         auto next = std::move(d.pending.front());
         d.pending.erase(d.pending.begin());
-        Start(next.id, std::move(next.lines), std::move(next.completion), next.repeatable);
+        Start(next.id, std::move(next.lines), std::move(next.completion), next.repeatable, next.blocking);
     }
     return true;
 }
@@ -5251,7 +5252,8 @@ bool Dialogue::Resume()
     {
         return false;
     }
-    d.active = d.blocking = true;
+    d.active = true;
+    d.blocking = d.requestedBlocking;
     d.suspended = false;
     if (d.hasSpeakerAnchor && !d.zoomApplied)
     {

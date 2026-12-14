@@ -383,7 +383,13 @@ bool SurfaceChunk::RoadWallBlocked(const SurfacePoint &point, double radius) con
                 {
                     continue;
                 }
-                if (depth > .10 && lateral > innerHalf - radius && lateral < wallOuter + radius)
+                // The open ramp's rendered side wall starts at the flush deck mouth, even
+                // where the terrain is slightly below the deck (Scene.cpp's minimum .75m coping).
+                // Only the wall band is solid; the center stays open and points above it pass.
+                const double wallTop = (std::max)(roadZ + .75, terrainZ + .46);
+                if ((road.kind == StreetKind::UnderpassRamp || depth > .10) &&
+                    point.altitudeMeters <= wallTop &&
+                    lateral > innerHalf - radius && lateral < wallOuter + radius)
                 {
                     return true;
                 }

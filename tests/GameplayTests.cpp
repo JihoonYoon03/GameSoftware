@@ -3220,6 +3220,105 @@ void TestMapZoomAndSelection()
     assert(!MapHud::Zoom(1, {500, 400}));
     g.Reset();
 }
+void TestMapOpeningStopsFootMotion()
+{
+    using namespace tutorial;
+    auto &g = Game::Get();
+    auto &w = g.GetState();
+    auto tap = [&](unsigned char key) {
+        g.KeyDown(key, 0, 0);
+        g.KeyUp(key, 0, 0);
+    };
+    // The same M input uses separate branches for surface exploration and legacy/local levels.
+    for (bool surface : {false, true})
+    {
+        if (surface)
+        {
+            assert(g.EnterTestStage(TestStage::Prologue));
+            assert(g.Surface() && g.Surface()->Ready());
+        }
+        else
+        {
+            g.Reset();
+        }
+        assert(w.surfaceExploration == surface && w.isInsideHome && !w.Mounted());
+        w.playerPosition = {1.2f, 1.2f}; // Clear walking corridor through the room.
+        w.facingYaw = -3 * kPi / 4;
+        g.KeyDown('w', 0, 0);
+        for (int frame = 0; frame < 30; ++frame)
+        {
+            g.Update(1.f / 60);
+        }
+        assert(std::hypot(w.playerMotion.velocity.x, w.playerMotion.velocity.y) > 3.f);
+        const auto before = w.playerPosition;
+        w.mouseAiming = w.mouseFiring = true;
+        g.KeyDown('M', 0, 0);
+        assert(w.mapVisible && !w.mouseAiming && !w.mouseFiring);
+        assert(w.pressedKeys['m'] && w.pressedKeys['w']);
+        g.KeyDown('m', 0, 0); // OS auto-repeat must not close the open map.
+        assert(w.mapVisible);
+        g.KeyUp('w', 0, 0);
+        g.KeyUp('m', 0, 0);
+        g.Update(1.f / 60);
+        g.KeyDown('m', 0, 0);
+        assert(!w.mapVisible);
+        g.KeyDown('m', 0, 0); // A held closing key must not reopen the map either.
+        assert(!w.mapVisible);
+        g.KeyUp('m', 0, 0);
+        for (int frame = 0; frame < 20; ++frame)
+        {
+            g.Update(1.f / 60);
+        }
+        assert(Game::Distance(before, w.playerPosition) < .001f);
+        assert(w.movementAmount == 0 && w.movementSpeed == 0);
+
+        // Cancel both a queued dodge and an already moving dodge without refunding stamina.
+        for (bool active : {false, true})
+        {
+            auto &mobility = w.playerMotion.mobility;
+            mobility.RequestDodge();
+            if (active)
+            {
+                mobility.Update(1.f / 60, {1, 0, 0}, w.facingYaw, false, false, true, false);
+                mobility.PopDodgeTriggered();
+                w.playerAnimation.StartDodge(mobility.Direction(), w.facingYaw);
+                assert(mobility.Moving());
+            }
+            const float stamina = mobility.Stamina();
+            assert(mobility.Dodging());
+            tap('m');
+            assert(w.mapVisible && !mobility.Dodging() && !mobility.Invulnerable() && mobility.Stamina() == stamina);
+            tap(active ? 'q' : 27);
+            assert(!w.mapVisible && !w.weaponWheel.visible && !w.isPaused && w.ui.screen == UiScreen::None);
+        }
+
+        // Opening the map must not apply the general StopMotion() to any mounted vehicle.
+        for (int vehicle = 0; vehicle < 3; ++vehicle)
+        {
+            w.isInsideHome = false;
+            w.isBikeMounted = vehicle == 0;
+            w.car.mounted = vehicle == 1;
+            w.aircraft.mounted = vehicle == 2;
+            w.bikeVelocity = {3, 4};
+            w.bikeSpeed = 5;
+            w.bikeYawSpeed = 2;
+            w.car.velocity = {5, 12};
+            w.car.speed = 13;
+            w.aircraft.velocity = {7, 8, 9};
+            w.movementAmount = .5f;
+            w.movementSpeed = 5;
+            tap('m');
+            assert(w.mapVisible && w.Mounted());
+            assert(w.bikeSpeed == 5 && w.bikeYawSpeed == 2 && Game::Distance(w.bikeVelocity, {3, 4}) == 0);
+            assert(w.car.speed == 13 && Game::Distance(w.car.velocity, {5, 12}) == 0);
+            assert(w.aircraft.velocity.x == 7 && w.aircraft.velocity.y == 8 && w.aircraft.velocity.z == 9);
+            assert(w.movementAmount == .5f && w.movementSpeed == 5);
+            tap('m');
+            assert(!w.mapVisible);
+        }
+    }
+    g.Reset();
+}
 void TestFrameScheduleAndTextCache()
 {
     tutorial::FrameSchedule schedule;
@@ -3644,6 +3743,15 @@ void TestDialogueProgress()
     assert(Dialogue::Select(1) && Dialogue::Advance() && completions == 1);
     auto history = world.dialogue.history.size();
     assert(history > 1);
+    assert(Dialogue::Start("test/queue-head", {{"head", "검증 화자", "단말", "첫 대사", {}}}));
+    assert(Dialogue::Start("test/queue-nonblocking", {{"tail", "검증 화자", "무전", "비차단 대사", {}}},
+                           {}, false, false));
+    assert(Dialogue::Advance());
+    assert(Dialogue::Active() && world.dialogue.sceneId == "test/queue-nonblocking" && !Dialogue::LocksWorld());
+    Dialogue::Interrupt();
+    assert(world.dialogue.suspended && Dialogue::Resume() && !Dialogue::LocksWorld());
+    ReadDialogue();
+    history = world.dialogue.history.size();
     world.isInsideHome = false;
     CivicJustice::State().wanted = 1;
     assert(Dialogue::Start("test/radio", {{"radio", "리아", "무전", "안전 지점으로 이동해.", {}}}));
@@ -6224,8 +6332,12 @@ void TestFullChapterOneStoryArc()
     finishDialogue();
     assert(arc.State().returnBeaconPlaced);
     assert(arc.TriggerScanner());
-    interactNode(OpNodeKind::DistortionPylon, 0);
     interactNode(OpNodeKind::DistortionPylon, 1);
+    assert(arc.State().stabilizedPylonMask == 2 && arc.State().stabilizedPylons == 1);
+    arc.RebuildActiveZone();
+    interactNode(OpNodeKind::DistortionPylon, 1);
+    assert(arc.State().stabilizedPylons == 1);
+    interactNode(OpNodeKind::DistortionPylon, 0);
     assert(arc.State().stabilizedPylons == 2);
 
     // S21 Survey Station: blocked while drones live, then succeeds after combat
@@ -6280,9 +6392,14 @@ void TestFullChapterOneStoryArc()
 
     // Act 3 S30: Cutoff Facility (3 actuators + main breaker + echoed abort voice -> HaloEvacuation)
     clearZoneHostiles();
+    interactNode(OpNodeKind::CutoffActuator, 2);
+    assert(arc.State().disabledCutoffMask == 4 && arc.State().cutoffRelaysDisabled == 1);
+    arc.RebuildActiveZone();
+    interactNode(OpNodeKind::CutoffActuator, 2);
+    assert(arc.State().cutoffRelaysDisabled == 1);
+    clearZoneHostiles();
     interactNode(OpNodeKind::CutoffActuator, 0);
     interactNode(OpNodeKind::CutoffActuator, 1);
-    interactNode(OpNodeKind::CutoffActuator, 2);
     interactNode(OpNodeKind::MainPowerBreaker);
     finishDialogue();
     assert(arc.State().cutoffEchoTriggered && arc.State().cityPhase == CityPhase::Evacuation &&
@@ -6387,6 +6504,12 @@ void TestFullChapterOneStoryArc()
     finishDialogue();
     assert(arc.State().safetyLineChecked);
     assert(arc.InteractHaloReceiver());
+    assert(Dialogue::Active());
+    assert(!arc.State().supportLogsRecovered && !arc.State().missingFiled && !arc.State().chapter4Complete);
+    Dialogue::CancelByDistance();
+    assert(!Dialogue::Active());
+    assert(!arc.State().supportLogsRecovered && !arc.State().missingFiled && !arc.State().chapter4Complete);
+    assert(arc.InteractHaloReceiver()); // Cancelled filing must remain available.
     finishDialogue();
     assert(arc.State().supportLogsRecovered && arc.State().missingFiled && arc.State().chapter4Complete);
 
@@ -7262,6 +7385,9 @@ void TestStage3Verification()
         const auto roofContact = g.Surface()->Stream().Contact(*snap, roofPt);
         assert(roofContact.heightMeters > groundAlt - 1.2);
         assert(!g.Surface()->Stream().RoadWallBlocked(*snap, roofPt, 0.5));
+        auto roofEdge = wallProbe;
+        roofEdge.altitudeMeters = plan->terrain.Sample(roofEdge).elevationMeters;
+        assert(!g.Surface()->Stream().RoadWallBlocked(*snap, roofEdge, 0.5));
     }
     // 1b) Open-cut UnderpassRamp: blocks surface actors trying to step sideways into the cut mouth!
     {
@@ -7500,16 +7626,149 @@ void TestStage3Verification()
                 {
                     auto centerPt = pt;
                     centerPt.altitudeMeters = snapPlan->terrain.Sample(pt).elevationMeters;
-                    assert(!g.Surface()->Stream().RoadWallBlocked(*snap, centerPt, 0.45));
                     auto tipPt = streetSide(*foundUnderpassRamp, frac,
                                             foundUnderpassRamp->widthMeters * 0.5 + foundUnderpassRamp->sidewalkMeters + 0.32);
                     tipPt.altitudeMeters = snapPlan->terrain.Sample(tipPt).elevationMeters;
-                    assert(g.Surface()->Stream().RoadWallBlocked(*snap, tipPt, 0.5));
+                    const auto &stream = g.Surface()->Stream();
+                    const bool centerBlocked = stream.RoadWallBlocked(*snap, centerPt, 0.45);
+                    const bool tipBlocked = stream.RoadWallBlocked(*snap, tipPt, 0.5);
+                    if (centerBlocked || !tipBlocked)
+                    {
+                        // Log the immutable snapshot used by the failing assertion, not a new stream sample.
+                        const auto &planet = snap->planet->terrain.Planet();
+                        const auto level = snap->hasChunkLevel ? snap->chunkLevel : stream.Settings().Level(planet);
+                        const auto oldPrecision = std::cerr.precision(12);
+                        std::cerr << "X2 shallow underpass: frac=" << frac << " fixtureLinearDeck="
+                                  << pt.altitudeMeters << " fixtureCenterDepth=" << depth
+                                  << " epoch=" << snap->statistics.epoch << " revision=" << snap->statistics.revision
+                                  << " width=" << foundUnderpassRamp->widthMeters
+                                  << " startWidth=" << foundUnderpassRamp->startWidthMeters
+                                  << " sidewalk=" << foundUnderpassRamp->sidewalkMeters << "\n";
+                        const auto dumpPoint = [&](const char *label, const world::SurfacePoint &probe,
+                                                   double probeRadius, bool blocked) {
+                            const auto key = world::CubeSphere::Address(planet, probe, level);
+                            const auto cell = world::CubeSphere::FastCell(probe, level);
+                            const auto lookup = std::find_if(snap->chunkLookup.begin(), snap->chunkLookup.end(),
+                                                             [&](const auto &entry) { return entry.cell == cell; });
+                            const auto found = std::find_if(snap->chunks.begin(), snap->chunks.end(),
+                                                            [&](const auto &chunk) { return chunk->key == key; });
+                            std::cerr << "  " << label << " normal=(" << probe.normal.x << "," << probe.normal.y
+                                      << "," << probe.normal.z << ") probeZ=" << probe.altitudeMeters
+                                      << " radius=" << probeRadius << " blocked=" << blocked
+                                      << " chunk=" << key.StableKey() << " cell=" << cell
+                                      << " lookupSize=" << snap->chunkLookup.size()
+                                      << " lookupFound=" << (lookup != snap->chunkLookup.end())
+                                      << " resident=" << (found != snap->chunks.end()) << "\n";
+                            if (found == snap->chunks.end())
+                                return;
+                            const auto &chunk = **found;
+                            const auto local = G::ToLocal(chunk.frame, probe, chunk.planetRadiusMeters);
+                            const double gridZ = chunk.TerrainContact(probe).heightMeters;
+                            std::cerr << "    local=(" << local.x << "," << local.y << "," << local.z
+                                      << ") terrainGridZ=" << gridZ
+                                      << " contactZ=" << chunk.Contact(probe).heightMeters
+                                      << " segmentCount=" << chunk.contactRoads.size() << "\n";
+                            size_t nearby = 0;
+                            for (size_t i = 0; i < chunk.contactRoads.size(); ++i)
+                            {
+                                const auto &road = chunk.contactRoads[i];
+                                if (!road.layered)
+                                    continue;
+                                const double dx = road.b.x - road.a.x, dy = road.b.y - road.a.y;
+                                const double len2 = dx * dx + dy * dy;
+                                if (len2 < .01)
+                                    continue;
+                                const double len = std::sqrt(len2);
+                                const double rawT = ((local.x - road.a.x) * dx + (local.y - road.a.y) * dy) / len2;
+                                const double t = std::clamp(rawT, 0., 1.);
+                                const double lateral = std::hypot(local.x - road.a.x - dx * t,
+                                                                   local.y - road.a.y - dy * t);
+                                const double innerHalf = road.startHalfWidth +
+                                    (road.halfWidth - road.startHalfWidth) * t + road.sidewalk;
+                                const double endCap = (.35 + probeRadius) / len;
+                                // Include nearby rejected segments as well as possible collision candidates.
+                                if (rawT < -endCap - 2. / len || rawT > 1. + endCap + 2. / len ||
+                                    lateral > innerHalf + 5.2 + probeRadius)
+                                    continue;
+                                ++nearby;
+                                const auto floor = G::FromLocal(chunk.frame,
+                                    {road.a.x + dx * t, road.a.y + dy * t,
+                                     road.a.z + (road.b.z - road.a.z) * t}, chunk.planetRadiusMeters);
+                                std::cerr << "    road[" << i << "] kind=" << int(road.kind)
+                                          << " a=(" << road.a.x << "," << road.a.y << "," << road.a.z
+                                          << ") b=(" << road.b.x << "," << road.b.y << "," << road.b.z
+                                          << ") rawT=" << rawT << " endCap=" << endCap << " lateral=" << lateral
+                                          << " innerHalf=" << innerHalf << " deckZ=" << floor.altitudeMeters
+                                          << " depth=" << gridZ - floor.altitudeMeters
+                                          << " inShallowWallBand=" << (lateral > innerHalf - probeRadius &&
+                                              lateral < innerHalf + .72 + probeRadius) << "\n";
+                            }
+                            std::cerr << "    nearbyLayeredSegments=" << nearby << "\n";
+                        };
+                        dumpPoint("center", centerPt, 0.45, centerBlocked);
+                        dumpPoint("tip", tipPt, 0.5, tipBlocked);
+                        std::cerr.precision(oldPrecision);
+                        std::cerr.flush();
+                    }
+                    assert(!centerBlocked);
+                    assert(tipBlocked);
+                    // The same generated mouth and fraction must block the opposite coping, too.
+                    auto otherTip = streetSide(*foundUnderpassRamp, frac,
+                                               -(foundUnderpassRamp->widthMeters * 0.5 +
+                                                 foundUnderpassRamp->sidewalkMeters + 0.32));
+                    otherTip.altitudeMeters = snapPlan->terrain.Sample(otherTip).elevationMeters;
+                    assert(stream.RoadWallBlocked(*snap, otherTip, 0.5));
                     testedTip = true;
                     break;
                 }
             }
             assert(testedTip);
+
+            // Isolate the exact shallow collision contract from neighboring roads and terrain noise.
+            // The original generated-mouth check above deliberately keeps its original probe.
+            world::SurfaceChunk flat;
+            flat.key = snap->chunks.front()->key;
+            flat.planetRadiusMeters = rM;
+            flat.frame = G::Frame(world::CubeSphere::Center(flat.key));
+            flat.frame.origin.altitudeMeters = 100.;
+            flat.cells = 4;
+            for (unsigned y = 0; y <= flat.cells; ++y)
+            {
+                for (unsigned x = 0; x <= flat.cells; ++x)
+                {
+                    auto ground = world::CubeSphere::Point(flat.key, double(x) / flat.cells, double(y) / flat.cells);
+                    ground.altitudeMeters = flat.frame.origin.altitudeMeters;
+                    flat.vertices.push_back({ground, ground.normal});
+                }
+            }
+            flat.contactRoads = {{{-10., 0., .08}, {10., 0., -.40}, 6.4, 1.2, 6.4, true,
+                                  world::StreetKind::UnderpassRamp}};
+            auto blocked = [&](double x, double y, double z = 0.) {
+                const auto point = G::FromLocal(flat.frame, {x, y, z}, rM);
+                return flat.RoadWallBlocked(point, .5);
+            };
+            // Depths -.032, .16, .352m: flush/near-flush mouth and shallow trench have the same side walls.
+            for (double x : {-8., 0., 8.})
+            {
+                assert(!blocked(x, 0.));
+                for (double side : {-1., 1.})
+                {
+                    assert(blocked(x, side * 7.92));
+                    assert(!blocked(x, side * 9.2)); // outside the coping and query radius
+                    assert(!blocked(x, side * 7.92, 1.5)); // clear above the coping
+                }
+            }
+            // Less than the padded endCap from the mouth, but outside the actual span:
+            // no invisible obstruction jutting into the adjacent crosswalk.
+            for (double y : {-7.92, 0., 7.92})
+            {
+                assert(!blocked(-10.3, y));
+            }
+            // A fully covered underpass admits surface traffic while retaining its below-ground walls.
+            flat.contactRoads.front().kind = world::StreetKind::Underpass;
+            flat.contactRoads.front().a.z = flat.contactRoads.front().b.z = -5.4;
+            assert(!blocked(0., 0.) && !blocked(0., -7.92) && !blocked(0., 7.92));
+            assert(!blocked(0., 0., -5.4) && blocked(0., -7.92, -5.4) && blocked(0., 7.92, -5.4));
         }
 
         // 6c) Underpass camera zoom-in & cutaway blend when entering buried tunnel, restore on exit
@@ -7706,6 +7965,12 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         interactNode(story::OpNodeKind::SubseaCableScan);
         assert(!arc.State().ch2CableScanned);
         assert(arc.TriggerSurfaceScanner());
+        assert(Dialogue::Active());
+        assert(!arc.State().ch2CableScanned && !arc.State().ch2SeraJoined);
+        Dialogue::CancelByDistance();
+        assert(!arc.State().ch2CableScanned && !arc.State().ch2SeraJoined);
+        arc.State().scannerCooldown = 0.f; // Skip only the scanner's retry delay in this fixture.
+        assert(arc.TriggerSurfaceScanner());
         drainDialogue();
         assert(arc.State().ch2CableScanned && arc.State().ch2SeraJoined);
         interactNode(story::OpNodeKind::PersonalSeraLighthouse);
@@ -7745,6 +8010,12 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         drainDialogue();
         assert(arc.State().ch2ChannelChoice == story::NereusChannelChoice::KeepEcho);
         interactNode(story::OpNodeKind::N4OrinLockdown);
+        assert(Dialogue::Active());
+        assert(!arc.State().ch2OrinDefected && !arc.State().chapter2NereusComplete && !arc.IsChapterThreeUnlocked());
+        Dialogue::CancelByDistance();
+        assert(arc.State().activeZone == story::OperationZone::N4SubmergedCore);
+        assert(!arc.State().chapter2NereusComplete);
+        interactNode(story::OpNodeKind::N4OrinLockdown);
         drainDialogue();
         assert(arc.State().ch2OrinDefected && arc.State().chapter2NereusComplete && arc.IsChapterThreeUnlocked());
         assert(arc.State().activeZone == story::OperationZone::N4HaloReef);
@@ -7778,11 +8049,19 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         interactNode(story::OpNodeKind::SolisPortInspect);
         drainDialogue();
         interactNode(story::OpNodeKind::VeraControlMeet);
+        assert(Dialogue::Active() && !arc.State().ch3VeraJoined);
+        Dialogue::CancelByDistance();
+        assert(!arc.State().ch3VeraJoined);
+        interactNode(story::OpNodeKind::VeraControlMeet);
         drainDialogue();
         assert(arc.State().ch3PortInfiltrated && arc.State().ch3VeraJoined);
         interactNode(story::OpNodeKind::PersonalVera47Ships);
         drainDialogue();
         assert(arc.State().personalVera47ShipsDone);
+        interactNode(story::OpNodeKind::ArkaDescentShuttle);
+        assert(Dialogue::Active() && !arc.State().ch3UnnamedDescended);
+        Dialogue::CancelByDistance();
+        assert(!arc.State().ch3UnnamedDescended);
         interactNode(story::OpNodeKind::ArkaDescentShuttle);
         drainDialogue();
         assert(arc.State().ch3UnnamedDescended);
@@ -7941,7 +8220,16 @@ try
     if (argc == 3 && std::string(argv[1]) == "--checkpoint-write")
     {
         PrepareCheckpointFixture();
-        assert(tutorial::SaveSystem::Save(std::filesystem::u8path(argv[2])));
+        // Exercise independent, non-prefix device identities across real process boundaries.
+        auto &progress = story::StoryArc::Get().State();
+        progress.stabilizedPylons = progress.relaySwitchesRestored = progress.cutoffRelaysDisabled = 1;
+        progress.stabilizedPylonMask = progress.restoredRelayMask = 2u;
+        progress.disabledCutoffMask = 4u;
+        const auto path = std::filesystem::u8path(argv[2]);
+        assert(tutorial::SaveSystem::Save(path));
+        ++progress.cutoffRelaysDisabled;
+        // An inconsistent runtime state must not replace the valid checkpoint above.
+        assert(!tutorial::SaveSystem::Save(path) && tutorial::SaveSystem::CheckFile(path));
         return 0;
     }
     if (argc == 3 && std::string(argv[1]) == "--checkpoint-read")
@@ -7950,6 +8238,10 @@ try
         assert(tutorial::SaveSystem::Load(std::filesystem::u8path(argv[2])));
         WaitForCheckpointLoad();
         VerifyCheckpointFixture();
+        const auto &progress = story::StoryArc::Get().State();
+        assert(progress.stabilizedPylons == 1 && progress.stabilizedPylonMask == 2u);
+        assert(progress.relaySwitchesRestored == 1 && progress.restoredRelayMask == 2u);
+        assert(progress.cutoffRelaysDisabled == 1 && progress.disabledCutoffMask == 4u);
         return 0;
     }
     TestFrameScheduleAndTextCache();
@@ -8013,6 +8305,7 @@ try
     TestPlanetParty();
     TestPlanetProfileVisits();
     TestMapZoomAndSelection();
+    TestMapOpeningStopsFootMotion();
     TestUiMenusAndTransactions();
     TestDialogueProgress();
     TestExplorationAndMelee();

@@ -3454,8 +3454,6 @@ bool StoryArc::Interact(bool fromScanner)
             Game::Get().ShowNotice("부표에서 내려오는 전선의 응답을 스캐너(F)로 대조하세요.");
             return true;
         }
-        state.ch2CableScanned = true;
-        state.ch2SeraJoined = true;
         Dialogue::Start(
             "CH2/s62-cable",
             {{"s62_1", "세라", "해저 케이블 분기점",
@@ -3465,6 +3463,8 @@ bool StoryArc::Interact(bool fromScanner)
              {"s62_3", "카인", "현장",
               "세라 씨 합류 감사합니다. 북동쪽 수몰 관문 N-4 암초 좌표를 지도에 표시했습니다."}},
             [this](const std::string &) {
+                state.ch2CableScanned = true;
+                state.ch2SeraJoined = true;
                 if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
                 {
                     const auto &plan = *surf->Stream().Snapshot()->planet;
@@ -3587,8 +3587,6 @@ bool StoryArc::Interact(bool fromScanner)
             Game::Get().ShowNotice("먼저 N-4 동조 채널 제어를 완료하세요.");
             return true;
         }
-        state.ch2OrinDefected = true;
-        state.chapter2NereusComplete = true;
         Dialogue::Start(
             "CH2/s74-orin-defect",
             {{"s74_1", "오린", "격벽 너머 무전",
@@ -3599,6 +3597,8 @@ bool StoryArc::Interact(bool fromScanner)
              {"s74_3", "카인", "현장",
               "오린을 막고 리아와 모든 실종 구획의 진실을 확인하려면 아르카로 가야 합니다. 해수면으로 부상한 뒤 우주 지도(M → G)에서 아르카로 항해합시다."}},
             [this](const std::string &) {
+                state.ch2OrinDefected = true;
+                state.chapter2NereusComplete = true;
                 EnterZone(OperationZone::N4HaloReef, false);
                 Game::Get().ShowNotice("제2챕터 완료! 우주 지도(M → G)에서 중심 성계 '아르카(Arka)'로 이동해 제3챕터를 시작하세요!");
                 RefreshNodeStates();
@@ -3624,7 +3624,6 @@ bool StoryArc::Interact(bool fromScanner)
         return true;
 
     case OpNodeKind::VeraControlMeet:
-        state.ch3VeraJoined = true;
         Dialogue::Start(
             "CH3/s82-vera",
             {{"s82_1", "베라", "솔리스 항만 관제관",
@@ -3635,6 +3634,7 @@ bool StoryArc::Interact(bool fromScanner)
              {"s82_3", "베라", "합류",
               "지도에 이름조차 지워진 구역이죠. 제 관제 권한으로 봉쇄선 우회 코드를 열어 드리겠습니다. 저도 동행할게요 — 저 47척에 탄 사람들이 어디로 갔는지 끝까지 봐야 하니까요."}},
             [this](const std::string &) {
+                state.ch3VeraJoined = true;
                 Game::Get().ShowNotice("베라 합류 완료! 동쪽 강하 경로 단말(S83)을 확보하세요. (베라 개인 의뢰 해금)");
                 RebuildActiveZone();
             });
@@ -3646,7 +3646,6 @@ bool StoryArc::Interact(bool fromScanner)
             Game::Get().ShowNotice("먼저 항만 관제관 베라와 접촉해 봉쇄선 우회 코드를 확보하세요.");
             return true;
         }
-        state.ch3UnnamedDescended = true;
         Dialogue::Start(
             "CH3/s83-descent",
             {{"s83_1", "베라", "강하 관제 단말",
@@ -3654,6 +3653,7 @@ bool StoryArc::Interact(bool fromScanner)
              {"s83_2", "세라", "현장",
               "좌표 받았어. 바이크든 비행체든 바로 무명지로 가자!"}},
             [this](const std::string &) {
+                state.ch3UnnamedDescended = true;
                 if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
                 {
                     const auto &plan = *surf->Stream().Snapshot()->planet;
@@ -3868,9 +3868,6 @@ bool StoryArc::InteractHaloReceiver()
             InteractHaloSafetyLine();
             return true;
         }
-        state.supportLogsRecovered = true;
-        state.missingFiled = true;
-        state.chapter4Complete = true;
         Dialogue::Start(
             "MQ04C/file-missing",
             {{"s44_1", "지원팀 기록", "단말",
@@ -3878,7 +3875,10 @@ bool StoryArc::InteractHaloReceiver()
               "인계됐다. 대신 헤일로 동부 구획과 외부 제어소가 지도에서 빠졌다."},
              {"s44_2", "마라", "현장", "…명부에 리아 씨 이름은 뭐라고 적어야 할까요."},
              {"s44_3", "카인", "현장", "실종으로 남겨 주십시오. 마지막으로 확인한 위치와 시각도 빠짐없이요."}},
-            [](const std::string &) {
+            [this](const std::string &) {
+                state.supportLogsRecovered = true;
+                state.missingFiled = true;
+                state.chapter4Complete = true;
                 Game::Get().ShowNotice("4장 완료 — 대피소·의료소·정비소에서 남은 사람들을 확인하세요.");
             });
         return true;
