@@ -2121,6 +2121,25 @@ void MineScene::PlaceClue(game::Scene &scene, const char *id, Vector2 position, 
         });
 }
 
+// A short moving trail keeps the far end of an unexplored tunnel out of view.
+static void DrawLocalGuidance()
+{
+    const auto &route = ActivityJournal::LocalRoute();
+    if (route.empty()) return;
+    const float time = Game::Get().GetState().animationTimeSeconds;
+    const auto screen = [](Vector2 p) { return Drawing::WorldToScreen(p.x, p.y, 3.f); };
+    for (size_t i = 1; i < route.size() && i <= 14; ++i)
+    {
+        const Vector2 a = screen(route[i - 1]), b = screen(route[i]);
+        const float intensity = .5f + .5f * std::cos(float(i) * 1.04f - time * 5.f);
+        Drawing::DrawLine(a, b, {.08f, .88f, .88f, .38f + .45f * intensity}, 2.5f);
+        Drawing::DrawEllipse(b.x, b.y, 2.f + intensity, 2.f + intensity,
+                             {.52f, 1.f, .93f, .45f + .48f * intensity});
+    }
+    if (route.size() <= 15)
+        Drawing::DrawGlow(screen(route.back()), 20.f + 4.f * std::sin(time * 5.f), {.28f, 1.f, .92f, .72f});
+}
+
 void MineScene::Draw()
 {
     WorldView view;
@@ -2504,6 +2523,7 @@ void MineScene::Draw()
             EncounterTrail(tail, shot.position, projectileHeight, {1.f,.54f,.22f,.78f});
         }
     }
+    DrawLocalGuidance();
     for (const auto &tracer : scan.tracers)
     {
         if (authoredEffects && tracer.guardianVolley)
@@ -9444,6 +9464,13 @@ void StoryOperationScene::Draw()
                 {.34f, .96f, 1.f, .85f}, 2.2f);
         }
     }
+    DrawLocalGuidance();
+    if (arc.PulseActive() && story::StoryArcState::kPulsePeriod - arc.pulseWaveTimer <= 1.2f)
+    {
+        const float charge = 1.f - (story::StoryArcState::kPulsePeriod - arc.pulseWaveTimer) / 1.2f;
+        Drawing::DrawGlow(toScreen(arc.PulseCenter()), 25.f + charge * 45.f,
+                          arc.CanCounterPulse() ? ColorRGBA(.24f, 1.f, .92f, .85f) : ColorRGBA(1.f, .37f, .16f, .85f));
+    }
     if (arc.pulseWaveRadius > 0.f)
     {
         const int segs = 40;
@@ -9452,8 +9479,10 @@ void StoryOperationScene::Draw()
             const float a0 = float(i) * (2.f * kPi / segs);
             const float a1 = float(i + 1) * (2.f * kPi / segs);
             Drawing::DrawLine(
-                toScreen({34.f + std::cos(a0) * arc.pulseWaveRadius, 22.f + std::sin(a0) * arc.pulseWaveRadius}),
-                toScreen({34.f + std::cos(a1) * arc.pulseWaveRadius, 22.f + std::sin(a1) * arc.pulseWaveRadius}),
+                toScreen({arc.PulseCenter().x + std::cos(a0) * arc.pulseWaveRadius,
+                          arc.PulseCenter().y + std::sin(a0) * arc.pulseWaveRadius}),
+                toScreen({arc.PulseCenter().x + std::cos(a1) * arc.pulseWaveRadius,
+                          arc.PulseCenter().y + std::sin(a1) * arc.pulseWaveRadius}),
                 {1.f, .34f, .32f, .92f}, 3.2f);
         }
     }

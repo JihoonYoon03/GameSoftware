@@ -687,7 +687,12 @@ ActivityObjective ActivityJournal::Current()
     const auto &w = g.GetState();
     ActivityObjective goal;
     goal.action = g.MissionObjective();
-    if (story::StoryArc::Get().IsActive())
+    const auto &arcRuntime = story::StoryArc::Get();
+    if (arcRuntime.IsStandaloneInteriorActive() ||
+        (arcRuntime.IsOutdoorSurfaceActive() && !arcRuntime.State().chapter3ArkaComplete &&
+         !(arcRuntime.State().activeZone == story::OperationZone::Waterway && arcRuntime.State().chapter2Reported) &&
+         !TrackedCommunity() && !encounters::WorldEncounters::Get().TrackedEncounter() &&
+         w.missions.Tracked() != MissionId::Mara))
     {
         goal.title = story::StoryArc::Get().CurrentObjectiveTitle();
         goal.action = story::StoryArc::Get().CurrentObjectiveAction();
@@ -731,7 +736,8 @@ ActivityObjective ActivityJournal::Current()
             }
         };
         const std::string curPlanetId = g.Surface()->Planet().id;
-        const bool onSagaPlanet = (curPlanetId == "nereus" || curPlanetId == "arka");
+        const bool onSagaPlanet = (curPlanetId == "nereus" && arcRuntime.IsChapterTwoUnlocked()) ||
+                                  (curPlanetId == "arka" && arcRuntime.IsChapterThreeUnlocked());
         if ((onSagaPlanet && story::StoryArc::Get().IsPostActOneArcActive()) ||
             (g.IsStoryWorld() && story::StoryArc::Get().IsActTwoUnlocked() &&
              goal.mission != MissionId::Signal && goal.mission != MissionId::Mine &&
@@ -743,6 +749,8 @@ ActivityObjective ActivityJournal::Current()
             goal.location = story::StoryArc::Get().CurrentObjectiveLocation();
             if (onSagaPlanet)
             {
+                if (arc.chapter3ArkaComplete || (curPlanetId == "nereus" && arc.chapter2NereusComplete))
+                    return goal;
                 if (auto nextPt = story::StoryArc::Get().NextOutdoorObjectivePoint())
                 {
                     goal.surfaceTarget = *nextPt;
@@ -751,7 +759,7 @@ ActivityObjective ActivityJournal::Current()
                 {
                     const char *wantedId =
                         curPlanetId == "nereus" ? (arc.ch2SeraJoined ? "n4_submerged" : "brina")
-                                                : (arc.ch3VeraJoined ? "unnamed_n00" : "solis");
+                                                : (arc.ch3UnnamedDescended ? "unnamed_n00" : "solis");
                     for (const auto &reg : plan->regions)
                     {
                         if (reg.definition.id == wantedId)
@@ -767,6 +775,7 @@ ActivityObjective ActivityJournal::Current()
             {
                 city(!arc.safetyLineChecked ? Vector2{24.f, 7.f} : kMaraPosition);
             }
+            else if (arc.nereusSignalReceived) return goal;
             else if (arc.chapter4Complete)
             {
                 if (!arc.epilogueShelterVisited)
@@ -843,6 +852,16 @@ ActivityObjective ActivityJournal::Current()
             else if (g.IsSurfaceMine())
             {
                 goal.action = "광산 자유 탐사 · 기록 보관";
+                goal.mineTarget = game::GameLevels::Mine().GetState().entry;
+            }
+            else if (g.IsStoryWorld() &&
+                     ((w.missions.Status(MissionId::Mine) == MissionStatus::NotAccepted && g.MissionEligible(MissionId::Mine)) ||
+                      (w.missions.Status(MissionId::Frontier) == MissionStatus::NotAccepted && g.MissionEligible(MissionId::Frontier))))
+            {
+                goal.title = w.missions.Status(MissionId::Mine) == MissionStatus::NotAccepted
+                    ? "다음 이야기 · 광산의 신호" : "다음 이야기 · 빛나는 개척지";
+                goal.location = "헤일로 광장";
+                goal.action = "광장에서 리아와 대화해 조사를 시작하세요 [E]";
             }
             return goal;
         }
@@ -905,23 +924,10 @@ ActivityObjective ActivityJournal::Current()
             }
             if (g.IsSurfaceMine())
             {
-                switch (mine.quest.GetStage())
-                {
-                case game::MineQuestStage::BypassPower:
-                    goal.mineTarget = game::kPowerBypass;
-                    break;
-                case game::MineQuestStage::InvestigateSignal:
-                    goal.mineTarget = game::kRuinSignal;
-                    break;
-                case game::MineQuestStage::InvestigateGlyph:
-                    goal.mineTarget = game::kObserverGlyph;
-                    break;
-                case game::MineQuestStage::CollectCoordinates:
-                    goal.mineTarget = game::kCoordinateTerminal;
-                    break;
-                default:
-                    break;
-                }
+                goal.mineTarget = mine.quest.InvestigationTarget();
+                if (mine.quest.GetStage() == game::MineQuestStage::CollectCoordinates &&
+                    mine.bossAwakened && !mine.bossDefeated)
+                    goal.action = "유적 수호자를 먼저 제압한 뒤 중계 좌표 확보 [E]";
             }
             break;
         case MissionId::Frontier: {
@@ -975,7 +981,8 @@ ActivityObjective ActivityJournal::Current()
                     if (point.action == A::Exit || point.action == A::Vehicle ||
                         point.action == A::PortableLight || point.action == A::TradeProof ||
                         point.action == A::DetailLedger || point.action == A::ConvoySupply ||
-                        point.action == A::Mission)
+                        point.action == A::Mission || point.action == A::Receiver ||
+                        game::ChapterOneLevel::IsOptionalConversation(point.action))
                     {
                         continue;
                     }
@@ -991,15 +998,25 @@ ActivityObjective ActivityJournal::Current()
                 }
                 if (field.escortStarted && !field.convoyRescued)
                 {
+                    int safe = 0, down = 0;
+                    int lowestHealth = (std::numeric_limits<int>::max)();
                     for (const auto &person : field.survivors)
                     {
-                        if (!person.arrived && person.combat.health > 0)
+                        if (person.arrived)
                         {
+                            ++safe;
+                            continue;
+                        }
+                        if (person.combat.health <= 0) ++down;
+                        if (person.combat.health < lowestHealth)
+                        {
+                            lowestHealth = person.combat.health;
                             goal.surfaceTarget = chapter.Surface().Point(person.position);
-                            break;
                         }
                     }
-                    goal.action = chapter.Objective();
+                    goal.action = "운송대 엄호 · 안전 지점 도착 " + std::to_string(safe) + "/" +
+                                  std::to_string(field.survivors.size());
+                    if (down) goal.action += " · 쓰러진 대원 " + std::to_string(down) + "명";
                 }
             }
             break;
@@ -1162,14 +1179,84 @@ std::optional<world::SurfacePoint> ActivityJournal::GuidanceTarget(std::string *
     }
     return std::nullopt;
 }
+namespace
+{
+int LocalZone()
+{
+    if (Game::Get().IsSurfaceMine() || game::GameLevels::Mine().IsActive()) return 0;
+    const auto &arc = story::StoryArc::Get();
+    return arc.IsStandaloneInteriorActive() ? 1 + int(arc.State().activeZone) : -1;
+}
+
+std::optional<Vector2> LocalTarget(int zone)
+{
+    auto &g = Game::Get();
+    if (zone < 0) return std::nullopt;
+    if (zone > 0) return story::StoryArc::Get().InteriorTarget(g.GetState().playerPosition);
+    const auto &mine = game::GameLevels::Mine().GetState();
+    if (g.IsSurfaceMine() && (g.FocusedMission() != MissionId::Mine ||
+                              encounters::WorldEncounters::Get().TrackedObjective())) return mine.entry;
+    return mine.quest.InvestigationTarget().value_or(mine.entry);
+}
+}
+
+const std::vector<Vector2> &ActivityJournal::LocalRoute()
+{
+    auto &w = Game::Get().GetState();
+    auto &route = w.localGuidance;
+    if (route.empty()) return route;
+    const int zone = LocalZone();
+    if (zone != w.localGuidanceZone || w.animationTimeSeconds >= w.localGuidanceUntil)
+        route.clear();
+    else
+    {
+        // Validate the originally selected node, even when a detour passes a different objective.
+        const auto target = zone > 0 ? story::StoryArc::Get().InteriorTarget(w.localGuidanceTarget) : LocalTarget(zone);
+        if (!target || Game::Distance(*target, w.localGuidanceTarget) > .1f)
+            route.clear();
+        else
+        {
+            // Consume only adjacent steps. Parallel corridors can be very close across a wall.
+            size_t i = 0;
+            while (i + 1 < route.size() && Game::Distance(w.playerPosition, route[i + 1]) <
+                                          Game::Distance(w.playerPosition, route[i])) ++i;
+            if (i) route.erase(route.begin(), route.begin() + i);
+        }
+    }
+    return route;
+}
+
+void ActivityJournal::PreviewRoute(const world::SurfacePoint &target, const std::string &label)
+{
+    auto &w = Game::Get().GetState();
+    const auto pin = w.planetDestination;
+    TriggerGuidance(target, label);
+    w.planetDestination = pin;
+}
+
 bool ActivityJournal::TriggerGuidance(std::optional<world::SurfacePoint> overrideTarget, const std::string &label)
 {
     auto &g = Game::Get();
     auto &w = g.GetState();
-    if (g.IsSurfaceMine() || game::GameLevels::Mine().IsActive())
+    const int zone = LocalZone();
+    if (zone >= 0)
     {
-        const auto &mine = game::GameLevels::Mine().GetState();
-        g.ShowNotice("경로 안내 [V] / " + std::string(mine.quest.GetObjective()) + " (F 스캔 · 입구 E 귀환)");
+        auto &arc = story::StoryArc::Get();
+        auto &mine = game::GameLevels::Mine();
+        const auto target = LocalTarget(zone);
+        w.localGuidance.clear();
+        if (target)
+        {
+            w.localGuidanceZone = zone;
+            w.localGuidanceTarget = *target;
+            w.localGuidanceUntil = w.animationTimeSeconds + 14.f;
+            w.localGuidance = zone ? arc.InteriorRoute(w.playerPosition, *target)
+                                   : mine.Map().FindRoute(w.playerPosition, *target);
+        }
+        const std::string action = zone ? arc.CurrentObjectiveAction() :
+            target && Game::Distance(*target, mine.GetState().entry) < .1f ? "광산 입구로 귀환 [E]" :
+            g.IsSurfaceMine() ? Current().action : mine.GetState().quest.GetObjective();
+        g.ShowNotice((w.localGuidance.empty() ? "현재 목표 / " : "청록색 경로 [V] / ") + action);
         return true;
     }
     if (w.IsInsideAny())
@@ -1205,7 +1292,13 @@ bool ActivityJournal::TriggerGuidance(std::optional<world::SurfacePoint> overrid
     if (!target)
     {
         w.guidanceSecondsRemaining = 0.f;
-        g.ShowNotice("경로 안내 [V] / 추적 중인 임무나 수령 가능한 제안자가 없습니다. J 또는 M에서 목표를 지정하세요.");
+        const auto goal = Current();
+        if (!goal.title.empty() && !goal.action.empty())
+        {
+            g.ShowNotice("현재 목표 / " + goal.action);
+            return true;
+        }
+        g.ShowNotice("경로 안내 [V] / J에서 임무를 추적하거나 M에서 목적지를 지정하세요.");
         return false;
     }
     const double meters = world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters,
@@ -3341,6 +3434,7 @@ bool Game::LeaveSurfaceMine()
     mine.scannerContacts.clear();
     mine.scannerSeconds = mine.scannerRadius = 0;
     surfaceMineReturn.reset();
+    state.localGuidance.clear();
     if (surfaceParty)
     {
         surfaceParty->Update(0);

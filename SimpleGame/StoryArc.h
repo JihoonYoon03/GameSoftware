@@ -189,6 +189,7 @@ struct OpEnemy
     int couplingIndex = -1;
     bool active = true;
     bool walking = false;
+    float disruptedSeconds = 0.f;
 };
 
 struct OpNpc
@@ -208,6 +209,9 @@ struct OpNpc
     bool escorting = false;
     bool visible = true;
     bool walking = false;
+    std::vector<Vector2> exitRoute;
+    size_t nextWaypoint = 0;
+    bool routePlanned = false;
 };
 
 struct OpNode
@@ -366,6 +370,20 @@ struct StoryArcState
     float scannerCooldown = 0.f;
     float scannerPulseRadius = 0.f;
     Vector2 scannerOrigin = {};
+    static constexpr float kPulsePeriod = 4.8f;
+    bool PulseActive() const;
+    Vector2 PulseCenter() const
+    {
+        return activeZone == OperationZone::GateCore ? Vector2{34.f, 22.f} : Vector2{27.f, 21.f};
+    }
+    float PulseWarning() const
+    {
+        return evacPriority == EvacuationPriority::SignalRecords ? 2.6f : 1.2f;
+    }
+    bool CanCounterPulse() const
+    {
+        return PulseActive() && scannerCooldown <= 0.f && kPulsePeriod - pulseWaveTimer <= 1.2f;
+    }
     float pulseWaveTimer = 0.f;
     float pulseWaveRadius = 0.f;
     bool backupWarehouseRevealed = false;
@@ -440,6 +458,11 @@ class StoryArc
     std::optional<world::SurfacePoint> SurfacePointFor(Vector2 zonePos, OperationZone zone = OperationZone::None) const;
     std::optional<Vector2> SurfaceLocalFrom(const world::SurfacePoint &pt, OperationZone zone = OperationZone::None) const;
     std::optional<world::SurfacePoint> NextOutdoorObjectivePoint() const;
+    const OpNode *MainNode(Vector2 from) const;
+    std::optional<Vector2> InteriorTarget(Vector2 from) const;
+    std::vector<Vector2> InteriorRoute(Vector2 from, Vector2 target) const;
+    const OpNode *NearbyCompanionTask() const;
+    std::string ProgressReport() const;
     void RefreshSurfaceOperation();
     void UpdateSurface(float dt);
     bool InteractSurface();
@@ -526,6 +549,7 @@ class StoryArc
   private:
     StoryArcState state;
 
+    std::vector<Vector2> WalkRoute(Vector2 from, Vector2 target, float arrival) const;
     void BuildWaterwayZone();
     void BuildCutoffFacilityZone();
     void BuildHaloEvacuationZone();
@@ -549,6 +573,8 @@ class StoryArc
     void TriggerSectorLossSequence();
     void OpenS22KainConfession();
     void OpenS23VeilComparison();
+    void FinishEvacuationTask(OpNodeKind kind);
+    void FinishProof(OpNodeKind kind);
     void OpenS33BackupPowerChoice();
     void OpenS52NereusChoice();
 };

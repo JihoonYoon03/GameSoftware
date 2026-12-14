@@ -1967,6 +1967,13 @@ void TestActivityObjectives()
         const auto stage = mineState.quest.GetStage();
         goal = ActivityJournal::Current();
         assert(goal.mineTarget && Game::Distance(*goal.mineTarget, target) < .001f);
+        if (stage == MineQuestStage::BypassPower)
+        {
+            assert(ActivityJournal::TriggerGuidance());
+            const auto &route = ActivityJournal::LocalRoute();
+            assert(!route.empty() && Game::Distance(route.back(), target) < 1.f);
+        }
+        else assert(ActivityJournal::LocalRoute().empty()); // A completed objective retires its trail.
         assert(mineState.quest.GetStage() == stage && mineState.player.credits == credits &&
                mineState.explored == fog);
         assert(mineState.quest.Advance(stage));
@@ -4863,12 +4870,14 @@ void TestRescueAndScanner()
     float cooldown = mineState.scannerCooldown;
     GameLevels::Mine().Rescue().Scan();
     assert(mineState.scannerCooldown == cooldown);
+    const int kitsBefore = mineState.player.recoveryKits;
     GameLevels::Mine().Interact();
     ReadDialogue();
     assert(mineState.rescueGroups[0].rescued && mineState.rescuedPeople == 3);
     GameLevels::Mine().Interact();
     ReadDialogue();
     assert(mineState.rescuedPeople == 3);
+    assert(mineState.player.recoveryKits == kitsBefore + 1); // Retrying the same crew gives no second kit.
     for (const auto &npc : mineState.survivors)
     {
         if (npc.group == 0)
@@ -6327,10 +6336,25 @@ void TestFullChapterOneStoryArc()
     finishDialogue(2);
     assert(arc.State().activeZone == OperationZone::Waterway && g.Mode() == WorldMode::StoryOperation);
 
+    // The exit is closer than the beacon. Guidance must still lead to the beacon.
+    assert(ActivityJournal::TriggerGuidance());
+    assert(!ActivityJournal::LocalRoute().empty());
+    assert(Game::Distance(w.localGuidanceTarget, {10.5f, 22.f}) < .01f);
+
     // S20 Beacon + 2 Distortion Pylons + Scanner F
     interactNode(OpNodeKind::WaterwayBeacon);
     finishDialogue();
     assert(arc.State().returnBeaconPlaced);
+    assert(ActivityJournal::LocalRoute().empty());
+    const int beforeGrid = g.Player().credits;
+    interactNode(OpNodeKind::SideEmergencyGrid); // Newly visible without reloading the zone.
+    assert(Dialogue::Active() && !arc.State().sideEmergencyGridReady);
+    Dialogue::CancelByDistance();
+    assert(!arc.State().sideEmergencyGridReady && g.Player().credits == beforeGrid);
+    interactNode(OpNodeKind::SideEmergencyGrid);
+    finishDialogue();
+    interactNode(OpNodeKind::SideEmergencyGrid);
+    assert(arc.State().sideEmergencyGridReady && g.Player().credits == beforeGrid + 120);
     assert(arc.TriggerScanner());
     interactNode(OpNodeKind::DistortionPylon, 1);
     assert(arc.State().stabilizedPylonMask == 2 && arc.State().stabilizedPylons == 1);
@@ -6354,6 +6378,10 @@ void TestFullChapterOneStoryArc()
     finishDialogue();
     assert(arc.State().oldCampInvestigated && arc.State().kainRetreatRevealed &&
            arc.State().kainChoice == KainChoice::Criticize);
+
+    interactNode(OpNodeKind::SideMissingBelongings);
+    finishDialogue();
+    assert(arc.State().sideMissingBelongingsDelivered);
 
     // S23 Relay Switches + Veil Vault comparison
     interactNode(OpNodeKind::RelaySwitch, 1);
@@ -6412,10 +6440,19 @@ void TestFullChapterOneStoryArc()
     interactNode(OpNodeKind::ClosedHouseSideAlley);
     finishDialogue();
     assert(arc.State().backupWarehouseRevealed); // detailLedgerFound revealed it immediately!
+    const int beforeKits = g.Player().recoveryKits;
     interactNode(OpNodeKind::BackupPowerConsole);
     finishDialogue(1); // "signal_records"
     assert(arc.State().evacPriority == EvacuationPriority::SignalRecords && arc.State().evacCommsConnected &&
            arc.State().haloEvacuationComplete);
+
+    interactNode(OpNodeKind::BackupPowerConsole);
+    assert(!Dialogue::Active() && g.Player().recoveryKits == beforeKits + 2);
+    assert(arc.State().PulseWarning() > 2.f);
+    for (int step = 0; step < 360; ++step) arc.Update(.05f);
+    for (const auto &npc : arc.State().npcs)
+        if (npc.id == "trapped_0" || npc.id == "trapped_1")
+            assert(!npc.escorting && Game::Distance(npc.position, npc.target) < .7f);
 
     // Act 3 S34: Outer Control safe-base clinic prep -> Gate Interior
     interactNode(OpNodeKind::ReturnGate);
@@ -6426,12 +6463,21 @@ void TestFullChapterOneStoryArc()
     interactNode(OpNodeKind::GateThresholdPortal);
     assert(arc.State().gateEntryReached && arc.State().activeZone == OperationZone::GateInterior);
 
+    assert(ActivityJournal::TriggerGuidance());
+    const auto &proofRoute = ActivityJournal::LocalRoute();
+    assert(!proofRoute.empty() && Game::Distance(proofRoute.back(), w.localGuidanceTarget) < 1.4f);
+    for (const auto &point : proofRoute) assert(!arc.IsPositionBlocked(point, .32f));
+
     // Act 3 S35-S36: 3 independent survival proofs + boundary test & dual-channel radio
     clearZoneHostiles();
     interactNode(OpNodeKind::ProofMarker);
     assert(!arc.State().missingExpeditionConfirmedAlive);
     interactNode(OpNodeKind::ProofRadio);
     finishDialogue();
+    assert(!arc.State().missingExpeditionConfirmedAlive);
+    interactNode(OpNodeKind::ProofScanner);
+    assert(Dialogue::Active() && !arc.State().proofInstrumentGap);
+    Dialogue::CancelByDistance();
     assert(!arc.State().missingExpeditionConfirmedAlive);
     interactNode(OpNodeKind::ProofScanner);
     finishDialogue();
@@ -6445,6 +6491,8 @@ void TestFullChapterOneStoryArc()
     for (int s = 0; s < 3; ++s)
     {
         interactNode(OpNodeKind::SurvivorExtract);
+        interactNode(OpNodeKind::SurvivorExtract);
+        assert(std::count(arc.State().survivors.begin(), arc.State().survivors.end(), SurvivorStatus::Crossing) == 1);
         clearZoneHostiles();
         for (int step = 0; step < 300 && arc.ReceivedSurvivorCount() <= s; ++step)
         {
@@ -6468,6 +6516,10 @@ void TestFullChapterOneStoryArc()
     interactNode(OpNodeKind::AdvanceToCore);
     finishDialogue(); // MQ04B/core-brief
     assert(arc.State().activeZone == OperationZone::GateCore);
+    arc.State().scannerCooldown = 0.f;
+    arc.State().pulseWaveTimer = StoryArcState::kPulsePeriod - 1.f;
+    assert(arc.State().CanCounterPulse() && arc.TriggerScanner());
+    assert(arc.State().pulseWaveTimer == 0.f && arc.State().pulseWaveRadius == 0.f && !arc.TriggerScanner());
     clearZoneHostiles(OpEnemyKind::CoreCoupling);
     interactNode(OpNodeKind::CoreControlPoint, 0);
     interactNode(OpNodeKind::CoreControlPoint, 1);
@@ -8220,6 +8272,10 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         arc.RefreshSurfaceOperation();
         assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::BrinaHarbor);
         interactNode(story::OpNodeKind::BrinaArrival);
+        assert(!arc.State().ch2BrinaArrived);
+        Dialogue::CancelByDistance();
+        assert(!arc.State().ch2BrinaArrived);
+        interactNode(story::OpNodeKind::BrinaArrival);
         drainDialogue();
         assert(arc.State().ch2BrinaArrived);
         interactNode(story::OpNodeKind::TidalBuoyRepair);
@@ -8236,12 +8292,25 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         assert(arc.TriggerSurfaceScanner());
         drainDialogue();
         assert(arc.State().ch2CableScanned && arc.State().ch2SeraJoined);
+        const auto *task = arc.NearbyCompanionTask();
+        assert(task);
+        const auto preview = arc.SurfacePointFor(task->position);
+        assert(preview);
+        const auto pin = plan.Region("brina").access.position;
+        g.GetState().planetDestination = pin;
+        ActivityJournal::PreviewRoute(*preview, task->label);
+        assert(g.GetState().planetDestination &&
+               world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, pin,
+                                                *g.GetState().planetDestination) < .01);
         interactNode(story::OpNodeKind::PersonalSeraLighthouse);
+        assert(!arc.State().personalSeraLighthouseDone);
         drainDialogue();
         assert(arc.State().personalSeraLighthouseDone);
         interactNode(story::OpNodeKind::PersonalKainRollCall);
         drainDialogue();
         assert(arc.State().personalKainRollCallDone);
+        assert(!arc.NearbyCompanionTask());
+        assert(ActivityJournal::Current().surfaceTarget);
 
         assert(g.RelocateSurfaceSurvey(plan.Region("n4_submerged").access.position));
         arc.RefreshSurfaceOperation();
@@ -8340,6 +8409,10 @@ void TestSagaChaptersTwoThreeAndSidewalks()
 
         interactNode(story::OpNodeKind::N00DomePortal);
         assert(arc.IsStandaloneInteriorActive() && arc.State().activeZone == story::OperationZone::N00OriginDome);
+        assert(arc.State().PulseActive());
+        arc.State().ch2ChannelChoice = story::NereusChannelChoice::CloseChannel;
+        assert(!arc.State().PulseActive());
+        arc.State().ch2ChannelChoice = story::NereusChannelChoice::KeepEcho;
         for (auto &e : arc.State().enemies)
         {
             e.health = 0;

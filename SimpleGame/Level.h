@@ -33,6 +33,7 @@ class MineQuest
 
   public:
     MineQuestStage GetStage() const;
+    std::optional<tutorial::Vector2> InvestigationTarget() const;
     bool Advance(MineQuestStage expected);
     bool BeginJourney();
     bool IsRiaJoined() const;

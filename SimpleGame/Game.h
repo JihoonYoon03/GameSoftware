@@ -290,6 +290,8 @@ class ActivityJournal
     static void Refresh();
     static std::optional<world::SurfacePoint> MissionGiverTarget(MissionId id);
     static std::optional<world::SurfacePoint> GuidanceTarget(std::string *labelOut = nullptr);
+    static const std::vector<Vector2> &LocalRoute();
+    static void PreviewRoute(const world::SurfacePoint &target, const std::string &label);
     static bool TriggerGuidance(std::optional<world::SurfacePoint> overrideTarget = std::nullopt,
                                 const std::string &label = {});
 };
@@ -772,6 +774,11 @@ struct GameState
     float noticeSecondsRemaining = 0;
     float noticeDurationSeconds = 0;
     float guidanceSecondsRemaining = 0;
+    // Transient indoor guidance never replaces the player's planet destination.
+    std::vector<Vector2> localGuidance;
+    float localGuidanceUntil = -1.f;
+    int localGuidanceZone = -1;
+    Vector2 localGuidanceTarget{};
     float guidanceDurationSeconds = 8.f;
     std::optional<world::SurfacePoint> guidanceOverrideTarget;
     std::string guidanceLabel;

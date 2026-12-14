@@ -59,6 +59,16 @@ void Icon(const std::string &name, float x, float y, float size = 24, bool hud =
     Sprite(std::string(hud ? "HUDIcons/" : "Icons/") + name, x - margin, y - margin, size + margin * 2,
            size + margin * 2, color);
 }
+bool StoryJournalAvailable()
+{
+    auto &g = Game::Get();
+    if (g.IsStoryWorld()) return true;
+    if (!g.Surface() || !g.Surface()->Ready()) return false;
+    const auto &id = g.Surface()->Planet().id;
+    const auto &arc = story::StoryArc::Get().State();
+    return (id == "nereus" && arc.nereusSignalReceived) || (id == "arka" && arc.chapter2NereusComplete);
+}
+
 void Panel(float x, float y, float w, float h)
 {
     const auto &alpha = Game::Get().GetState().uiPreferences;
@@ -131,7 +141,7 @@ void Button(const UiControl &control, int index, const char *overrideIcon = null
     }
     if (control.action == UiAction::ActivityTab)
     {
-        selected = control.choice == (world.journalEncounters ? 2 : int(world.journalLocalActivities || !Game::Get().IsStoryWorld()));
+        selected = control.choice == (world.journalEncounters ? 2 : int(world.journalLocalActivities || !StoryJournalAvailable()));
     }
     if (control.action == UiAction::TrackMission)
     {
@@ -860,12 +870,10 @@ void DrawFieldSchematic(const SchematicView &view, bool full)
     {
         const auto &mine = game::GameLevels::Mine().GetState();
         MapPin(view, mine.entry, {.8f, .87f, .73f}, "광산 밖으로", full, 4);
-        auto stage = mine.quest.GetStage();
-        Vector2 objective = stage == game::MineQuestStage::BypassPower          ? game::kPowerBypass
-                            : stage == game::MineQuestStage::InvestigateSignal  ? game::kRuinSignal
-                            : stage == game::MineQuestStage::InvestigateGlyph   ? game::kObserverGlyph
-                            : stage == game::MineQuestStage::CollectCoordinates ? game::kCoordinateTerminal
-                                                                                : mine.entry;
+        const auto &route = ActivityJournal::LocalRoute();
+        for (size_t i = 1; i < route.size() && i <= 14; ++i)
+            MapLine(view, route[i - 1], route[i], {.25f, 1.f, .87f, .95f}, 2.f);
+        const Vector2 objective = mine.quest.InvestigationTarget().value_or(mine.entry);
         if (Game::Get().GetState().surfaceExploration)
         {
             const auto goal = ActivityJournal::Current();
@@ -3320,7 +3328,7 @@ struct ActivityRow
 bool LocalActivities()
 {
     auto &g = Game::Get();
-    return g.GetState().journalEncounters || g.GetState().journalLocalActivities || !g.IsStoryWorld();
+    return g.GetState().journalEncounters || g.GetState().journalLocalActivities || !StoryJournalAvailable();
 }
 std::vector<ActivityRow> StoryChapterRows()
 {
@@ -3334,13 +3342,14 @@ std::vector<ActivityRow> StoryChapterRows()
     std::vector<ActivityRow> rows;
     auto add = [&](int chapterIndex, const char *title, MissionId task, bool complete, std::string objective = {}) {
         ActivityRow row;
+        if (!g.IsStoryWorld() && chapterIndex < 7) return;
         row.choice = task == MissionId::Count ? int(MissionId::Count) + chapterIndex : int(task);
         row.mission = task;
         row.title = title;
         row.subtitle = std::move(objective);
         const auto status = task == MissionId::Count ? MissionStatus::Active : w.missions.Status(task);
         row.eligible = task != MissionId::Count && g.MissionEligible(task);
-        row.trackable = !complete && (task == MissionId::Count || status == MissionStatus::Active);
+        row.trackable = chapterIndex != 9 && !complete && (task == MissionId::Count || status == MissionStatus::Active);
         row.tracked = row.trackable && (task == MissionId::Count ? storyArcTracked : tracked == task);
         row.status = complete ? "완료" : status == MissionStatus::Paused ? "보류" :
                      row.eligible && status == MissionStatus::NotAccepted ? "현장 제안" : "진행 중";
@@ -3391,7 +3400,8 @@ std::vector<ActivityRow> StoryChapterRows()
         const bool allPersonal = chapter.personalKainRollCallDone && chapter.personalSeraLighthouseDone &&
                                  chapter.personalOrinFootnotesDone && chapter.personalVera47ShipsDone;
         add(9, "동료 개인 의뢰 · 카인·세라·오린·베라", MissionId::Count, allPersonal,
-            "각 행성 거점에서 동료들의 개인 기록을 확인하세요.");
+            allPersonal ? "동료 네 사람의 기록을 모두 모았습니다."
+                        : "해당 거점에 도착하면 동료 위치 안내로 가까운 의뢰를 찾을 수 있습니다.");
     }
     if (w.missions.Status(MissionId::Mara) != MissionStatus::NotAccepted)
         add(6, "부가 임무 · 남겨 둔 불빛", MissionId::Mara,
@@ -3582,6 +3592,8 @@ ActivityDetail ActivityBody(const std::vector<ActivityRow> &rows)
     {
         body += row.subtitle.empty() ? "이야기 기록을 완료했습니다.\n" : (row.subtitle + "\n");
         const int chapterIdx = row.choice - int(MissionId::Count);
+        if (chapterIdx == 9 || (row.trackable && chapterIdx >= 2))
+            body += story::StoryArc::Get().ProgressReport();
         const auto records = StoryJournal::Collect(w, game::GameLevels::Mine().GetState(),
                                                    game::GameLevels::Chapter().GetState());
         for (const auto &record : records)
@@ -3633,7 +3645,7 @@ std::vector<UiControl> ActivityJournalUi::Controls()
     const bool local = LocalActivities(), unlocked = !Dialogue::Active() && !w.dialogue.suspended;
     const auto rows = ActivityRows();
     std::vector<UiControl> controls = {
-        {UiAction::ActivityTab, {96, 179}, {168, 38}, "이야기 임무", g.IsStoryWorld(), 0},
+        {UiAction::ActivityTab, {96, 179}, {168, 38}, "이야기 임무", StoryJournalAvailable(), 0},
         {UiAction::ActivityTab, {276, 179}, {132, 38}, "지역 의뢰", true, 1},
         {UiAction::ActivityTab, {420, 179}, {148, 38}, "현장 신호", true, 2}};
     for (size_t i = 0; i < rows.size(); ++i)
@@ -3646,6 +3658,14 @@ std::vector<UiControl> ActivityJournalUi::Controls()
                             local ? row.title + "\n" + row.subtitle : row.title,
                             true,
                             row.choice});
+        if (!local && row.mission == MissionId::Count)
+        {
+            const auto &arc = story::StoryArc::Get();
+            const int chapter = arc.State().chapter4Complete ? 9 : arc.State().chapter2Reported ? 3 : 2;
+            if (row.choice == int(MissionId::Count) + chapter && arc.NearbyCompanionTask())
+                controls.push_back({UiAction::ViewActivity, {262, y + 46}, {138, 32}, "동료 위치 안내",
+                                    unlocked && g.Mode() == WorldMode::SurfaceExterior, row.choice});
+        }
         if (!local && row.mission != MissionId::Count)
         {
             const auto status = w.missions.Status(row.mission);
@@ -4612,6 +4632,20 @@ void Hud::Activate(const UiControl &control, int direction)
     case UiAction::TrackEncounter:
     case UiAction::TrackCommunity:
     case UiAction::ViewActivity: {
+        if (control.action == UiAction::ViewActivity && control.choice >= 0 && !LocalActivities())
+        {
+            const auto &arc = story::StoryArc::Get();
+            if (const auto *node = arc.NearbyCompanionTask())
+            {
+                if (const auto preview = arc.SurfacePointFor(node->position))
+                {
+                    // Only preview the companion. Keep both main tracking and any custom map pin.
+                    ActivityJournal::PreviewRoute(*preview, node->label);
+                    w.journalVisible = false;
+                }
+            }
+            break;
+        }
         if (w.journalEncounters)
         {
             auto &we = encounters::WorldEncounters::Get();
@@ -4662,9 +4696,12 @@ void Hud::Activate(const UiControl &control, int direction)
         {
             encounters::WorldEncounters::Get().Untrack();
             w.trackedCommunityRegion.clear();
+            w.trackedCommunityWorldKey.clear();
             w.missions.ClearTracking();
-            ActivityJournal::TriggerGuidance();
-            g.ShowNotice("목표 추적 / " + story::StoryArc::Get().CurrentObjectiveTitle() + " · 3D 경로 안내 [V]");
+            const auto goal = ActivityJournal::Current();
+            if (goal.surfaceTarget || story::StoryArc::Get().IsStandaloneInteriorActive())
+                ActivityJournal::TriggerGuidance();
+            else g.ShowNotice(goal.action);
         }
         else if (ActivityJournal::TrackMission(MissionId(control.choice)))
         {
@@ -7398,7 +7435,7 @@ void Hud::Render()
         {
             const auto &arc = story::StoryArc::Get();
             const auto &st = arc.State();
-            DrawObjective(arc.CurrentObjectiveAction(), arc.ActiveZoneTitle() + " · F 스캔 · Q 무기 · R 재장전 · G 회복");
+            DrawObjective(arc.CurrentObjectiveAction(), arc.ActiveZoneTitle() + " · V 경로 · F 스캔 · Q 장비 · G 회복");
             // Compact tactical zone minimap in top-right corner so player sees objectives, obstacles, companions & enemies.
             {
                 HudShift shift(WorldCamera::RightOffsetX());
@@ -7433,7 +7470,8 @@ void Hud::Render()
                         continue;
                     }
                     const Vector2 ep = toMini(e.position);
-                    Drawing::DrawEllipse(ep.x, ep.y, 3.f, 3.f, {.98f, .32f, .28f, .95f});
+                    Drawing::DrawEllipse(ep.x, ep.y, 3.f, 3.f, e.disruptedSeconds > 0.f
+                        ? ColorRGBA(.32f, .94f, .92f) : ColorRGBA(.98f, .32f, .28f, .95f));
                 }
                 for (const auto &npc : st.npcs)
                 {
@@ -7445,6 +7483,20 @@ void Hud::Render()
                     Drawing::DrawEllipse(cp.x, cp.y, 3.f, 3.f,
                                          npc.isCompanion ? ColorRGBA(.42f, .96f, .82f, .95f)
                                                          : ColorRGBA(.88f, .86f, .52f, .88f));
+                }
+                const auto &route = ActivityJournal::LocalRoute();
+                for (size_t i = 1; i < route.size(); ++i)
+                    Drawing::DrawLine(toMini(route[i - 1]), toMini(route[i]), {.22f, 1.f, .92f, .96f}, 2.f);
+                const float remaining = story::StoryArcState::kPulsePeriod - st.pulseWaveTimer;
+                if (st.PulseActive() && remaining < st.PulseWarning())
+                {
+                    const bool ready = st.CanCounterPulse();
+                    const ColorRGBA alert = ready ? ColorRGBA(.32f, 1.f, .88f) : ColorRGBA(1.f, .54f, .31f);
+                    HudCard(mx, my + mh + 6.f, mw, 36.f, alert);
+                    const char *hint = ready ? "[F] 파동 상쇄" : remaining > 1.2f ? "파동 감지 · 준비" : "파동 임박 · 회피";
+                    UiText(mx + 12.f, my + mh + 12.f, hint, 14, alert);
+                    Drawing::DrawRectangle(mx + 10.f, my + mh + 34.f,
+                                           (mw - 20.f) * remaining / st.PulseWarning(), 3.f, alert);
                 }
                 const Vector2 pp = toMini(w.playerPosition);
                 DirectionArrow(pp, w.facingYaw, 6.f, {1.f, .94f, .42f});

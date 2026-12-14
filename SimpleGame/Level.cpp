@@ -81,16 +81,28 @@ bool MineQuest::AreCoordinatesFound() const
 {
     return stage >= MineQuestStage::ReturnToHalo;
 }
+std::optional<tutorial::Vector2> MineQuest::InvestigationTarget() const
+{
+    switch (stage)
+    {
+    case MineQuestStage::BypassPower: return kPowerBypass;
+    case MineQuestStage::InvestigateSignal: return kRuinSignal;
+    case MineQuestStage::InvestigateGlyph: return kObserverGlyph;
+    case MineQuestStage::CollectCoordinates: return kCoordinateTerminal;
+    default: return std::nullopt;
+    }
+}
+
 const char *MineQuest::GetObjective() const
 {
     switch (stage)
     {
     case MineQuestStage::ShowRecord:
-        return "집 근처 리아에게 신호 기록 보여 주기 [E]";
+        return "헤일로 광장의 리아에게 신호 기록 보여 주기 [E]";
     case MineQuestStage::CheckCityRelay:
         return "리아와 함께 신호 발신 경로 추적 [E]";
     case MineQuestStage::TravelToMine:
-        return "바이크로 광산 이동 → 하차 후 입장 [E]";
+        return "광산 입구에서 도보로 진입 [E]";
     case MineQuestStage::BypassPower:
         return "주 갱도 끝의 비상 배전반에서 전력 우회 [E]";
     case MineQuestStage::InvestigateSignal:
@@ -1904,12 +1916,9 @@ void MineRescue::Scan()
     const auto &quest = state.quest;
     const auto stage = quest.GetStage();
     std::string anomalyHint;
-    if (stage >= MineQuestStage::BypassPower && stage <= MineQuestStage::CollectCoordinates)
+    if (const auto point = quest.InvestigationTarget())
     {
-        const tutorial::Vector2 target = stage == MineQuestStage::BypassPower       ? kPowerBypass
-                                         : stage == MineQuestStage::InvestigateSignal ? kRuinSignal
-                                         : stage == MineQuestStage::InvestigateGlyph  ? kObserverGlyph
-                                                                                      : kCoordinateTerminal;
+        const auto target = *point;
         const char *label = stage == MineQuestStage::BypassPower         ? "비상 배전반"
                             : stage == MineQuestStage::InvestigateSignal ? "지하 구조 신호"
                             : stage == MineQuestStage::InvestigateGlyph  ? "관측자 문양"
@@ -1980,11 +1989,21 @@ bool MineRescue::TryInteract()
                     ++state.rescuedPeople;
                 }
             }
-            tutorial::Game::Get().ShowNotice(group.combatants
-                                                 ? "고립 전투원 / 신호를 보셨군요. 지원에 감사드립니다. "
-                                                   "확보된 갱도를 따라 입구로 철수하겠습니다."
-                                                 : "광부 / 신호가 닿았군요! 아무도 못 듣는 줄 알았어요. 알려 "
-                                                   "주신 길로 입구까지 나갈게요.");
+            // Salvage from each rescued crew is shared exactly once, even on a return trip.
+            auto &player = state.player;
+            std::string aidMessage;
+            if (!group.combatants && player.recoveryKits < 999)
+            {
+                ++player.recoveryKits;
+                aidMessage = "광부 / 구급함 하나 두고 갈게요. 회복 키트 +1";
+            }
+            else
+            {
+                const int reward = (std::min)(60, PlayerStats::kMaximumCredits - player.credits);
+                player.credits += reward;
+                aidMessage = "구조대 / 갱도를 따라 입구로 철수합니다. 구조 수당 +" + std::to_string(reward) + " Cr";
+            }
+            tutorial::Game::Get().ShowNotice(aidMessage + " · 구조 " + std::to_string(state.rescuedPeople) + "/12");
             return true;
         }
     }
