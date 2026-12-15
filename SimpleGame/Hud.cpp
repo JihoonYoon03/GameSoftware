@@ -64,9 +64,8 @@ bool StoryJournalAvailable()
     auto &g = Game::Get();
     if (g.IsStoryWorld()) return true;
     if (!g.Surface() || !g.Surface()->Ready()) return false;
-    const auto &id = g.Surface()->Planet().id;
-    const auto &arc = story::StoryArc::Get().State();
-    return (id == "nereus" && arc.nereusSignalReceived) || (id == "arka" && arc.chapter2NereusComplete);
+    const auto &arc = story::StoryArc::Get();
+    return arc.IsChapterTwoUnlocked() || arc.IsChapterThreeUnlocked();
 }
 
 void Panel(float x, float y, float w, float h)
@@ -6460,6 +6459,41 @@ void PlanetHud::DrawMap(bool full)
             }
             drawScreenLine(p0, p1, color, width);
         };
+        if (!full)
+        {
+            // Render real planetary ocean & shoreline bathymetry directly on the tactical minimap.
+            const auto &terrain = snapshot->planet->terrain;
+            constexpr int gridN = 28;
+            const float cellPx = (radius * 2.f) / float(gridN);
+            const float invScale = 1.f / (std::max)(1e-4f, view.scale);
+            constexpr float kInvSqrt2 = 0.7071067811865475f;
+            for (int gy = 0; gy < gridN; ++gy)
+            {
+                const float sy = center.y - radius + (gy + .5f) * cellPx;
+                for (int gx = 0; gx < gridN; ++gx)
+                {
+                    const float sx = center.x - radius + (gx + .5f) * cellPx;
+                    const float ddx = sx - center.x, ddy = sy - center.y;
+                    if (ddx * ddx + ddy * ddy > (radius - cellPx * .35f) * (radius - cellPx * .35f)) continue;
+                    const float wx = (ddx + ddy) * kInvSqrt2 * invScale;
+                    const float wy = (ddy - ddx) * kInvSqrt2 * invScale;
+                    const auto samplePt = world::SurfaceGeometry::Advance(minimapFrame, wx, wy, planetRadius).origin;
+                    const double h = terrain.Height(samplePt);
+                    if (h < world::PlanetTerrain::SeaLevelMeters)
+                    {
+                        const float depthT =
+                            float(std::clamp((world::PlanetTerrain::SeaLevelMeters - h) / 28., 0., 1.));
+                        const ColorRGBA sea{
+                            .055f + (1.f - depthT) * .065f,
+                            .195f + (1.f - depthT) * .175f,
+                            .325f + (1.f - depthT) * .165f,
+                            .92f};
+                        Drawing::DrawRectangle(sx - cellPx * .54f, sy - cellPx * .54f, cellPx * 1.08f,
+                                               cellPx * 1.08f, sea);
+                    }
+                }
+            }
+        }
         static std::vector<Vector2> regionPoly;
         for (const auto &site : snapshot->planet->terrain.Districts())
         {
@@ -6467,12 +6501,11 @@ void PlanetHud::DrawMap(bool full)
             if (range < 6000.f)
                 for (size_t i = 1; i < site.approach.size(); ++i)
                     line(site.approach[i - 1], site.approach[i], {.72f, .84f, .81f, .86f}, 2.f);
-            if (site.waterline.empty()) continue;
+            if (site.waterline.size() < 2) continue;
             regionPoly.clear();
             for (const auto &pt : site.waterline) regionPoly.push_back(toScreen(pt, nullptr));
-            MapPolygonData(clipView, regionPoly.data(), regionPoly.size(), {.045f, .24f, .39f, .96f});
-            for (size_t i = 0; i < regionPoly.size(); ++i)
-                drawScreenLine(regionPoly[i], regionPoly[(i + 1) % regionPoly.size()], {.33f, .83f, .92f, .84f}, 1.3f);
+            for (size_t i = 1; i < regionPoly.size(); ++i)
+                drawScreenLine(regionPoly[i - 1], regionPoly[i], {.36f, .88f, .96f, .86f}, 1.5f);
         }
         for (const auto &r : snapshot->planet->regions)
         {

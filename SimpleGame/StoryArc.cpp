@@ -123,7 +123,9 @@ void StoryArc::Reset()
 bool StoryArc::IsActTwoUnlocked() const
 {
     const auto &ch = game::GameLevels::Chapter().GetState();
-    return ch.recordsCompared && ch.waterwayUnlocked;
+    return (ch.recordsCompared && ch.waterwayUnlocked) || IsChapterTwoUnlocked() ||
+           IsChapterThreeUnlocked() || state.chapter2Reported || state.chapter3Committed ||
+           state.chapter3Complete || state.chapter4Complete;
 }
 
 bool StoryArc::IsPostActOneArcActive() const
@@ -4985,6 +4987,11 @@ std::string StoryArc::CurrentObjectiveAction() const
             return "N-4 동조 제어 단말에서 회선 처리 결정 [E]";
         }
         return "동쪽 격벽에서 오린을 추적하고 아르카 좌표 확보";
+    }
+    if (const auto *ermaSurf = Game::Get().Surface();
+        ermaSurf && ermaSurf->Ready() && !Game::Get().IsStoryWorld() && IsActTwoUnlocked())
+    {
+        return "우주 지도(M → G)에서 '에르마(Erma)'로 귀환";
     }
     if (state.chapter4Complete)
     {

@@ -2329,7 +2329,7 @@ std::optional<ActivityObjective> WorldEncounters::TrackedObjective() const
 {
     const auto *enc = TrackedEncounter();
     if (!enc || !enc->surfaceSpace || Game::Get().Mode() != WorldMode::SurfaceExterior ||
-        story::StoryArc::Get().IsActive() || game::GameLevels::Chapter().IsActive())
+        story::StoryArc::Get().IsStandaloneInteriorActive() || game::GameLevels::Chapter().IsActive())
         return std::nullopt;
     ActivityObjective goal;
     goal.title = CurrentObjectiveTitle();

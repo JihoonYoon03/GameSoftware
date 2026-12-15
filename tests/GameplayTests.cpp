@@ -8252,6 +8252,12 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         {
             const auto sea = G::FromLocal(site->frame, {0, 55, 0}, radius);
             assert(!terrain.Sample(sea).land && !site->waterline.empty());
+            // Verify coastal quest water connects seamlessly into the planet's continuous open ocean.
+            for (double farSea : {200., 650., 1500., 2800.})
+            {
+                const auto openOcean = G::FromLocal(site->frame, {0, farSea, 0}, radius);
+                assert(!terrain.Sample(openOcean).land);
+            }
             for (const auto &shore : site->waterline)
                 assert(std::abs(terrain.Height(shore) - world::PlanetTerrain::SeaLevelMeters) < .5);
         }
@@ -8280,6 +8286,7 @@ void TestSagaChaptersTwoThreeAndSidewalks()
             }
         }
         assert(!site->approach.empty() && G::Distance(radius, site->approach.back(), *entry) < .01);
+        assert(G::Distance(radius, site->approach.front(), town.access.position) <= town.boundingRadiusMeters + 45.);
         for (size_t k = 1; k < site->approach.size(); ++k)
         {
             const auto &a = site->approach[k - 1], &b = site->approach[k];
@@ -8372,6 +8379,11 @@ void TestSagaChaptersTwoThreeAndSidewalks()
     // 3. Full Chapter 2 (Nereus S60-S74) + Kain/Sera/Orin Personal Quests
     assert(g.EnterTestStage(TestStage::ChapterTwoNereus));
     assert(g.Surface() && g.Surface()->Planet().id == "nereus");
+    // Verify V-key guidance works on Nereus purely from tracked saga quest without a manual destination pin.
+    g.GetState().planetDestination.reset();
+    assert(arc.IsActTwoUnlocked() && arc.IsPostActOneArcActive());
+    assert(ActivityJournal::GuidanceTarget().has_value() && ActivityJournal::TriggerGuidance());
+    assert(g.GetState().guidanceSecondsRemaining > 0.f);
     {
         const auto &plan = *g.Surface()->Stream().Snapshot()->planet;
         enterDistrict(plan, "brina");
@@ -8515,6 +8527,14 @@ void TestSagaChaptersTwoThreeAndSidewalks()
             }
             assert(!SaveSystem::Loading() && g.Surface() && g.Surface()->Planet().id == planet);
             assert(arc.State().chapter2NereusComplete);
+            // Cross-planet V-key guidance must succeed both on neutral transit planets and target saga planets.
+            g.GetState().planetDestination.reset();
+            assert(arc.IsActTwoUnlocked() && arc.IsPostActOneArcActive());
+            assert(ActivityJournal::TriggerGuidance());
+            if (std::string(planet) == "arka")
+            {
+                assert(ActivityJournal::GuidanceTarget().has_value() && g.GetState().guidanceSecondsRemaining > 0.f);
+            }
         }
         assert(!SaveSystem::Loading() && g.Surface() && g.Surface()->Planet().id == "arka");
         assert(arc.State().chapter2NereusComplete &&

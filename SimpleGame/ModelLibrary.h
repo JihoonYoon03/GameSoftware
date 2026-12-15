@@ -183,7 +183,8 @@ enum class Surface : std::uint32_t
     TerrainForest,
     TerrainSoilDirt,
     TerrainSnowIce,
-    TerrainCliffBasalt
+    TerrainCliffBasalt,
+    TerrainWater
 };
 // Local +X is forward, +Y is left, +Z is up. Every joint is parent-relative.
 enum class Joint : std::uint32_t

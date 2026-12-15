@@ -1652,6 +1652,36 @@ void CapturePlanetSurface(const std::filesystem::path &output)
     game::SceneManager::Get(game::SceneKind::Planet).Draw();
     GameRenderer::Get().Backend().EndScene(0);
     Save(output / "planet-bike-rebased.bmp");
+    // Capture Nereus Brina Harbor on the real ocean coast & Arka Solis Port with per-planet lighting and HUD.
+    for (auto [stage, id, file] :
+         std::array<std::tuple<TestStage, const char *, const char *>, 2>{
+             {{TestStage::ChapterTwoNereus, "brina", "nereus-brina-harbor.bmp"},
+              {TestStage::ChapterThreeArka, "solis", "arka-solis-port.bmp"}}})
+    {
+        if (g.EnterTestStage(stage) && g.Surface() && g.Surface()->Ready())
+        {
+            const auto &arc = story::StoryArc::Get();
+            const auto zone = story::StoryArc::DistrictZone(id);
+            const Vector2 viewPos = zone == story::OperationZone::BrinaHarbor ? Vector2{22.f, 24.f} : Vector2{24.f, 18.f};
+            if (auto pt = arc.SurfacePointFor(viewPos, zone))
+            {
+                g.RelocateSurfaceSurvey(*pt);
+                story::StoryArc::Get().RefreshSurfaceOperation();
+                w.planetDestination.reset();
+                ActivityJournal::TriggerGuidance();
+                for (unsigned f = 0; f < 16; ++f)
+                {
+                    g.Update(1.f / 60.f);
+                    Begin();
+                    game::SceneManager::Get(game::SceneKind::Planet).Draw();
+                    GameRenderer::Get().Backend().EndScene(w.animationTimeSeconds);
+                }
+                game::SceneManager::Get(game::SceneKind::Hud).Draw();
+                renderqueue::Flush();
+                Save(output / file);
+            }
+        }
+    }
     g.Reset();
     assert(!g.Surface() && !w.surfaceExploration);
 

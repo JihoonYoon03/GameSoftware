@@ -959,7 +959,15 @@ void VehicleEffects(const std::array<models::Point, 2> &exhausts,
         {
             continue;
         }
-        glowAt(project(lamp), 4 * scale, {1, .9f, .65f, .65f * palette.emission[3]}, depthAt(lamp));
+        const Vector2 lp = project(lamp);
+        const float ld = depthAt(lamp);
+        const models::Point ahead = {lamp.x + 1.35f, lamp.y, (std::max)(0.05f, lamp.z - 0.25f)};
+        const Vector2 beamEnd = project(ahead);
+        const float beamAlpha = .24f * palette.emission[3];
+        glowAt(beamEnd, 14.f * scale, {1.f, .94f, .76f, beamAlpha}, ld + 6.f);
+        glowAt({(lp.x + beamEnd.x) * .5f, (lp.y + beamEnd.y) * .5f}, 9.f * scale, {1.f, .95f, .80f, beamAlpha * 1.15f},
+               ld + 3.f);
+        glowAt(lp, 5.f * scale, {1.f, .94f, .74f, .78f * palette.emission[3]}, ld);
     }
     renderqueue::Depth(false);
 }

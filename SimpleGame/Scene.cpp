@@ -3595,11 +3595,17 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         const bool ocean = underwater(a) && underwater(b) && underwater(c);
         const bool shoreline = !ocean && (underwater(a) || underwater(b) || underwater(c));
         constexpr std::array<std::array<float, 2>, 3> uv{};
+        auto waterUv = [&](unsigned idx) -> std::array<float, 2> {
+            const float d = (std::max)(0.f, float(seaLevel - rawAltMeters[idx]));
+            const float shore = Game::Clamp(1.f - d / 6.5f, 0.f, 1.f);
+            return {d, shore};
+        };
         if (ocean)
         {
             triangleBlended({positions[a], positions[b], positions[c]}, {normals[a], normals[b], normals[c]},
                             {waterColor(chunk.vertices[a].point), waterColor(chunk.vertices[b].point),
-                             waterColor(chunk.vertices[c].point)}, uv, models::Surface::Default);
+                             waterColor(chunk.vertices[c].point)},
+                            {waterUv(a), waterUv(b), waterUv(c)}, models::Surface::TerrainWater);
             return;
         }
         if (shoreline)
@@ -3608,6 +3614,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             {
                 models::Point position, normal;
                 std::array<float, 4> color;
+                std::array<float, 2> uv;
             };
             for (bool water : {false, true})
             {
@@ -3619,7 +3626,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     if (underwater(from) == water)
                     {
                         polygon[count++] = {positions[from], normals[from],
-                                            water ? waterColor(chunk.vertices[from].point) : vertCol[from]};
+                                            water ? waterColor(chunk.vertices[from].point) : vertCol[from],
+                                            water ? waterUv(from) : std::array<float, 2>{0.f, 0.f}};
                     }
                     if (underwater(from) == underwater(to))
                     {
@@ -3637,14 +3645,15 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                                                float(world::SurfaceGeometry::Dot(n, chunk.frame.forward)),
                                                float(world::SurfaceGeometry::Dot(n, chunk.frame.origin.normal))};
                     const auto land = underwater(from) ? to : from;
-                    polygon[count++] = {position, normal, water ? waterColor(edge) : vertCol[land]};
+                    polygon[count++] = {position, normal, water ? waterColor(edge) : vertCol[land],
+                                        water ? std::array<float, 2>{0.f, 1.f} : std::array<float, 2>{0.f, 0.f}};
                 }
-                const auto material = water ? models::Surface::Default : models::Surface::TerrainCoast;
+                const auto material = water ? models::Surface::TerrainWater : models::Surface::TerrainCoast;
                 for (unsigned i = 1; i + 1 < count; ++i)
                 {
                     const auto &v = polygon[0], &u = polygon[i], &w = polygon[i + 1];
                     triangleBlended({v.position, u.position, w.position}, {v.normal, u.normal, w.normal},
-                                    {v.color, u.color, w.color}, uv, material);
+                                    {v.color, u.color, w.color}, {v.uv, u.uv, w.uv}, material);
                 }
             }
             return;
@@ -6736,6 +6745,107 @@ void PlanetScene::Draw()
     auto snapshot = session->Stream().Snapshot();
     {
         rendering::SceneLighting light;
+        const std::string_view planetId = session->Planet().id;
+        if (planetId == "nereus")
+        {
+            // Luminous oceanic archipelago: crisp marine sun, turquoise sky bounce, glistening sea haze.
+            light.keyDirection = {-.34f, -.42f, .84f};
+            light.keyColor = {1.14f, 1.10f, 1.00f};
+            light.keyIntensity = 1.28f;
+            light.skyColor = {.48f, .86f, .96f};
+            light.groundColor = {.38f, .54f, .56f};
+            light.ambientIntensity = .88f;
+            light.rimColor = {.38f, .94f, .98f};
+            light.rimIntensity = .38f;
+            light.exposure = 1.25f;
+            light.shadowStrength = .34f;
+            light.atmosphereColor = {.40f, .78f, .86f};
+            light.atmosphereStrength = .16f;
+            light.shadowTint = {.025f, .072f, .125f};
+            light.bloomIntensity = .48f;
+            light.colorGrade = {.97f, 1.025f, 1.045f};
+            light.saturation = 1.11f;
+        }
+        else if (planetId == "arka")
+        {
+            // Orbital twilight & obsidian monoliths: silver-violet sun, deep indigo sky, high-contrast neon rim.
+            light.keyDirection = {-.48f, -.36f, .74f};
+            light.keyColor = {1.06f, .96f, 1.14f};
+            light.keyIntensity = 1.18f;
+            light.skyColor = {.42f, .50f, .86f};
+            light.groundColor = {.30f, .28f, .40f};
+            light.ambientIntensity = .78f;
+            light.rimColor = {.56f, .84f, 1.02f};
+            light.rimIntensity = .44f;
+            light.exposure = 1.22f;
+            light.shadowStrength = .38f;
+            light.atmosphereColor = {.34f, .38f, .66f};
+            light.atmosphereStrength = .19f;
+            light.shadowTint = {.030f, .028f, .095f};
+            light.bloomIntensity = .58f;
+            light.colorGrade = {.98f, .985f, 1.06f};
+            light.saturation = 1.12f;
+        }
+        else if (planetId == "seira")
+        {
+            // Sun-baked arid canyon frontier: golden-amber sun, warm terracotta bounce, dusty ochre atmosphere.
+            light.keyDirection = {-.44f, -.38f, .76f};
+            light.keyColor = {1.20f, .96f, .78f};
+            light.keyIntensity = 1.28f;
+            light.skyColor = {.74f, .68f, .72f};
+            light.groundColor = {.64f, .44f, .32f};
+            light.ambientIntensity = .84f;
+            light.rimColor = {1.00f, .74f, .48f};
+            light.rimIntensity = .34f;
+            light.exposure = 1.22f;
+            light.shadowStrength = .36f;
+            light.atmosphereColor = {.78f, .62f, .48f};
+            light.atmosphereStrength = .17f;
+            light.shadowTint = {.075f, .042f, .048f};
+            light.bloomIntensity = .42f;
+            light.colorGrade = {1.04f, .995f, .96f};
+            light.saturation = 1.09f;
+        }
+        else if (planetId == "orren")
+        {
+            // High-gravity cryo-alpine world: pale glacial sun, vivid arctic sky, frosty rim.
+            light.keyDirection = {-.32f, -.46f, .82f};
+            light.keyColor = {1.08f, 1.12f, 1.18f};
+            light.keyIntensity = 1.24f;
+            light.skyColor = {.54f, .76f, 1.00f};
+            light.groundColor = {.58f, .68f, .78f};
+            light.ambientIntensity = .88f;
+            light.rimColor = {.70f, .92f, 1.02f};
+            light.rimIntensity = .38f;
+            light.exposure = 1.22f;
+            light.shadowStrength = .33f;
+            light.atmosphereColor = {.58f, .76f, .92f};
+            light.atmosphereStrength = .15f;
+            light.shadowTint = {.035f, .062f, .135f};
+            light.bloomIntensity = .44f;
+            light.colorGrade = {.97f, 1.01f, 1.055f};
+            light.saturation = 1.07f;
+        }
+        else
+        {
+            // Erma temperate frontier colony: warm sunlit ivory key, crisp cerulean sky, clean cyan rim.
+            light.keyDirection = {-.36f, -.44f, .80f};
+            light.keyColor = {1.14f, 1.07f, .96f};
+            light.keyIntensity = 1.26f;
+            light.skyColor = {.58f, .80f, .98f};
+            light.groundColor = {.48f, .46f, .42f};
+            light.ambientIntensity = .86f;
+            light.rimColor = {.54f, .86f, .98f};
+            light.rimIntensity = .35f;
+            light.exposure = 1.24f;
+            light.shadowStrength = .34f;
+            light.atmosphereColor = {.50f, .74f, .88f};
+            light.atmosphereStrength = .13f;
+            light.shadowTint = {.035f, .060f, .115f};
+            light.bloomIntensity = .46f;
+            light.colorGrade = {.995f, 1.015f, 1.035f};
+            light.saturation = 1.09f;
+        }
         const auto loc = Game::Get().PlanetLocation().value_or(session->Location());
         if (loc.regionId != "overworld" && snapshot->planet)
         {
@@ -6743,27 +6853,28 @@ void PlanetScene::Draw()
             if (kind == world::RegionKind::AncientRuins)
             {
                 light.keyDirection = {-.42f, -.38f, .78f};
-                light.keyColor = {.94f, .98f, 1.08f};
-                light.skyColor = {.56f, .66f, .92f};
-                light.groundColor = {.42f, .40f, .52f};
-                light.rimColor = {.58f, .78f, 1.f};
-                light.rimIntensity = .34f;
+                light.keyColor = {.96f, 1.00f, 1.12f};
+                light.skyColor = {.52f, .64f, .92f};
+                light.groundColor = {.38f, .38f, .50f};
+                light.rimColor = {.56f, .84f, 1.04f};
+                light.rimIntensity = .42f;
+                light.bloomIntensity = (std::max)(light.bloomIntensity, .54f);
             }
             else if (kind == world::RegionKind::Outlaw)
             {
                 light.keyDirection = {-.50f, -.34f, .74f};
-                light.keyColor = {1.12f, .94f, .80f};
-                light.skyColor = {.68f, .68f, .76f};
-                light.groundColor = {.56f, .44f, .36f};
-                light.rimColor = {.96f, .64f, .40f};
-                light.rimIntensity = .28f;
+                light.keyColor = {1.16f, .94f, .78f};
+                light.skyColor = {.66f, .66f, .74f};
+                light.groundColor = {.56f, .44f, .34f};
+                light.rimColor = {.98f, .64f, .40f};
+                light.rimIntensity = .34f;
             }
             else if (kind == world::RegionKind::Mine)
             {
                 light.keyDirection = {-.44f, -.40f, .78f};
-                light.keyColor = {1.08f, .98f, .84f};
-                light.skyColor = {.64f, .74f, .84f};
-                light.groundColor = {.56f, .48f, .36f};
+                light.keyColor = {1.12f, 1.00f, .84f};
+                light.skyColor = {.62f, .72f, .84f};
+                light.groundColor = {.54f, .46f, .36f};
             }
         }
         const auto &arc = story::StoryArc::Get().State();
@@ -6771,19 +6882,27 @@ void PlanetScene::Draw()
         {
             if (arc.cityPhase == story::CityPhase::Uneasy)
             {
-                light.keyColor = {.92f, .96f, 1.04f};
-                light.groundColor = {.38f, .42f, .48f};
+                light.keyColor = {.92f, .96f, 1.06f};
+                light.groundColor = {.36f, .40f, .48f};
+                light.atmosphereColor = {.42f, .54f, .70f};
+                light.atmosphereStrength = .16f;
             }
             else if (arc.cityPhase == story::CityPhase::Evacuation)
             {
-                light.keyColor = {1.06f, .76f, .64f};
-                light.skyColor = {.52f, .42f, .64f};
-                light.groundColor = {.36f, .28f, .36f};
+                light.keyColor = {1.12f, .74f, .60f};
+                light.skyColor = {.50f, .40f, .64f};
+                light.groundColor = {.36f, .26f, .34f};
+                light.rimColor = {1.00f, .56f, .42f};
+                light.rimIntensity = .44f;
+                light.atmosphereColor = {.64f, .34f, .38f};
+                light.atmosphereStrength = .20f;
+                light.shadowTint = {.075f, .025f, .055f};
+                light.bloomIntensity = .58f;
             }
             else if (arc.cityPhase == story::CityPhase::Recovery)
             {
-                light.keyColor = {.94f, .95f, 1.00f};
-                light.skyColor = {.60f, .72f, .82f};
+                light.keyColor = {.96f, .98f, 1.04f};
+                light.skyColor = {.58f, .72f, .84f};
                 light.groundColor = {.44f, .48f, .52f};
             }
         }
@@ -7431,6 +7550,24 @@ void PlanetScene::Draw()
                             {
                                 Drawing::DrawProp(*mLight, lp, {1.f, 1.f, 1.f}, segPal,
                                                   yaw + (side > 0 ? -kPi * .5f : kPi * .5f), mz + 0.04f);
+                                const double lampDist =
+                                    world::SurfaceGeometry::Distance(planetRadius, playerWorld, road.points[i]);
+                                if (lampDist < 54.)
+                                {
+                                    const Vector2 lampBase = Drawing::WorldToScreen(lp.x, lp.y, mz * WorldCamera::IsoZScale());
+                                    const Vector2 lampHead =
+                                        Drawing::WorldToScreen(lp.x, lp.y, (mz + 2.55f) * WorldCamera::IsoZScale());
+                                    const bool warmLamp = session->Planet().id == "seira";
+                                    const float lr = warmLamp ? 1.0f : .64f;
+                                    const float lg = warmLamp ? .84f : .94f;
+                                    const float lb = warmLamp ? .56f : 1.0f;
+                                    GameRenderer::Get().Backend().AddPointLight(
+                                        {lampBase.x, lampBase.y, mz + 2.55f, 6.2f, lr, lg, lb, .72f});
+                                    GameRenderer::Get().Backend().DeferOverlay([lampHead, lr, lg, lb]() {
+                                        Drawing::DrawGlow(lampHead, 22.f, {lr, lg, lb, .28f});
+                                        Drawing::DrawGlow(lampHead, 8.f, {1.f, 1.f, 1.f, .46f});
+                                    });
+                                }
                             }
                         }
                         if (road.widthMeters >= 11.5 && segLenW >= 2.8f && ((rIdx + i) % 7 == 0))
@@ -7974,25 +8111,37 @@ void PlanetScene::Draw()
             const auto zone = story::StoryArc::DistrictZone(site.regionId);
             const double radius = session->Planet().radiusMeters;
             const double distance = world::SurfaceGeometry::Distance(radius, session->Pose().origin, site.frame.origin);
-            if (distance > site.radiusMeters + 130.) continue;
-            const auto observer = world::SurfaceGeometry::ToLocal(site.frame, session->Pose().origin, radius);
-            if (std::abs(observer.x) < 110. && observer.y < 100.)
+            const double maxApproachSpan =
+                site.approach.empty()
+                    ? site.radiusMeters
+                    : (std::max)(site.radiusMeters,
+                                 world::SurfaceGeometry::Distance(radius, session->Pose().origin, site.approach.front()) < 140.
+                                     ? distance + 200.
+                                     : world::SurfaceGeometry::Distance(radius, site.frame.origin, site.approach.front()));
+            if (distance <= maxApproachSpan + 140. && site.approach.size() >= 2)
             {
-                // Keep the access lane legible on the descent, including before quest activation.
-                auto lane = [&](double side, double along) {
-                    auto pt = world::SurfaceGeometry::FromLocal(site.frame, {side, along, 0}, radius);
-                    pt.altitudeMeters = session->Stream().Contact(pt).heightMeters;
-                    const auto p = SurfaceProjection(pt, session->Origin(), radius);
-                    return Drawing::WorldToScreen(float(p.x * .5), float(p.y * .5),
-                                                   float(p.z * .5) * WorldCamera::IsoZScale() + 1.f);
-                };
+                // Keep the access road legible all the way from the parent town/road to the site entrance.
                 for (size_t i = 1; i < site.approach.size(); ++i)
                 {
-                    const double step = (site.radiusMeters - 32.) / (site.approach.size() - 1);
-                    const double along = -site.radiusMeters + i * step;
-                    if (std::abs(along - observer.y) > 105.) continue;
-                    const auto a = lane(-3, along - step), b = lane(3, along - step);
-                    const auto c = lane(3, along), d = lane(-3, along);
+                    const auto &pa = site.approach[i - 1];
+                    const auto &pb = site.approach[i];
+                    if (world::SurfaceGeometry::Distance(radius, session->Pose().origin, pb) > 125.) continue;
+                    const auto fa = world::SurfaceGeometry::Frame(pa);
+                    const auto delta = world::SurfaceGeometry::ToLocal(fa, pb, radius);
+                    const double segLen = std::hypot(delta.x, delta.y);
+                    if (segLen < .05) continue;
+                    const double rx = delta.y / segLen, ry = -delta.x / segLen;
+                    auto lanePt = [&](const world::SurfacePoint &base, double side) {
+                        auto pt = world::SurfaceGeometry::Advance(world::SurfaceGeometry::Frame(base), rx * side,
+                                                                  ry * side, radius)
+                                      .origin;
+                        pt.altitudeMeters = session->Stream().Contact(pt).heightMeters;
+                        const auto p = SurfaceProjection(pt, session->Origin(), radius);
+                        return Drawing::WorldToScreen(float(p.x * .5), float(p.y * .5),
+                                                       float(p.z * .5) * WorldCamera::IsoZScale() + 1.f);
+                    };
+                    const auto a = lanePt(pa, -3.1), b = lanePt(pa, 3.1);
+                    const auto c = lanePt(pb, 3.1), d = lanePt(pb, -3.1);
                     Drawing::DrawPolygon({a, b, c, d}, {.20f, .24f, .26f, .78f});
                     Drawing::DrawLine(a, d, {.84f, .76f, .43f, .92f}, 1.6f);
                     Drawing::DrawLine(b, c, {.84f, .76f, .43f, .92f}, 1.6f);
@@ -8057,6 +8206,43 @@ void PlanetScene::Draw()
                     };
                     Drawing::DrawLine(orbit(i), orbit(i + 1), {.51f, .73f, .94f, .58f}, 1.8f);
                 }
+            }
+            auto addDistrictLight = [&](Vector2 zp, float heightU, float radU, ColorRGBA col, float intensity) {
+                const auto pt = storyArc.SurfacePointFor(zp, zone);
+                if (!pt) return;
+                const auto lv = SurfaceProjection(*pt, session->Origin(), session->Planet().radiusMeters);
+                const float lx = float(lv.x * .5), ly = float(lv.y * .5), lz = float(lv.z * .5);
+                const Vector2 baseS = Drawing::WorldToScreen(lx, ly, lz * WorldCamera::IsoZScale());
+                const Vector2 glowS = Drawing::WorldToScreen(lx, ly, (lz + heightU) * WorldCamera::IsoZScale());
+                GameRenderer::Get().Backend().AddPointLight(
+                    {baseS.x, baseS.y, lz + heightU, radU, col.r, col.g, col.b, intensity});
+                GameRenderer::Get().Backend().DeferOverlay([glowS, col]() {
+                    Drawing::DrawGlow(glowS, 24.f, {col.r, col.g, col.b, .30f});
+                    Drawing::DrawGlow(glowS, 9.f, {1.f, 1.f, 1.f, .52f});
+                });
+            };
+            if (zone == Zone::BrinaHarbor)
+            {
+                addDistrictLight({11.75f, 31.75f}, 2.4f, 9.5f, {.30f, .96f, 1.f}, 1.05f);
+                addDistrictLight({37.f, 32.f}, 2.8f, 9.5f, {1.f, .82f, .44f}, 1.05f);
+                addDistrictLight({28.5f, 22.5f}, 2.6f, 8.f,
+                                 storyArc.State().ch2BuoyRepaired ? ColorRGBA(.24f, 1.f, .94f) : ColorRGBA(1.f, .78f, .36f),
+                                 .92f);
+            }
+            else if (zone == Zone::N4HaloReef)
+            {
+                addDistrictLight({22.f, 16.5f}, 2.9f, 8.5f, {.98f, .86f, .56f}, .95f);
+                addDistrictLight({38.5f, 30.f}, 3.6f, 12.f, {.28f, .92f, 1.f}, 1.25f);
+            }
+            else if (zone == Zone::SolisPort)
+            {
+                addDistrictLight({32.f, 32.5f}, 4.8f, 11.f, {.42f, .86f, 1.f}, 1.10f);
+                addDistrictLight({39.5f, 29.f}, 2.6f, 10.f, {1.f, .78f, .42f}, .98f);
+            }
+            else if (zone == Zone::UnnamedN00)
+            {
+                addDistrictLight({24.f, 21.f}, 2.8f, 10.f, {.52f, .78f, 1.f}, 1.15f);
+                addDistrictLight({40.5f, 32.f}, 4.2f, 13.f, {.44f, .72f, 1.f}, 1.35f);
             }
             drawFixedStructures(zone, story::StoryArc::DistrictStructures(zone));
         }
@@ -9369,8 +9555,14 @@ void PlanetScene::Draw()
                                 const float v1 = (tileIdx & 2) ? 0.97f : 0.47f;
                                 const float hw = rBase * 1.65f;
                                 const float hh = rBase * 1.15f;
+                                const auto &plt = GameRenderer::Get().Backend().GetLighting();
+                                const ColorRGBA cloudLit{
+                                    std::clamp(.52f + plt.keyColor[0] * .44f, 0.f, 1.f),
+                                    std::clamp(.52f + plt.keyColor[1] * .44f, 0.f, 1.f),
+                                    std::clamp(.54f + plt.keyColor[2] * .44f, 0.f, 1.f),
+                                    (std::min)(.78f, alpha * 3.2f)};
                                 renderqueue::Texture(cloudTex);
-                                Drawing::SetColor({.94f, .98f, 1.f, (std::min)(.78f, alpha * 3.2f)});
+                                Drawing::SetColor(cloudLit);
                                 renderqueue::Begin(GL_QUADS);
                                 renderqueue::TexCoord(u0, v0);
                                 renderqueue::Vertex(cScr.x - hw, cScr.y - hh);

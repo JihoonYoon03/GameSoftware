@@ -42,16 +42,22 @@ struct PointLight
 };
 struct SceneLighting
 {
-    std::array<float, 3> keyDirection = {-.35f, -.45f, .82f};
-    std::array<float, 3> keyColor = {1.06f, 1.02f, .95f};
-    float keyIntensity = 1.12f;
-    std::array<float, 3> skyColor = {.68f, .80f, .92f};
-    std::array<float, 3> groundColor = {.54f, .51f, .47f};
-    float ambientIntensity = .92f;
-    std::array<float, 3> rimColor = {.48f, .76f, .90f};
-    float rimIntensity = .26f;
+    std::array<float, 3> keyDirection = {-.36f, -.44f, .80f};
+    std::array<float, 3> keyColor = {1.12f, 1.06f, .96f};
+    float keyIntensity = 1.24f;
+    std::array<float, 3> skyColor = {.60f, .80f, .96f};
+    std::array<float, 3> groundColor = {.48f, .46f, .42f};
+    float ambientIntensity = .86f;
+    std::array<float, 3> rimColor = {.52f, .84f, .98f};
+    float rimIntensity = .34f;
     float exposure = 1.24f;
-    float shadowStrength = .28f;
+    float shadowStrength = .34f;
+    std::array<float, 3> atmosphereColor = {.48f, .72f, .86f};
+    float atmosphereStrength = .12f;
+    std::array<float, 3> shadowTint = {.035f, .060f, .115f};
+    float bloomIntensity = .44f;
+    std::array<float, 3> colorGrade = {.99f, 1.015f, 1.035f};
+    float saturation = 1.08f;
 };
 } // namespace rendering
 

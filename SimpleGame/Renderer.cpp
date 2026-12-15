@@ -36,20 +36,75 @@ void main() {
 }
 )GLSL";
 
+const char *kBloomDownFragmentBody = R"GLSL(
+uniform sampler2D srcTex;
+uniform vec2 texel;
+uniform int prefilter;
+in vec2 uv;
+out vec4 fragColor;
+vec3 extractBright(vec3 c) {
+    vec3 lin = pow(max(c, vec3(0.0)), vec3(2.2));
+    float peak = max(lin.r, max(lin.g, lin.b));
+    float soft = smoothstep(0.72, 1.42, peak);
+    return min(lin * soft, vec3(6.0));
+}
+void main() {
+    vec3 c0 = texture(srcTex, uv).rgb;
+    vec3 c1 = texture(srcTex, clamp(uv + vec2(-texel.x, -texel.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 c2 = texture(srcTex, clamp(uv + vec2( texel.x, -texel.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 c3 = texture(srcTex, clamp(uv + vec2(-texel.x,  texel.y), vec2(0.001), vec2(0.999))).rgb;
+    vec3 c4 = texture(srcTex, clamp(uv + vec2( texel.x,  texel.y), vec2(0.001), vec2(0.999))).rgb;
+    if (prefilter != 0) {
+        c0 = extractBright(c0);
+        c1 = extractBright(c1);
+        c2 = extractBright(c2);
+        c3 = extractBright(c3);
+        c4 = extractBright(c4);
+    }
+    fragColor = vec4(c0 * 0.40 + (c1 + c2 + c3 + c4) * 0.15, 1.0);
+}
+)GLSL";
+
+const char *kBloomUpFragmentBody = R"GLSL(
+uniform sampler2D srcTex;
+uniform vec2 texel;
+in vec2 uv;
+out vec4 fragColor;
+void main() {
+    vec2 d = texel * 1.35;
+    vec3 sum = texture(srcTex, uv).rgb * 4.0;
+    sum += (texture(srcTex, clamp(uv + vec2(d.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
+            texture(srcTex, clamp(uv - vec2(d.x, 0.0), vec2(0.001), vec2(0.999))).rgb +
+            texture(srcTex, clamp(uv + vec2(0.0, d.y), vec2(0.001), vec2(0.999))).rgb +
+            texture(srcTex, clamp(uv - vec2(0.0, d.y), vec2(0.001), vec2(0.999))).rgb) * 2.0;
+    sum += texture(srcTex, clamp(uv + vec2( d.x,  d.y), vec2(0.001), vec2(0.999))).rgb +
+           texture(srcTex, clamp(uv + vec2(-d.x,  d.y), vec2(0.001), vec2(0.999))).rgb +
+           texture(srcTex, clamp(uv + vec2( d.x, -d.y), vec2(0.001), vec2(0.999))).rgb +
+           texture(srcTex, clamp(uv + vec2(-d.x, -d.y), vec2(0.001), vec2(0.999))).rgb;
+    fragColor = vec4(sum * (1.0 / 16.0), 1.0);
+}
+)GLSL";
+
 const char *kPostFragmentBody = R"GLSL(
 uniform sampler2D scene;
 uniform sampler2D sceneDepth;
+uniform sampler2D bloomTex;
+uniform int hasBloom;
 uniform vec2 texel;
 uniform float clockTime;
 uniform int pixelMode;
 uniform float exposure;
 uniform vec3 uAltitudeFx;
+uniform vec4 uAtmosphereColor;
+uniform vec3 uColorGrade;
+uniform vec4 uPostParams;
 in vec2 uv;
 out vec4 fragColor;
-vec3 bright(vec2 p) {
+vec3 brightFallback(vec2 p) {
     vec3 c = texture(scene, clamp(p, vec2(0.001), vec2(0.999))).rgb;
-    float lum = max(c.r, max(c.g, c.b));
-    return c * smoothstep(0.74, 1.02, lum);
+    vec3 lin = pow(max(c, vec3(0.0)), vec3(2.2));
+    float lum = max(lin.r, max(lin.g, lin.b));
+    return lin * smoothstep(0.74, 1.32, lum);
 }
 vec3 acesFilmic(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -57,9 +112,26 @@ vec3 acesFilmic(vec3 x) {
 void main() {
     vec2 sampleUv = pixelMode != 0 ? (floor(uv / texel) + 0.5) * texel : uv;
     vec3 color = texture(scene, sampleUv).rgb;
+    float centerDepth = texture(sceneDepth, sampleUv).r;
+    float contactAo = 1.0;
+    if (pixelMode == 0 && centerDepth < 0.999 && uAltitudeFx.x < 0.45 && uPostParams.x > 0.001) {
+        // Deterministic depth-based contact ambient occlusion grounds buildings, curbs, vehicles & characters.
+        vec2 aoOff[8] = vec2[8](
+            vec2( 2.2,  0.6), vec2(-2.2, -0.6), vec2(-0.6,  2.2), vec2( 0.6, -2.2),
+            vec2( 4.2,  3.4), vec2(-4.2, -3.4), vec2(-3.4,  4.2), vec2( 3.4, -4.2));
+        float occ = 0.0;
+        for (int k = 0; k < 8; ++k) {
+            vec2 tapUv = clamp(sampleUv + aoOff[k] * texel, vec2(0.001), vec2(0.999));
+            float d = texture(sceneDepth, tapUv).r;
+            float dz = centerDepth - d;
+            float nearMask = smoothstep(0.000018, 0.00014, dz);
+            float rangeMask = 1.0 - smoothstep(0.00048, 0.00155, dz);
+            occ += nearMask * rangeMask * (k < 4 ? 0.16 : 0.10);
+        }
+        contactAo = 1.0 - clamp(occ * uPostParams.x, 0.0, 0.28);
+    }
     if (pixelMode == 0 && uAltitudeFx.x > 0.001) {
-        float depth = texture(sceneDepth, sampleUv).r;
-        float depthBelow = smoothstep(uAltitudeFx.y - 0.00015, uAltitudeFx.y + 0.00045, depth);
+        float depthBelow = smoothstep(uAltitudeFx.y - 0.00015, uAltitudeFx.y + 0.00045, centerDepth);
         vec2 fromCraft = (sampleUv - vec2(0.5, 0.43)) * vec2(1.6, 1.0);
         float outsideCraft = smoothstep(0.11, 0.24, length(fromCraft));
         float blurMask = max(depthBelow, outsideCraft * 0.72) * uAltitudeFx.x;
@@ -75,29 +147,47 @@ void main() {
                 acc += texture(scene, u1).rgb * 0.045 + texture(scene, u2).rgb * 0.055;
             }
             color = mix(color, acc, clamp(blurMask * 1.15, 0.0, 1.0));
-            color = mix(color, vec3(0.56, 0.70, 0.84), clamp(blurMask * 0.22, 0.0, 0.30));
-        }
-    }
-    vec3 bloom = vec3(0.0);
-    if (pixelMode == 0) {
-        for (int i = 1; i <= 3; ++i) {
-            vec2 d = texel * float(i * 2);
-            vec2 dg = d * 0.7071;
-            float weight = float(4 - i);
-            bloom += (bright(uv + vec2(d.x, 0.0)) + bright(uv - vec2(d.x, 0.0)) +
-                      bright(uv + vec2(0.0, d.y)) + bright(uv - vec2(0.0, d.y))) * weight;
-            bloom += (bright(uv + dg) + bright(uv - dg) +
-                      bright(uv + vec2(dg.x, -dg.y)) + bright(uv + vec2(-dg.x, dg.y))) * (weight * 0.65);
+            color = mix(color, uAtmosphereColor.rgb, clamp(blurMask * 0.26, 0.0, 0.34));
         }
     }
     vec3 lin = pow(max(color, vec3(0.0)), vec3(2.2));
-    lin += bloom * 0.011;
-    lin *= vec3(0.99, 1.015, 1.035) * max(0.5, exposure);
-    color = pow(acesFilmic(lin), vec3(1.0 / 2.2));
+    // Preserve bright HDR emissives from AO darkening so neon and headlights stay luminous.
+    float emissiveProtect = smoothstep(0.95, 1.55, max(lin.r, max(lin.g, lin.b)));
+    lin *= mix(contactAo, 1.0, emissiveProtect);
+    if (pixelMode == 0 && uAtmosphereColor.w > 0.001 && centerDepth < 0.999) {
+        // Gentle horizon aerial perspective tinted by the active planet's atmosphere.
+        float horizonGrad = smoothstep(0.46, 1.0, sampleUv.y);
+        float mist = clamp(horizonGrad * uAtmosphereColor.w * 0.42, 0.0, 0.16);
+        vec3 atmoLin = pow(max(uAtmosphereColor.rgb, vec3(0.0)), vec3(2.2));
+        lin = mix(lin, atmoLin * 0.85, mist * (1.0 - emissiveProtect * 0.75));
+    }
+    vec3 bloom = vec3(0.0);
+    if (pixelMode == 0) {
+        if (hasBloom != 0) {
+            bloom = texture(bloomTex, uv).rgb * uPostParams.y;
+        } else {
+            for (int i = 1; i <= 3; ++i) {
+                vec2 d = texel * float(i * 2);
+                vec2 dg = d * 0.7071;
+                float weight = float(4 - i);
+                bloom += (brightFallback(uv + vec2(d.x, 0.0)) + brightFallback(uv - vec2(d.x, 0.0)) +
+                          brightFallback(uv + vec2(0.0, d.y)) + brightFallback(uv - vec2(0.0, d.y))) * weight;
+                bloom += (brightFallback(uv + dg) + brightFallback(uv - dg) +
+                          brightFallback(uv + vec2(dg.x, -dg.y)) + brightFallback(uv + vec2(-dg.x, dg.y))) * (weight * 0.65);
+            }
+            bloom *= 0.011;
+        }
+    }
+    lin += bloom;
+    lin *= uColorGrade * max(0.5, exposure);
+    vec3 mapped = acesFilmic(lin);
+    float luma = dot(mapped, vec3(0.2126, 0.7152, 0.0722));
+    mapped = clamp(mix(vec3(luma), mapped, uPostParams.z), 0.0, 1.0);
+    color = pow(mapped, vec3(1.0 / 2.2));
     vec2 p = sampleUv * 2.0 - 1.0;
-    color *= 1.0 - 0.14 * dot(p, p);
+    color *= 1.0 - 0.11 * dot(p, p);
     float noise = fract(sin(dot(uv + fract(clockTime * 0.07), vec2(12.9898, 78.233))) * 43758.5453);
-    fragColor = vec4(color + (pixelMode != 0 ? 0.0 : (noise - 0.5) * 0.006), 1.0);
+    fragColor = vec4(color + (pixelMode != 0 ? 0.0 : (noise - 0.5) * 0.005), 1.0);
 }
 )GLSL";
 
@@ -126,6 +216,7 @@ uniform int imported;
 uniform vec2 shadowJitter;
 uniform vec2 shadowSlope;
 uniform vec3 uProjectionBasis;
+uniform vec4 uWorldOrigin;
 uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
@@ -253,6 +344,7 @@ uniform int imported;
 uniform vec2 shadowJitter;
 uniform vec2 shadowSlope;
 uniform vec3 uProjectionBasis;
+uniform vec4 uWorldOrigin;
 uniform float hologramTime;
 out vec3 normal;
 out vec3 localPosition;
@@ -356,22 +448,28 @@ void main() {
 const char *kSoftShadowFragmentBody = R"GLSL(
 uniform sampler2D image;
 uniform vec2 texel;
+uniform vec3 uShadowTint;
 in vec2 uv;
 out vec4 fragColor;
 void main() {
-    float a = texture(image, uv).a * 0.2;
-    for (int i = 1; i <= 2; ++i) {
-        vec2 d = texel * float(i);
-        a += (texture(image, uv + vec2(d.x, 0.0)).a + texture(image, uv - vec2(d.x, 0.0)).a +
-              texture(image, uv + vec2(0.0, d.y)).a + texture(image, uv - vec2(0.0, d.y)).a) * 0.1;
-    }
-    fragColor = vec4(0.005, 0.01, 0.025, a);
+    float a = texture(image, uv).a * 0.20;
+    vec2 d1 = texel * 1.25;
+    a += (texture(image, uv + vec2(d1.x, 0.0)).a + texture(image, uv - vec2(d1.x, 0.0)).a +
+          texture(image, uv + vec2(0.0, d1.y)).a + texture(image, uv - vec2(0.0, d1.y)).a) * 0.095;
+    vec2 d2 = texel * 1.65;
+    a += (texture(image, uv + vec2( d2.x,  d2.y)).a + texture(image, uv + vec2(-d2.x,  d2.y)).a +
+          texture(image, uv + vec2( d2.x, -d2.y)).a + texture(image, uv + vec2(-d2.x, -d2.y)).a) * 0.065;
+    vec2 d3 = texel * 2.85;
+    a += (texture(image, uv + vec2(d3.x, 0.0)).a + texture(image, uv - vec2(d3.x, 0.0)).a +
+          texture(image, uv + vec2(0.0, d3.y)).a + texture(image, uv - vec2(0.0, d3.y)).a) * 0.04;
+    fragColor = vec4(uShadowTint, clamp(a, 0.0, 0.62));
 }
 )GLSL";
 
 const char *kMeshFragmentBodyA = R"GLSL(
 uniform int cartoon;
 uniform int shadowPass;
+uniform float hologramTime;
 uniform sampler2DArray pbrBaseArray;
 uniform sampler2DArray pbrNormalArray;
 uniform sampler2DArray pbrOrmArray;
@@ -395,6 +493,7 @@ uniform int uPointLightCount;
 uniform vec4 uPointLightPos[16];
 uniform vec4 uPointLightColor[16];
 uniform vec3 uProjectionBasis;
+uniform vec4 uWorldOrigin;
 in vec3 normal;
 in vec3 localPosition;
 in vec3 modelPosition;
@@ -547,10 +646,96 @@ void main() {
                 n = normalize(normalize(tangent) * assetN.x + normalize(bitangent) * assetN.y + n * assetN.z);
         }
     }
+    bool isWater = surface > 18.5;
     bool isCanopyGlass = surface > 12.5 && surface < 13.5;
-    bool isTerrainPbr = !useAssetAlbedo && ((surface > 7.5 && surface < 12.5) || surface > 13.5);
-    bool useDetail = !useAssetAlbedo && hasPbrDetail != 0 && ((surface > 4.5 && surface < 12.5) || surface > 13.5);
-    bool usePilot = !useAssetAlbedo && hasPbr != 0 && !useDetail && !isCanopyGlass && (surface < 3.5);
+    bool isTerrainPbr = !useAssetAlbedo && !isWater && ((surface > 7.5 && surface < 12.5) || surface > 13.5);
+    bool useDetail = !useAssetAlbedo && !isWater && hasPbrDetail != 0 && ((surface > 4.5 && surface < 12.5) || surface > 13.5);
+    bool usePilot = !useAssetAlbedo && !isWater && hasPbr != 0 && !useDetail && !isCanopyGlass && (surface < 3.5);
+)GLSL";
+const char *kMeshFragmentBodyWater = R"GLSL(
+    if (isWater) {
+        // Dedicated animated planetary ocean shader: multi-octave wave normals, depth absorption,
+        // shallow caustics, animated shoreline surf, physical Fresnel sky reflection, and sun sparkle.
+        float fragIsoYW = uProjectionBasis.x > 1.0 ? uProjectionBasis.x : 18.0;
+        vec2 isoRelW = fragIsoPos.xy - uWorldOrigin.xy;
+        vec2 wp = vec2(0.5 * (isoRelW.y / fragIsoYW + isoRelW.x / 36.0),
+                       0.5 * (isoRelW.y / fragIsoYW - isoRelW.x / 36.0)) + uWorldOrigin.zw;
+        float t = hologramTime;
+        float depthM = max(0.0, meshUv.x);
+        float shore = clamp(meshUv.y, 0.0, 1.0);
+        float w1 = sin(wp.x * 0.62 + wp.y * 0.42 + t * 1.35);
+        float w2 = sin(wp.x * -0.48 + wp.y * 0.78 - t * 1.12 + 1.4);
+        float w3 = sin((wp.x * 1.35 - wp.y * 1.12) + t * 1.95 + w1 * 0.6);
+        float w4 = sin((wp.x * 2.65 + wp.y * 2.15) - t * 2.55 + w2 * 0.5);
+        float w5 = cos((wp.x * -3.95 + wp.y * 3.35) + t * 3.15);
+        vec3 wn = normalize(vec3(
+            (w1 * 0.068 + w3 * 0.052 + w4 * 0.032 + w5 * 0.018),
+            (w2 * 0.068 - w3 * 0.044 + w4 * 0.030 - w5 * 0.018),
+            1.0));
+        vec3 vWater = uProjectionBasis.z > 0.5
+            ? vec3(0.0, 1.0, 0.0)
+            : normalize(vec3(1.0, 1.0, max(0.35, (uProjectionBasis.y > 1.0 ? uProjectionBasis.y : 44.0) / 52.0)));
+        vec3 lWater = normalize(uKeyDir);
+        vec3 keyRadW = srgbToLinear(uKeyColor.rgb) * uKeyColor.w;
+        vec3 skyLinW = srgbToLinear(uSkyColor.rgb);
+        vec3 baseLinW = srgbToLinear(clamp(baseColor, 0.0, 1.0));
+        // Rich pelagic-to-turquoise depth absorption & delicate shallow underwater caustics.
+        float cA = sin(wp.x * 2.10 + wp.y * 1.45 + t * 1.45 + w2 * 0.85);
+        float cB = sin(wp.x * -1.65 + wp.y * 2.35 - t * 1.25 + w1 * 0.75);
+        float caustic = pow(clamp(1.0 - abs(cA + cB) * 0.52, 0.0, 1.0), 4.0) * shore * (1.0 - shore * 0.55);
+        float waveCrest = clamp((w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 deepWater = baseLinW * mix(0.46, 0.88, waveCrest);
+        vec3 shallowGlow = mix(baseLinW * 0.92, vec3(0.06, 0.42, 0.48), 0.42);
+        vec3 waterBody = mix(deepWater, shallowGlow, shore * 0.58) + keyRadW * (caustic * 0.14);
+        // Diffuse sky/sun subsurface scattering inside the water column.
+        float ndlW = max(dot(wn, lWater), 0.0);
+        float sss = pow(clamp(dot(vWater, -lWater + wn * 0.65), 0.0, 1.0), 3.0) * (0.35 + 0.65 * shore);
+        vec3 litW = waterBody * (skyLinW * (0.56 * uSkyColor.w) + keyRadW * (0.28 + 0.42 * ndlW)) +
+                    mix(baseLinW, vec3(0.04, 0.44, 0.48), 0.55) * keyRadW * (sss * 0.32);
+        // Physical Schlick Fresnel sky & horizon reflection.
+        float ndvW = max(dot(wn, vWater), 0.04);
+        float fresnel = 0.025 + 0.975 * pow(1.0 - ndvW, 4.5);
+        vec3 reflDirW = reflect(-vWater, wn);
+        float horizW = clamp(1.0 - max(reflDirW.z, 0.0), 0.0, 1.0);
+        vec3 reflCol = mix(skyLinW * 0.72, mix(skyLinW * 0.98, keyRadW * 0.78, 0.32), horizW * horizW);
+        litW = mix(litW, reflCol * max(0.55, uSkyColor.w), clamp(fresnel * 0.68, 0.0, 0.72));
+        // Crisp dual-lobe GGX sun specular sparkle dancing on wavelets.
+        vec3 hW = normalize(lWater + vWater);
+        float ndhW = max(dot(wn, hW), 0.0);
+        float specBroad = ggxD(ndhW, 0.022) * smithV(ndvW, max(ndlW, 0.02), 0.022) * 0.036;
+        float specGlint = ggxD(ndhW, 0.0018) * smithV(ndvW, max(ndlW, 0.02), 0.0018) * 0.052;
+        litW += keyRadW * ((specBroad + specGlint) * max(ndlW, 0.15) * (1.0 - shore * 0.35));
+        // Delicate frothy shoreline surf (capped cleanly below bloom threshold) & subtle open-sea flecks.
+        float surfNoise = w3 * 0.55 + w4 * 0.35 + w5 * 0.25;
+        float surfWave = sin(depthM * 4.2 - t * 2.0 + surfNoise * 2.2);
+        float surfRibbon = smoothstep(0.58, 0.94, surfWave) * pow(shore, 2.2) * 0.52;
+        float shoreEdge = smoothstep(0.86, 0.995, shore) * (0.58 + 0.28 * clamp(surfNoise * 0.5 + 0.5, 0.0, 1.0));
+        float whitecap = smoothstep(0.88, 0.99, (w1 + w2 + w3) * 0.33 + 0.35) * (1.0 - shore) * 0.16;
+        float foamAmt = clamp(max(shoreEdge, surfRibbon) + whitecap, 0.0, 0.76);
+        vec3 foamCol = vec3(0.58, 0.70, 0.74) * (skyLinW * 0.42 + keyRadW * (0.38 + 0.22 * ndlW));
+        litW = mix(litW, min(foamCol, vec3(0.72)), foamAmt);
+        // Dynamic 3D point-light reflections on water (coastal beacons, dock lamps, vehicle headlights).
+        for (int i = 0; i < 16; ++i) {
+            if (i >= uPointLightCount) break;
+            vec4 lp = uPointLightPos[i];
+            vec2 ds = lp.xy - fragIsoPos.xy;
+            vec3 toLight = vec3(0.5 * (ds.y / fragIsoYW + ds.x / 36.0),
+                                0.5 * (ds.y / fragIsoYW - ds.x / 36.0),
+                                lp.z - fragIsoPos.z);
+            float d2 = dot(toLight, toLight);
+            float r2 = lp.w * lp.w;
+            if (d2 >= r2) continue;
+            float dist = sqrt(max(d2, 0.0004));
+            float ratio2 = d2 / max(r2, 0.0004);
+            float win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+            float atten = (win * win) / (1.0 + d2 * 0.45);
+            vec4 lc = uPointLightColor[i];
+            vec3 pRad = srgbToLinear(lc.rgb) * (lc.w * atten * 2.4);
+            litW += evalDirectPbr(wn, vWater, toLight / dist, waterBody, vec3(0.04), 0.14, 0.0, pRad, 0.0, false);
+        }
+        fragColor = vec4(linearToSrgb(litW), coverage < 0.99 ? 1.0 : tint.a);
+        return;
+    }
     if (isCanopyGlass) {
         // Sleek tinted aerospace/vehicle canopy glass with Fresnel sheen (no 2x2 skyscraper window mullions).
         vec3 vCanopy = normalize(vec3(1.0, 1.0, 0.818));
@@ -577,18 +762,18 @@ void main() {
             // 12=Terrain_SnowIce_v4, 13=Terrain_CliffBasalt_v4.
             float detailLayer = 3.0;
             float triScale = 0.32;
-            if (surface > 17.5) { detailLayer = 13.0; triScale = 0.24; normalStrength = 0.42; grainStrength = 0.34; aoStrength = 0.44; }
-            else if (surface > 16.5) { detailLayer = 12.0; triScale = 0.16; normalStrength = 0.24; grainStrength = 0.22; }
-            else if (surface > 15.5) { detailLayer = 11.0; triScale = 0.22; normalStrength = 0.30; grainStrength = 0.26; }
-            else if (surface > 14.5) { detailLayer = 10.0; triScale = 0.18; normalStrength = 0.28; grainStrength = 0.26; }
-            else if (surface > 13.5) { detailLayer = 9.0; triScale = 0.17; normalStrength = 0.26; grainStrength = 0.22; }
-            else if (surface > 11.5) { detailLayer = 1.0; triScale = 0.28; normalStrength = 0.26; grainStrength = 0.20; }
-            else if (surface > 10.5) { detailLayer = 3.0; triScale = 0.34; normalStrength = 0.28; grainStrength = 0.22; }
-            else if (surface > 9.5) { detailLayer = 8.0; triScale = 0.20; normalStrength = 0.32; grainStrength = 0.26; }
-            else if (surface > 8.5) { detailLayer = 7.0; triScale = 0.17; normalStrength = 0.28; grainStrength = 0.24; }
-            else if (surface > 7.5) { detailLayer = 6.0; triScale = 0.18; normalStrength = 0.26; grainStrength = 0.24; }
+            if (surface > 17.5) { detailLayer = 13.0; triScale = 0.24; normalStrength = 0.56; grainStrength = 0.44; aoStrength = 0.54; }
+            else if (surface > 16.5) { detailLayer = 12.0; triScale = 0.16; normalStrength = 0.34; grainStrength = 0.28; aoStrength = 0.36; }
+            else if (surface > 15.5) { detailLayer = 11.0; triScale = 0.22; normalStrength = 0.44; grainStrength = 0.36; aoStrength = 0.46; }
+            else if (surface > 14.5) { detailLayer = 10.0; triScale = 0.18; normalStrength = 0.42; grainStrength = 0.36; aoStrength = 0.48; }
+            else if (surface > 13.5) { detailLayer = 9.0; triScale = 0.17; normalStrength = 0.36; grainStrength = 0.30; aoStrength = 0.36; }
+            else if (surface > 11.5) { detailLayer = 1.0; triScale = 0.28; normalStrength = 0.34; grainStrength = 0.26; aoStrength = 0.44; }
+            else if (surface > 10.5) { detailLayer = 3.0; triScale = 0.34; normalStrength = 0.34; grainStrength = 0.28; aoStrength = 0.42; }
+            else if (surface > 9.5) { detailLayer = 8.0; triScale = 0.20; normalStrength = 0.46; grainStrength = 0.36; aoStrength = 0.46; }
+            else if (surface > 8.5) { detailLayer = 7.0; triScale = 0.17; normalStrength = 0.40; grainStrength = 0.34; aoStrength = 0.42; }
+            else if (surface > 7.5) { detailLayer = 6.0; triScale = 0.18; normalStrength = 0.40; grainStrength = 0.34; aoStrength = 0.44; }
             else if (surface > 6.5) { detailLayer = 0.0; normalStrength = 0.20; grainStrength = 0.14; aoStrength = 0.24; }
-            else if (surface > 5.5) { detailLayer = 4.0; triScale = 0.36; normalStrength = 0.42; grainStrength = 0.36; aoStrength = 0.45; }
+            else if (surface > 5.5) { detailLayer = 4.0; triScale = 0.36; normalStrength = 0.50; grainStrength = 0.42; aoStrength = 0.52; }
             if (useSmoothTriplanar) {
                 vec3 tp = isTerrainPbr ? localPosition : modelPosition;
                 vec2 uvXY = tp.xy * triScale;
@@ -693,9 +878,31 @@ const char *kMeshFragmentBodyB = R"GLSL(
             metal = clamp(mix(0.18, pbrOrm.b, 0.45), 0.0, 0.85);
         } else {
             float grain = dot(pbrBase, vec3(0.299, 0.587, 0.114));
-            baseColor *= mix(1.0, clamp(0.78 + grain * 0.42, 0.80, 1.18), grainStrength);
+            baseColor *= mix(1.0, clamp(0.74 + grain * 0.52, 0.74, 1.24), grainStrength);
+            if (isTerrainPbr) {
+                // Smooth world-locked dual-scale organic macro variation (100% seamless across terrain chunks).
+                float fragIsoYT = uProjectionBasis.x > 1.0 ? uProjectionBasis.x : 18.0;
+                vec2 isoRelT = fragIsoPos.xy - uWorldOrigin.xy;
+                vec2 wt = vec2(0.5 * (isoRelT.y / fragIsoYT + isoRelT.x / 36.0),
+                               0.5 * (isoRelT.y / fragIsoYT - isoRelT.x / 36.0)) + uWorldOrigin.zw;
+                float mA = sin(wt.x * 0.055 + wt.y * 0.041) * cos(wt.y * 0.063 - wt.x * 0.033);
+                float mB = sin(wt.x * 0.185 - wt.y * 0.142 + mA * 1.4);
+                float macro = mA * 0.048 + mB * 0.026;
+                baseColor *= vec3(1.0 + macro, 1.0 + macro * 0.85, 1.0 - macro * 0.55);
+            }
             ao = mix(1.0, pbrOrm.r, aoStrength);
-            rough = clamp(mix(rough, pbrOrm.g, 0.35), 0.08, 0.98);
+            rough = clamp(mix(rough, pbrOrm.g, isTerrainPbr ? 0.48 : 0.35), 0.08, 0.98);
+            if (surface > 13.5 && surface < 14.5) {
+                // Moist coastal sand glistens gently under the sky.
+                rough = min(rough, 0.42);
+            } else if (surface > 16.5 && surface < 17.5) {
+                // Frosted alpine snow & glacial ice catches crisp sunlight highlights.
+                rough = min(rough, 0.34);
+            } else if (surface > 10.5 && surface < 11.5) {
+                // Sleek urban asphalt catches subtle streetlight & neon reflections.
+                rough = min(rough, 0.48);
+                metal = max(metal, 0.08);
+            }
             metal = clamp(mix(metal, pbrOrm.b, 0.25), 0.0, 1.0);
         }
     }
@@ -712,13 +919,15 @@ const char *kMeshFragmentBodyB = R"GLSL(
     }
     if (surface > 3.5 && surface < 4.5) {
         float emBoost = finish.z > 0.0 ? finish.z : 1.0;
-        vec3 emissive = (useAssetAlbedo ? baseColor : tint.rgb) * (1.0 + emBoost * 0.35);
+        vec3 emissive = (useAssetAlbedo ? baseColor : tint.rgb) * (1.28 + emBoost * 0.62);
         fragColor = vec4(emissive, coverage < 0.99 ? 1.0 : tint.a);
         return;
     }
     vec3 albedo = srgbToLinear(clamp(baseColor, 0.0, 1.0));
     vec3 f0 = mix(vec3(0.04), albedo, metal);
-    vec3 v = normalize(vec3(1.0, 1.0, 0.818));
+    vec3 v = uProjectionBasis.z > 0.5
+        ? vec3(0.0, 1.0, 0.0)
+        : normalize(vec3(1.0, 1.0, max(0.35, (uProjectionBasis.y > 1.0 ? uProjectionBasis.y : 44.0) / 52.0)));
     vec3 l = normalize(uKeyDir);
     bool celMode = cartoon != 0;
 
@@ -1214,7 +1423,7 @@ struct Renderer::MeshData
         GLint hasPbr = -1, hasPbrDetail = -1, hasAssetAlbedo = -1, hasDamageMask = -1;
         GLint keyDir = -1, keyColor = -1, skyColor = -1, groundColor = -1, rimColor = -1;
         GLint pointLightCount = -1, pointLightPos = -1, pointLightColor = -1;
-        GLint projectionBasis = -1;
+        GLint projectionBasis = -1, worldOrigin = -1;
         void Initialize(GLuint program)
         {
             mvp = glGetUniformLocation(program, "mvp");
@@ -1250,29 +1459,47 @@ struct Renderer::MeshData
             pointLightPos = glGetUniformLocation(program, "uPointLightPos[0]");
             pointLightColor = glGetUniformLocation(program, "uPointLightColor[0]");
             projectionBasis = glGetUniformLocation(program, "uProjectionBasis");
+            worldOrigin = glGetUniformLocation(program, "uWorldOrigin");
         }
     } uniforms;
     struct PostUniforms
     {
-        GLint scene = -1, sceneDepth = -1, texel = -1, clockTime = -1, pixelMode = -1, exposure = -1, altitudeFx = -1;
+        GLint scene = -1, sceneDepth = -1, bloomTex = -1, hasBloom = -1, texel = -1, clockTime = -1;
+        GLint pixelMode = -1, exposure = -1, altitudeFx = -1, atmosphereColor = -1, colorGrade = -1, postParams = -1;
         void Initialize(GLuint program)
         {
             scene = glGetUniformLocation(program, "scene");
             sceneDepth = glGetUniformLocation(program, "sceneDepth");
+            bloomTex = glGetUniformLocation(program, "bloomTex");
+            hasBloom = glGetUniformLocation(program, "hasBloom");
             texel = glGetUniformLocation(program, "texel");
             clockTime = glGetUniformLocation(program, "clockTime");
             pixelMode = glGetUniformLocation(program, "pixelMode");
             exposure = glGetUniformLocation(program, "exposure");
             altitudeFx = glGetUniformLocation(program, "uAltitudeFx");
+            atmosphereColor = glGetUniformLocation(program, "uAtmosphereColor");
+            colorGrade = glGetUniformLocation(program, "uColorGrade");
+            postParams = glGetUniformLocation(program, "uPostParams");
         }
     } postUniforms;
+    struct BloomUniforms
+    {
+        GLint srcTex = -1, texel = -1, prefilter = -1;
+        void Initialize(GLuint program)
+        {
+            srcTex = glGetUniformLocation(program, "srcTex");
+            texel = glGetUniformLocation(program, "texel");
+            prefilter = glGetUniformLocation(program, "prefilter");
+        }
+    } bloomDownUniforms, bloomUpUniforms;
     struct ShadowUniforms
     {
-        GLint image = -1, texel = -1;
+        GLint image = -1, texel = -1, shadowTint = -1;
         void Initialize(GLuint program)
         {
             image = glGetUniformLocation(program, "image");
             texel = glGetUniformLocation(program, "texel");
+            shadowTint = glGetUniformLocation(program, "uShadowTint");
         }
     } shadowUniforms;
     struct DarkUniforms
@@ -1316,6 +1543,13 @@ struct Renderer::MeshData
     GLint maskFilter = 0;
     GLuint shadowFbo = 0, shadowTexture = 0, shadowComposite = 0;
     int shadowWidth = 0, shadowHeight = 0;
+    static constexpr int kBloomMips = 4;
+    GLuint bloomDownProgram = 0, bloomUpProgram = 0;
+    std::array<GLuint, kBloomMips> bloomFbos = {};
+    std::array<GLuint, kBloomMips> bloomTextures = {};
+    std::array<int, kBloomMips> bloomWidths = {}, bloomHeights = {};
+    bool bloomReady = false;
+    bool hdrColor = false;
     GLuint activeFbo = 0;
     std::uint64_t mapRevision = 0;
     bool powered = false;
@@ -1341,6 +1575,25 @@ struct Renderer::MeshData
         if (shadowComposite)
         {
             glDeleteProgram(shadowComposite);
+        }
+        if (bloomDownProgram)
+        {
+            glDeleteProgram(bloomDownProgram);
+        }
+        if (bloomUpProgram)
+        {
+            glDeleteProgram(bloomUpProgram);
+        }
+        for (int i = 0; i < kBloomMips; ++i)
+        {
+            if (bloomFbos[i])
+            {
+                glDeleteFramebuffers(1, &bloomFbos[i]);
+            }
+            if (bloomTextures[i])
+            {
+                glDeleteTextures(1, &bloomTextures[i]);
+            }
         }
         if (darkProgram)
         {
@@ -2104,6 +2357,13 @@ void Renderer::DrawModels()
         {
             glUniform3f(data.uniforms.projectionBasis, data.projIsoY, data.projIsoZ, data.portraitMode ? 1.f : 0.f);
         }
+        if (data.uniforms.worldOrigin >= 0)
+        {
+            const auto &ws = tutorial::Game::Get().GetState();
+            const float surfCamY = ws.surfaceExploration ? ws.surfaceCameraHeight * data.projIsoZ : 0.f;
+            glUniform4f(data.uniforms.worldOrigin, tutorial::WorldCamera::LogicalWidth() * .5f,
+                        tutorial::kCanvasHeight * .57f + surfCamY, ws.cameraPosition.x, ws.cameraPosition.y);
+        }
         glUniform1f(data.uniforms.hologramTime, holoTime);
         if (data.uniforms.keyDir >= 0)
         {
@@ -2424,7 +2684,7 @@ void Renderer::DrawModels()
 
     if (!data.portraitMode)
     {
-        const int width = (std::min)(640, m_renderWidth), height = (std::min)(400, m_renderHeight);
+        const int width = (std::min)(1280, m_renderWidth), height = (std::min)(800, m_renderHeight);
         if (!data.shadowTexture)
         {
             glGenTextures(1, &data.shadowTexture);
@@ -2479,6 +2739,11 @@ void Renderer::DrawModels()
         glBindTexture(GL_TEXTURE_2D, data.shadowTexture);
         glUniform1i(data.shadowUniforms.image, 0);
         glUniform2f(data.shadowUniforms.texel, 1.f / width, 1.f / height);
+        if (data.shadowUniforms.shadowTint >= 0)
+        {
+            glUniform3f(data.shadowUniforms.shadowTint, data.lighting.shadowTint[0], data.lighting.shadowTint[1],
+                        data.lighting.shadowTint[2]);
+        }
         glBindVertexArray(data.fullscreenVao);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         profiling::Count(profiling::Counter::DrawCalls);
@@ -2702,7 +2967,8 @@ Renderer::Renderer(int width, int height)
 
         m_meshes->useBaseInstance = GLEW_VERSION_4_2 && glDrawElementsInstancedBaseInstance != nullptr &&
                                     glDrawElementsInstancedBaseVertexBaseInstance != nullptr;
-        const std::string meshFragFull = std::string(kMeshFragmentBodyA) + kMeshFragmentBodyB;
+        const std::string meshFragFull =
+            std::string(kMeshFragmentBodyA) + kMeshFragmentBodyWater + kMeshFragmentBodyB;
         if (GLEW_VERSION_4_3 && glBindBufferBase != nullptr)
         {
             m_meshes->program = compileCore(kMeshVertexSsboBody, meshFragFull.c_str());
@@ -2736,6 +3002,16 @@ Renderer::Renderer(int width, int height)
         if (m_meshes->shadowComposite)
         {
             m_meshes->shadowUniforms.Initialize(m_meshes->shadowComposite);
+        }
+        m_meshes->bloomDownProgram = compileCore(kFullscreenVertexBody, kBloomDownFragmentBody);
+        if (m_meshes->bloomDownProgram)
+        {
+            m_meshes->bloomDownUniforms.Initialize(m_meshes->bloomDownProgram);
+        }
+        m_meshes->bloomUpProgram = compileCore(kFullscreenVertexBody, kBloomUpFragmentBody);
+        if (m_meshes->bloomUpProgram)
+        {
+            m_meshes->bloomUpUniforms.Initialize(m_meshes->bloomUpProgram);
         }
         m_effectProgram = compileCore(kEffectVertexBody, kEffectFragmentBody);
         m_authoredSurfaceEffects = m_effectProgram != 0;
@@ -2975,20 +3251,11 @@ void Renderer::CreatePostProcessing()
     {
         glGenTextures(1, &m_sceneTexture);
     }
-    glBindTexture(GL_TEXTURE_2D, m_sceneTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_renderWidth, m_renderHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 nullptr);
     GLint filter = m_style.resolution == WorldResolution::Native ? GL_LINEAR : GL_NEAREST;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     if (!m_sceneFramebuffer)
     {
         glGenFramebuffers(1, &m_sceneFramebuffer);
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, m_sceneFramebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_sceneTexture, 0);
     if (!m_sceneDepth)
     {
         glGenTextures(1, &m_sceneDepth);
@@ -3000,8 +3267,22 @@ void Renderer::CreatePostProcessing()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_sceneDepth, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+
+    auto configureSceneColor = [&](GLenum internalFormat, GLenum pixelType) -> bool {
+        glBindTexture(GL_TEXTURE_2D, m_sceneTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, m_renderWidth, m_renderHeight, 0, GL_RGBA, pixelType, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_sceneFramebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_sceneTexture, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_sceneDepth, 0);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    };
+    m_meshes->hdrColor = GLEW_VERSION_3_0 && configureSceneColor(GL_RGBA16F, GL_HALF_FLOAT);
+    bool sceneComplete = m_meshes->hdrColor || configureSceneColor(GL_RGBA8, GL_UNSIGNED_BYTE);
+    if (!sceneComplete)
     {
         glDeleteFramebuffers(1, &m_sceneFramebuffer);
         m_sceneFramebuffer = 0;
@@ -3022,21 +3303,77 @@ void Renderer::CreatePostProcessing()
                 glGenRenderbuffers(1, &m_msaaColor);
                 glGenRenderbuffers(1, &m_msaaDepth);
             }
-            glBindFramebuffer(GL_FRAMEBUFFER, m_msaaFramebuffer);
-            glBindRenderbuffer(GL_RENDERBUFFER, m_msaaColor);
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, m_renderWidth,
-                                             m_renderHeight);
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_msaaColor);
-            glBindRenderbuffer(GL_RENDERBUFFER, m_msaaDepth);
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, m_renderWidth,
-                                             m_renderHeight);
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_msaaDepth);
-            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+            auto tryMsaa = [&](GLenum colorFmt) -> bool {
+                glBindFramebuffer(GL_FRAMEBUFFER, m_msaaFramebuffer);
+                glBindRenderbuffer(GL_RENDERBUFFER, m_msaaColor);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, colorFmt, m_renderWidth, m_renderHeight);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_msaaColor);
+                glBindRenderbuffer(GL_RENDERBUFFER, m_msaaDepth);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, m_renderWidth,
+                                                 m_renderHeight);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_msaaDepth);
+                return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            };
+            bool msaaOk = false;
+            if (m_meshes->hdrColor)
+            {
+                msaaOk = tryMsaa(GL_RGBA16F);
+                if (!msaaOk)
+                {
+                    m_meshes->hdrColor = false;
+                    configureSceneColor(GL_RGBA8, GL_UNSIGNED_BYTE);
+                    msaaOk = tryMsaa(GL_RGBA8);
+                }
+            }
+            else
+            {
+                msaaOk = tryMsaa(GL_RGBA8);
+            }
+            if (msaaOk)
             {
                 m_msaaSamples = samples;
             }
             glBindRenderbuffer(GL_RENDERBUFFER, 0);
         }
+    }
+    // Build 4-level Kawase bloom pyramid matching the scene color format for crisp HDR glow.
+    m_meshes->bloomReady = false;
+    if (m_sceneFramebuffer && m_meshes->bloomDownProgram && m_meshes->bloomUpProgram &&
+        m_style.resolution == WorldResolution::Native && m_renderWidth >= 32 && m_renderHeight >= 32)
+    {
+        bool ok = true;
+        int bw = m_renderWidth, bh = m_renderHeight;
+        const GLenum bFmt = m_meshes->hdrColor ? GL_RGBA16F : GL_RGBA8;
+        const GLenum bType = m_meshes->hdrColor ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE;
+        for (int i = 0; i < MeshData::kBloomMips; ++i)
+        {
+            bw = (std::max)(1, bw / 2);
+            bh = (std::max)(1, bh / 2);
+            if (!m_meshes->bloomTextures[i])
+            {
+                glGenTextures(1, &m_meshes->bloomTextures[i]);
+            }
+            if (!m_meshes->bloomFbos[i])
+            {
+                glGenFramebuffers(1, &m_meshes->bloomFbos[i]);
+            }
+            glBindTexture(GL_TEXTURE_2D, m_meshes->bloomTextures[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, bFmt, bw, bh, 0, GL_RGBA, bType, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_meshes->bloomFbos[i]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_meshes->bloomTextures[i], 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            {
+                ok = false;
+                break;
+            }
+            m_meshes->bloomWidths[i] = bw;
+            m_meshes->bloomHeights[i] = bh;
+        }
+        m_meshes->bloomReady = ok;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     m_meshes->activeFbo = 0;
@@ -3155,14 +3492,54 @@ void Renderer::EndScene(float seconds)
     {
         return;
     }
+    const bool useBloomPyramid =
+        m_style.resolution == WorldResolution::Native && m_meshes->bloomReady && m_meshes->lighting.bloomIntensity > 0.001f;
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    if (useBloomPyramid)
+    {
+        glDisable(GL_BLEND);
+        glUseProgram(m_meshes->bloomDownProgram);
+        glBindVertexArray(m_meshes->fullscreenVao);
+        glActiveTexture(GL_TEXTURE0);
+        glUniform1i(m_meshes->bloomDownUniforms.srcTex, 0);
+        GLuint srcTex = m_sceneTexture;
+        int srcW = m_renderWidth, srcH = m_renderHeight;
+        for (int i = 0; i < MeshData::kBloomMips; ++i)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_meshes->bloomFbos[i]);
+            glViewport(0, 0, m_meshes->bloomWidths[i], m_meshes->bloomHeights[i]);
+            glBindTexture(GL_TEXTURE_2D, srcTex);
+            glUniform2f(m_meshes->bloomDownUniforms.texel, 1.f / srcW, 1.f / srcH);
+            glUniform1i(m_meshes->bloomDownUniforms.prefilter, i == 0 ? 1 : 0);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            srcTex = m_meshes->bloomTextures[i];
+            srcW = m_meshes->bloomWidths[i];
+            srcH = m_meshes->bloomHeights[i];
+        }
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glUseProgram(m_meshes->bloomUpProgram);
+        glUniform1i(m_meshes->bloomUpUniforms.srcTex, 0);
+        for (int i = MeshData::kBloomMips - 1; i > 0; --i)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_meshes->bloomFbos[i - 1]);
+            glViewport(0, 0, m_meshes->bloomWidths[i - 1], m_meshes->bloomHeights[i - 1]);
+            glBindTexture(GL_TEXTURE_2D, m_meshes->bloomTextures[i]);
+            glUniform2f(m_meshes->bloomUpUniforms.texel, 1.f / m_meshes->bloomWidths[i],
+                        1.f / m_meshes->bloomHeights[i]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBindVertexArray(0);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     m_meshes->activeFbo = 0;
     SetPresentationViewport();
     glClearColor(.01f, .015f, .025f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
     glUseProgram(m_postProgram);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_sceneTexture);
@@ -3172,8 +3549,18 @@ void Renderer::EndScene(float seconds)
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, m_sceneDepth);
         glUniform1i(m_meshes->postUniforms.sceneDepth, 1);
-        glActiveTexture(GL_TEXTURE0);
     }
+    if (m_meshes->postUniforms.bloomTex >= 0)
+    {
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, useBloomPyramid ? m_meshes->bloomTextures[0] : m_sceneTexture);
+        glUniform1i(m_meshes->postUniforms.bloomTex, 2);
+    }
+    if (m_meshes->postUniforms.hasBloom >= 0)
+    {
+        glUniform1i(m_meshes->postUniforms.hasBloom, useBloomPyramid ? 1 : 0);
+    }
+    glActiveTexture(GL_TEXTURE0);
     glUniform2f(m_meshes->postUniforms.texel, 1.f / m_renderWidth, 1.f / m_renderHeight);
     glUniform1f(m_meshes->postUniforms.clockTime, seconds);
     glUniform1i(m_meshes->postUniforms.pixelMode, m_style.resolution == WorldResolution::Native ? 0 : 1);
@@ -3185,12 +3572,31 @@ void Renderer::EndScene(float seconds)
     {
         glUniform3f(m_meshes->postUniforms.altitudeFx, m_meshes->altitudeBlur, m_meshes->altitudeFocusDepth, 0.f);
     }
+    if (m_meshes->postUniforms.atmosphereColor >= 0)
+    {
+        const auto &lt = m_meshes->lighting;
+        glUniform4f(m_meshes->postUniforms.atmosphereColor, lt.atmosphereColor[0], lt.atmosphereColor[1],
+                    lt.atmosphereColor[2], lt.atmosphereStrength);
+    }
+    if (m_meshes->postUniforms.colorGrade >= 0)
+    {
+        const auto &lt = m_meshes->lighting;
+        glUniform3f(m_meshes->postUniforms.colorGrade, lt.colorGrade[0], lt.colorGrade[1], lt.colorGrade[2]);
+    }
+    if (m_meshes->postUniforms.postParams >= 0)
+    {
+        const auto &lt = m_meshes->lighting;
+        glUniform4f(m_meshes->postUniforms.postParams, m_meshes->portraitMode ? 0.f : .88f, lt.bloomIntensity * .34f,
+                    lt.saturation, 0.f);
+    }
     glBindVertexArray(m_meshes->fullscreenVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     profiling::Count(profiling::Counter::DrawCalls);
     profiling::Count(profiling::Counter::SubmittedVertices, 3);
     glBindVertexArray(0);
     glUseProgram(0);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0);
@@ -3431,7 +3837,39 @@ void GameRenderer::Draw()
         }
         else if (Game::Get().GetState().surfaceExploration)
         {
-            Drawing::DrawRectangle(0, 0, logicalW, float(kCanvasHeight), {.045f, .085f, .11f});
+            const auto *surf = Game::Get().Surface();
+            const std::string_view pid = (surf && surf->Ready()) ? std::string_view(surf->Planet().id) : std::string_view{};
+            ColorRGBA zenith{.035f, .078f, .125f}, horizon{.14f, .28f, .36f};
+            if (pid == "nereus")
+            {
+                zenith = {.025f, .095f, .145f};
+                horizon = {.12f, .36f, .44f};
+            }
+            else if (pid == "arka")
+            {
+                zenith = {.030f, .032f, .085f};
+                horizon = {.14f, .16f, .32f};
+            }
+            else if (pid == "seira")
+            {
+                zenith = {.115f, .082f, .072f};
+                horizon = {.38f, .26f, .20f};
+            }
+            else if (pid == "orren")
+            {
+                zenith = {.045f, .085f, .150f};
+                horizon = {.22f, .34f, .46f};
+            }
+            constexpr int bands = 8;
+            const float bandH = float(kCanvasHeight) / float(bands);
+            for (int b = 0; b < bands; ++b)
+            {
+                const float t = (b + .5f) / float(bands);
+                const ColorRGBA c{zenith.r + (horizon.r - zenith.r) * t,
+                                  zenith.g + (horizon.g - zenith.g) * t,
+                                  zenith.b + (horizon.b - zenith.b) * t, 1.f};
+                Drawing::DrawRectangle(0, b * bandH, logicalW, bandH + 1.f, c);
+            }
         }
         else
         {

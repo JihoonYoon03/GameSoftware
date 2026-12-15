@@ -738,7 +738,7 @@ ActivityObjective ActivityJournal::Current()
         const std::string curPlanetId = g.Surface()->Planet().id;
         const bool onSagaPlanet = (curPlanetId == "nereus" && arcRuntime.IsChapterTwoUnlocked()) ||
                                   (curPlanetId == "arka" && arcRuntime.IsChapterThreeUnlocked());
-        if ((onSagaPlanet && story::StoryArc::Get().IsPostActOneArcActive()) ||
+        if ((!g.IsStoryWorld() && story::StoryArc::Get().IsPostActOneArcActive()) ||
             (g.IsStoryWorld() && story::StoryArc::Get().IsActTwoUnlocked() &&
              goal.mission != MissionId::Signal && goal.mission != MissionId::Mine &&
              w.missions.Tracked() != MissionId::Mara))
@@ -747,11 +747,13 @@ ActivityObjective ActivityJournal::Current()
             goal.title = story::StoryArc::Get().CurrentObjectiveTitle();
             goal.action = story::StoryArc::Get().CurrentObjectiveAction();
             goal.location = story::StoryArc::Get().CurrentObjectiveLocation();
-            if (onSagaPlanet)
+            if (!g.IsStoryWorld())
             {
-                if (arc.chapter3ArkaComplete || (curPlanetId == "nereus" && arc.chapter2NereusComplete))
-                    return goal;
-                goal.surfaceTarget = story::StoryArc::Get().NextOutdoorObjectivePoint();
+                if (onSagaPlanet && !arc.chapter3ArkaComplete &&
+                    !(curPlanetId == "nereus" && arc.chapter2NereusComplete))
+                {
+                    goal.surfaceTarget = story::StoryArc::Get().NextOutdoorObjectivePoint();
+                }
                 return goal;
             }
             if (arc.sectorLossTriggered && !arc.chapter4Complete)
