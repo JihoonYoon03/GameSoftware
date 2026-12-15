@@ -217,6 +217,7 @@ bool TraversalLandmarkBlocked(const GeneratedPlanet &planet, const SurfacePoint 
 
 bool Reserved(const GeneratedPlanet &p, const SurfacePoint &point, double radius)
 {
+    if (p.terrain.FieldReserved(point, radius)) return true;
     const double planetRadius = p.terrain.Planet().radiusMeters;
     for (const auto &anchor : p.anchors)
     {

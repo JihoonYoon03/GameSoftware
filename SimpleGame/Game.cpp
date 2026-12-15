@@ -720,7 +720,7 @@ ActivityObjective ActivityJournal::Current()
     {
         goal.communityRegion = site->regionId;
         goal.title = PlanetCommunity::TaskName(*site);
-        goal.location = plan->Region(site->regionId).definition.name;
+        goal.location = plan->Region(site->regionId).DisplayName();
         goal.action = site->task == CommunityTaskProgress::Accepted ? "현장 센서에서 측정 기록 확보 [E]"
                                                                     : "현장 접수 단말에 측정 기록 제출 [E]";
         goal.surfaceTarget = site->task == CommunityTaskProgress::Accepted ? site->target : site->contact;
@@ -751,24 +751,7 @@ ActivityObjective ActivityJournal::Current()
             {
                 if (arc.chapter3ArkaComplete || (curPlanetId == "nereus" && arc.chapter2NereusComplete))
                     return goal;
-                if (auto nextPt = story::StoryArc::Get().NextOutdoorObjectivePoint())
-                {
-                    goal.surfaceTarget = *nextPt;
-                }
-                else
-                {
-                    const char *wantedId =
-                        curPlanetId == "nereus" ? (arc.ch2SeraJoined ? "n4_submerged" : "brina")
-                                                : (arc.ch3UnnamedDescended ? "unnamed_n00" : "solis");
-                    for (const auto &reg : plan->regions)
-                    {
-                        if (reg.definition.id == wantedId)
-                        {
-                            goal.surfaceTarget = reg.access.position;
-                            break;
-                        }
-                    }
-                }
+                goal.surfaceTarget = story::StoryArc::Get().NextOutdoorObjectivePoint();
                 return goal;
             }
             if (arc.sectorLossTriggered && !arc.chapter4Complete)
@@ -1212,7 +1195,8 @@ const std::vector<Vector2> &ActivityJournal::LocalRoute()
     {
         // Validate the originally selected node, even when a detour passes a different objective.
         const auto target = zone > 0 ? story::StoryArc::Get().InteriorTarget(w.localGuidanceTarget) : LocalTarget(zone);
-        if (!target || Game::Distance(*target, w.localGuidanceTarget) > .1f)
+        const bool escort = zone > 0 && story::StoryArc::Get().ActiveTask() == story::SagaTask::Escort;
+        if (!target || Game::Distance(*target, w.localGuidanceTarget) > (escort ? 2.5f : .1f))
             route.clear();
         else
         {
@@ -2363,16 +2347,7 @@ bool Game::EnterTestStage(TestStage stage)
         story::StoryArc::Get().RefreshSurfaceOperation();
         if (surface && surface->Ready())
         {
-            const auto &plan = *surface->Stream().Snapshot()->planet;
-            const char *anchorReg = stage == TestStage::ChapterTwoNereus ? "brina" : "solis";
-            for (const auto &reg : plan.regions)
-            {
-                if (reg.definition.id == anchorReg)
-                {
-                    state.planetDestination = reg.access.position;
-                    break;
-                }
-            }
+            state.planetDestination = story::StoryArc::Get().NextOutdoorObjectivePoint();
         }
     }
     if (surface && surface->Ready() && !IsSurfaceMine() && !state.IsInsideAny() &&
@@ -2629,7 +2604,7 @@ void Game::KeyDown(unsigned char key, int, int)
                 surfaceSurveyRegion = next;
                 if (RelocateSurfaceSurvey(plan->regions[next].access.position))
                 {
-                    ShowNotice("개발용 배치 확인 / " + plan->regions[next].definition.name +
+                    ShowNotice("개발용 배치 확인 / " + plan->regions[next].DisplayName() +
                                " · 임무 진행은 바뀌지 않습니다.");
                 }
                 else
@@ -5981,7 +5956,7 @@ InteractionTarget Game::FindNearbyInteraction()
                         bestDoorMeters = facadeDist;
                         bestEntry.kind = kind;
                         bestEntry.regionId = reg->definition.id;
-                        bestEntry.regionName = reg->definition.name;
+                        bestEntry.regionName = reg->DisplayName();
                         bestEntry.facilityId = item->id;
                         bestEntry.label = std::string(FacilityKindName(kind));
                         bestEntry.returnPoint = playerOrigin;
@@ -7257,7 +7232,7 @@ void RelayTravel::Update(float dt)
         return;
     }
     const auto destination = target->Position();
-    const auto name = snapshot->planet->Region(target->regionId).definition.name;
+    const auto name = snapshot->planet->Region(target->regionId).DisplayName();
     // Bring all joined surface companions along on Warp Station travel, even if they lagged > 12 m behind.
     std::array<bool, 2> warpCompanions = {};
     if (auto *party = g.SurfaceParty())

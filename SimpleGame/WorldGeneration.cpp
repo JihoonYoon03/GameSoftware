@@ -378,6 +378,70 @@ void PlanetTerrain::SetTerraces(std::vector<SettlementTerrace> pads)
     }
     terraces = std::move(pads);
 }
+std::string GeneratedRegion::DisplayName() const
+{
+    if (definition.id == "landing_zone" && access.planetId == "nereus") return "브리나 내륙 착륙장";
+    if (definition.id == "landing_zone" && access.planetId == "arka") return "솔리스 입국장";
+    if (definition.id == "brina") return "브리나 시가지";
+    if (definition.id == "solis") return "솔리스 관제 지구";
+    if (definition.id == "n4_submerged") return "N-4 해안 전초 유적";
+    if (definition.id == "unnamed_n00") return "무명지 외곽 유적";
+    return definition.name;
+}
+
+const char *FieldDistrict::Name() const
+{
+    if (regionId == "brina") return "브리나 · 간조 부두";
+    if (regionId == "n4_submerged") return "수몰 관문 N-4 · 암초 해안";
+    if (regionId == "solis") return "솔리스 · 궤도 화물 항만";
+    return "무명지 · 원점 관문 N-00";
+}
+
+const FieldDistrict *PlanetTerrain::District(std::string_view regionId) const
+{
+    for (const auto &site : districts)
+        if (site.regionId == regionId) return &site;
+    return nullptr;
+}
+
+bool PlanetTerrain::FieldReserved(const SurfacePoint &point, double margin) const
+{
+    for (const auto &site : districts)
+    {
+        const auto dot = G::Dot(site.frame.origin.normal, point.normal);
+        if (dot > std::cos((78. + margin) / planet.radiusMeters)) return true;
+        if (dot < std::cos((site.radiusMeters + margin) / planet.radiusMeters)) continue;
+        const auto local = G::ToLocal(site.frame, point, planet.radiusMeters);
+        if (local.y < 0. && std::abs(local.x) < 6. + margin) return true;
+    }
+    return false;
+}
+
+double FieldDistrict::Ground(double x, double y, double distance, double original) const
+{
+    // A dry apron with a broad approach. Both the terrain mesh and map use the same tide line.
+    const double inner = coastal ? 164. : 64.;
+    double target = frame.origin.altitudeMeters;
+    if (coastal)
+    {
+        const double lateral = std::abs(x);
+        const double shelf = regionId == "brina"
+            ? 10. + 14. * Smooth((lateral - 5.) / 13.) * Smooth((44. - lateral) / 10.)
+            : 21. + 3. * std::sin(.13 * x) + 2. * std::cos(.23 * x);
+        const double shore = shelf + Smooth((lateral - 44.) / 68.) *
+            (13. * std::sin(.055 * x) - 24. + 7. * std::sin(.11 * x));
+        target -= 8. * Smooth((y - shore) / 19.);
+        target -= 14. * Smooth((y - 55.) / 95.);
+    }
+    // Ease only the ends of the descent. A full smoothstep over a 117 m drop
+    // exceeds the surface bike's grade limit halfway down the access lane.
+    const double t = std::clamp((distance - inner) / (radiusMeters - inner), 0., 1.);
+    constexpr double end = .08;
+    const double weight = t < end ? t * t / (2. * end) :
+                          t > 1. - end ? 1. - end - (1. - t) * (1. - t) / (2. * end) : t - end * .5;
+    return target + (original - target) * (weight / (1. - end));
+}
+
 double PlanetTerrain::Height(const SurfacePoint &point) const
 {
     G::Validate(point);
@@ -481,6 +545,12 @@ double PlanetTerrain::Height(const SurfacePoint &point) const
         }
         double weight = 1 - Smooth((distance - pad.radiusMeters) / pad.featherMeters);
         height += (pad.elevationMeters - height) * weight;
+    }
+    for (const auto &site : districts)
+    {
+        if (G::Dot(point.normal, site.frame.origin.normal) <= site.cosBound) continue;
+        const auto local = G::ToLocal(site.frame, point, planet.radiusMeters);
+        return site.Ground(local.x, local.y, std::hypot(local.x, local.y), height);
     }
     return height;
 }
@@ -1176,6 +1246,8 @@ void RelayNetwork::Observe(const GeneratedPlanet &planet, const WorldLocation &l
         return;
     }
     Bind(p);
+    for (const auto &site : planet.terrain.Districts())
+        if (Distance(p, location.position, site.frame.origin) < 85.) visited.insert(site.regionId);
     for (const auto &relay : planet.relays)
     {
         if (Distance(p, location.position, relay.Position()) <= DiscoverMeters)
@@ -1328,6 +1400,123 @@ namespace
 {
 void BuildConnections(GeneratedPlanet &result, const GenerationSettings &settings,
                       const std::atomic_bool *cancel);
+// Keep the generated settlement, relay and road graph intact, including on existing saves.
+// Choose a free site from the finished manifest, never from the currently streamed chunks.
+void PlaceFieldDistricts(GeneratedPlanet &plan)
+{
+    const auto &p = plan.terrain.Planet();
+    const bool coast = p.id == "nereus";
+    if (!coast && p.id != "arka") return;
+    const double radius = coast ? 600. : 118.;
+    const double buffer = radius + 48.;
+    const double roadCos = std::cos(buffer / p.radiusMeters);
+    std::vector<Vector3d> roadSamples;
+    auto collect = [&](const auto &routes) {
+        for (const auto &road : routes)
+        {
+            if (road.mode != RouteMode::Road || road.points.empty()) continue;
+            roadSamples.push_back(road.points.front().normal);
+            for (size_t i = 1; i < road.points.size(); ++i)
+            {
+                const auto &a = road.points[i - 1], &b = road.points[i];
+                // No point on a segment is more than 16 m from a sample.
+                const int steps = int(std::ceil(Distance(p, a, b) / 32.));
+                for (int j = 1; j < steps; ++j)
+                    roadSamples.push_back(Arc(p, a, b, double(j) / steps).normal);
+                roadSamples.push_back(b.normal);
+            }
+        }
+    };
+    collect(plan.connections);
+    if (plan.HasSurfaceRoadNetwork()) collect(plan.SurfaceRoutes());
+    auto clear = [&](const SurfacePoint &center) {
+        for (const auto &region : plan.regions)
+            if (Distance(p, center, region.access.position) < region.boundingRadiusMeters + buffer) return false;
+        for (const auto &relay : plan.relays)
+            if (Distance(p, center, relay.Position()) < buffer ||
+                Distance(p, center, relay.location.position) < buffer) return false;
+        for (const auto &site : plan.terrain.Districts())
+            if (Distance(p, center, site.frame.origin) < (std::max)(480., site.radiusMeters + buffer)) return false;
+        for (auto normal : roadSamples)
+            if (G::Dot(normal, center.normal) > roadCos) return false;
+        return true;
+    };
+    auto place = [&](const char *id, double preferred) {
+        if (!plan.regionIndex.count(id)) return;
+        const auto &parent = plan.Region(id);
+        for (int ring = 0; ring < 60; ++ring)
+        {
+            const double range = parent.boundingRadiusMeters + buffer + 8. + ring * (coast ? 96. : 38.);
+            for (int i = 0; i < 48; ++i)
+            {
+                const double angle = preferred + (i % 2 ? -1 : 1) * ((i + 1) / 2) * G::Pi / 24.;
+                const double x = std::cos(angle), y = std::sin(angle);
+                auto frame = G::Advance(parent.frame, x * range, y * range, p.radiusMeters);
+                if (!clear(frame.origin)) continue;
+                const double h = plan.terrain.Height(frame.origin);
+                if (h < PlanetTerrain::SeaLevelMeters + 8.) continue;
+                frame.origin.altitudeMeters = coast ? PlanetTerrain::SeaLevelMeters + 2.8 : h;
+                // Parallel-transported basis, not a global east offset from a city intersection.
+                frame.forward = Add(Mul(frame.right, x), Mul(frame.forward, y));
+                frame.right = G::Unit(G::Cross(frame.forward, frame.origin.normal));
+                FieldDistrict district{id, frame, radius, std::cos(radius / p.radiusMeters), coast, {}, {}};
+                const int spans = int(std::ceil((radius - 32.) / 10.));
+                bool connected = true;
+                for (int k = 0; k <= spans; ++k)
+                {
+                    const double along = radius - (radius - 32.) * k / spans;
+                    auto pt = G::FromLocal(frame, {0, -along, 0}, p.radiusMeters);
+                    pt.altitudeMeters = district.Ground(0, -along, along, plan.terrain.Height(pt));
+                    if (pt.altitudeMeters <= PlanetTerrain::SeaLevelMeters ||
+                        (k && std::abs(pt.altitudeMeters - district.approach.back().altitudeMeters) >
+                                  .33 * (radius - 32.) / spans))
+                    {
+                        connected = false;
+                        break;
+                    }
+                    district.approach.push_back(pt);
+                }
+                if (!connected) continue;
+                if (coast)
+                {
+                    // The low-resolution planetary texture cannot resolve the coves. Cache the
+                    // sea-level contour from the exact height function for both tactical maps.
+                    constexpr int samples = 128;
+                    for (int k = 0; k < samples; ++k)
+                    {
+                        const double a = k * 2. * G::Pi / samples;
+                        double lo = 0., hi = radius + 90.;
+                        SurfacePoint pt;
+                        for (int step = 0; step < 13; ++step)
+                        {
+                            const double t = (lo + hi) * .5;
+                            const double u = std::cos(a) * t, v = 90. + std::sin(a) * t;
+                            pt = G::FromLocal(frame, {u, v, 0}, p.radiusMeters);
+                            const double height = district.Ground(u, v, std::hypot(u, v), plan.terrain.Height(pt));
+                            if (height < PlanetTerrain::SeaLevelMeters) lo = t;
+                            else hi = t;
+                        }
+                        pt.altitudeMeters = PlanetTerrain::SeaLevelMeters;
+                        district.waterline.push_back(pt);
+                    }
+                }
+                plan.terrain.AddDistrict(std::move(district));
+                return;
+            }
+        }
+        throw std::runtime_error(std::string("No clear field district for ") + id);
+    };
+    if (coast)
+    {
+        place("brina", -G::Pi * .5);
+        place("n4_submerged", G::Pi * .25);
+    }
+    else
+    {
+        place("solis", -G::Pi * .5);
+        place("unnamed_n00", G::Pi * .25);
+    }
+}
 }
 const std::vector<PlanetDefinition> &PlanetProfiles::All()
 {
@@ -1723,6 +1912,7 @@ GeneratedPlanet PlanetGenerator::Generate(const std::atomic_bool *cancel) const
         result.BuildSurfaceRoadNetwork(cancel);
     }
     ResolveRelayStations(result, cancel);
+    PlaceFieldDistricts(result);
     cancelled();
     result.Validate();
     return result;

@@ -1013,7 +1013,7 @@ std::vector<UiControl> RelayControls()
     {
         int index = w.relayPage * 3 + row;
         const auto *relay = entries[size_t(index)];
-        auto name = session->Stream().Snapshot()->planet->Region(relay->regionId).definition.name;
+        auto name = session->Stream().Snapshot()->planet->Region(relay->regionId).DisplayName();
         auto suffix = relay->id.substr(relay->id.find_last_of('_') + 1);
         controls.push_back(
             {UiAction::Choice,
@@ -2639,11 +2639,14 @@ void CityHud::DrawInteractionPrompt()
         break;
     case InteractionTarget::StoryOperationNode:
     {
-        static std::string opLabel;
-        opLabel = story::StoryArc::Get().IsOutdoorSurfaceActive()
-                      ? story::StoryArc::Get().SurfaceNearbyLabel()
-                      : story::StoryArc::Get().NearbyInteractionLabel(w.playerPosition);
-        label = opLabel.empty() ? "상호작용" : opLabel.c_str();
+        const auto &arc = story::StoryArc::Get();
+        const auto *node = arc.IsOutdoorSurfaceActive() ? arc.SurfaceNearbyNode() : arc.NearbyNode(w.playerPosition, 2.7f);
+        if (node && !node->completed && node->kind == story::OpNodeKind::SubseaCableScan)
+        {
+            Hud::DrawInteraction(node->label, "F");
+            return;
+        }
+        label = node ? node->label.c_str() : "상호작용";
         break;
     }
     case InteractionTarget::StoryOperationPortal:
@@ -2835,7 +2838,7 @@ void Hud::DrawDialogue()
            {.58f, .75f, .75f});
 }
 
-void Hud::DrawInteraction(const std::string &label)
+void Hud::DrawInteraction(const std::string &label, const char *key)
 {
     const auto &w = Game::Get().GetState();
     if (Dialogue::Active() || w.mapVisible || w.journalVisible || w.dialogueHistoryVisible ||
@@ -2850,7 +2853,7 @@ void Hud::DrawInteraction(const std::string &label)
     HudCard(438.f, top, 404.f, h, {.50f, 1.f, .92f});
     const float keyY = top + (h - 30.f) * .5f;
     Sprite("Components/keycap", 452.f, keyY, 30.f, 30.f, {.52f, 1.f, .92f});
-    UiText(461.f, keyY + 22.f, "E", 19, kUiInk, true);
+    UiText(461.f, keyY + 22.f, key, 19, kUiInk, true);
     for (size_t i = 0; i < rows.size(); ++i)
     {
         UiText(494.f, top + 31.f + float(i) * 23.f, rows[i], 18, kUiInk, true);
@@ -3467,7 +3470,7 @@ std::vector<ActivityRow> ActivityRows()
         ActivityRow row;
         row.choice = int(index);
         row.region = site.regionId;
-        row.title = g.Surface()->Stream().Snapshot()->planet->Region(site.regionId).definition.name;
+        row.title = g.Surface()->Stream().Snapshot()->planet->Region(site.regionId).DisplayName();
         row.subtitle = PlanetCommunity::TaskName(site);
         row.trackable = row.eligible = true;
         row.tracked = ActivityJournal::TrackedCommunity() == &site && !encounters::WorldEncounters::Get().TrackedEncounter();
@@ -6115,8 +6118,11 @@ void PlanetHud::Draw()
     std::string area = session->Planet().name + " 야외";
     if (location.regionId != "overworld")
     {
-        area = snapshot->planet->Region(location.regionId).definition.name;
+        area = snapshot->planet->Region(location.regionId).DisplayName();
     }
+    for (const auto &site : snapshot->planet->terrain.Districts())
+        if (world::SurfaceGeometry::Distance(session->Planet().radiusMeters, location.position, site.frame.origin) < 120.)
+            area = site.Name();
     Hud::DrawActivityObjective(area + " · E 대화·조사 / M 지도");
     DrawMap();
     CityHud::DrawInteractionPrompt();
@@ -6455,6 +6461,19 @@ void PlanetHud::DrawMap(bool full)
             drawScreenLine(p0, p1, color, width);
         };
         static std::vector<Vector2> regionPoly;
+        for (const auto &site : snapshot->planet->terrain.Districts())
+        {
+            if (range > 40000.f || chordFar(site.frame.origin, focus, site.radiusMeters + range * 1.5)) continue;
+            if (range < 6000.f)
+                for (size_t i = 1; i < site.approach.size(); ++i)
+                    line(site.approach[i - 1], site.approach[i], {.72f, .84f, .81f, .86f}, 2.f);
+            if (site.waterline.empty()) continue;
+            regionPoly.clear();
+            for (const auto &pt : site.waterline) regionPoly.push_back(toScreen(pt, nullptr));
+            MapPolygonData(clipView, regionPoly.data(), regionPoly.size(), {.045f, .24f, .39f, .96f});
+            for (size_t i = 0; i < regionPoly.size(); ++i)
+                drawScreenLine(regionPoly[i], regionPoly[(i + 1) % regionPoly.size()], {.33f, .83f, .92f, .84f}, 1.3f);
+        }
         for (const auto &r : snapshot->planet->regions)
         {
             if (r.center.space != world::SpaceKind::Surface ||
@@ -6784,7 +6803,12 @@ void PlanetHud::DrawMap(bool full)
         drawSurfacePin(region.access.position,
                        region.center.space == world::SpaceKind::Subsurface ? ColorRGBA(.65f, .81f, 1)
                                                                            : ColorRGBA(.73f, .92f, .80f),
-                       visited ? region.definition.name.c_str() : "미확인 지역", showName, full ? 4.f : 3.f, 2);
+                       visited ? region.DisplayName().c_str() : "미확인 지역", showName, full ? 4.f : 3.f, 2);
+    }
+    for (const auto &site : snapshot->planet->terrain.Districts())
+    {
+        if (range > 18000.f || chordFar(site.frame.origin, focus, range * 1.5 + 80.)) continue;
+        drawSurfacePin(site.approach.back(), {.35f, .97f, .93f}, site.Name(), full || range < 550.f, full ? 4.5f : 3.f, 3);
     }
     for (const auto &relay : snapshot->planet->relays)
     {
@@ -7484,6 +7508,14 @@ void Hud::Render()
                                          npc.isCompanion ? ColorRGBA(.42f, .96f, .82f, .95f)
                                                          : ColorRGBA(.88f, .86f, .52f, .88f));
                 }
+                for (const auto &site : arc.FieldSites())
+                {
+                    if (site.complete) continue;
+                    const auto marker = toMini(site.point);
+                    Drawing::DrawEllipse(marker.x, marker.y, 3.5f, 3.5f, {.33f, 1.f, .9f});
+                }
+                if (arc.SurgeX() >= 0.f)
+                    Drawing::DrawLine(toMini({arc.SurgeX(), 2.f}), toMini({arc.SurgeX(), 34.f}), {1.f, .43f, .3f}, 2.f);
                 const auto &route = ActivityJournal::LocalRoute();
                 for (size_t i = 1; i < route.size(); ++i)
                     Drawing::DrawLine(toMini(route[i - 1]), toMini(route[i]), {.22f, 1.f, .92f, .96f}, 2.f);
@@ -7540,6 +7572,20 @@ void Hud::Render()
             UiText(36.f, 194.f, encounters::WorldEncounters::Get().CurrentObjectiveTitle(), 16, {1.f, .86f, .44f});
             UiText(36.f, 222.f, encounters::WorldEncounters::Get().CurrentObjectiveAction(), 15, kUiInk);
             (void)enc;
+        }
+        const auto &operation = story::StoryArc::Get();
+        if ((hudMode == WorldMode::SurfaceExterior || hudMode == WorldMode::StoryOperation) &&
+            operation.ActiveTask() != story::SagaTask::None && !Dialogue::Active() && !w.mapVisible)
+        {
+            float fill;
+            bool warning;
+            const auto label = operation.FieldMeter(fill, warning);
+            const ColorRGBA tint = warning ? ColorRGBA(1.f, .54f, .34f) : ColorRGBA(.28f, .96f, .84f);
+            HudShift centered(WorldCamera::CenterOffsetX());
+            HudCard(506.f, 22.f, 268.f, 58.f, tint);
+            UiText(524.f, 46.f, label, 16, kUiInk);
+            Drawing::DrawRectangle(524.f, 59.f, 232.f, 5.f, {.2f, .31f, .36f, .8f});
+            if (fill > 0.f) Drawing::DrawRectangle(524.f, 59.f, 232.f * (std::min)(1.f, fill), 5.f, tint);
         }
         if (story::StoryArc::Get().State().epilogueTransitionSeconds > 0.f)
         {

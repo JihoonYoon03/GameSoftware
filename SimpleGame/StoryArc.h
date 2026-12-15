@@ -234,6 +234,7 @@ struct OpObstacle
     ColorRGBA color = {.26f, .31f, .36f, 1.f};
     ColorRGBA accent = {.22f, .64f, .72f, 1.f};
     bool blocksSight = true;
+    models::SceneryType scenery = models::SceneryType::Count;
 };
 
 struct OpAnomaly
@@ -263,8 +264,44 @@ struct OpTracer
 };
 
 // Persistent story progression across Acts 2, 3, 4 & Epilogue (serialized in Save Schema 15).
+// Chapter 2/3 checkpoints travel with the party. Clock, detection and partial holds
+// are local to a visit and never grant credit for an unfinished action.
+enum class SagaTask { None, Drift, Bearings, Pumps, Manifests, Constellation, Escort };
+
+struct SagaProgress
+{
+    unsigned floats = 0;
+    unsigned bearings = 0;
+    Vector2 firstBearing{};
+    unsigned pumps = 0;
+    unsigned manifests = 0;
+    bool detected = false;
+    bool HasManifestPair() const { return manifests && (manifests & (manifests - 1u)); }
+    unsigned glyphs = 0;
+    unsigned legs = 0;
+    std::array<unsigned, 6> defeated{}; // Per-zone authored enemy IDs, starting at 1.
+};
+
+struct SagaRuntime
+{
+    float clock = 0.f, hold = 0.f, exposure = 0.f, quiet = 0.f, hint = 0.f;
+    float travel = 0.f, lost = 0.f;
+    int focus = -1, lastGlyph = -1;
+    bool alert = false, surgeHit = false;
+};
+
+struct FieldSite
+{
+    Vector2 point;
+    const char *name;
+    float radius;
+    bool complete = false;
+};
+
 struct StoryArcState
 {
+    SagaProgress saga;
+    SagaRuntime field;
     CityPhase cityPhase = CityPhase::Normal;
     RiaStatus riaStatus = RiaStatus::Available;
     KainChoice kainChoice = KainChoice::None;
@@ -461,6 +498,19 @@ class StoryArc
     const OpNode *MainNode(Vector2 from) const;
     std::optional<Vector2> InteriorTarget(Vector2 from) const;
     std::vector<Vector2> InteriorRoute(Vector2 from, Vector2 target) const;
+    SagaTask ActiveTask() const;
+    std::vector<FieldSite> FieldSites() const;
+    Vector2 DriftPosition(int index, float offsetSeconds) const;
+    static Vector2 FloatPosition(Vector2 hook);
+    bool PatrolAvailable() const;
+    std::optional<Vector2> FieldTarget(Vector2 from) const;
+    std::string FieldAction() const;
+    std::string FieldMeter(float &fill, bool &warning) const;
+    Vector2 WatchOrigin(int index) const;
+    float WatchAngle(int index) const;
+    float SurgeX() const;
+    bool WatchSees(Vector2 position) const;
+    static constexpr float kWatchHalfAngle = .43f, kWatchRange = 13.f;
     const OpNode *NearbyCompanionTask() const;
     std::string ProgressReport() const;
     void RefreshSurfaceOperation();
@@ -472,6 +522,8 @@ class StoryArc
                         double radiusMeters) const;
     static const std::array<OpObstacle, 9> &CutoffStructures();
     static const std::array<OpObstacle, 13> &WaterwayStructures();
+    static const std::vector<OpObstacle> &DistrictStructures(OperationZone zone);
+    static OperationZone DistrictZone(std::string_view region);
     bool TrySurfaceHit(models::Point surfaceLocalPos, int damage, bool playerOwned);
     const OpNode *SurfaceNearbyNode(float maxDistance = 2.8f) const;
     std::string SurfaceNearbyLabel() const;
@@ -562,6 +614,11 @@ class StoryArc
     void BuildSolisPortZone();
     void BuildUnnamedN00Zone();
     void BuildN00OriginDomeZone();
+    void ResetFieldVisit();
+    void UpdateField(float dt);
+    bool ScanField(Vector2 player);
+    void RestoreFieldEnemies();
+    void RecordFieldDefeat(int id);
     void UpdateEnemies(float dt);
     void UpdateNpcs(float dt);
     void UpdateBullets(float dt);

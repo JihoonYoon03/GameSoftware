@@ -233,6 +233,7 @@
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Story.cpp" />
     <ClCompile Include="StoryArc.cpp" />
+    <ClCompile Include="SagaField.cpp" />
     <ClCompile Include="StoryJournal.cpp" />
     <ClCompile Include="WorldEncounters.cpp" />
     <ClCompile Include="FieldMinigame.cpp" />

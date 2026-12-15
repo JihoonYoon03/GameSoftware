@@ -6600,6 +6600,130 @@ void PlanetScene::ResetResources()
     }
     data->epoch = 0;
 }
+// Shared geometry for the planet projection and the two sealed interiors.
+// Evaluate the basis once per ring instead of querying terrain height at every vertex.
+template <typename Project>
+static void DrawSagaField(const Project &project)
+{
+    const auto &arc = story::StoryArc::Get();
+    const auto &s = arc.State();
+    using T = story::SagaTask;
+    const auto task = arc.ActiveTask();
+    if (task == T::None) return;
+    const auto sites = arc.FieldSites();
+    const auto &f = s.field;
+    const ColorRGBA mint{.23f, 1.f, .83f, .98f}, gold{1.f, .77f, .33f, .94f};
+    const ColorRGBA red{1.f, .32f, .19f, .94f}, blue{.39f, .8f, 1.f, .9f};
+    const float pi = 3.14159265f;
+    if (task == T::Manifests && arc.PatrolAvailable())
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            const Vector2 origin = arc.WatchOrigin(i);
+            const auto base = project(origin);
+            if (!base) continue;
+            const auto light = f.hint > 0.f ? mint : f.exposure > 0.f || f.alert ? red : gold;
+            const auto reach = [](Vector2 c, float a, float d) {
+                return Vector2{c.x + std::cos(a) * d, c.y + std::sin(a) * d};
+            };
+            Drawing::DrawGlow(*base, 24.f, light);
+            auto prev = base;
+            for (int r = 0; r <= 16; ++r)
+            {
+                const float a = arc.WatchAngle(i) + (float(r) / 8.f - 1.f) * arc.kWatchHalfAngle;
+                float lo = 0.f, hi = arc.kWatchRange;
+                for (int j = 0; j < 7; ++j)
+                {
+                    const float mid = (lo + hi) * .5f;
+                    if (arc.HasLineOfSight(origin, reach(origin, a, mid))) lo = mid;
+                    else hi = mid;
+                }
+                const auto edge = project(reach(origin, a, lo));
+                if (edge && prev)
+                {
+                    if (r && f.hint <= 0.f)
+                        Drawing::DrawPolygon({*base, *prev, *edge}, {light.r, light.g, light.b, .2f});
+                    Drawing::DrawLine(*prev, *edge, light, 1.4f);
+                    if (r == 16) Drawing::DrawLine(*edge, *base, light, 1.4f);
+                }
+                prev = edge;
+            }
+        }
+    }
+    if (task == T::Pumps && arc.SurgeX() >= 0.f)
+    {
+        const float x = arc.SurgeX();
+        for (int i = 2; i < 34; ++i)
+        {
+            const auto a = project({x, float(i)}), b = project({x, float(i + 1)});
+            if (!a || !b) continue;
+            const bool safe = f.hint > 0.f || !arc.HasLineOfSight({45.f, i + .5f}, {x, i + .5f});
+            Drawing::DrawLine(*a, *b, safe ? ColorRGBA(.2f, .9f, .85f, .38f) : red, safe ? 2.f : 4.f);
+            if (!safe) Drawing::DrawGlow(*a, 17.f, {.24f, .74f, 1.f, .38f});
+        }
+    }
+    if (task == T::Escort)
+        for (size_t i = 1; i < sites.size(); ++i)
+        {
+            const auto a = project(sites[i - 1].point), b = project(sites[i].point);
+            if (a && b) Drawing::DrawLine(*a, *b, gold, 2.f);
+        }
+    if (task == T::Bearings && s.saga.bearings)
+    {
+        const auto p = s.saga.firstBearing;
+        const float len = Game::Distance(p, {22, 15});
+        const Vector2 end{p.x + (22 - p.x) * 19.f / len, p.y + (15 - p.y) * 19.f / len};
+        const auto a = project(p), b = project(end);
+        if (a && b)
+        {
+            Drawing::DrawLine(*a, *b, blue, 3.f);
+            Drawing::DrawGlow(*a, 22.f, blue);
+        }
+    }
+    const auto hint = task == T::Constellation && f.hint > 0.f ? arc.FieldTarget({}) : std::nullopt;
+    for (size_t i = 0; i < sites.size(); ++i)
+    {
+        const auto &site = sites[i];
+        if (site.complete && task == T::Drift) continue;
+        const auto p = site.point;
+        const auto center = project(p), east = project({p.x + 1.f, p.y}), north = project({p.x, p.y + 1.f});
+        if (!center || !east || !north) continue;
+        const bool marked = hint && Game::Distance(*hint, p) < .1f;
+        const bool focused = f.focus == int(i);
+        const ColorRGBA tint = site.complete ? ColorRGBA(.39f, .68f, .63f, .42f) :
+            marked || focused ? mint : task == T::Escort && !i ? (f.lost > 0.f ? red : blue) : gold;
+        const auto offset = [&](float x, float y) {
+            return Vector2{center->x + x * (east->x - center->x) + y * (north->x - center->x),
+                           center->y + x * (east->y - center->y) + y * (north->y - center->y)};
+        };
+        const auto edge = [&](float angle) {
+            return offset(site.radius * std::cos(angle), site.radius * std::sin(angle));
+        };
+        if (task == T::Drift)
+        {
+            const bool predict = f.hint > 0.f;
+            for (int j = 1; j <= 12; ++j)
+            {
+                const auto trail = arc.DriftPosition(int(i), j * (predict ? .32f : -.18f));
+                const auto dot = offset(trail.x - p.x, trail.y - p.y);
+                Drawing::DrawGlow(dot, predict ? 9.f : 6.f, {.24f, .94f, 1.f, .94f - .055f * j});
+            }
+        }
+        for (int j = 0; j < 32; ++j)
+        {
+            const float a = float(j) * pi / 16.f;
+            const bool filled = focused && j < f.hold * 32.f;
+            Drawing::DrawLine(edge(a), edge(a + pi / 16.f), filled ? ColorRGBA(.94f, 1.f, 1.f) : tint,
+                              filled || marked ? 4.f : 1.8f);
+        }
+        if (site.complete) continue;
+        const float size = 16.f + 4.f * std::sin(f.clock * 5.f);
+        Drawing::DrawGlow(*center, size * (marked || task == T::Escort ? 1.9f : 1.f), tint);
+        if (*site.name)
+            Drawing::DrawWorldNameplate({center->x, center->y - 20.f}, site.name, tint);
+    }
+}
+
 void PlanetScene::Draw()
 {
     auto started = std::chrono::steady_clock::now();
@@ -7790,7 +7914,9 @@ void PlanetScene::Draw()
         }
     }
     const auto &storyArc = story::StoryArc::Get();
-    if (session->Planet().storyPlanet && !storyArc.HasActiveLossZone())
+    float districtYaw = 0.f;
+    const auto &districts = session->Stream().Snapshot()->planet->terrain.Districts();
+    if ((session->Planet().storyPlanet && !storyArc.HasActiveLossZone()) || !districts.empty())
     {
         const auto drawFixedStructures = [&](story::OperationZone zone, const auto &structures) {
             const auto center = storyArc.SurfacePointFor({26.f, 21.f}, zone);
@@ -7800,7 +7926,8 @@ void PlanetScene::Draw()
                 return;
             }
             const bool waterway = zone == story::OperationZone::Waterway;
-            const auto *conduit = waterway ? nullptr : models::ModelLibrary::ColonyV4("Cutoff_PowerConduit_v4");
+            const bool district = zone >= story::OperationZone::BrinaHarbor;
+            const auto *conduit = waterway || district ? nullptr : models::ModelLibrary::ColonyV4("Cutoff_PowerConduit_v4");
             for (size_t i = 0; i < structures.size(); ++i)
             {
                 const auto &structure = structures[i];
@@ -7813,12 +7940,15 @@ void PlanetScene::Draw()
                     const float lengthY = structure.max.y - structure.min.y;
                     const float length = (std::max)(lengthX, lengthY);
                     using Type = models::SceneryType;
-                    const auto scenery = !waterway           ? Type::Transformer
+                    const auto scenery = district            ? structure.scenery
+                                         : !waterway           ? Type::Transformer
                                          : length >= 6.f    ? Type::CargoContainer
                                          : structure.height >= 2.2f ? Type::FracturedArch
                                          : i % 2            ? Type::CrashBarrier
                                                             : Type::FieldShelter;
-                    const auto &model = conduit ? *conduit : models::ModelLibrary::Scenery(scenery);
+                    const bool shuttle = district && scenery == Type::LandingPad;
+                    const auto &model = shuttle ? models::ModelLibrary::Aircraft(models::AircraftType::Skycrane)
+                                                : conduit ? *conduit : models::ModelLibrary::Scenery(scenery);
                     const auto size = models::ResourceAssets::Get(model.resourceId).physicalSize;
                     const models::Point scale{
                         length / (std::max)(.01f, size.x),
@@ -7828,13 +7958,108 @@ void PlanetScene::Draw()
                     renderqueue::PushMatrix();
                     renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
                     Drawing::DrawProp(model, {float(local.x * .5), float(local.y * .5)}, scale, {},
-                                      lengthX >= lengthY ? 0.f : kPi * .5f);
+                                      (district ? districtYaw : 0.f) + (lengthX >= lengthY ? 0.f : kPi * .5f));
                     renderqueue::PopMatrix();
                 }
             }
         };
-        drawFixedStructures(story::OperationZone::Waterway, story::StoryArc::WaterwayStructures());
-        drawFixedStructures(story::OperationZone::CutoffFacility, story::StoryArc::CutoffStructures());
+        if (session->Planet().storyPlanet)
+        {
+            drawFixedStructures(story::OperationZone::Waterway, story::StoryArc::WaterwayStructures());
+            drawFixedStructures(story::OperationZone::CutoffFacility, story::StoryArc::CutoffStructures());
+        }
+        for (const auto &site : districts)
+        {
+            using Zone = story::OperationZone;
+            const auto zone = story::StoryArc::DistrictZone(site.regionId);
+            const double radius = session->Planet().radiusMeters;
+            const double distance = world::SurfaceGeometry::Distance(radius, session->Pose().origin, site.frame.origin);
+            if (distance > site.radiusMeters + 130.) continue;
+            const auto observer = world::SurfaceGeometry::ToLocal(site.frame, session->Pose().origin, radius);
+            if (std::abs(observer.x) < 110. && observer.y < 100.)
+            {
+                // Keep the access lane legible on the descent, including before quest activation.
+                auto lane = [&](double side, double along) {
+                    auto pt = world::SurfaceGeometry::FromLocal(site.frame, {side, along, 0}, radius);
+                    pt.altitudeMeters = session->Stream().Contact(pt).heightMeters;
+                    const auto p = SurfaceProjection(pt, session->Origin(), radius);
+                    return Drawing::WorldToScreen(float(p.x * .5), float(p.y * .5),
+                                                   float(p.z * .5) * WorldCamera::IsoZScale() + 1.f);
+                };
+                for (size_t i = 1; i < site.approach.size(); ++i)
+                {
+                    const double step = (site.radiusMeters - 32.) / (site.approach.size() - 1);
+                    const double along = -site.radiusMeters + i * step;
+                    if (std::abs(along - observer.y) > 105.) continue;
+                    const auto a = lane(-3, along - step), b = lane(3, along - step);
+                    const auto c = lane(3, along), d = lane(-3, along);
+                    Drawing::DrawPolygon({a, b, c, d}, {.20f, .24f, .26f, .78f});
+                    Drawing::DrawLine(a, d, {.84f, .76f, .43f, .92f}, 1.6f);
+                    Drawing::DrawLine(b, c, {.84f, .76f, .43f, .92f}, 1.6f);
+                    if ((i & 1) == 0)
+                    {
+                        Drawing::DrawGlow(c, 10.f, {.32f, .88f, 1.f, .85f});
+                        Drawing::DrawGlow(d, 10.f, {.32f, .88f, 1.f, .85f});
+                    }
+                }
+            }
+            if (distance > 235.) continue;
+            const auto right = world::SurfaceGeometry::TransformDirection({1, 0, 0}, site.frame, session->Origin());
+            districtYaw = float(std::atan2(right.y, right.x));
+            // Permanent ground markings use the same local frame and sampled height as the fixtures.
+            const auto screen = [&](Vector2 point) {
+                const auto pt = storyArc.SurfacePointFor(point, zone);
+                if (!pt) return Vector2{};
+                const auto v = SurfaceProjection(*pt, session->Origin(), session->Planet().radiusMeters);
+                return Drawing::WorldToScreen(float(v.x * .5), float(v.y * .5),
+                                               float(v.z * .5) * WorldCamera::IsoZScale() + 1.f);
+            };
+            const auto strip = [&](float x, float y, float width, float depth, ColorRGBA color) {
+                Drawing::DrawPolygon({screen({x, y}), screen({x + width, y}),
+                                      screen({x + width, y + depth}), screen({x, y + depth})}, color);
+            };
+            const ColorRGBA deck{.14f, .22f, .25f, .87f}, edge{.96f, .74f, .28f, .86f};
+            if (zone == Zone::BrinaHarbor)
+            {
+                strip(6, 18, 36, 5, deck);
+                for (float x : {8.f, 32.f})
+                {
+                    strip(x, 23, 8, 9.5f, deck);
+                    for (float y = 24; y < 32; y += 1.f)
+                        strip(x, y, 8, .08f, {.47f, .63f, .66f, .65f});
+                    for (float side : {x, x + 7.8f}) strip(side, 23, .2f, 9.5f, edge);
+                }
+                // Trace the repaired relay cable from the first jetty to the second.
+                const ColorRGBA cable = storyArc.State().ch2BuoyRepaired ? ColorRGBA(.2f, 1.f, .94f) : edge;
+                strip(12, 22, .13f, 8, cable);
+                strip(12, 22, 25, .13f, cable);
+                strip(37, 22, .13f, 6, cable);
+            }
+            else if (zone == Zone::N4HaloReef)
+            {
+                strip(9, 17, 16, 5, {.22f, .26f, .28f, .76f});
+                for (int i = 0; i < 6; ++i)
+                    strip(13.f + i, 17.5f, .52f, 4, {.92f, .91f, .76f, .77f});
+            }
+            else if (zone == Zone::SolisPort)
+            {
+                strip(34, 25, 11, 8, deck);
+                for (float x : {34.f, 44.7f}) strip(x, 25, .3f, 8, edge);
+                for (int i = 0; i < 8; ++i) strip(12.f + 3.f * i, 21, 1.3f, .18f, edge);
+            }
+            else if (zone == Zone::UnnamedN00)
+            {
+                for (int i = 0; i < 24; ++i)
+                {
+                    const auto orbit = [&](int k) {
+                        const float a = k * kPi / 12.f;
+                        return screen({23.f + 13.f * std::cos(a), 20.f + 10.f * std::sin(a)});
+                    };
+                    Drawing::DrawLine(orbit(i), orbit(i + 1), {.51f, .73f, .94f, .58f}, 1.8f);
+                }
+            }
+            drawFixedStructures(zone, story::StoryArc::DistrictStructures(zone));
+        }
     }
     // Open-world mounted outdoor StoryArc operations (Erma Acts 2-3, Nereus Ch 2, Arka Ch 3):
     // render tactical cover props, busbars, anomalies, nodes, animated enemies, NPCs & tracers
@@ -7918,7 +8143,8 @@ void PlanetScene::Draw()
             // 3D Tactical cover props & obstacles — aligned 1:1 with each obstacle's collision AABB & orientation!
             for (size_t oi = 0; oi < arc.obstacles.size(); ++oi)
             {
-                if (arc.activeZone == story::OperationZone::CutoffFacility ||
+                if (arc.activeZone >= story::OperationZone::BrinaHarbor ||
+                    arc.activeZone == story::OperationZone::CutoffFacility ||
                     arc.activeZone == story::OperationZone::Waterway)
                 {
                     break; // These facilities already use the permanent surface layout.
@@ -7966,6 +8192,38 @@ void PlanetScene::Draw()
                         Drawing::DrawProp(models::ModelLibrary::Scenery(st), xy, {sx, sy, tall ? 1.05f : .88f}, {}, yaw);
                     }
                     renderqueue::PopMatrix();
+                }
+            }
+            const auto task = storyArc.ActiveTask();
+            if (task != story::SagaTask::None)
+            {
+                const auto local = storyArc.SurfaceLocalFrom(session->Pose().origin, arc.activeZone);
+                if (local && Game::Distance(*local, {24, 20}) < 70.f)
+                {
+                    const bool drift = task == story::SagaTask::Drift;
+                    if (drift)
+                    {
+                        const auto prop = models::SceneryType::AirfieldBeacon;
+                        for (const auto &site : storyArc.FieldSites())
+                        {
+                            Vector2 xy;
+                            float z = 0.f;
+                            const auto afloat = story::StoryArc::FloatPosition(site.point);
+                            if (site.complete || !zoneProj(afloat, xy, z)) continue;
+                            const auto hook = toScrZ(site.point, 2.f), buoy = toScrZ(afloat, 7.f);
+                            if (hook && buoy)
+                                Drawing::DrawLine(*hook, *buoy, {.98f, .82f, .42f, .8f}, 1.6f);
+                            z += .18f + .12f * std::sin(arc.field.clock * 3.3f + site.point.x);
+                            models::Palette palette;
+                            palette.emission = {1.f, .75f, .24f, 1.f};
+                            const float scale = .72f;
+                            renderqueue::PushMatrix();
+                            renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
+                            Drawing::DrawProp(models::ModelLibrary::Scenery(prop), xy, {scale, scale, scale}, palette, 0.f);
+                            renderqueue::PopMatrix();
+                        }
+                    }
+                    DrawSagaField(toScrZ);
                 }
             }
             // Interactive objective nodes + floating markers
@@ -8016,12 +8274,14 @@ void PlanetScene::Draw()
                 npal.emission = {ec.r, ec.g, ec.b, ec.a};
                 renderqueue::PushMatrix();
                 renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
-                Drawing::DrawProp(models::ModelLibrary::Scenery(nodeProp), xy, {.82f, .82f, .82f}, npal, 0.f);
+                if (arc.activeZone < story::OperationZone::BrinaHarbor)
+                    Drawing::DrawProp(models::ModelLibrary::Scenery(nodeProp), xy, {.82f, .82f, .82f}, npal, 0.f);
                 const Vector2 sp = Drawing::WorldToScreen(xy.x, xy.y, 10.f);
                 Drawing::DrawGlow(sp, n.completed ? 16.f : 28.f, {ec.r, ec.g, ec.b, .42f});
                 if (!n.completed || Game::Distance(w.playerPosition, xy) < 5.f)
                 {
-                    Drawing::DrawInteractionMarker(xy, n.completed ? (n.label + " (완료)") : (n.label + " [E]"), ec);
+                    const bool cable = n.kind == story::OpNodeKind::SubseaCableScan;
+                    Drawing::DrawInteractionMarker(xy, n.label + (n.completed ? " (완료)" : cable ? " [F]" : " [E]"), ec);
                 }
                 renderqueue::PopMatrix();
             }
@@ -8056,7 +8316,7 @@ void PlanetScene::Draw()
                                    : encounters::EncounterEnemyKind::Alien;
                     vis.isBoss = e.kind == story::OpEnemyKind::VoidSentinel;
                     vis.meleeOnly = e.kind == story::OpEnemyKind::RuinStalker;
-                    vis.yaw = e.yaw;
+                    vis.yaw = e.yaw + districtYaw;
                     vis.health = e.health;
                     vis.moving = e.walking;
                     vis.alertSeconds = e.alertSeconds;
@@ -8073,7 +8333,7 @@ void PlanetScene::Draw()
                 {
                     const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
                     const float recoil = Game::Clamp(1.f - (animT - e.attackedAt) / .22f, 0.f, 1.f);
-                    Drawing::DrawPerson(xy, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw,
+                    Drawing::DrawPerson(xy, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw + districtYaw,
                                         models::Gender::Male, models::HairStyle::Buzz, true, recoil, false,
                                         2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)));
                 }
@@ -8101,7 +8361,7 @@ void PlanetScene::Draw()
                 }
                 renderqueue::PushMatrix();
                 renderqueue::Translate(0, -z * WorldCamera::IsoZScale(), z * (1296.f / 44.f));
-                Drawing::DrawPerson(xy, npc.coat, false, npc.type, npc.walking, npc.yaw, npc.gender, npc.hair, false,
+                Drawing::DrawPerson(xy, npc.coat, false, npc.type, npc.walking, npc.yaw + districtYaw, npc.gender, npc.hair, false,
                                     0.f, false, 2.1f, -1, nullptr, nullptr, 0, StoryNpcAppearance(npc));
                 const Vector2 sp = Drawing::WorldToScreen(xy.x, xy.y);
                 Drawing::DrawLabel(sp.x - 24.f, sp.y - 58.f, npc.name, {.88f, .96f, 1.f, .92f});
@@ -9448,6 +9708,7 @@ void StoryOperationScene::Draw()
         }
     }
 
+    DrawSagaField([&](Vector2 point) -> std::optional<Vector2> { return toScreen(point, 3.f); });
     // Scanner & GateCore Phase Pulse rings
     if (arc.scannerPulseRadius > 0.f)
     {
@@ -9634,8 +9895,11 @@ void StoryOperationScene::Draw()
         case story::OpNodeKind::ReturnGate:
         case story::OpNodeKind::GateThresholdPortal:
         case story::OpNodeKind::AdvanceToCore:
+        case story::OpNodeKind::N4OrinLockdown:
             nodeProp = models::SceneryType::FracturedArch;
             break;
+        case story::OpNodeKind::N00OrinConfront:
+            continue; // Orin is the interaction target.
         case story::OpNodeKind::DistortionPylon:
         case story::OpNodeKind::CoreControlPoint:
             nodeProp = models::SceneryType::ObserverMonolith;
@@ -9645,6 +9909,9 @@ void StoryOperationScene::Draw()
         case story::OpNodeKind::BackupPowerConsole:
         case story::OpNodeKind::OuterControlPrep:
         case story::OpNodeKind::BoundaryTestConsole:
+        case story::OpNodeKind::N4VoiceTerminal:
+        case story::OpNodeKind::N4SyncOverride:
+        case story::OpNodeKind::N00EndingConsole:
             nodeProp = models::SceneryType::CommRelay;
             break;
         case story::OpNodeKind::RelaySwitch:

@@ -801,6 +801,7 @@ void WorldEncounters::BuildPlanetSurfaceEncounters()
         {
             return false;
         }
+        if (planet.terrain.FieldReserved(pt, 55.)) return false;
         // Keep clear of all region anchors, relays, city cores, and already-placed encounters.
         for (const auto &a : planet.anchors)
         {

@@ -8211,6 +8211,112 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         }
     };
 
+    // Drive the same zone-local update used inside ObserveStorySurface. Keep the
+    // surface pose intact for the following actual surface interaction and save.
+    auto fieldTick = [&](Vector2 here, int frames = 1) {
+        auto &world = g.GetState();
+        const auto old = world.playerPosition;
+        world.isBikeMounted = false;
+        for (int i = 0; i < frames; ++i)
+        {
+            world.playerPosition = here;
+            arc.Update(.05f);
+        }
+        world.playerPosition = old;
+    };
+    auto visible = [&](story::OpNodeKind kind) {
+        return std::any_of(arc.State().nodes.begin(), arc.State().nodes.end(),
+                           [kind](const story::OpNode &n) { return n.kind == kind && n.visible; });
+    };
+    auto quietField = [&] {
+        for (auto &e : arc.State().enemies)
+        {
+            e.active = false;
+            e.health = 0;
+        }
+    };
+    using Task = story::SagaTask;
+    auto enterDistrict = [&](const world::GeneratedPlanet &plan, const char *id) {
+        using G = world::SurfaceGeometry;
+        const auto &terrain = plan.terrain;
+        const auto *site = terrain.District(id);
+        assert(site && terrain.Districts().size() == 2);
+        const double radius = terrain.Planet().radiusMeters;
+        const auto &town = plan.Region(id);
+        const auto zone = story::StoryArc::DistrictZone(id);
+        const auto entry = arc.SurfacePointFor({24, 4}, zone);
+        assert(entry && G::Distance(radius, *entry, town.access.position) > town.boundingRadiusMeters);
+        const auto target = arc.NextOutdoorObjectivePoint();
+        assert(target && G::Distance(radius, *entry, *target) < .1);
+        if (site->coastal)
+        {
+            const auto sea = G::FromLocal(site->frame, {0, 55, 0}, radius);
+            assert(!terrain.Sample(sea).land && !site->waterline.empty());
+            for (const auto &shore : site->waterline)
+                assert(std::abs(terrain.Height(shore) - world::PlanetTerrain::SeaLevelMeters) < .5);
+        }
+        std::vector<world::SurfaceIntersection> junctions;
+        for (const auto &street : world::ContentLayout::NearbyStreets(plan, site->frame.origin, 65., junctions))
+            for (const auto &point : street.points)
+                assert(G::Distance(radius, point, site->frame.origin) > 64. + street.widthMeters * .5);
+        for (const auto &junction : junctions)
+            assert(G::Distance(radius, junction.center, site->frame.origin) > 64. + junction.radiusMeters);
+        for (const auto &route : plan.SurfaceRoutes())
+        {
+            if (route.mode != world::RouteMode::Road) continue;
+            for (size_t i = 1; i < route.points.size(); ++i)
+            {
+                const auto &a = route.points[i - 1], &b = route.points[i];
+                const double span = G::Distance(radius, a, b);
+                if (G::Distance(radius, site->frame.origin, a) > span + 100.) continue;
+                const auto frame = G::Frame(a);
+                const auto end = G::ToLocal(frame, b, radius);
+                const int steps = 1 + int(span / 10.);
+                for (int k = 0; k <= steps; ++k)
+                {
+                    const auto pt = G::Advance(frame, end.x * k / steps, end.y * k / steps, radius).origin;
+                    assert(G::Distance(radius, pt, site->frame.origin) > 80.);
+                }
+            }
+        }
+        assert(!site->approach.empty() && G::Distance(radius, site->approach.back(), *entry) < .01);
+        for (size_t k = 1; k < site->approach.size(); ++k)
+        {
+            const auto &a = site->approach[k - 1], &b = site->approach[k];
+            assert(terrain.Sample(b).land);
+            assert(std::abs(b.altitudeMeters - a.altitudeMeters) < .35 * G::Distance(radius, a, b));
+        }
+        const auto &props = story::StoryArc::DistrictStructures(zone);
+        assert(!props.empty());
+        const auto solid = arc.SurfacePointFor(props.front().min, zone);
+        assert(solid && arc.SurfaceBlocked(plan, *solid, .32));
+        assert(g.RelocateSurfaceSurvey(*entry));
+        arc.RefreshSurfaceOperation();
+        assert(arc.State().activeZone == zone);
+        world::ContentCollision collision;
+        auto walkable = [&](Vector2 local) {
+            const auto point = arc.SurfacePointFor(local);
+            assert(point && terrain.Sample(*point).land && terrain.FieldReserved(*point));
+            const auto inverse = arc.SurfaceLocalFrom(*point);
+            assert(inverse && Game::Distance(local, *inverse) < .02f);
+            assert(!collision.Blocked(plan, *point, .42) && !arc.SurfaceBlocked(plan, *point, .42));
+            const auto contact = g.Surface()->Stream().Contact(*point);
+            assert(contact.land && contact.slope < .65);
+        };
+        for (const auto &node : arc.State().nodes) walkable(node.position);
+        for (const auto &e : arc.State().enemies) walkable(e.position);
+        for (const auto &npc : arc.State().npcs) if (!npc.isCompanion) walkable(npc.position);
+        if (zone == story::OperationZone::BrinaHarbor)
+            for (int k = 0; k < 120; ++k)
+                for (int j = 0; j < 2; ++j)
+                {
+                    const auto hook = arc.DriftPosition(j, k * .12f);
+                    walkable(hook);
+                    const auto buoy = arc.SurfacePointFor(arc.FloatPosition(hook));
+                    assert(buoy && !terrain.Sample(*buoy).land);
+                }
+    };
+
     // 1. Chapter 1 open-world flow: Fault Gorge blocks vehicles/bikes while LOS passes over; pre-mission no carbine
     assert(g.EnterTestStage(TestStage::WeaponUnlocked));
     {
@@ -8268,8 +8374,7 @@ void TestSagaChaptersTwoThreeAndSidewalks()
     assert(g.Surface() && g.Surface()->Planet().id == "nereus");
     {
         const auto &plan = *g.Surface()->Stream().Snapshot()->planet;
-        assert(g.RelocateSurfaceSurvey(plan.Region("brina").access.position));
-        arc.RefreshSurfaceOperation();
+        enterDistrict(plan, "brina");
         assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::BrinaHarbor);
         interactNode(story::OpNodeKind::BrinaArrival);
         assert(!arc.State().ch2BrinaArrived);
@@ -8278,6 +8383,17 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         interactNode(story::OpNodeKind::BrinaArrival);
         drainDialogue();
         assert(arc.State().ch2BrinaArrived);
+        assert(arc.ActiveTask() == Task::Drift && !visible(story::OpNodeKind::TidalBuoyRepair));
+        quietField();
+        fieldTick(arc.FieldSites()[1].point, 5);
+        fieldTick({6, 20}, 24);
+        assert(!arc.State().saga.floats && arc.State().field.hold == 0.f);
+        for (int i = 0; i < 34; ++i) fieldTick(arc.FieldSites()[1].point);
+        assert(arc.State().saga.floats == 2);
+        arc.RebuildActiveZone();
+        quietField();
+        for (int i = 0; i < 40 && arc.ActiveTask() == Task::Drift; ++i) fieldTick(arc.FieldSites()[0].point);
+        assert(arc.State().saga.floats == 3);
         interactNode(story::OpNodeKind::TidalBuoyRepair);
         drainDialogue();
         assert(arc.State().ch2BuoyRepaired);
@@ -8312,11 +8428,24 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         assert(!arc.NearbyCompanionTask());
         assert(ActivityJournal::Current().surfaceTarget);
 
-        assert(g.RelocateSurfaceSurvey(plan.Region("n4_submerged").access.position));
-        arc.RefreshSurfaceOperation();
+        enterDistrict(plan, "n4_submerged");
         assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::N4HaloReef);
         interactNode(story::OpNodeKind::HaloReefInspect);
         drainDialogue();
+        assert(arc.ActiveTask() == Task::Bearings && !visible(story::OpNodeKind::DuplicateLampCheck));
+        auto scanAt = [&](Vector2 p) {
+            const auto point = arc.SurfacePointFor(p);
+            assert(point && g.RelocateSurfaceSurvey(*point));
+            arc.State().scannerCooldown = 0.f;
+            assert(arc.TriggerSurfaceScanner());
+        };
+        scanAt({12, 15});
+        assert(arc.State().saga.bearings == 1);
+        arc.RebuildActiveZone();
+        scanAt({14, 15}); // Same direction cannot locate the lamp.
+        assert(arc.State().saga.bearings == 1);
+        scanAt({22, 23});
+        assert(arc.State().saga.bearings == 2);
         interactNode(story::OpNodeKind::DuplicateLampCheck);
         drainDialogue();
         interactNode(story::OpNodeKind::OrinMeet);
@@ -8331,6 +8460,25 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         interactNode(story::OpNodeKind::N4VoiceTerminal);
         drainDialogue();
         assert(arc.State().ch2N4VoiceVerified);
+        assert(arc.ActiveTask() == Task::Pumps && !visible(story::OpNodeKind::N4SyncOverride));
+        quietField();
+        // The eastern plate meets the first surge about one second after entry.
+        fieldTick({36, 8}, 22);
+        assert(arc.State().field.surgeHit && arc.State().field.hold < .12f);
+        arc.RebuildActiveZone();
+        quietField();
+        arc.State().scannerCooldown = 0.f;
+        assert(arc.TriggerScanner());
+        fieldTick({36, 8}, 22);
+        assert(arc.State().field.surgeHit && arc.State().field.hold > .3f);
+        arc.RebuildActiveZone();
+        quietField();
+        fieldTick({11, 28}, 62);
+        assert(arc.State().saga.pumps == 1 && arc.SurgeX() < 0.f);
+        arc.RebuildActiveZone();
+        quietField();
+        fieldTick({36, 8}, 62);
+        assert(arc.State().saga.pumps == 3);
         for (auto &e : arc.State().enemies)
         {
             e.health = 0;
@@ -8375,11 +8523,26 @@ void TestSagaChaptersTwoThreeAndSidewalks()
                arc.State().personalOrinFootnotesDone);
 
         const auto &plan = *g.Surface()->Stream().Snapshot()->planet;
-        assert(g.RelocateSurfaceSurvey(plan.Region("solis").access.position));
-        arc.RefreshSurfaceOperation();
+        enterDistrict(plan, "solis");
         assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::SolisPort);
         interactNode(story::OpNodeKind::SolisPortInspect);
         drainDialogue();
+        assert(arc.ActiveTask() == Task::Manifests && !visible(story::OpNodeKind::VeraControlMeet));
+        // A searchlight catches the player. Escape without defeating the patrol.
+        arc.State().field.hint = 0.f;
+        const auto eye = arc.WatchOrigin(0);
+        const auto heading = arc.WatchAngle(0) + .4f;
+        fieldTick({eye.x + 3.f * std::cos(heading), eye.y + 3.f * std::sin(heading)}, 23);
+        assert(arc.State().field.alert && arc.State().saga.detected);
+        fieldTick({4, 33}, 103);
+        assert(!arc.State().field.alert);
+        for (int box : {2, 0})
+        {
+            arc.State().scannerCooldown = 0.f;
+            assert(arc.TriggerSurfaceScanner());
+            fieldTick(arc.FieldSites()[box].point, 50);
+        }
+        assert(arc.State().saga.manifests == 5 && arc.ActiveTask() == Task::None);
         interactNode(story::OpNodeKind::VeraControlMeet);
         assert(Dialogue::Active() && !arc.State().ch3VeraJoined);
         Dialogue::CancelByDistance();
@@ -8398,11 +8561,23 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         drainDialogue();
         assert(arc.State().ch3UnnamedDescended);
 
-        assert(g.RelocateSurfaceSurvey(plan.Region("unnamed_n00").access.position));
-        arc.RefreshSurfaceOperation();
+        enterDistrict(plan, "unnamed_n00");
         assert(arc.IsOutdoorSurfaceActive() && arc.State().activeZone == story::OperationZone::UnnamedN00);
         interactNode(story::OpNodeKind::UnnamedArchive);
         drainDialogue();
+        assert(arc.ActiveTask() == Task::Constellation && !visible(story::OpNodeKind::N00AnchorTerminal));
+        quietField();
+        const auto pads = arc.FieldSites();
+        arc.State().ch2ChannelChoice = story::NereusChannelChoice::CloseChannel;
+        assert(Game::Distance(*arc.FieldTarget({}), pads[1].point) < .01f);
+        arc.State().ch2ChannelChoice = story::NereusChannelChoice::KeepEcho;
+        assert(Game::Distance(*arc.FieldTarget({}), pads[2].point) < .01f);
+        fieldTick(pads[2].point, 4); // KeepEcho reverses the sequence.
+        assert(arc.State().saga.glyphs == 1);
+        fieldTick(pads[1].point, 4);
+        assert(!arc.State().saga.glyphs);
+        for (int pad : {2, 3, 0, 1}) fieldTick(pads[pad].point);
+        assert(arc.State().saga.glyphs == 4);
         interactNode(story::OpNodeKind::N00AnchorTerminal);
         drainDialogue();
         assert(arc.State().ch3ArchiveDecoded && arc.State().ch3AnchorVoiceTriggered);
@@ -8417,6 +8592,24 @@ void TestSagaChaptersTwoThreeAndSidewalks()
         {
             e.health = 0;
             e.active = false;
+        }
+        assert(arc.ActiveTask() == Task::Escort && !visible(story::OpNodeKind::N00OrinConfront));
+        fieldTick({8, 21}, 15);
+        assert(arc.State().field.travel > 0.f);
+        fieldTick({45, 21}, 145);
+        assert(!arc.State().saga.legs && arc.State().field.travel == 0.f);
+        for (unsigned leg = 0; leg < 3; ++leg)
+        {
+            arc.RebuildActiveZone();
+            assert(std::count_if(arc.State().enemies.begin(), arc.State().enemies.end(),
+                                 [](const auto &e) { return e.active; }) == 2);
+            for (const auto &e : arc.State().enemies)
+                if (e.active) assert(unsigned(e.id - 1) / 2 == leg);
+            quietField();
+            for (int i = 0; i < 380 && arc.State().saga.legs == leg; ++i)
+                fieldTick(arc.FieldSites().front().point);
+            assert(arc.State().saga.legs == leg + 1);
+            if (leg < 2) assert(!visible(story::OpNodeKind::N00OrinConfront));
         }
         interactNode(story::OpNodeKind::N00OrinConfront);
         drainDialogue();
@@ -8450,6 +8643,9 @@ void TestSagaChaptersTwoThreeAndSidewalks()
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         assert(!SaveSystem::Loading() && g.Surface()->Planet().id == "arka");
+        const auto &progress = arc.State().saga;
+        assert(progress.floats == 3 && progress.bearings == 2 && progress.pumps == 3 &&
+               progress.detected && progress.manifests == 5 && progress.glyphs == 4 && progress.legs == 3);
         assert(arc.State().chapter3ArkaComplete &&
                arc.State().sagaEnding == story::SagaEnding::BeyondBoundary &&
                arc.State().personalKainRollCallDone && arc.State().personalSeraLighthouseDone &&

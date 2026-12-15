@@ -1004,6 +1004,7 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
             (std::uint64_t(key.level) * 31ULL));
         const double span = result->radiusMeters * 0.88;
         auto clearForScatter = [&](const SurfacePoint &pt, const Vector3d &local, double clearMeters) -> bool {
+            if (plan.terrain.FieldReserved(pt, clearMeters)) return false;
             if (pt.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1.4)
             {
                 return false;
@@ -2344,6 +2345,14 @@ WorldLocation SurfaceSession::Location() const
     if (!snapshot->planet)
     {
         return location;
+    }
+    for (const auto &site : snapshot->planet->terrain.Districts())
+    {
+        if (G::Distance(planet.radiusMeters, pose.origin, site.frame.origin) < 85.)
+        {
+            location.regionId = site.regionId;
+            return location;
+        }
     }
     auto key = CubeSphere::Address(planet, pose.origin, stream.Settings().Level(planet));
     for (auto index : snapshot->planet->RegionsInChunk(key))

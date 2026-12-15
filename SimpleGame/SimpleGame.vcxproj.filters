@@ -141,6 +141,9 @@
     <ClCompile Include="Story.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="SagaField.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="StoryArc.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

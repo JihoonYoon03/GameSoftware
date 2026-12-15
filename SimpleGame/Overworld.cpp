@@ -7464,7 +7464,7 @@ void PlanetCommunity::Interact()
         }
         }
         Dialogue::Say("community." + site.regionId + ".resident." + std::to_string(contact->resident),
-                      region.definition.name + " 현장 인원 / " + line, false);
+                      region.DisplayName() + " 현장 인원 / " + line, false);
         return;
     }
     if (contact->kind == 1)
@@ -7636,7 +7636,7 @@ std::vector<std::string> PlanetCommunity::Journal() const
                 : reg.definition.kind == world::RegionKind::Outpost    ? " — 전초 보급 비컨 교정"
                 : reg.definition.kind == world::RegionKind::Wilderness ? " — 야생 관측 표본 회수"
                                                                        : " — 지도에 표시된 센서 측정";
-            lines.push_back(reg.definition.name + " / " + ZoneTaskName(site, planet.get()) +
+            lines.push_back(reg.DisplayName() + " / " + ZoneTaskName(site, planet.get()) +
                             (site.task == CommunityTaskProgress::Accepted ? acceptedHint
                                                                           : " — 현장 접수 단말에 정산·제출") +
                             (trackedSite == &site ? " · 추적 중" : ""));

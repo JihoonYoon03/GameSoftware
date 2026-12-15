@@ -51,7 +51,7 @@ class Hud
     static void DrawWeaponWheel();
     static void DrawObjective(const std::string &objective, const std::string &context);
     static void DrawActivityObjective(const std::string &fallbackContext);
-    static void DrawInteraction(const std::string &label);
+    static void DrawInteraction(const std::string &label, const char *key = "E");
     static void DrawMenu();
     static void Activate(const UiControl &control, int direction = 1);
     friend class CityHud;

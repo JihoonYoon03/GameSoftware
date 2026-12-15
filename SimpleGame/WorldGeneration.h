@@ -58,6 +58,20 @@ struct SettlementTerrace
 // ============================================================================
 // PlanetTerrain — stateless spherical noise and protected story land/anchor pads
 // ============================================================================
+// A permanent district attached to a region, with its own basis and pedestrian approach.
+// The forward axis runs from the parent region towards the waterfront / outer perimeter.
+struct FieldDistrict
+{
+    std::string regionId;
+    TangentFrame frame;
+    double radiusMeters = 0;
+    double cosBound = 1;
+    bool coastal = false;
+    std::vector<SurfacePoint> waterline;
+    std::vector<SurfacePoint> approach; // From the landward edge down to the pedestrian entrance.
+    const char *Name() const;
+    double Ground(double x, double y, double distance, double original) const;
+};
 class PlanetTerrain
 {
   public:
@@ -65,6 +79,10 @@ class PlanetTerrain
     PlanetTerrain(PlanetDefinition planet, std::vector<TerrainReservation> reservations = {},
                   std::optional<SurfacePoint> homeland = std::nullopt);
     void SetTerraces(std::vector<SettlementTerrace> pads);
+    const std::vector<FieldDistrict> &Districts() const { return districts; }
+    const FieldDistrict *District(std::string_view regionId) const;
+    bool FieldReserved(const SurfacePoint &point, double margin = 0.) const;
+    void AddDistrict(FieldDistrict district) { districts.push_back(std::move(district)); }
     const std::vector<SettlementTerrace> &Terraces() const
     {
         return terraces;
@@ -91,6 +109,7 @@ class PlanetTerrain
     double Noise(Vector3d point, double frequency, std::uint64_t channel) const;
     double Fractal(Vector3d point, double frequency, unsigned octaves, std::uint64_t channel) const;
     PlanetDefinition planet;
+    std::vector<FieldDistrict> districts;
     std::vector<TerrainReservation> reservations;
     std::vector<SettlementTerrace> terraces;
     std::optional<SurfacePoint> homeland;
@@ -114,6 +133,8 @@ struct FixedRegionPlacement
 struct GeneratedRegion
 {
     RegionDefinition definition;
+    // Display labels can change without invalidating the serialized regional manifest.
+    std::string DisplayName() const;
     WorldLocation center, access;
     // Convex, irregular local metre polygon. Its spherical area equals areaMeters2.
     TangentFrame frame;

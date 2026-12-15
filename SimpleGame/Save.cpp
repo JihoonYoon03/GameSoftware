@@ -29,7 +29,7 @@ namespace tutorial
 namespace
 {
 constexpr std::uint64_t kMaximumFile = 16 * 1024 * 1024;
-constexpr unsigned kSchema = 20;
+constexpr unsigned kSchema = 21;
 bool IsSagaPlanet(const world::PlanetDefinition &planet)
 {
     return planet.storyPlanet || planet.id == "nereus" || planet.id == "arka";
@@ -1466,6 +1466,32 @@ class SaveArchive
     }
     void OperationProgressRecord(story::StoryArcState &sa, unsigned schema = kSchema)
     {
+        auto &p = sa.saga;
+        if (schema >= 21)
+        {
+            Fields(p.floats, p.bearings, p.firstBearing, p.pumps, p.manifests, p.detected,
+                   p.glyphs, p.legs, p.defeated);
+            Require(p.floats <= 3 && p.bearings <= 2 && p.pumps <= 3 && p.manifests <= 7 &&
+                        p.glyphs <= 4 && p.legs <= 3 &&
+                        std::isfinite(p.firstBearing.x) && std::isfinite(p.firstBearing.y) &&
+                        std::all_of(p.defeated.begin(), p.defeated.end(), [](unsigned m) { return m < 64; }),
+                    "저장된 행성 현장 임무의 진행 범위가 올바르지 않습니다.");
+            if (p.bearings == 1)
+            {
+                const float d = Game::Distance(p.firstBearing, {22.f, 15.f});
+                Require(d >= 4.99f && d <= 16.01f, "저장된 암초의 첫 수신 위치가 올바르지 않습니다.");
+            }
+        }
+        else if (reading)
+        {
+            // A completed story beat in an old campaign is never gated retroactively.
+            if (sa.ch2BuoyRepaired) p.floats = 3;
+            if (sa.ch2LampSerialChecked) p.bearings = 2;
+            if (sa.ch2ChannelChoice != story::NereusChannelChoice::None) p.pumps = 3;
+            if (sa.ch3VeraJoined) p.manifests = 3;
+            if (sa.ch3AnchorVoiceTriggered) p.glyphs = 4;
+            if (sa.ch3SkyClimaxSeen) p.legs = 3;
+        }
         if (schema >= 20)
         {
             Fields(sa.stabilizedPylonMask, sa.restoredRelayMask, sa.disabledCutoffMask);
@@ -1688,7 +1714,9 @@ void Validate(const Checkpoint &c)
     }
     if (!m.active && !w.IsInsideAny() &&
         c.storyArc.activeZone != story::OperationZone::GateInterior &&
-        c.storyArc.activeZone != story::OperationZone::GateCore)
+        c.storyArc.activeZone != story::OperationZone::GateCore &&
+        c.storyArc.activeZone != story::OperationZone::N4SubmergedCore &&
+        c.storyArc.activeZone != story::OperationZone::N00OriginDome)
     {
         auto p = G::ToLocal(c.origin, c.pose.origin, c.planet.radiusMeters);
         Require(std::hypot(p.x - w.playerPosition.x * 2, p.y - w.playerPosition.y * 2) < .2,
@@ -2499,6 +2527,7 @@ void CarryTraveler(const Checkpoint &source, const story::StoryArcState &progres
     target.civic.lostCredits = source.civic.lostCredits;
     target.civic.lostSalvage = source.civic.lostSalvage;
     target.storyArc = progress;
+    target.storyArc.field = {};
     target.storyArc.activeZone = story::OperationZone::None;
     target.storyArc.resumeZone = story::OperationZone::None;
     target.storyArc.obstacles.clear();

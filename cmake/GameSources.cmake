@@ -8,6 +8,7 @@ set(GAME_SOURCES
     SimpleGame/Game.cpp
     SimpleGame/Story.cpp
     SimpleGame/StoryArc.cpp
+    SimpleGame/SagaField.cpp
     SimpleGame/StoryJournal.cpp
     SimpleGame/WorldEncounters.cpp
     SimpleGame/FieldMinigame.cpp
