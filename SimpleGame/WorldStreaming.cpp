@@ -169,8 +169,10 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
         double bestLayeredScore = std::numeric_limits<double>::max();
         double bestSurfaceScore = std::numeric_limits<double>::max();
         double layeredHeight = terrainZ, layeredSlope = result.slope;
+        Vector3d layeredNormal = result.normal;
         bool hasLayered = false;
         double surfaceHeight = terrainZ, surfaceSlope = result.slope;
+        Vector3d surfaceNormal = result.normal;
         bool hasSurface = false;
         for (const auto &road : contactRoads)
         {
@@ -197,7 +199,12 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                 planetRadiusMeters);
             const double floor =
                 floorPoint.altitudeMeters + .004 + (road.sidewalk > 1.2 && lateral > width + .15 ? .145 : 0.);
-            const double roadSlope = std::abs(road.b.z - road.a.z) / len;
+            const double dz = road.b.z - road.a.z;
+            const double roadSlope = std::abs(dz) / len;
+            const double nxLocal = -dx * dz / length2;
+            const double nyLocal = -dy * dz / length2;
+            const Vector3d roadWorldNormal = G::Unit(
+                Add(Add(Mul(frame.right, nxLocal), Mul(frame.forward, nyLocal)), frame.origin.normal));
             if (road.layered)
             {
                 const double layerDiff = std::abs(point.altitudeMeters - floor);
@@ -213,6 +220,7 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                     bestLayeredScore = score;
                     layeredHeight = floor;
                     layeredSlope = roadSlope;
+                    layeredNormal = roadWorldNormal;
                     hasLayered = true;
                 }
             }
@@ -225,6 +233,7 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
                     // never creates invisible vertical bumps/steps ("단차") along straight roads.
                     surfaceHeight = floor;
                     surfaceSlope = (std::min)(roadSlope, .25);
+                    surfaceNormal = roadWorldNormal;
                     bestSurfaceScore = score;
                     hasSurface = true;
                 }
@@ -234,6 +243,7 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
         {
             result.heightMeters = surfaceHeight;
             result.slope = surfaceSlope;
+            result.normal = surfaceNormal;
             onRoadDeck = true;
         }
         if (hasLayered)
@@ -246,6 +256,7 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
             {
                 result.heightMeters = layeredHeight;
                 result.slope = layeredSlope;
+                result.normal = layeredNormal;
                 matchedLayered = true;
                 onRoadDeck = true;
                 matchedUnderpass = layeredHeight < terrainZ - .25;
@@ -287,10 +298,12 @@ GroundContact SurfaceChunk::Contact(const SurfacePoint &point) const
             const double alpha = std::clamp(edge / 2.0, 0., 1.);
             const double blended = result.heightMeters + (jAlt - result.heightMeters) * alpha;
             result.heightMeters = (std::max)(result.heightMeters, blended);
+            result.normal = G::Unit(Add(Mul(result.normal, 1. - alpha), Mul(point.normal, alpha)));
         }
         else
         {
             result.heightMeters = (std::max)(result.heightMeters, jAlt);
+            result.normal = point.normal;
         }
         result.slope = (std::min)(result.slope, .10);
         onRoadDeck = true;
@@ -2082,17 +2095,31 @@ bool SurfaceSession::Fly(Vector3d delta, double radius, double height,
     Require(std::isfinite(length) && length <= 4096, "Invalid flight sweep");
     // Takeoff, descent and flight across a ridge use the same swept footprint resolution.
     const unsigned steps = (std::max)(1u, unsigned(std::ceil(length / .65)));
+    const double sx = delta.x / steps, sy = delta.y / steps, sz = delta.z / steps;
+    auto tryFly = [&](double dx, double dy, double dz, TangentFrame &out) -> bool {
+        if (dx * dx + dy * dy + dz * dz < 1e-12) return false;
+        out = G::Advance(pose, dx, dy, planet.radiusMeters);
+        out.origin.altitudeMeters = pose.origin.altitudeMeters + dz;
+        return AirClear(out.origin, radius, height) && (!occupied || !occupied(out.origin));
+    };
     bool complete = true;
     for (unsigned i = 0; i < steps; ++i)
     {
-        auto next = G::Advance(pose, delta.x / steps, delta.y / steps, planet.radiusMeters);
-        next.origin.altitudeMeters = pose.origin.altitudeMeters + delta.z / steps;
-        if (!AirClear(next.origin, radius, height) || (occupied && occupied(next.origin)))
+        TangentFrame next;
+        if (tryFly(sx, sy, sz, next))
         {
-            complete = false;
-            break;
+            pose = next;
+            continue;
         }
-        pose = next;
+        complete = false;
+        // Slide smoothly along unblocked 3D axes when grazing cliffs, buildings, ground, or ceiling.
+        if (tryFly(sx, sy, 0., next) || tryFly(sx, 0., sz, next) || tryFly(0., sy, sz, next) ||
+            tryFly(sx, 0., 0., next) || tryFly(0., sy, 0., next) || tryFly(0., 0., sz, next))
+        {
+            pose = next;
+            continue;
+        }
+        break;
     }
     return complete;
 }
@@ -2109,42 +2136,71 @@ void SurfaceSession::Move(double x, double y, bool hovering, double overrideRadi
     {
         return;
     }
-    // Small object sweeps complement the existing local sliding solver; no tunnelling through props,
-    // retaining walls, or sudden cliff/viaduct drop-offs.
+    // Small object sweeps with smooth tangential wall-sliding; zero tunnelling through props,
+    // retaining walls, buildings, or sudden cliff/viaduct drop-offs.
     const double radius = overrideRadius > 0. ? overrideRadius : (hovering ? .65 : .32);
-    unsigned steps = (std::max)(1u, unsigned(std::ceil(std::hypot(x, y) / .4)));
-    for (unsigned step = 0; step < steps; ++step)
-    {
-        auto next = G::Advance(pose, x / steps, y / steps, planet.radiusMeters);
-        next.origin.altitudeMeters = pose.origin.altitudeMeters;
-        if (exclusionZone && exclusionZone(*snapshot->planet, next.origin, radius + 1.0))
-        {
-            break;
-        }
-        if (dynamicObstacle && dynamicObstacle(next.origin, radius, hovering))
-        {
-            break;
-        }
-        if (stream.RoadWallBlocked(*snapshot, next.origin, radius))
-        {
-            break;
-        }
-        auto contact = stream.Contact(*snapshot, next.origin);
+    const double totalLen = std::hypot(x, y);
+    unsigned steps = (std::max)(1u, unsigned(std::ceil(totalLen / .4)));
+    const double stepX = x / steps, stepY = y / steps;
+    const double stepLen = std::hypot(stepX, stepY);
+    auto tryStep = [&](double dx, double dy, TangentFrame &out) -> bool {
+        out = G::Advance(pose, dx, dy, planet.radiusMeters);
+        out.origin.altitudeMeters = pose.origin.altitudeMeters;
+        if (exclusionZone && exclusionZone(*snapshot->planet, out.origin, radius + 1.0)) return false;
+        if (dynamicObstacle && dynamicObstacle(out.origin, radius, hovering)) return false;
+        if (stream.RoadWallBlocked(*snapshot, out.origin, radius)) return false;
+        const auto contact = stream.Contact(*snapshot, out.origin);
         const double nextHeight =
             contact.land ? contact.heightMeters : (std::max)(PlanetTerrain::SeaLevelMeters, contact.heightMeters);
-        if (std::abs(nextHeight - pose.origin.altitudeMeters) > .78)
-        {
-            break;
-        }
-        auto body = next.origin;
+        if (std::abs(nextHeight - pose.origin.altitudeMeters) > .78) return false;
+        auto body = out.origin;
         body.altitudeMeters = nextHeight + .45;
         if ((!contact.land && !hovering) || (contact.land && contact.slope > (hovering ? .35 : .65)) ||
             contentCollision.Blocked(*snapshot->planet, body, radius, true))
+            return false;
+        out.origin.altitudeMeters = nextHeight;
+        return true;
+    };
+    const double baseAngle = stepLen > 1e-9 ? std::atan2(stepY, stepX) : 0.;
+    constexpr double kSlideAngles[] = {.26, -.26, .52, -.52, .79, -.79, 1.05, -1.05, 1.26, -1.26, 1.43, -1.43};
+    for (unsigned step = 0; step < steps; ++step)
+    {
+        TangentFrame next;
+        if (tryStep(stepX, stepY, next))
+        {
+            pose = next;
+            continue;
+        }
+        if (stepLen < 1e-6)
         {
             break;
         }
-        next.origin.altitudeMeters = nextHeight;
-        pose = next;
+        // Tangential wall slide: project intended step onto the best clear forward-hemisphere direction.
+        bool slid = false;
+        double bestProj = 0.;
+        TangentFrame bestNext{};
+        for (double off : kSlideAngles)
+        {
+            const double ang = baseAngle + off;
+            const double ux = std::cos(ang), uy = std::sin(ang);
+            const double proj = stepX * ux + stepY * uy;
+            if (proj <= stepLen * .08 || proj <= bestProj) continue;
+            TangentFrame cand;
+            if (tryStep(ux * proj, uy * proj, cand))
+            {
+                bestProj = proj;
+                bestNext = cand;
+                slid = true;
+            }
+        }
+        if (slid)
+        {
+            pose = bestNext;
+        }
+        else
+        {
+            break;
+        }
     }
 }
 bool SurfaceSession::Relocate(const SurfacePoint &point, double clearance, double searchRadius)

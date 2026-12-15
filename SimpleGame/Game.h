@@ -144,6 +144,91 @@ struct BodyImpact
     Vector2 velocity = {};
     float seconds = 0, invulnerability = 0;
     BodyResponse response = BodyResponse::None;
+    // Transient ballistic ragdoll kinematics (unserialized, never affects save layout).
+    bool ragdoll = false;
+    float height = 0.f, verticalVelocity = 0.f;
+    float ragdollPitch = 0.f, ragdollRoll = 0.f, ragdollYawOffset = 0.f;
+    float ragdollPitchVel = 0.f, ragdollRollVel = 0.f, ragdollYawVel = 0.f;
+    float ragdollSeed = 0.f, ragdollAge = 0.f;
+    int ragdollBounces = 0;
+
+    void StartRagdoll(Vector2 impulse, float fallbackYaw = 0.f, float seedHint = 0.f)
+    {
+        float speed = std::hypot(impulse.x, impulse.y);
+        if (speed < .8f)
+        {
+            const float dirYaw = fallbackYaw + 3.14159265f;
+            impulse = {std::cos(dirYaw) * 1.55f, std::sin(dirYaw) * 1.55f};
+            speed = 1.55f;
+        }
+        velocity = impulse;
+        seconds = 3.2f;
+        invulnerability = .7f;
+        response = BodyResponse::Dead;
+        ragdoll = true;
+        height = .12f;
+        // Continuous scaling: gunshots/melee produce crisp backward collapse; vehicles/explosions launch dramatically.
+        const float vz = speed < 2.6f ? (.85f + speed * .32f) : (speed * .52f);
+        verticalVelocity = vz < .85f ? .85f : (vz > 4.4f ? 4.4f : vz);
+        const float sideSign = (impulse.x * 13.7f + impulse.y * 7.3f + seedHint * 1.9f) >= 0.f ? 1.f : -1.f;
+        ragdollPitch = -.22f;
+        ragdollRoll = 0.f;
+        ragdollYawOffset = 0.f;
+        const float pVel = speed < 2.6f ? (2.8f + speed * .85f) : (speed * 1.15f);
+        ragdollPitchVel = -(pVel < 3.0f ? 3.0f : (pVel > 9.5f ? 9.5f : pVel));
+        const float rVel = speed < 2.6f ? (1.1f + speed * .35f) : (speed * .65f);
+        ragdollRollVel = sideSign * (rVel < 1.1f ? 1.1f : (rVel > 5.2f ? 5.2f : rVel));
+        const float yVel = speed < 2.6f ? (.85f + speed * .28f) : (speed * .55f);
+        ragdollYawVel = sideSign * (yVel < .85f ? .85f : (yVel > 4.5f ? 4.5f : yVel));
+        ragdollSeed = std::fmod(std::fabs(impulse.x * 3.1f + impulse.y * 5.7f + seedHint), 6.283185f);
+        ragdollAge = 0.f;
+        ragdollBounces = 0;
+    }
+
+    void StepRagdollVertical(float dt)
+    {
+        ragdollAge += dt;
+        verticalVelocity -= 9.8f * dt;
+        height += verticalVelocity * dt;
+        if (height <= 0.f)
+        {
+            height = 0.f;
+            if (verticalVelocity < -.65f && ragdollBounces < 3)
+            {
+                verticalVelocity = -verticalVelocity * .34f;
+                velocity.x *= .62f;
+                velocity.y *= .62f;
+                ragdollPitchVel *= .52f;
+                ragdollRollVel *= .50f;
+                ragdollYawVel *= .45f;
+                ++ragdollBounces;
+            }
+            else
+            {
+                verticalVelocity = 0.f;
+                const float fric = std::exp(-8.5f * dt);
+                velocity.x *= fric;
+                velocity.y *= fric;
+                const float targetPitch = ragdollPitch >= 0.f ? 1.44f : -1.44f;
+                const float settle = 1.f - std::exp(-10.f * dt);
+                ragdollPitch += (targetPitch - ragdollPitch) * settle;
+                ragdollRoll *= std::exp(-8.f * dt);
+                ragdollPitchVel *= std::exp(-10.f * dt);
+                ragdollRollVel *= std::exp(-10.f * dt);
+                ragdollYawVel *= std::exp(-10.f * dt);
+            }
+        }
+        else
+        {
+            const float airDrag = std::exp(-.85f * dt);
+            velocity.x *= airDrag;
+            velocity.y *= airDrag;
+            ragdollPitch = std::remainder(ragdollPitch + ragdollPitchVel * dt, 6.2831853f);
+            ragdollRoll = std::remainder(ragdollRoll + ragdollRollVel * dt, 6.2831853f);
+            ragdollYawOffset = std::remainder(ragdollYawOffset + ragdollYawVel * dt, 6.2831853f);
+        }
+        seconds = seconds > dt ? (seconds - dt) : 0.f;
+    }
 };
 struct ResidentWaypoint
 {
@@ -603,6 +688,11 @@ struct GroundVehicle
     bool mounted = false;
     Vector2 velocity{};
     float speed = 0;
+    float yawSpeed = 0;
+    float pitch = 0, roll = 0;
+    float suspensionOffset = 0, suspensionVel = 0;
+    float lastGroundZ = 0;
+    bool hasLastGroundZ = false;
 
     void SetYaw(float yaw, const world::TangentFrame &origin);
     float Yaw(const world::TangentFrame &frame) const;
@@ -720,6 +810,11 @@ struct GameState
     float bikeYawSpeed = 0;
     float bikeElevation = 0;
     float bikeYaw = kJetBikeYaw;
+    float bikePitch = 0, bikeRoll = 0;
+    float bikePitchVel = 0, bikeRollVel = 0;
+    float bikeSuspensionOffset = 0, bikeSuspensionVel = 0;
+    float bikeLastGroundZ = 0;
+    bool bikeHasLastGroundZ = false;
     Vector2 bikePosition = kJetBikePosition;
     bool bikeSafePoseValid = false;
     Vector2 bikeSafePosition = kJetBikePosition;
@@ -794,6 +889,9 @@ struct GameState
     int playerCoatColor = 0;
     unsigned outfitUnlocks = 0;
     Vector2 cameraPosition = {0, 0};
+    float cameraShake = 0;
+    Vector2 cameraRecoil = {0, 0};
+    Vector2 cameraLead = {0, 0};
     float cameraFocusSeconds = 0;
     std::optional<world::SurfacePoint> cameraFocusSurface;
     Vector2 cameraFocusLocal = {0, 0};
@@ -803,6 +901,7 @@ struct GameState
     std::vector<Resident> residents;
     void StopMotion();
     void InterruptDodge();
+    void AddCameraImpulse(Vector2 recoilKick, float trauma);
 };
 // ============================================================================
 // CityLayout — road footprints and reserved quest/parking access

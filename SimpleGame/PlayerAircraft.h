@@ -23,7 +23,8 @@ struct PlayerAircraft
     bool landingAvailable = false;
     float landingCheckSeconds = 0;
     world::Vector3d velocity{}; // Metres/second in the current floating origin.
-    float bank = 0, fallSpeed = 0, spawnRetry = 0;
+    float bank = 0, pitch = 0, yawSpeed = 0, fallSpeed = 0, spawnRetry = 0;
+    float landingCompression = 0, landingCompressionVel = 0;
 
     void Stop();
     void SetYaw(float yaw, const world::TangentFrame &origin);

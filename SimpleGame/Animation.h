@@ -72,9 +72,11 @@ struct AnimationRig
     RigPreset preset = RigPreset::LegacyHuman7H;
     int idle = -1, walk = -1, run = -1, aim = -1, fire = -1, melee = -1, muzzle = -1, handR = -1;
     int head = -1, chest = -1, back = -1, pelvis = -1, spine = -1, handL = -1, forearmR = -1, forearmL = -1;
+    int upperArmL = -1, upperArmR = -1, thighL = -1, thighR = -1, shinL = -1, shinR = -1;
     std::array<float, kMaxSkinBones> upperBodyMask = {};
     std::array<float, kMaxSkinBones> upperBodyFullMask = {};
     int carryIdle = -1, carryWalk = -1, carryRun = -1, reload = -1;
+    int rideBase = -1, riderBrace = -1;
     int SocketBone(RigSocket socket) const
     {
         switch (socket)

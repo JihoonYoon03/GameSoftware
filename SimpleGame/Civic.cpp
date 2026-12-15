@@ -388,14 +388,20 @@ float PlayerHeight()
     }
     return world.isBikeMounted ? world.bikeElevation : 0;
 }
-void Impact(BodyImpact &body, Vector2 impulse, bool dead = false)
+void Impact(BodyImpact &body, Vector2 impulse, bool dead = false, float fallbackYaw = 0.f, float seedHint = 0.f)
 {
+    if (dead)
+    {
+        body.StartRagdoll(impulse, fallbackYaw, seedHint);
+        return;
+    }
     body.velocity = impulse;
-    body.seconds = dead ? 2.f : .6f;
+    const float speed = std::hypot(impulse.x, impulse.y);
+    body.seconds = .6f;
     body.invulnerability = .7f;
-    body.response = dead                                   ? BodyResponse::Dead
-                    : std::hypot(impulse.x, impulse.y) > 3 ? BodyResponse::Knockdown
-                                                           : BodyResponse::Stagger;
+    body.response = speed > 3.f ? BodyResponse::Knockdown : BodyResponse::Stagger;
+    body.ragdoll = false;
+    body.height = body.verticalVelocity = 0.f;
 }
 bool SegmentClear(Vector2 a, Vector2 b, float radius = .3f)
 {
@@ -581,17 +587,71 @@ void AdvanceImpact(Vector2 &position, BodyImpact &body, float dt, bool applyDisp
     body.invulnerability = (std::max)(0.f, body.invulnerability - dt);
     if (body.seconds > 0)
     {
-        if (applyDisplacement)
+        if (body.ragdoll)
         {
-            auto next = Add(position, body.velocity, dt);
-            if (SegmentClear(position, next, .18f))
+            body.ragdollAge += dt;
+            if (applyDisplacement && std::hypot(body.velocity.x, body.velocity.y) > .01f)
             {
-                position = next;
+                auto next = Add(position, body.velocity, dt);
+                if (SegmentClear(position, next, .18f))
+                {
+                    position = next;
+                }
+                else
+                {
+                    auto slid = BodyCollision::Slide(
+                        position, next, [&](Vector2 p) { return CivicJustice::Solid(p, .18f); }, .04f);
+                    const Vector2 req{next.x - position.x, next.y - position.y};
+                    const Vector2 act{slid.x - position.x, slid.y - position.y};
+                    const Vector2 lost{req.x - act.x, req.y - act.y};
+                    const float lostLen = std::hypot(lost.x, lost.y);
+                    position = slid;
+                    if (lostLen > 1e-4f)
+                    {
+                        const Vector2 n{-lost.x / lostLen, -lost.y / lostLen};
+                        const float vn = body.velocity.x * n.x + body.velocity.y * n.y;
+                        if (vn < 0.f)
+                        {
+                            body.velocity.x -= n.x * vn * 1.42f;
+                            body.velocity.y -= n.y * vn * 1.42f;
+                            body.ragdollPitchVel *= .65f;
+                            body.ragdollRollVel *= -.70f;
+                        }
+                    }
+                    else
+                    {
+                        body.velocity.x *= -.42f;
+                        body.velocity.y *= -.42f;
+                    }
+                }
             }
+            // Ballistic vertical arc (gravity = 9.8 world units/s^2 = 19.6 m/s^2) and ground bounces.
+            body.StepRagdollVertical(dt);
         }
-        body.velocity.x *= std::exp(-7 * dt);
-        body.velocity.y *= std::exp(-7 * dt);
-        body.seconds = (std::max)(0.f, body.seconds - dt);
+        else
+        {
+            if (applyDisplacement)
+            {
+                auto next = Add(position, body.velocity, dt);
+                if (SegmentClear(position, next, .18f))
+                {
+                    position = next;
+                }
+                else
+                {
+                    // Slide knocked-back bodies along walls instead of freezing dead on contact.
+                    auto slid = BodyCollision::Slide(
+                        position, next, [&](Vector2 p) { return CivicJustice::Solid(p, .18f); }, .04f);
+                    const Vector2 req{next.x - position.x, next.y - position.y};
+                    const Vector2 act{slid.x - position.x, slid.y - position.y};
+                    position = slid;
+                    body.velocity = MotionMath::ContactVelocity(body.velocity, req, act);
+                }
+            }
+            body.velocity.x *= std::exp(-7 * dt);
+            body.velocity.y *= std::exp(-7 * dt);
+            body.seconds = (std::max)(0.f, body.seconds - dt);
+        }
     }
     if (body.seconds <= 0 && body.response != BodyResponse::Dead)
     {
@@ -640,13 +700,26 @@ void DeflectBike(Vector2 normal)
     {
         return;
     }
-    velocity = Add(velocity, normal, -inward);
+    const float restitution = (-inward > 2.f) ? 1.18f : 1.0f;
+    velocity = Add(velocity, normal, -inward * restitution);
     world.bikeVelocity = velocity;
     float speed = std::hypot(velocity.x, velocity.y), sign = world.bikeSpeed < 0 ? -1.f : 1.f;
     world.bikeSpeed = sign * speed;
     if (speed > .05f)
     {
-        world.bikeYaw = std::atan2(velocity.y * sign, velocity.x * sign);
+        const float targetYaw = std::atan2(velocity.y * sign, velocity.x * sign);
+        const float diff = std::remainder(targetYaw - world.bikeYaw, 2 * kPi);
+        // Apply smooth angular impulse & partial heading deflection instead of jarring 1-frame snap.
+        world.bikeYaw = std::remainder(world.bikeYaw + diff * .42f, 2 * kPi);
+        world.bikeYawSpeed = Game::Clamp(world.bikeYawSpeed + diff * 3.8f, -3.5f, 3.5f);
+    }
+    const float shock = -inward;
+    if (shock > 1.5f)
+    {
+        world.bikeSuspensionVel -= Game::Clamp(shock * .26f, .25f, 2.2f);
+        world.bikePitchVel -= Game::Clamp(shock * .16f, .15f, 1.1f);
+        world.AddCameraImpulse(Add({}, normal, Game::Clamp(shock * .025f, .04f, .24f)),
+                               Game::Clamp(shock / 12.f, .14f, .68f));
     }
 }
 void SeparateBikeFromPerson(Vector2 other)
@@ -773,7 +846,21 @@ Vector2 Separate(Vector2 from, Vector2 to, float radius, int ignoreResident, boo
                     !(index == Overworld::kKainResidentSlot &&
                       game::GameLevels::Chapter().GetState().kainJoined))
                 {
-                    separate(world.residents[index].position, .18f);
+                    auto &res = world.residents[index];
+                    const float beforeDist = Game::Distance(candidate, res.position);
+                    separate(res.position, .18f);
+                    // Gentle mass-balanced shoulder bump when a moving player brushes into a standing resident.
+                    if (player && beforeDist < radius + .18f && res.impact.seconds <= 0.f)
+                    {
+                        const Vector2 pushDir = Unit(Sub(res.position, candidate));
+                        const float moveMag = std::hypot(to.x - from.x, to.y - from.y);
+                        if (moveMag > .01f)
+                        {
+                            res.impact.velocity = Add({}, pushDir, Game::Clamp(moveMag * 6.f, .35f, 1.35f));
+                            res.impact.seconds = .16f;
+                            res.impact.response = BodyResponse::Stagger;
+                        }
+                    }
                 }
             }
             for (size_t index = 0; index < std::size(kPeople); ++index)
@@ -1341,6 +1428,11 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
     if (!(!playerOwned && airborneCraft) && aircraft.Contains(*g.Surface(), point, .06))
     {
         aircraft.health = (std::max)(0, aircraft.health - damage);
+        if (aircraft.mounted)
+        {
+            g.GetState().AddCameraImpulse({impulse.x * .02f, impulse.y * .02f},
+                                          aircraft.health == 0 ? .88f : .22f);
+        }
         return true;
     }
     auto &car = g.GetState().car;
@@ -1348,6 +1440,11 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
     {
         const int armoredDamage = (std::max)(1, int(std::round(damage * .65f)));
         car.health = (std::max)(0, car.health - armoredDamage);
+        if (car.mounted)
+        {
+            g.GetState().AddCameraImpulse({impulse.x * .022f, impulse.y * .022f},
+                                          car.health == 0 ? .90f : .20f);
+        }
         return true;
     }
     auto body = [&](Vector2 q, float ground) {
@@ -1386,7 +1483,7 @@ bool PlanetSecurity::Hit(models::Point p, int damage, bool playerOwned, bool com
             }
         }
     }
-    if (g.SurfaceCommunity() && g.SurfaceCommunity()->Hit(point, damage, playerOwned, companionOwned))
+    if (g.SurfaceCommunity() && g.SurfaceCommunity()->Hit(point, damage, playerOwned, companionOwned, impulse))
     {
         return true;
     }
@@ -2013,11 +2110,31 @@ void CivicJustice::AdvanceSurfaceTimers(float dt)
 void CivicJustice::Update(float dt)
 {
     profiling::Scope profile(profiling::Timer::PlanetSecurity);
-    if (dt <= 0 || HospitalRecovery::Active())
+    if (dt <= 0)
     {
         return;
     }
     const bool surfaceMode = Game::Get().GetState().surfaceExploration;
+    if (HospitalRecovery::Active())
+    {
+        // Keep active ragdolls settling cleanly during the short hospital fade-out instead of freezing mid-air.
+        if (surfaceMode && (!Game::Get().SurfaceCities() || Game::Get().SurfaceCities()->ActiveCity() < 0))
+        {
+            AdvanceImpact(Game::Get().GetState().playerPosition, civic.playerImpact, dt, false);
+        }
+        if (surfaceMode)
+        {
+            for (auto &officer : civic.officers)
+            {
+                if (officer.health <= 0 && officer.impact.seconds > 0.f)
+                {
+                    AdvanceImpact(officer.position, officer.impact, dt, IsExterior());
+                }
+            }
+            PlanetSecurity::Capture();
+        }
+        return;
+    }
     if (surfaceMode && (!Game::Get().SurfaceCities() || Game::Get().SurfaceCities()->ActiveCity() < 0))
     {
         AdvanceImpact(Game::Get().GetState().playerPosition, civic.playerImpact, dt, false);
@@ -2072,6 +2189,10 @@ void CivicJustice::Update(float dt)
             officer.facing.walking = false;
             officer.muzzleFlash = 0.f;
             officer.corpseSeconds += dt;
+            if (surfaceMode)
+            {
+                AdvanceImpact(officer.position, officer.impact, dt, IsExterior());
+            }
             continue;
         }
         const bool mobilized = mobilizedCount < currentResponse.responderLimit &&
@@ -2309,7 +2430,21 @@ void CivicJustice::Update(float dt)
             officer.blockedSeconds = 0;
         }
         const float prevYaw = officer.facing.yaw;
+        const bool hadSight = sees;
         officer.facing.Update(previous, officer.position, dt);
+        if (hadSight && !officer.departing)
+        {
+            // Keep eyes locked smoothly on the player while strafing, flanking, or retreating so
+            // MovementFacing never snaps yaw sideways and causes 60 Hz CanSee flicker.
+            const float targetYaw = std::atan2(world.playerPosition.y - officer.position.y,
+                                               world.playerPosition.x - officer.position.x);
+            officer.facing.yaw = MotionMath::Turn(prevYaw, targetYaw, 16.f * dt);
+        }
+        else if (officer.facing.walking)
+        {
+            // Smoothly blend walking facing transitions so 1-frame wall/curb slides never flick yaw 180 deg.
+            officer.facing.yaw = MotionMath::Turn(prevYaw, officer.facing.yaw, 10.f * dt);
+        }
         if (!sees && !officer.departing && !officer.facing.walking &&
             officer.impact.seconds <= 0 && officer.impact.response == BodyResponse::None)
         {
@@ -2343,7 +2478,8 @@ void CivicJustice::Update(float dt)
         if (sees)
         {
             officer.lastKnown = world.playerPosition;
-            officer.facing.yaw = std::atan2(delta.y, delta.x);
+            const float aimYaw = std::atan2(delta.y, delta.x);
+            officer.facing.yaw = MotionMath::Turn(officer.facing.yaw, aimYaw, 18.f * dt);
         }
         const float roleRange = response.fireRange * (role == SecurityRole::Marksman      ? 1.4f
                                                       : role == SecurityRole::Interceptor ? 1.6f
@@ -2575,8 +2711,12 @@ void CivicCombat::DamagePlayer(int damage, Vector2 impulse)
         return;
     }
     stats.health = (std::max)(0, stats.health - (std::max)(1, damage - stats.defense));
-    Game::Get().GetState().InterruptDodge();
-    Impact(civic.playerImpact, impulse, stats.health == 0);
+    auto &ws = Game::Get().GetState();
+    ws.InterruptDodge();
+    Impact(civic.playerImpact, impulse, stats.health == 0, ws.facingYaw);
+    const float impMag = std::hypot(impulse.x, impulse.y);
+    ws.AddCameraImpulse({impulse.x * .035f, impulse.y * .035f},
+                        Game::Clamp(impMag * .10f + float(damage) * .012f, .18f, .88f));
     if (stats.health == 0)
     {
         HospitalRecovery::Begin();
@@ -2604,7 +2744,7 @@ bool CivicCombat::DamageResident(size_t index, int damage, Vector2 impulse, bool
     person.route.clear();
     person.routeCursor = 0;
     person.crossingJunction = -1;
-    Impact(person.impact, impulse, person.health == 0);
+    Impact(person.impact, impulse, person.health == 0, person.facing.yaw, float(index));
     person.activity = person.health ? ResidentActivity::Injured : ResidentActivity::Dead;
     if (playerOwned)
     {
@@ -2632,7 +2772,7 @@ bool CivicCombat::DamageOfficer(size_t index, int damage, Vector2 impulse, bool 
     const auto role = SecurityResponse::RoleForUnit(officer.tier, officer.id);
     const Vector2 effectiveImpulse =
         role == SecurityRole::Heavy ? Vector2{impulse.x * .45f, impulse.y * .45f} : impulse;
-    Impact(officer.impact, effectiveImpulse, officer.health == 0);
+    Impact(officer.impact, effectiveImpulse, officer.health == 0, officer.facing.yaw, float(officer.id & 63u));
     if (playerOwned)
     {
         const Vector2 attackerPos = Game::Get().GetState().playerPosition;
@@ -2927,6 +3067,8 @@ void CivicCombat::Fire()
     const int attackBonus = (std::max)(0, mine.GetState().player.attack - 18);
     const int finalDamage = int((shot.damage + attackBonus) * (focused ? 1.3f : 1.f));
     world.playerAnimation.Fire();
+    const auto aimDir = game::MineLevel::GetAimDirection(shot.angle);
+    world.AddCameraImpulse({-aimDir.x * .045f, -aimDir.y * .045f}, .14f);
     models::Point target{};
     if (g.IsAiming() && AimAtVehicles(shot.angle, target))
     {
@@ -3013,6 +3155,7 @@ void CivicCombat::Melee()
             }
             if (PlanetSecurity::Hit({p.x, p.y, z}, meleeDamage, true, false, impulse))
             {
+                world.AddCameraImpulse({aim.x * .07f, aim.y * .07f}, .24f);
                 break;
             }
         }
@@ -3093,7 +3236,7 @@ void CivicCombat::Update(float dt)
                 bullet.remaining = (std::max)(0.f, bullet.remaining - movement / steps);
                 if (PlanetSecurity::ShotBlocked({next.x, next.y, bullet.elevation}) ||
                     PlanetSecurity::Hit({next.x, next.y, bullet.elevation}, bullet.damage, bullet.playerOwned,
-                                        bullet.companionOwned))
+                                        bullet.companionOwned, Add({}, bullet.direction, 2.2f)))
                 {
                     bullet.remaining = 0;
                 }
@@ -3660,20 +3803,39 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
                 }
                 auto p = session->Local(person.position);
                 offer({float(p.x / 2), float(p.y / 2)}, float(p.z / 2),
-                      [community, id = person.id, damage](Vector2) {
+                      [community, id = person.id, damage](Vector2 impulse) {
                           for (const auto &site : community->State().sites)
                           {
                               for (const auto &person : site.residents)
                               {
                                   if (person.id == id && person.hitFlash <= 0)
                                   {
-                                      community->Damage(id, damage, true);
+                                      community->Damage(id, damage, true, impulse);
                                       return;
                                   }
                               }
                           }
                       });
             }
+        }
+        for (const auto &drv : community->TransientDrivers())
+        {
+            if (drv.health <= 0 || !nearby(drv.position))
+            {
+                continue;
+            }
+            auto p = session->Local(drv.position);
+            offer({float(p.x / 2), float(p.y / 2)}, float(p.z / 2),
+                  [community, id = drv.id, damage](Vector2 impulse) {
+                      for (const auto &d : community->TransientDrivers())
+                      {
+                          if (d.id == id && d.hitFlash <= 0)
+                          {
+                              community->DamageDriver(id, damage, true, impulse);
+                              return;
+                          }
+                      }
+                  });
         }
     }
     auto &chapter = game::GameLevels::Chapter();
@@ -3692,7 +3854,7 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
             }
             const auto local = session->Local(point);
             auto *victim = &person;
-            offer({float(local.x / 2), float(local.y / 2)}, float(local.z / 2), [victim, damage](Vector2) {
+            offer({float(local.x / 2), float(local.y / 2)}, float(local.z / 2), [victim, damage](Vector2 impulse) {
                 if (victim->combat.hitGrace > 0)
                 {
                     return;
@@ -3705,6 +3867,7 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
                 {
                     victim->combat.downedSeconds = 12;
                     victim->combat.engaged = false;
+                    victim->impact.StartRagdoll(impulse, victim->facing.yaw);
                 }
             });
         };
@@ -3728,21 +3891,30 @@ Vector2 BodyCollision::SurfaceVehicleContacts(const world::SurfacePoint &from, c
     {
         return finish;
     }
+    const float vehicleMassKg = w.car.mounted ? 1850.f : 260.f;
+    const float personMassKg = 75.f;
+    const float massRatio = vehicleMassKg / (vehicleMassKg + personMassKg);
     for (const auto &hit : hits)
     {
         if (damage > 0)
         {
-            hit.damage(Add({}, hit.normal, -5));
+            // Scale pedestrian launch impulse by mass ratio and impact speed (heavy car sends victims flying further).
+            const float knockStrength = Game::Clamp(impactSpeed * .72f * massRatio, 3.2f, 10.5f);
+            hit.damage(Add({}, hit.normal, -knockStrength));
+            w.AddCameraImpulse({hit.normal.x * .035f, hit.normal.y * .035f},
+                               Game::Clamp(impactSpeed * .045f * (w.car.mounted ? .75f : 1.0f), .12f, .52f));
         }
         if (w.car.mounted)
         {
             auto &velocity = w.car.velocity;
             const float inward = velocity.x * hit.normal.x + velocity.y * hit.normal.y;
             velocity = Add(velocity, hit.normal, -(std::min)(0.f, inward));
+            w.car.suspensionVel -= Game::Clamp(impactSpeed * .06f, .15f, .65f);
         }
         else
         {
             DeflectBike(hit.normal);
+            w.bikeSuspensionVel -= Game::Clamp(impactSpeed * .12f, .18f, .95f);
         }
     }
     const float safe = (std::max)(0.f, first - .01f / (std::max)(.01f, travel + std::abs(turn) * lever));
@@ -3777,17 +3949,35 @@ void BodyCollision::VehicleContacts(float)
         if (PlayerPresent() && !world.car.mounted && std::fabs(height - PlayerHeight()) < .7f &&
             (world.isBikeMounted ? bikeHitsCar(true) : SweptCarContains(car, world.playerPosition, .18f)))
         {
-            float speed = (std::max)(car.speed, world.isBikeMounted ? std::fabs(world.bikeSpeed) : 0);
+            const float carMass = TrafficSystem::VehicleMass(car.id);
+            const float playerMass = world.isBikeMounted ? 260.f : 75.f;
+            const Vector2 sepDir = Unit(Sub(world.playerPosition, car.position));
+            const Vector2 carVel{std::cos(car.yaw) * car.speed, std::sin(car.yaw) * car.speed};
+            const Vector2 playerVel = world.isBikeMounted ? world.bikeVelocity : Vector2{};
+            const float relSpeed = std::hypot(playerVel.x - carVel.x, playerVel.y - carVel.y);
+            float speed = (std::max)({car.speed, world.isBikeMounted ? std::fabs(world.bikeSpeed) : 0.f, relSpeed});
             if (speed > .8f && civic.playerImpact.invulnerability <= 0)
             {
-                auto impulse =
-                    Add({}, Unit(Sub(world.playerPosition, car.position)), (std::min)(7.f, 2 + speed));
+                const float invCar = 1.f / carMass, invPlayer = 1.f / playerMass;
+                const float j = 1.32f * speed / (invCar + invPlayer);
+                const float dvPlayer = Game::Clamp(j * invPlayer, 2.2f, 9.5f);
+                const float dvCar = Game::Clamp(j * invCar, 0.f, 4.5f);
+                auto impulse = Add({}, sepDir, dvPlayer);
                 bool reckless = world.isBikeMounted && world.bikeSpeed > 3;
                 CivicCombat::DamagePlayer(int(8 + speed * 4), impulse);
+                if (world.isBikeMounted && dvCar > .05f)
+                {
+                    const float cross = std::cos(car.yaw) * (-sepDir.y) - std::sin(car.yaw) * (-sepDir.x);
+                    Overworld::Traffic().ApplyImpulse(car.id, {-sepDir.x * dvCar, -sepDir.y * dvCar},
+                                                      Game::Clamp(cross * dvCar * .45f, -1.8f, 1.8f),
+                                                      Game::Clamp(dvCar * .025f, -.08f, .08f),
+                                                      Game::Clamp(cross * dvCar * .04f, -.10f, .10f));
+                }
                 if (reckless)
                 {
                     Overworld::Traffic().DamageVehicle(car.id, int(speed * 8));
                 }
+                world.AddCameraImpulse({sepDir.x * .06f, sepDir.y * .06f}, Game::Clamp(speed / 10.f, .24f, .88f));
                 DeflectBike(Sub(world.playerPosition, car.position));
             }
             if (world.isBikeMounted ? bikeHitsCar(false) : CarContains(car, world.playerPosition, .18f))
@@ -3871,10 +4061,13 @@ void BodyCollision::VehicleContacts(float)
                 float impactSpeed = car.speed;
                 if (impactSpeed > .8f)
                 {
+                    const float mVeh = TrafficSystem::VehicleMass(car.id);
+                    const float massFactor = mVeh / (mVeh + 75.f);
+                    const Vector2 dir = Unit(Add(Unit(Sub(resident.position, car.position)),
+                                                 {std::cos(car.yaw), std::sin(car.yaw)}, .65f));
                     CivicCombat::DamageResident(
-                        person, int(5 + impactSpeed * 7),
-                        Add({}, Unit(Sub(resident.position, car.position)), (std::min)(7.f, impactSpeed)),
-                        false);
+                        person, int(10 + impactSpeed * 12),
+                        Add({}, dir, Game::Clamp(impactSpeed * 1.15f * massFactor, 2.8f, 9.5f)), false);
                 }
                 if (CarContains(car, resident.position, .3f))
                 {
@@ -3905,9 +4098,13 @@ void BodyCollision::VehicleContacts(float)
             float speed = car.speed;
             if (speed > .8f)
             {
+                const float mVeh = TrafficSystem::VehicleMass(car.id);
+                const float massFactor = mVeh / (mVeh + 85.f);
+                const Vector2 dir = Unit(Add(Unit(Sub(officer.position, car.position)),
+                                             {std::cos(car.yaw), std::sin(car.yaw)}, .65f));
                 CivicCombat::DamageOfficer(
-                    person, int(5 + speed * 7),
-                    Add({}, Unit(Sub(officer.position, car.position)), (std::min)(7.f, speed)), false);
+                    person, int(10 + speed * 12),
+                    Add({}, dir, Game::Clamp(speed * 1.15f * massFactor, 2.8f, 9.5f)), false);
             }
             if (CarContains(car, officer.position, .3f))
             {
@@ -3934,9 +4131,13 @@ void BodyCollision::VehicleContacts(float)
             }
             if (world.bikeSpeed > 2 && resident.impact.invulnerability <= 0)
             {
-                CivicCombat::DamageResident(i, int(world.bikeSpeed * 9),
-                                            Add({}, Unit(Sub(resident.position, world.bikePosition)), 5),
-                                            false);
+                const float massFactor = 260.f / (260.f + 75.f);
+                const float knock = Game::Clamp(world.bikeSpeed * .88f * massFactor, 3.4f, 9.8f);
+                const Vector2 dir = Unit(Add(Unit(Sub(resident.position, world.bikePosition)),
+                                             {std::cos(world.bikeYaw), std::sin(world.bikeYaw)}, .55f));
+                CivicCombat::DamageResident(i, int(world.bikeSpeed * 9), Add({}, dir, knock), false);
+                world.AddCameraImpulse({-dir.x * .035f, -dir.y * .035f},
+                                       Game::Clamp(world.bikeSpeed * .045f, .14f, .48f));
             }
             SeparateBikeFromPerson(resident.position);
         }
@@ -3947,9 +4148,13 @@ void BodyCollision::VehicleContacts(float)
             {
                 if (world.bikeSpeed > 2 && civic.officers[i].impact.invulnerability <= 0)
                 {
-                    CivicCombat::DamageOfficer(
-                        i, int(world.bikeSpeed * 9),
-                        Add({}, Unit(Sub(civic.officers[i].position, world.bikePosition)), 5), false);
+                    const float massFactor = 260.f / (260.f + 85.f);
+                    const float knock = Game::Clamp(world.bikeSpeed * .88f * massFactor, 3.4f, 9.8f);
+                    const Vector2 dir = Unit(Add(Unit(Sub(civic.officers[i].position, world.bikePosition)),
+                                                 {std::cos(world.bikeYaw), std::sin(world.bikeYaw)}, .55f));
+                    CivicCombat::DamageOfficer(i, int(world.bikeSpeed * 9), Add({}, dir, knock), false);
+                    world.AddCameraImpulse({-dir.x * .035f, -dir.y * .035f},
+                                           Game::Clamp(world.bikeSpeed * .045f, .14f, .48f));
                 }
                 SeparateBikeFromPerson(civic.officers[i].position);
             }
@@ -4122,7 +4327,7 @@ void CivicPresentation::DrawWorld()
             officer.facing.walking, officer.facing.yaw, models::Gender::Male, models::HairStyle::Buzz, true,
             officer.muzzleFlash, officer.health <= 0 || officer.impact.response == BodyResponse::Knockdown,
             2.5f, officer.weapon.IsReloading() ? officer.weapon.GetReloadProgress() : -1, &officer.facing,
-            nullptr, 0, officer.id);
+            nullptr, 0, officer.id, &officer.impact);
         renderqueue::PopMatrix();
     }
     if (!surfaceMode)

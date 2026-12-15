@@ -500,6 +500,7 @@ struct FrontierPerson
     size_t waypoint = 0;
     bool arrived = false;
     float departureDelay = 0;
+    tutorial::BodyImpact impact;
 };
 enum class ChapterTeam
 {

@@ -465,6 +465,14 @@ struct Store
                 {
                     rig->reload = clipIndex;
                 }
+                if (name == "Ride_Base")
+                {
+                    rig->rideBase = clipIndex;
+                }
+                if (name == "Rider_Brace")
+                {
+                    rig->riderBrace = clipIndex;
+                }
                 for (auto &sample : rig->samples)
                 {
                     if (sample.clip == name)
@@ -660,7 +668,9 @@ Selection Select(const ResourceMesh &mesh, const CharacterPose *pose, bool upper
         }
         else if (pose->riding)
         {
-            name = "Ride";
+            const bool hasRideBase = std::any_of(mesh.Clips().begin(), mesh.Clips().end(),
+                                                 [](const ResourceClip &c) { return c.name == "Ride_Base"; });
+            name = hasRideBase ? "Ride_Base" : "Ride";
         }
         else if (upper && (pose->armed || pose->meleeSeconds > 0))
         {
@@ -1001,7 +1011,7 @@ void ResourceAssets::Sample(unsigned int id, const CharacterPose *pose, SkinMatr
     }
     const bool layeredRig = mesh.rig && (mesh.boneCount == 23 || mesh.rig->preset == RigPreset::Mixamo) &&
                             mesh.rig->idle >= 0 && mesh.rig->walk >= 0 && mesh.rig->run >= 0;
-    if (pose && layeredRig && !pose->riding)
+    if (pose && layeredRig && (!pose->riding || mesh.rig->rideBase >= 0))
     {
         LayeredAnimation::Sample(mesh, *pose, matrices);
         return;
@@ -1095,12 +1105,12 @@ void ResourcePoseSampler::Sample(unsigned int id, const CharacterPose &pose, Ski
     const auto &mesh = ResourceAssets::Get(id);
     const bool layeredRig = mesh.rig && (mesh.boneCount == 23 || mesh.rig->preset == RigPreset::Mixamo) &&
                             mesh.rig->idle >= 0 && mesh.rig->walk >= 0 && mesh.rig->run >= 0;
-    if (!layeredRig || pose.riding || pose.authoredClip)
+    if (!layeredRig || (pose.riding && mesh.rig->rideBase < 0) || pose.authoredClip)
     {
         ResourceAssets::Sample(id, &pose, matrices);
         return;
     }
-    const std::array<float, 31> nextInputs = {pose.animationPhase,
+    const std::array<float, 35> nextInputs = {pose.animationPhase,
                                               pose.recoil,
                                               pose.locomotionSpeed,
                                               pose.meleeSeconds,
@@ -1130,9 +1140,13 @@ void ResourcePoseSampler::Sample(unsigned int id, const CharacterPose &pose, Ski
                                               pose.facilityWeight,
                                               float(pose.boardingClip),
                                               pose.boardingPhase,
-                                              pose.boardingWeight};
-    const unsigned int nextFlags =
-        unsigned(pose.armed) | (unsigned(pose.walking) << 1) | (unsigned(pose.blended) << 2);
+                                              pose.boardingWeight,
+                                              pose.ragdollWeight,
+                                              pose.ragdollAirborne,
+                                              pose.ragdollPhase,
+                                              pose.ragdollSeed};
+    const unsigned int nextFlags = unsigned(pose.armed) | (unsigned(pose.walking) << 1) |
+                                   (unsigned(pose.blended) << 2) | (unsigned(pose.riding) << 3);
     if (rig != mesh.rig.get() || animations != mesh.animations.get() || flags != nextFlags ||
         inputs != nextInputs)
     {

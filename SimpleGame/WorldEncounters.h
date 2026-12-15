@@ -85,6 +85,7 @@ struct EncounterEnemy
     EncounterEnemyKind kind = EncounterEnemyKind::Human;
     bool moving = false;
     float attackedAt = -10.f, damagedAt = -10.f;
+    tutorial::BodyImpact impact;
 };
 
 struct EncounterNpc

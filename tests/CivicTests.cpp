@@ -1052,6 +1052,94 @@ void TestOutOfFovDamageAndActiveSearch()
     assert(law.officers[0].searchStep >= 1);
     assert(Game::Distance(law.officers[0].position, startPos) > 1.2f);
 }
+void TestMassCollisionsAndRagdoll()
+{
+    Exterior();
+    auto &w = World();
+    const Vector2 start = Open(0);
+    w.residents = {Person(start)};
+    auto &resident = w.residents.front();
+    // Lethal high-impulse vehicle strike launches resident backward in ballistic ragdoll flight.
+    assert(CivicCombat::DamageResident(0, 200, {7.5f, 0.f}, false));
+    assert(resident.health == 0 && resident.impact.ragdoll);
+    assert(resident.impact.verticalVelocity > 1.5f);
+    float peakHeight = 0.f;
+    float peakTumble = 0.f;
+    for (int i = 0; i < 160; ++i)
+    {
+        BodyCollision::Update(1.f / 60);
+        peakHeight = (std::max)(peakHeight, resident.impact.height);
+        peakTumble = (std::max)(peakTumble, std::fabs(resident.impact.ragdollPitch));
+    }
+    assert(peakHeight > .35f);
+    assert(peakTumble > .8f);
+    assert(resident.position.x > start.x + 1.5f);
+    assert(resident.impact.height == 0.f);
+    assert(std::hypot(resident.impact.velocity.x, resident.impact.velocity.y) < .15f);
+    // Universal ragdoll: low-impulse gunshot/zero-impulse death also triggers ragdoll collapse and settles cleanly.
+    w.residents.push_back(Person({start.x + 2.f, start.y}));
+    assert(CivicCombat::DamageResident(1, 200, {.5f, 0.f}, false));
+    assert(w.residents[1].health == 0 && w.residents[1].impact.ragdoll);
+    for (int i = 0; i < 140; ++i)
+    {
+        BodyCollision::Update(1.f / 60);
+    }
+    assert(w.residents[1].impact.height == 0.f);
+    // Dead officer ragdoll settles to ground (never frozen mid-air) and live flanking officer never flickers yaw.
+    auto &law = CivicJustice::State();
+    law.wanted = 2;
+    law.heat = 80.f;
+    law.identified = true;
+    SecurityOfficer off;
+    off.id = 9001;
+    off.position = {start.x + 5.f, start.y};
+    off.lastKnown = start;
+    off.tier = 2;
+    off.health = 80;
+    off.facing.yaw = kPi;
+    off.threat.Observe(true, 10.f);
+    law.officers = {off};
+    w.playerPosition = start;
+    float maxYawJump = 0.f;
+    float lastYaw = law.officers[0].facing.yaw;
+    for (int i = 0; i < 30; ++i)
+    {
+        CivicJustice::Update(1.f / 60);
+        const float jump = std::fabs(std::remainder(law.officers[0].facing.yaw - lastYaw, 2 * kPi));
+        maxYawJump = (std::max)(maxYawJump, jump);
+        lastYaw = law.officers[0].facing.yaw;
+    }
+    assert(maxYawJump < .45f);
+    assert(CivicCombat::DamageOfficer(0, 200, {4.5f, 0.f}, true));
+    assert(law.officers[0].health == 0 && law.officers[0].impact.ragdoll);
+    for (int i = 0; i < 160; ++i)
+    {
+        BodyCollision::Update(1.f / 60);
+        CivicJustice::Update(1.f / 60);
+    }
+    assert(law.officers[0].impact.height == 0.f);
+    // Vehicle mass classes reflect sedan vs heavy hauler and traffic impulse moves & damps cleanly.
+    assert(TrafficSystem::VehicleMass(3) > TrafficSystem::VehicleMass(0));
+    auto &traffic = Overworld::Traffic();
+    traffic.Reset();
+    traffic.Update(w, .05f);
+    assert(!traffic.Vehicles().empty());
+    const auto carId = traffic.Vehicles().front().id;
+    traffic.ApplyImpulse(carId, {3.5f, 0.f}, .8f, .05f, .06f);
+    assert(std::hypot(traffic.Vehicles().front().knockVelocity.x, traffic.Vehicles().front().knockVelocity.y) > 2.f);
+    for (int i = 0; i < 60; ++i)
+    {
+        traffic.Update(w, 1.f / 60);
+    }
+    for (const auto &v : traffic.Vehicles())
+    {
+        if (v.id == carId)
+        {
+            assert(std::hypot(v.knockVelocity.x, v.knockVelocity.y) < .2f);
+            break;
+        }
+    }
+}
 } // namespace
 int main()
 {
@@ -1071,6 +1159,7 @@ int main()
     TestCooperativeShotHold();
     TestHospitalAllCauses();
     TestOutOfFovDamageAndActiveSearch();
+    TestMassCollisionsAndRagdoll();
     Game::Get().Reset();
     std::cout
         << "Crime, combat, physical contact, cross-city reputation, security and hospital checks passed.\n";

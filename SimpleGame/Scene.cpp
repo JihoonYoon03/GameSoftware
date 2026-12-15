@@ -276,10 +276,11 @@ void DrawFieldCombatant(const encounters::EncounterEnemy &enemy, Vector2 positio
 {
     if (enemy.kind == encounters::EncounterEnemyKind::Human)
     {
+        const bool dead = enemy.health <= 0;
         Drawing::DrawPerson(position, color, false,
             enemy.isBoss ? models::CharacterType::HeavyCombat : models::CharacterType::Guard,
-            true, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly,
-            0, false, 2.1f, -1, nullptr, nullptr, 0, enemy.isBoss ? 0 : appearance);
+            !dead && enemy.moving, enemy.yaw, models::Gender::Male, models::HairStyle::Buzz, !enemy.meleeOnly && !dead,
+            0, dead, 2.1f, -1, nullptr, nullptr, 0, enemy.isBoss ? 0 : appearance, &enemy.impact);
         return;
     }
     const bool drone = enemy.kind == encounters::EncounterEnemyKind::Drone;
@@ -1498,7 +1499,8 @@ void CityScene::DrawDepthSortedObjects(game::Scene &scene)
                 Drawing::DrawWorldVehicle(
                     position, 3.3f + Overworld::Traffic().RenderElevation(size_t(item.index)) * 44, 1.f,
                     static_cast<models::VehicleType>(car.id % 4), palette, car.speed / 10.f,
-                    Overworld::Traffic().RenderYaw(size_t(item.index)), car.health <= 0);
+                    Overworld::Traffic().RenderYaw(size_t(item.index)), car.health <= 0,
+                    false, 0, car.pitch, car.roll);
                 if (car.hitFlash > 0)
                 {
                     Drawing::DrawGlow(Drawing::WorldToScreen(position.x, position.y, 32), 18,
@@ -1521,7 +1523,8 @@ void CityScene::DrawDepthSortedObjects(game::Scene &scene)
                     resident.hair, false, 0,
                     resident.health <= 0 || resident.impact.response == BodyResponse::Knockdown,
                     resident.speed, -1, &resident.facing, nullptr, 0,
-                    item.index == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", item.index));
+                    item.index == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", item.index),
+                    &resident.impact);
                 if (Game::Distance(Game::Get().GetState().playerPosition, resident.position) < 2.2f)
                 {
                     Vector2 label = Drawing::WorldToScreen(resident.position.x, resident.position.y, 62);
@@ -1843,8 +1846,9 @@ void CityScene::Draw()
                                       for (const auto &e : enc.enemies)
                                       {
                                           const float death = Game::Get().GetState().animationTimeSeconds - e.damagedAt;
-                                          if ((!e.active || e.health <= 0) && (e.kind == encounters::EncounterEnemyKind::Human ||
-                                              e.health > 0 || death < 0.f || death > 1.15f))
+                                          const float maxDeath = e.kind == encounters::EncounterEnemyKind::Human ? 4.5f : 1.15f;
+                                          if ((!e.active || e.health <= 0) &&
+                                              (e.health > 0 || death < 0.f || death > maxDeath))
                                           {
                                               continue;
                                           }
@@ -2797,7 +2801,7 @@ void FrontierScene::Draw()
                                     npc.combat.pistol.IsReloading() ? npc.combat.pistol.GetReloadProgress()
                                                                     : -1,
                                     &npc.facing, &npc.combat.support, 0,
-                                    id.rfind("companion/", 0) == 0 ? 0 : AppearanceSeed(id));
+                                    id.rfind("companion/", 0) == 0 ? 0 : AppearanceSeed(id), &npc.impact);
                 if (Game::Distance(npc.position, Game::Get().GetState().playerPosition) < 4 && !label.empty())
                 {
                     auto screen = Drawing::WorldToScreen(npc.position.x, npc.position.y, 60);
@@ -5282,7 +5286,8 @@ void DrawPlanetTraffic(const world::SurfaceSession &session)
                 palette = VehicleWreck::Appearance(VehicleWreck::Opacity(actor.wreckSeconds, true));
             }
             Drawing::DrawWorldVehicle(position, 0.f, 1, models::VehicleType(actor.id % 4), palette,
-                                      float(actor.speedMeters / 20), yaw, actor.health <= 0);
+                                      float(actor.speedMeters / 20), yaw, actor.health <= 0, false, 0,
+                                      actor.pitch, actor.bank);
         }
         renderqueue::PopMatrix();
     }
@@ -5339,7 +5344,7 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
                 person.speed > .1f, yaw, models::Gender(person.appearance % 2),
                 models::HairStyle((person.appearance >> 8) % size_t(models::HairStyle::Count)), person.hostile,
                 0, person.health <= 0, person.speed / 2, -1, &person.motion, nullptr, 0,
-                AppearanceSeed(person.id));
+                AppearanceSeed(person.id), &person.impact);
             if (ambientBubblesDrawn < 2 && person.health > 0 && person.speechTimer > 0.f &&
                 !person.ambientLine.empty() && !Dialogue::Active() &&
                 world::SurfaceGeometry::Distance(session.Planet().radiusMeters, hero, person.position) < 16.0)
@@ -5405,7 +5410,7 @@ void DrawPlanetCommunity(const world::SurfaceSession &session)
                             drv.speed > .1f, yaw, models::Gender(drv.appearance % 2),
                             models::HairStyle((drv.appearance >> 8) % size_t(models::HairStyle::Count)), armed,
                             drv.muzzleFlash, drv.health <= 0, drv.speed / 2.f, -1.f, &drv.motion, nullptr,
-                            drv.meleeSeconds, AppearanceSeed("ejected-driver", drv.id));
+                            drv.meleeSeconds, AppearanceSeed("ejected-driver", drv.id), &drv.impact);
         renderqueue::PopMatrix();
     }
     // CQ-04 C2: Render visible doorway markers and color-coded facility signs on all nearby enterable
@@ -5493,7 +5498,8 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
     auto person = [&](int city, Vector2 legacy, ColorRGBA coat, models::CharacterType type, bool walking,
                       float yaw, models::Gender gender, models::HairStyle hair, bool downed,
                       const std::string &name, const MovementFacing *motion = nullptr,
-                      const std::string &ambient = {}, std::uint64_t appearance = 0) {
+                      const std::string &ambient = {}, std::uint64_t appearance = 0,
+                      const BodyImpact *impact = nullptr) {
         auto point = place(city, legacy);
         if (!point)
         {
@@ -5509,7 +5515,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         Drawing::DrawPerson(local, coat, false, type, walking, cities->Yaw(session, city, yaw), gender, hair,
-                            false, 0, downed, 0, -1, motion, nullptr, 0, appearance);
+                            false, 0, downed, 0, -1, motion, nullptr, 0, appearance, impact);
         const float distToHero = Game::Distance(local, state.playerPosition);
         if (distToHero < 2.2f)
         {
@@ -5542,7 +5548,7 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
         person(r.cityIndex, r.position, {r.coat[0], r.coat[1], r.coat[2]}, r.type, r.facing.walking,
                r.facing.yaw, r.gender, r.hair, r.health <= 0, r.name, &r.facing,
                r.peerChatSeconds > 0.f ? r.ambientLine : std::string{},
-               i == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", i));
+               i == Overworld::kKainResidentSlot ? 0 : AppearanceSeed("resident", i), &r.impact);
     }
     if (!story::StoryArc::Get().IsRiaMissing() &&
         (!Game::Get().SurfaceParty() || !Game::Get().SurfaceParty()->Joined(CompanionId::Ria)))
@@ -5600,7 +5606,8 @@ void DrawSurfaceCities(const world::SurfaceSession &session)
             Drawing::DrawWorldVehicle({float(point->x / 2), float(point->y / 2)},
                                       float(point->z / 2) * WorldCamera::IsoZScale() + 3.3f, 1,
                                       models::VehicleType(car.id % 4), palette, car.speed / 10,
-                                      cities->Yaw(session, city, traffic.RenderYaw(i)), car.health <= 0);
+                                      cities->Yaw(session, city, traffic.RenderYaw(i)), car.health <= 0,
+                                      false, 0, car.pitch, car.roll);
         }
         const auto &net = RoadNetwork::Get();
         for (size_t junction = 0; junction < net.junctions.size(); ++junction)
@@ -6072,7 +6079,7 @@ void DrawSurfaceFrontier(const world::SurfaceSession &session)
                             hair, armed && npc.combat.engaged && npc.combat.health > 0,
                             npc.combat.muzzleFlash, npc.combat.health <= 0, 2.1f,
                             npc.combat.pistol.IsReloading() ? npc.combat.pistol.GetReloadProgress() : -1,
-                            &npc.facing, &npc.combat.support, 0, appearance);
+                            &npc.facing, &npc.combat.support, 0, appearance, &npc.impact);
         if (Game::Distance(*point, Game::Get().GetState().playerPosition) < 4 && label[0])
         {
             auto at = Drawing::WorldToScreen(point->x, point->y, 60);
@@ -7958,7 +7965,18 @@ void PlanetScene::Draw()
                     }
                     return GameRenderer::Get().Backend().DrawWorldSurfaceEffect(quad, SurfaceEffect::WaterwayCurrent, animT);
                 };
-                drawWwQuad({4.5f, 18.0f}, {48.5f, 18.0f}, {48.5f, 26.0f}, {4.5f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                const auto *v4Bridge = models::ModelLibrary::ColonyV4("Waterway_Footbridge_v4");
+                if (v4Bridge)
+                {
+                    // Leave the two bridge spans open so the 3D Waterway_Footbridge_v4 mesh is never overpainted by 2D quads.
+                    drawWwQuad({4.5f, 18.0f}, {16.6f, 18.0f}, {16.6f, 26.0f}, {4.5f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                    drawWwQuad({22.9f, 18.0f}, {33.6f, 18.0f}, {33.6f, 26.0f}, {22.9f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                    drawWwQuad({39.9f, 18.0f}, {48.5f, 18.0f}, {48.5f, 26.0f}, {39.9f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                }
+                else
+                {
+                    drawWwQuad({4.5f, 18.0f}, {48.5f, 18.0f}, {48.5f, 26.0f}, {4.5f, 26.0f}, {.29f, .34f, .37f, .90f}, .6f);
+                }
                 drawWwQuad({23.0f, 6.2f}, {33.5f, 6.2f}, {33.5f, 36.2f}, {23.0f, 36.2f}, {.26f, .31f, .34f, .82f}, .5f);
                 drawWwQuad({39.8f, 16.0f}, {47.2f, 16.0f}, {47.2f, 28.0f}, {39.8f, 28.0f}, {.23f, .28f, .32f, .88f}, .7f);
                 const std::array<std::array<float, 4>, 4> waterRects = {{
@@ -8024,11 +8042,9 @@ void PlanetScene::Draw()
                         }
                     }
                 }
-                const auto *v4Bridge = models::ModelLibrary::ColonyV4("Waterway_Footbridge_v4");
                 for (float bx0 : {16.4f, 33.4f})
                 {
                     const float bx1 = bx0 + 6.7f;
-                    drawWwQuad({bx0, 17.4f}, {bx1, 17.4f}, {bx1, 26.6f}, {bx0, 26.6f}, {.48f, .54f, .57f, .98f}, 2.4f);
                     if (v4Bridge)
                     {
                         Vector2 xy;
@@ -8043,6 +8059,7 @@ void PlanetScene::Draw()
                     }
                     else
                     {
+                        drawWwQuad({bx0, 17.4f}, {bx1, 17.4f}, {bx1, 26.6f}, {bx0, 26.6f}, {.48f, .54f, .57f, .98f}, 2.4f);
                         drawWwQuad({bx0 + .4f, 18.0f}, {bx1 - .4f, 18.0f}, {bx1 - .4f, 26.0f}, {bx0 + .4f, 26.0f},
                                    {.34f, .39f, .42f, .98f}, 2.8f);
                     }
@@ -8474,12 +8491,14 @@ void PlanetScene::Draw()
             // Outdoor StoryArc Enemies (full animations + HP bars)
             for (const auto &e : arc.enemies)
             {
-                const bool dying = e.health <= 0 &&
-                                   (e.kind == story::OpEnemyKind::ObservatoryDrone ||
-                                    e.kind == story::OpEnemyKind::RuinStalker ||
-                                    e.kind == story::OpEnemyKind::VoidSentinel) &&
+                const bool isCreature = e.kind == story::OpEnemyKind::ObservatoryDrone ||
+                                        e.kind == story::OpEnemyKind::RuinStalker ||
+                                        e.kind == story::OpEnemyKind::VoidSentinel;
+                const bool dyingHuman = e.health <= 0 && !isCreature && e.kind != story::OpEnemyKind::CoreCoupling &&
+                                        e.impact.ragdoll && (animT - e.damagedAt) >= 0.f && (animT - e.damagedAt) < 4.5f;
+                const bool dying = e.health <= 0 && isCreature &&
                                    (animT - e.damagedAt) >= 0.f && (animT - e.damagedAt) < 1.15f;
-                if ((!e.active || e.health <= 0) && !dying)
+                if ((!e.active || e.health <= 0) && !dying && !dyingHuman)
                 {
                     continue;
                 }
@@ -8519,9 +8538,11 @@ void PlanetScene::Draw()
                 {
                     const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
                     const float recoil = Game::Clamp(1.f - (animT - e.attackedAt) / .22f, 0.f, 1.f);
-                    Drawing::DrawPerson(xy, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw + districtYaw,
-                                        models::Gender::Male, models::HairStyle::Buzz, true, recoil, false,
-                                        2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)));
+                    const bool dead = e.health <= 0;
+                    Drawing::DrawPerson(xy, col, false, models::CharacterType::HeavyCombat, !dead && e.walking,
+                                        e.yaw + districtYaw, models::Gender::Male, models::HairStyle::Buzz, !dead,
+                                        dead ? 0.f : recoil, dead, 2.1f, -1, nullptr, nullptr, 0,
+                                        AppearanceSeed("operation-guard", unsigned(e.id)), &e.impact);
                 }
                 if (e.active && e.health > 0)
                 {
@@ -8672,8 +8693,8 @@ void PlanetScene::Draw()
             for (const auto &e : enc.enemies)
             {
                 const float death = w.animationTimeSeconds - e.damagedAt;
-                if ((!e.active || e.health <= 0) && (e.kind == encounters::EncounterEnemyKind::Human ||
-                    e.health > 0 || death < 0.f || death > 1.15f))
+                const float maxDeath = e.kind == encounters::EncounterEnemyKind::Human ? 4.5f : 1.15f;
+                if ((!e.active || e.health <= 0) && (e.health > 0 || death < 0.f || death > maxDeath))
                 {
                     continue;
                 }
@@ -9241,18 +9262,20 @@ void PlanetScene::Draw()
         {
             palette = VehicleWreck::Appearance(VehicleWreck::Opacity(w.car.wreckSeconds, true));
         }
-        const float height = float(local.z / 2);
+        const float height = float(local.z / 2) + w.car.suspensionOffset;
         renderqueue::PushMatrix();
         renderqueue::Translate(0, -height * WorldCamera::IsoZScale(), height * (1296.f / 44));
         Drawing::DrawWorldVehicle(
             p, 0, 1, models::VehicleType::Coupe, palette, std::abs(w.car.speed) / 16.5f,
             w.car.Yaw(session->Origin()), w.car.health <= 0, w.car.mounted,
-            1.f - float((std::max)(0, w.car.health)) / float(GroundVehicle::MaxHealth));
+            1.f - float((std::max)(0, w.car.health)) / float(GroundVehicle::MaxHealth),
+            w.car.pitch, w.car.roll);
         renderqueue::PopMatrix();
     }
     float aircraftAglMeters = 0.f;
     float aircraftYaw = 0.f;
     float aircraftBank = 0.f;
+    float aircraftPitch = 0.f;
     Vector2 aircraftScreenCenter{WorldCamera::LogicalWidth() * .5f, kCanvasHeight * .57f};
     if (w.aircraft.position &&
         (w.aircraft.mounted ||
@@ -9265,10 +9288,11 @@ void PlanetScene::Draw()
         const auto local = session->Local(ground);
         const float height = float(local.z / 2);
         const float aglMeters = float((std::max)(0., w.aircraft.position->altitudeMeters - ground.altitudeMeters));
-        const float aglWorld = aglMeters * .5f;
+        const float aglWorld = (std::max)(0.f, aglMeters * .5f + w.aircraft.landingCompression);
         const float ax = float(local.x / 2), ay = float(local.y / 2);
         aircraftYaw = w.aircraft.Yaw(session->Origin());
         aircraftBank = w.aircraft.bank;
+        aircraftPitch = w.aircraft.pitch;
         const float horizSpeed = float(std::hypot(w.aircraft.velocity.x, w.aircraft.velocity.y));
         const float vertSpeed = std::fabs(float(w.aircraft.velocity.z));
         const float aircraftThrottle =
@@ -9290,7 +9314,7 @@ void PlanetScene::Draw()
             {ax, ay}, aglWorld, models::AircraftType::Courier, false, aircraftYaw, aircraftBank,
             w.aircraft.health <= 0, VehicleWreck::Opacity(w.aircraft.wreckSeconds, w.aircraft.grounded),
             1.f - float((std::max)(0, w.aircraft.health)) / float(PlayerAircraft::MaxHealth), aircraftThrottle,
-            w.aircraft.mounted);
+            w.aircraft.mounted, aircraftPitch);
         if (!w.Mounted() && w.aircraft.health > 0 && w.aircraft.grounded)
         {
             Drawing::DrawInteractionMarker({ax, ay}, "공용 비행체 / E 탑승", {.4f, .9f, 1});
@@ -9627,6 +9651,7 @@ void PlanetScene::Draw()
                 const float ribbonLen = (48.f + trailFactor * 96.f) * invZoom;
                 models::Transform3D wingXform;
                 wingXform.yaw = aircraftYaw;
+                wingXform.pitch = aircraftPitch;
                 wingXform.roll = aircraftBank;
                 for (float side : {-1.f, 1.f})
                 {
@@ -10164,12 +10189,14 @@ void StoryOperationScene::Draw()
             }
             continue;
         }
-        const bool dyingCreature = e.health <= 0 &&
-                                   (e.kind == story::OpEnemyKind::ObservatoryDrone ||
-                                    e.kind == story::OpEnemyKind::RuinStalker ||
-                                    e.kind == story::OpEnemyKind::VoidSentinel) &&
+        const bool isCreature = e.kind == story::OpEnemyKind::ObservatoryDrone ||
+                                e.kind == story::OpEnemyKind::RuinStalker ||
+                                e.kind == story::OpEnemyKind::VoidSentinel;
+        const bool dyingHuman = e.health <= 0 && !isCreature && e.kind != story::OpEnemyKind::CoreCoupling &&
+                                e.impact.ragdoll && (animT - e.damagedAt) >= 0.f && (animT - e.damagedAt) < 4.5f;
+        const bool dyingCreature = e.health <= 0 && isCreature &&
                                    (animT - e.damagedAt) >= 0.f && (animT - e.damagedAt) < 1.15f;
-        if ((!e.active || e.health <= 0) && !dyingCreature)
+        if ((!e.active || e.health <= 0) && !dyingCreature && !dyingHuman)
         {
             continue;
         }
@@ -10221,9 +10248,11 @@ void StoryOperationScene::Draw()
         {
             const ColorRGBA col = e.hitFlash > .1f ? ColorRGBA(1.f, .94f, .80f) : ColorRGBA(.30f, .46f, .64f);
             const float recoil = Game::Clamp(1.f - (animT - e.attackedAt) / .22f, 0.f, 1.f);
-            Drawing::DrawPerson(e.position, col, false, models::CharacterType::HeavyCombat, e.walking, e.yaw,
-                                models::Gender::Male, models::HairStyle::Buzz, true, recoil, false,
-                                2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)));
+            const bool dead = e.health <= 0;
+            Drawing::DrawPerson(e.position, col, false, models::CharacterType::HeavyCombat, !dead && e.walking, e.yaw,
+                                models::Gender::Male, models::HairStyle::Buzz, !dead, dead ? 0.f : recoil, dead,
+                                2.1f, -1, nullptr, nullptr, 0, AppearanceSeed("operation-guard", unsigned(e.id)),
+                                &e.impact);
         }
     }
     for (const auto &npc : arc.npcs)

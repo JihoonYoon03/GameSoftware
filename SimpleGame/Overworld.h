@@ -200,6 +200,9 @@ struct TrafficVehicle
     TrafficTurn turn = TrafficTurn::Straight;
     Vector2 position = {}, previousPosition = {};
     float yaw = 0, previousYaw = 0;
+    float pitch = 0, roll = 0, previousSpeed = 0;
+    Vector2 knockVelocity = {};
+    float knockYawSpeed = 0.f;
     float stoppedSeconds = 0;
     bool yieldingRight = false;
     int reservedFrom = -1, reservedTo = -1;
@@ -234,8 +237,14 @@ class TrafficSystem
     Vector2 RenderPosition(size_t index) const;
     float RenderYaw(size_t index) const;
     float RenderElevation(size_t index) const;
+    static float VehicleMass(std::uint64_t id)
+    {
+        return (id % 4) == 3 ? 2400.f : 1450.f;
+    }
     bool DamageVehicle(std::uint64_t id, int damage, bool playerOwned = true);
     void StopForImpact(std::uint64_t id);
+    void ApplyImpulse(std::uint64_t id, Vector2 impulseVel, float yawImpulse = 0.f, float pitchKick = 0.f,
+                      float rollKick = 0.f);
     TrafficLight Light(int lane, TrafficTurn turn) const;
     bool PedestrianGreen(int junction, int road = -1) const;
     bool PedestrianFlashing(int junction, int road = -1) const;
@@ -346,7 +355,10 @@ struct PlanetTrafficActor
     double distanceMeters = 0, speedMeters = 0, altitudeMeters = 0;
     world::SurfacePoint position;
     world::Vector3d heading = {0, 1, 0};
-    float bank = 0, wreckSeconds = 0, fallSpeed = 0, farSeconds = 0;
+    float bank = 0, pitch = 0, wreckSeconds = 0, fallSpeed = 0, farSeconds = 0;
+    double previousSpeedMeters = 0;
+    Vector2 knockVelocity = {};
+    float knockYawSpeed = 0.f;
     int city = -1;
     std::uint64_t cityVehicle = 0;
     // Junction paths are transient. A save captures the actor on its assigned lane.
@@ -411,7 +423,15 @@ class PlanetTraffic
                            world::SurfacePoint &outPos, world::Vector3d &outHeading, int &outHealth,
                            bool &outOccupied, std::uint64_t *outActorId = nullptr,
                            const std::function<bool(const PlanetTrafficActor &)> &canBoard = {});
+    static float VehicleMass(std::uint64_t id, bool airborne)
+    {
+        return airborne ? 3600.f : ((id % 4) == 3 ? 2400.f : 1450.f);
+    }
     bool Damage(std::uint64_t id, int amount, bool playerOwned = false);
+    void ApplyImpulse(std::uint64_t id, Vector2 localImpulseMetersPerSec, float yawImpulse, float pitchKick,
+                      float rollKick, const world::SurfaceSession &session);
+    bool PushByPlayerVehicle(const world::SurfaceSession &session, Vector2 playerLocalPos, Vector2 &playerVelocity,
+                             float playerMassKg, float playerRadiusUnits, float dt);
     bool Contains(const PlanetTrafficActor &actor, const world::SurfacePoint &point,
                   double padding = 0) const;
     bool Outside(const PlanetTrafficActor &actor, const GameState &world,
@@ -496,6 +516,7 @@ struct CommunityResident
     float socialCooldown = 5.f;
     int chatPartner = -1;
     std::string ambientLine;
+    BodyImpact impact;
 };
 struct CommunitySite
 {
@@ -549,6 +570,7 @@ struct EjectedDriver
     float attackCooldown = 0, meleeSeconds = 0, muzzleFlash = 0;
     int health = 80;
     MovementFacing motion;
+    BodyImpact impact;
 };
 struct PlanetCommunityState
 {
@@ -575,10 +597,11 @@ class PlanetCommunity
     {
         return transientDrivers;
     }
-    bool DamageDriver(std::uint64_t id, int damage, bool playerOwned);
+    bool DamageDriver(std::uint64_t id, int damage, bool playerOwned, Vector2 impulse = {});
     bool Blocked(const world::SurfacePoint &point, double clearance, bool includePeople = true) const;
-    bool Damage(const std::string &id, int damage, bool playerOwned);
-    bool Hit(const world::SurfacePoint &point, int damage, bool playerOwned, bool companionOwned = false);
+    bool Damage(const std::string &id, int damage, bool playerOwned, Vector2 impulse = {});
+    bool Hit(const world::SurfacePoint &point, int damage, bool playerOwned, bool companionOwned = false,
+             Vector2 impulse = {});
     InteractionTarget Nearby(float *legacyDistance = nullptr) const;
     const char *Label() const;
     void Interact();

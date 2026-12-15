@@ -1545,8 +1545,8 @@ void PlayerMotion::Update(Vector2 target, float &yaw, bool aiming, float dt)
     }
     Vector2 acceleration = {(velocity.x - before.x) / dt, (velocity.y - before.y) / dt};
     float cy = std::cos(yaw), sy = std::sin(yaw), blend = 1 - std::exp(-18 * dt);
-    float forward = Game::Clamp((cy * acceleration.x + sy * acceleration.y) * .004f, -.09f, .07f);
-    float side = Game::Clamp((-sy * acceleration.x + cy * acceleration.y) * -.003f, -.07f, .07f);
+    float forward = Game::Clamp((cy * acceleration.x + sy * acceleration.y) * .0055f, -.14f, .11f);
+    float side = Game::Clamp((-sy * acceleration.x + cy * acceleration.y) * -.0048f, -.12f, .12f);
     forwardLean += (forward - forwardLean) * blend;
     sideLean += (side - sideLean) * blend;
 }
@@ -1563,9 +1563,18 @@ void GameState::StopMotion()
     playerAnimation.InterruptDodge();
     bikeVelocity = {};
     bikeYawSpeed = bikeSpeed = movementAmount = movementSpeed = 0;
+    bikePitchVel = bikeRollVel = bikeSuspensionVel = 0;
     car.velocity = {};
     car.speed = 0;
+    car.yawSpeed = 0;
+    car.suspensionVel = 0;
     aircraft.Stop();
+}
+void GameState::AddCameraImpulse(Vector2 recoilKick, float trauma)
+{
+    cameraRecoil.x = Game::Clamp(cameraRecoil.x + recoilKick.x, -.65f, .65f);
+    cameraRecoil.y = Game::Clamp(cameraRecoil.y + recoilKick.y, -.65f, .65f);
+    cameraShake = Game::Clamp((std::max)(cameraShake, trauma) + trauma * .25f, 0.f, 1.f);
 }
 void GameState::InterruptDodge()
 {
@@ -1848,6 +1857,47 @@ void Game::UpdateCamera(float deltaSeconds)
         target = {state.playerPosition.x * 0.55f + speaker.x * 0.45f,
                   state.playerPosition.y * 0.55f + speaker.y * 0.45f};
     }
+    // Smooth velocity look-ahead when driving fast (zero when idle/interior/dialogue so static views stay exact).
+    Vector2 desiredLead{};
+    if (!usingFocus && !state.dialogue.active && !state.IsInsideAny())
+    {
+        if (state.car.mounted && std::hypot(state.car.velocity.x, state.car.velocity.y) > 2.f)
+        {
+            desiredLead = {Clamp(state.car.velocity.x * .14f, -1.8f, 1.8f),
+                           Clamp(state.car.velocity.y * .14f, -1.8f, 1.8f)};
+        }
+        else if (state.isBikeMounted && std::hypot(state.bikeVelocity.x, state.bikeVelocity.y) > 2.f)
+        {
+            desiredLead = {Clamp(state.bikeVelocity.x * .14f, -1.5f, 1.5f),
+                           Clamp(state.bikeVelocity.y * .14f, -1.5f, 1.5f)};
+        }
+    }
+    const float leadBlend = 1.f - std::exp(-4.5f * deltaSeconds);
+    state.cameraLead.x += (desiredLead.x - state.cameraLead.x) * leadBlend;
+    state.cameraLead.y += (desiredLead.y - state.cameraLead.y) * leadBlend;
+    if (std::hypot(state.cameraLead.x, state.cameraLead.y) < .0005f)
+    {
+        state.cameraLead = {};
+    }
+    // Critically-damped camera recoil & trauma shake decay.
+    const float recoilDecay = std::exp(-16.f * deltaSeconds);
+    state.cameraRecoil.x *= recoilDecay;
+    state.cameraRecoil.y *= recoilDecay;
+    if (std::hypot(state.cameraRecoil.x, state.cameraRecoil.y) < .0005f)
+    {
+        state.cameraRecoil = {};
+    }
+    state.cameraShake = (std::max)(0.f, state.cameraShake - 2.6f * deltaSeconds);
+    Vector2 shakeOffset{};
+    if (state.cameraShake > .001f)
+    {
+        const float mag = state.cameraShake * state.cameraShake * .28f;
+        const float t = state.animationTimeSeconds;
+        shakeOffset = {std::sin(t * 53.f) * mag + std::cos(t * 97.f) * mag * .45f,
+                       std::cos(t * 61.f) * mag + std::sin(t * 89.f) * mag * .45f};
+    }
+    target.x += state.cameraLead.x + state.cameraRecoil.x + shakeOffset.x;
+    target.y += state.cameraLead.y + state.cameraRecoil.y + shakeOffset.y;
     if (state.aircraft.mounted && !state.IsInsideAny())
     {
         // Lock camera directly to the aircraft without a hard lag clamp so variable frame deltas
@@ -3623,6 +3673,23 @@ void Game::UpdateGroundVehicleLifecycle(float dt)
     {
         if (car.health > 0)
         {
+            // Keep parked ground vehicle level and settled cleanly on its suspension.
+            if (!car.mounted && dt > 0.f)
+            {
+                const float safeDt = (std::min)(dt, .05f);
+                const float decay = std::exp(-9.f * safeDt);
+                car.pitch *= decay;
+                car.roll *= decay;
+                car.suspensionOffset *= decay;
+                car.suspensionVel *= decay;
+                car.yawSpeed *= decay;
+                if (std::fabs(car.pitch) < 1e-4f)
+                    car.pitch = 0.f;
+                if (std::fabs(car.roll) < 1e-4f)
+                    car.roll = 0.f;
+                if (std::fabs(car.suspensionOffset) < 1e-4f)
+                    car.suspensionOffset = 0.f;
+            }
             return;
         }
         if (car.mounted)
@@ -3734,13 +3801,14 @@ void Game::UpdateGroundVehicleLifecycle(float dt)
 void Game::UpdateGroundVehicle(float dt)
 {
     auto &car = state.car;
+    const float safeDt = (std::min)(dt, .05f);
     const float oldYaw = car.Yaw(surface->Origin());
     const float steering = float(state.pressedKeys['d']) - float(state.pressedKeys['a']);
     const bool reverse = state.pressedKeys['s'] && !state.pressedKeys['w'];
     const bool forward = state.pressedKeys['w'] && !state.pressedKeys['s'];
     const bool boost = forward && state.pressedKeys[' '];
     // Rugged armored utility vehicle: faster highway/overdrive speed (up to 119 km/h), all-terrain slope climb,
-    // bullet-proof cabin, and companion boarding.
+    // bullet-proof cabin, suspension spring-damper, steering inertia, and normal-based collision deflection.
     const float targetSpeed = forward ? (boost ? 16.5f : 12.5f) : reverse ? -2.8f : 0.f;
     const float rate = (car.speed * targetSpeed < 0 || targetSpeed == 0 ? 20.f : (boost ? 15.f : 13.f)) *
                        MotionMath::kResponse;
@@ -3748,36 +3816,103 @@ void Game::UpdateGroundVehicle(float dt)
                              : forward                  ? .55f
                              : reverse                  ? -.55f
                                                         : .35f;
-    const float yawChange = steering * 1.75f * turnFactor * dt;
+    // Weighty steering angular inertia with progressive grip response.
+    const float targetYawRate = steering * 1.80f * turnFactor;
+    car.yawSpeed += Clamp(targetYawRate - car.yawSpeed, -11.5f * MotionMath::kResponse * dt,
+                          11.5f * MotionMath::kResponse * dt);
+    const float yawChange = car.yawSpeed * dt;
     float yaw = oldYaw + yawChange;
     const auto start = state.playerPosition;
-    if (yawChange != 0 && GroundVehicleBlocked(start, yaw, false))
+    if (std::fabs(yawChange) > 1e-6f && GroundVehicleBlocked(start, yaw, false))
     {
         yaw = oldYaw;
+        car.yawSpeed *= -.2f;
     }
     const Vector2 axis{std::cos(yaw), std::sin(yaw)};
+    const Vector2 sideAxis{-axis.y, axis.x};
+    // Sample ground contact for realistic hill slope gravity and 3D chassis terrain alignment.
+    float groundZ = 0.f;
+    float slopePitch = 0.f, slopeRoll = 0.f, slopeGravity = 0.f;
+    if (surface && surface->Ready())
+    {
+        const auto contact = surface->Stream().Contact(surface->Pose().origin);
+        groundZ = float(contact.heightMeters * .5);
+        // Project planet-space contact.normal onto local pose tangent plane first so flat ground yields exact 0.
+        const auto pFrame = world::SurfaceGeometry::Frame(surface->Pose().origin);
+        const double nRx = world::SurfaceGeometry::Dot(contact.normal, pFrame.right);
+        const double nFy = world::SurfaceGeometry::Dot(contact.normal, pFrame.forward);
+        const auto nInOrigin = world::SurfaceGeometry::TransformDirection({nRx, nFy, 0.}, pFrame, surface->Origin());
+        const float nFwd = float(nInOrigin.x) * axis.x + float(nInOrigin.y) * axis.y;
+        const float nSide = float(nInOrigin.x) * sideAxis.x + float(nInOrigin.y) * sideAxis.y;
+        // Uphill tilts contact.normal backward (nFwd < 0) -> negative pitch lifts nose (+X) upward.
+        slopePitch = std::fabs(nFwd) < .02f ? 0.f : std::clamp(nFwd * .80f, -.26f, .26f);
+        slopeRoll = std::fabs(nSide) < .02f ? 0.f : std::clamp(-nSide * .65f, -.20f, .20f);
+        // Uphill resists forward thrust slightly; downhill imparts gentle momentum assist.
+        slopeGravity = std::fabs(nFwd) < .02f ? 0.f : std::clamp(nFwd * 5.2f, -3.2f, 3.2f);
+    }
     float along = car.velocity.x * axis.x + car.velocity.y * axis.y;
     float side = car.velocity.y * axis.x - car.velocity.x * axis.y;
+    const float prevAlong = along;
     along += Clamp(targetSpeed - along, -rate * dt, rate * dt);
-    side *= std::exp(-6.f * dt);
+    if (forward || reverse || std::fabs(along) > .25f)
+    {
+        along = Clamp(along + slopeGravity * dt, -3.6f, boost ? 17.5f : 13.5f);
+    }
+    const bool braking = car.speed * targetSpeed < 0 || (targetSpeed == 0 && std::fabs(car.speed) > .1f);
+    side *= std::exp(-(braking ? 9.5f : 6.0f) * dt);
     car.velocity = {axis.x * along - axis.y * side, axis.y * along + axis.x * side};
     if (std::hypot(car.velocity.x, car.velocity.y) > .001f)
     {
         const float preSpeed = std::hypot(car.velocity.x, car.velocity.y);
+        const Vector2 preVel = car.velocity;
         const Vector2 requested{car.velocity.x * dt, car.velocity.y * dt};
         const float reqLen = std::hypot(requested.x, requested.y);
+        if (surfaceTraffic && surface && surface->Ready())
+        {
+            // Mass-based momentum exchange: 1850 kg armored coupe vs 1450 kg sedan / 2400 kg hauler.
+            if (surfaceTraffic->PushByPlayerVehicle(*surface, {start.x + requested.x, start.y + requested.y},
+                                                    car.velocity, 1850.f, 1.05f, dt))
+            {
+                car.suspensionVel -= Clamp(preSpeed * .10f, .35f, 1.5f);
+                car.pitch = Clamp(car.pitch + .045f, -.28f, .28f);
+            }
+        }
         state.playerPosition = BodyCollision::Slide(
             start, {start.x + requested.x, start.y + requested.y},
             [&](Vector2 p) { return GroundVehicleBlocked(p, yaw, false); }, .08f);
         const Vector2 actual{state.playerPosition.x - start.x, state.playerPosition.y - start.y};
         const float actLen = std::hypot(actual.x, actual.y);
-        // Apply high-speed collision damage & bounce recoil only on severe impacts (armored bumper absorbs normal bumps).
+        // Compute estimated impact normal from blocked component for realistic deflection & spin.
+        const Vector2 lost{requested.x - actual.x, requested.y - actual.y};
+        const float lostLen = std::hypot(lost.x, lost.y);
         if (preSpeed > 12.5f && reqLen > .001f && actLen < reqLen * .45f)
         {
             const int impactDamage = (std::max)(4, int((preSpeed - 12.5f) * 2.5f));
             car.health = (std::max)(0, car.health - impactDamage);
-            along = -along * .25f;
-            car.velocity = {axis.x * along, axis.y * along};
+            if (lostLen > 1e-4f)
+            {
+                const Vector2 normal{-lost.x / lostLen, -lost.y / lostLen};
+                const float vn = preVel.x * normal.x + preVel.y * normal.y;
+                if (vn < 0.f)
+                {
+                    car.velocity = {preVel.x - normal.x * vn * 1.28f, preVel.y - normal.y * vn * 1.28f};
+                }
+                else
+                {
+                    car.velocity = {axis.x * (-along * .25f), axis.y * (-along * .25f)};
+                }
+                const float cross = axis.x * normal.y - axis.y * normal.x;
+                car.yawSpeed += Clamp(cross * preSpeed * .24f, -2.8f, 2.8f);
+            }
+            else
+            {
+                along = -along * .25f;
+                car.velocity = {axis.x * along, axis.y * along};
+            }
+            along = car.velocity.x * axis.x + car.velocity.y * axis.y;
+            car.suspensionVel -= Clamp(preSpeed * .12f, .5f, 1.8f);
+            car.pitch += .065f;
+            state.AddCameraImpulse({-preVel.x * .026f, -preVel.y * .026f}, Clamp(preSpeed / 16.f, .35f, .95f));
             if (car.health == 0)
             {
                 const float z = PlanetSecurity::Elevation(surface->Pose().origin) + .5f;
@@ -3786,16 +3921,64 @@ void Game::UpdateGroundVehicle(float dt)
                     const float a = ring * (kPi / 3.f);
                     PlanetSecurity::Hit({state.playerPosition.x + std::cos(a) * 1.8f,
                                          state.playerPosition.y + std::sin(a) * 1.8f, z},
-                                        40, true);
+                                        40, true, false, {std::cos(a) * 7.5f, std::sin(a) * 7.5f});
                 }
+                state.AddCameraImpulse({0.f, .18f}, 1.0f);
                 ShowNotice("차량 충돌 파괴 / 충격 폭발이 발생했습니다!");
             }
         }
         else
         {
             car.velocity = MotionMath::ContactVelocity(car.velocity, requested, actual);
+            if (reqLen > .005f && actLen < reqLen * .65f && preSpeed > 4.f)
+            {
+                const float postSpeed = std::hypot(car.velocity.x, car.velocity.y);
+                const float deltaSpd = (std::max)(0.f, preSpeed - postSpeed);
+                if (deltaSpd > 2.f)
+                {
+                    car.suspensionVel -= Clamp(deltaSpd * .16f, .25f, 1.5f);
+                    if (lostLen > 1e-4f)
+                    {
+                        const Vector2 normal{-lost.x / lostLen, -lost.y / lostLen};
+                        const float cross = axis.x * normal.y - axis.y * normal.x;
+                        car.yawSpeed += Clamp(cross * deltaSpd * .16f, -1.6f, 1.6f);
+                    }
+                    state.AddCameraImpulse({-preVel.x * .016f, -preVel.y * .016f}, Clamp(deltaSpd / 14.f, .10f, .52f));
+                }
+            }
+            along = car.velocity.x * axis.x + car.velocity.y * axis.y;
         }
     }
+    // 2nd-order chassis spring-damper suspension & dynamic weight transfer (squat, dive, outward cornering roll).
+    if (car.hasLastGroundZ && safeDt > 1e-4f)
+    {
+        const float dz = groundZ - car.lastGroundZ;
+        if (std::fabs(dz) < 1.5f)
+        {
+            car.suspensionVel -= dz * 12.f;
+        }
+    }
+    car.lastGroundZ = groundZ;
+    car.hasLastGroundZ = true;
+    const float suspAcc = -60.f * car.suspensionOffset - 12.f * car.suspensionVel;
+    car.suspensionVel += suspAcc * safeDt;
+    car.suspensionOffset = std::clamp(car.suspensionOffset + car.suspensionVel * safeDt, -.05f, .16f);
+    const float accelLong = safeDt > 1e-4f ? (along - prevAlong) / safeDt : 0.f;
+    const float dynPitch = std::fabs(along) < .05f && std::fabs(accelLong) < .2f
+                               ? 0.f
+                               : std::clamp(-accelLong * .0032f, -.045f, .055f);
+    const float targetPitch = std::clamp(slopePitch + dynPitch, -.28f, .28f);
+    // Cars roll slightly outward on suspension during hard turns (+roll on right turn yawSpeed > 0).
+    const float dynRoll = std::fabs(along) < .08f
+                              ? 0.f
+                              : std::clamp(car.yawSpeed * along * .0095f + side * .014f, -.095f, .095f);
+    const float targetRoll = std::clamp(slopeRoll + dynRoll, -.24f, .24f);
+    car.pitch += (targetPitch - car.pitch) * (1.f - std::exp(-10.f * safeDt));
+    car.roll += (targetRoll - car.roll) * (1.f - std::exp(-10.f * safeDt));
+    if (std::fabs(car.pitch - targetPitch) < 1e-4f && targetPitch == 0.f)
+        car.pitch = 0.f;
+    if (std::fabs(car.roll - targetRoll) < 1e-4f && targetRoll == 0.f)
+        car.roll = 0.f;
     car.speed = along;
     state.facingYaw = yaw;
     state.playerMotion.mobility.Update(dt, {}, yaw, false, false, false, false);

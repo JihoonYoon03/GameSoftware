@@ -124,7 +124,7 @@ void main() {
             vec2 tapUv = clamp(sampleUv + aoOff[k] * texel, vec2(0.001), vec2(0.999));
             float d = texture(sceneDepth, tapUv).r;
             float dz = centerDepth - d;
-            float nearMask = smoothstep(0.000018, 0.00014, dz);
+            float nearMask = smoothstep(0.000038, 0.00018, dz);
             float rangeMask = 1.0 - smoothstep(0.00048, 0.00155, dz);
             occ += nearMask * rangeMask * (k < 4 ? 0.16 : 0.10);
         }

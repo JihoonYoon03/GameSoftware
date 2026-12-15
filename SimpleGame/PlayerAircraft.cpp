@@ -46,6 +46,8 @@ void PlayerAircraft::Stop()
 {
     velocity = {};
     bank = 0;
+    pitch = 0;
+    yawSpeed = 0;
     landingRequested = false;
     landingAvailable = false;
     landingCheckSeconds = 0;
@@ -375,14 +377,31 @@ void PlayerAircraftController::Drive(Game &g, float dt)
     const bool wasGrounded = a.grounded;
     if (a.grounded)
     {
+        // Settle landing gear spring-damper smoothly while parked on the pad.
+        const float safeDt = (std::min)(dt, .05f);
+        const float acc = -58.f * a.landingCompression - 10.5f * a.landingCompressionVel;
+        a.landingCompressionVel += acc * safeDt;
+        a.landingCompression = std::clamp(a.landingCompression + a.landingCompressionVel * safeDt, -.32f, .12f);
+        a.pitch *= std::exp(-8.f * safeDt);
+        a.bank *= std::exp(-8.f * safeDt);
+        a.yawSpeed = 0.f;
         if (!keys[' '])
         {
             return;
         }
         a.grounded = false;
+        a.landingCompressionVel = .8f;
+    }
+    else
+    {
+        const float safeDt = (std::min)(dt, .05f);
+        a.landingCompression *= std::exp(-10.f * safeDt);
+        a.landingCompressionVel *= std::exp(-10.f * safeDt);
     }
     const double steering = double(keys['d']) - double(keys['a']);
-    const float yaw = a.Yaw(g.surface->Origin()) + float(steering * 1.25 * dt);
+    const float targetYawRate = float(steering * 1.32);
+    a.yawSpeed += (targetYawRate - a.yawSpeed) * (1.f - std::exp(-9.5f * dt));
+    const float yaw = a.Yaw(g.surface->Origin()) + a.yawSpeed * dt;
     auto landing = (a.landingRequested || keys['c']) ? LandingHeight(g, *a.position) : std::nullopt;
     if (a.landingRequested && !landing)
     {
@@ -401,14 +420,19 @@ void PlayerAircraftController::Drive(Game &g, float dt)
     const double target =
         a.landingRequested || keys['x'] || keys['w'] == keys['s'] ? 0 : keys['w'] ? forwardSpeed : -10;
     const double accelRate = (keys['x'] || a.landingRequested) ? 38. : (cruiseHeld && agl > 18. ? 42. : 18.);
-    const double along =
-        Approach(a.velocity.x * std::cos(yaw) + a.velocity.y * std::sin(yaw), target, accelRate * dt);
+    const double cy = std::cos(yaw), sy = std::sin(yaw);
+    const double prevAlong = a.velocity.x * cy + a.velocity.y * sy;
+    const double prevLateral = -a.velocity.x * sy + a.velocity.y * cy;
+    const double along = Approach(prevAlong, target, accelRate * dt);
+    // Aerodynamic side-drag preserves sweeping turn drift inertia instead of snapping onto rails.
+    const double lateralDrag = (keys['x'] || a.landingRequested) ? 7.5 : 3.4;
+    const double lateral = prevLateral * std::exp(-lateralDrag * dt);
     if (std::abs(along) > 2)
     {
         a.landingAvailable = false;
     }
-    a.velocity.x = along * std::cos(yaw);
-    a.velocity.y = along * std::sin(yaw);
+    a.velocity.x = along * cy - lateral * sy;
+    a.velocity.y = along * sy + lateral * cy;
     double vertical = (double(keys[' ']) - double(keys['c'])) * 16;
     if (a.landingRequested)
     {
@@ -434,7 +458,9 @@ void PlayerAircraftController::Drive(Game &g, float dt)
             (std::max)(a.velocity.z, (*landing - a.position->altitudeMeters) / (std::max)(.001f, dt));
     }
     const bool liftingOff = wasGrounded || (a.velocity.z > 0. && agl < 3.);
-    if (!g.surface->Fly({a.velocity.x * dt, a.velocity.y * dt, a.velocity.z * dt},
+    const auto beforeOrigin = g.surface->Pose().origin;
+    const world::Vector3d reqMove{a.velocity.x * dt, a.velocity.y * dt, a.velocity.z * dt};
+    if (!g.surface->Fly(reqMove,
                         PlayerAircraft::RadiusMeters(), PlayerAircraft::HeightMeters(),
                         [&](const auto &p) { return Occupied(g, p, liftingOff); }))
     {
@@ -458,17 +484,63 @@ void PlayerAircraftController::Drive(Game &g, float dt)
         if (speed > 8)
         {
             a.health = (std::max)(0, a.health - int((speed - 8) * 1.5));
+            g.state.AddCameraImpulse({float(-a.velocity.x * .018), float(-a.velocity.y * .018)},
+                                     Game::Clamp(float(speed / 32.), .26f, .96f));
         }
-        // Deflect and damp instead of instant dead-stop unless speed is already low.
-        a.velocity = {a.velocity.x * -.25, a.velocity.y * -.25, (std::max)(0., a.velocity.z * .25)};
+        else if (speed > 3.5)
+        {
+            g.state.AddCameraImpulse({float(-a.velocity.x * .012), float(-a.velocity.y * .012)},
+                                     Game::Clamp(float(speed / 28.), .08f, .24f));
+        }
+        // Preserve tangential velocity along the sliding axes while gently rebounding the blocked axis.
+        const auto actualDelta = G::ToLocal(g.surface->Origin(), reached, g.surface->Planet().radiusMeters);
+        const auto beforeDelta = G::ToLocal(g.surface->Origin(), beforeOrigin, g.surface->Planet().radiusMeters);
+        const double movedX = actualDelta.x - beforeDelta.x;
+        const double movedY = actualDelta.y - beforeDelta.y;
+        const double movedZ = reached.altitudeMeters - beforeOrigin.altitudeMeters;
+        const double reqH = std::hypot(reqMove.x, reqMove.y);
+        const double actH = std::hypot(movedX, movedY);
+        if (reqH > .01 && actH < reqH * .75)
+        {
+            const double bx = reqMove.x - movedX, by = reqMove.y - movedY;
+            const double bLen = std::hypot(bx, by);
+            if (bLen > 1e-4)
+            {
+                const double nx = bx / bLen, ny = by / bLen;
+                const double vn = a.velocity.x * nx + a.velocity.y * ny;
+                if (vn > 0.)
+                {
+                    a.velocity.x -= nx * vn * 1.25;
+                    a.velocity.y -= ny * vn * 1.25;
+                }
+            }
+            else
+            {
+                a.velocity.x *= -.25;
+                a.velocity.y *= -.25;
+            }
+        }
+        if (std::abs(reqMove.z) > .01 && std::abs(movedZ) < std::abs(reqMove.z) * .75)
+        {
+            a.velocity.z = reqMove.z < 0 ? (std::max)(0., -a.velocity.z * .22) : (std::min)(0., -a.velocity.z * .22);
+        }
         profiling::Count(profiling::Counter::AircraftContacts);
     }
     a.position = g.surface->Pose().origin;
     a.SetYaw(yaw, g.surface->Origin());
-    a.bank += (float(-steering * std::min(1., std::abs(along) / 20) * .2) - a.bank) * (1 - std::exp(-6 * dt));
-    if (std::abs(a.bank) > .001f)
+    const float accelLong = dt > 1e-4f ? float((along - prevAlong) / dt) : 0.f;
+    // Negative pitch lifts nose up (climbing / airbrake flare); positive pitch tips nose down (forward thrust).
+    const float targetPitch =
+        std::clamp(float(-a.velocity.z * .014) + std::clamp(accelLong * .0045f, -.12f, .12f) -
+                       (keys['x'] && along > 3. ? .10f : 0.f),
+                   -.24f, .24f);
+    a.pitch += (targetPitch - a.pitch) * (1.f - std::exp(-6.5f * dt));
+    const float turnRatio = float(std::clamp(std::abs(along) / 18., 0., 1.));
+    const float targetBank = float(-a.yawSpeed * .28f * turnRatio) - float(std::clamp(lateral * .012, -.14, .14));
+    a.bank += (std::clamp(targetBank, -.42f, .42f) - a.bank) * (1.f - std::exp(-6.5f * dt));
+    if (std::abs(a.bank) > .001f || std::abs(a.pitch) > .001f)
     {
-        // The flight sweep uses an upright hull. Keep the rolled model within its lower clearance.
+        // The flight sweep uses an upright hull. Keep the rolled/pitched model within its lower clearance.
         const double radius = PlayerAircraft::RadiusMeters();
         double clearance = radius;
         for (unsigned i = 0; i <= 8; ++i)
@@ -480,14 +552,18 @@ void PlayerAircraftController::Drive(Game &g, float dt)
         }
         const float limit = float(std::asin(std::clamp(clearance / radius, 0., 1.)));
         a.bank = std::clamp(a.bank, -limit, limit);
+        a.pitch = std::clamp(a.pitch, -limit * .8f, limit * .8f);
     }
     g.state.facingYaw = yaw;
     g.state.playerMotion.mobility.Update(dt, {}, yaw, false, false, false, false);
     if (landing && std::abs(along) < .5 && (landing = LandingHeight(g, *a.position)) &&
         std::abs(a.position->altitudeMeters - *landing) < .15)
     {
+        const float impactVz = float(std::abs(a.velocity.z));
         a.grounded = true;
         a.Stop();
+        a.landingCompressionVel = -std::clamp(impactVz * .18f, .35f, 1.85f);
+        g.state.AddCameraImpulse({0.f, .04f}, std::clamp(impactVz * .03f, .08f, .32f));
         if (g.surfaceParty)
         {
             const auto &m = g.surfaceParty->State().members;
@@ -560,6 +636,13 @@ void PlayerAircraftController::Update(Game &g, float dt)
             // Crash blast radius damages nearby units on hard impact (use preImpactSpeed since Fall zeroes fallSpeed).
             if (preImpactSpeed > 6.f && a.position)
             {
+                const double dist = G::Distance(g.surface->Planet().radiusMeters, *a.position, g.surface->Pose().origin);
+                if (dist < 75.0)
+                {
+                    const float prox = float(1.0 - dist / 75.0);
+                    g.state.AddCameraImpulse({0.f, .14f * prox},
+                                             Game::Clamp(preImpactSpeed * .06f * prox + .25f * prox, .18f, 1.0f));
+                }
                 const auto impactLocal = PlanetSecurity::Local(*a.position);
                 const float impactZ = PlanetSecurity::Elevation(*a.position) + .5f;
                 for (int ring = 0; ring < 8; ++ring)

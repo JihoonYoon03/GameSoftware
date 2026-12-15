@@ -190,6 +190,7 @@ struct OpEnemy
     bool active = true;
     bool walking = false;
     float disruptedSeconds = 0.f;
+    tutorial::BodyImpact impact;
 };
 
 struct OpNpc

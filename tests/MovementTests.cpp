@@ -189,6 +189,85 @@ void TestBikeDriftAndRecovery()
     assert(w.bikeSpeed < -.6f && w.bikeSpeed >= -Overworld::kBikeReverseSpeed - .001f);
     g.Reset();
 }
+void TestPhysicalDynamics()
+{
+    auto &g = Game::Get();
+    g.Reset();
+    auto &w = g.GetState();
+    w.isInsideHome = false;
+    w.isBikeMounted = true;
+    w.bikePosition = w.playerPosition = {0, 2.5f};
+    w.bikeYaw = 0;
+    w.bikeSpeed = 0;
+    w.bikeVelocity = {};
+    w.bikeYawSpeed = 0;
+    w.bikePitch = w.bikeRoll = w.bikePitchVel = w.bikeRollVel = 0;
+    w.bikeSuspensionOffset = w.bikeSuspensionVel = 0;
+    w.pressedKeys['w'] = true;
+    w.pressedKeys[' '] = true;
+    float minBoostPitch = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        w.animationTimeSeconds += 1.f / 60;
+        Overworld::UpdateBike(w, 1.f / 60);
+        minBoostPitch = (std::min)(minBoostPitch, w.bikePitch);
+    }
+    // Negative pitch lifts the nose (+X) upward under hard acceleration/boost.
+    assert(minBoostPitch < -.03f);
+    w.pressedKeys['d'] = true;
+    float minRightRoll = 0;
+    for (int i = 0; i < 18; ++i)
+    {
+        w.animationTimeSeconds += 1.f / 60;
+        Overworld::UpdateBike(w, 1.f / 60);
+        minRightRoll = (std::min)(minRightRoll, w.bikeRoll);
+    }
+    // Turning right ('d', yawSpeed > 0) banks the bike inward (negative roll).
+    assert(minRightRoll < -.06f);
+    // Suspension spring-damper reacts to vertical shock and stays safely above road clip depth.
+    w.bikeSuspensionVel = -1.6f;
+    float minSusp = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        w.animationTimeSeconds += 1.f / 60;
+        Overworld::UpdateBike(w, 1.f / 60);
+        minSusp = (std::min)(minSusp, w.bikeSuspensionOffset);
+    }
+    assert(minSusp < -.03f && minSusp >= -.081f && std::fabs(w.bikeSuspensionOffset) < .14f);
+    // Hard braking from cruise speed pitches the nose downward cleanly (+pitch = nose-dive).
+    w.bikePosition = w.playerPosition = {0, 2.5f};
+    w.bikeYaw = 0;
+    w.bikeSpeed = Overworld::kBikeCruiseSpeed;
+    w.bikeVelocity = {Overworld::kBikeCruiseSpeed, 0};
+    w.bikePitch = w.bikePitchVel = 0;
+    w.pressedKeys['w'] = w.pressedKeys[' '] = w.pressedKeys['d'] = false;
+    w.pressedKeys['s'] = true;
+    float maxBrakePitch = 0;
+    for (int i = 0; i < 14; ++i)
+    {
+        w.animationTimeSeconds += 1.f / 60;
+        Overworld::UpdateBike(w, 1.f / 60);
+        maxBrakePitch = (std::max)(maxBrakePitch, w.bikePitch);
+    }
+    assert(maxBrakePitch > .025f);
+    // Stationary bike on flat ground settles back to level (zero pitch & roll).
+    w.pressedKeys['s'] = false;
+    for (int i = 0; i < 90; ++i)
+    {
+        w.animationTimeSeconds += 1.f / 60;
+        Overworld::UpdateBike(w, 1.f / 60);
+    }
+    assert(std::fabs(w.bikePitch) < .005f && std::fabs(w.bikeRoll) < .005f);
+    // Camera recoil & trauma shake kick and decay cleanly to zero.
+    w.AddCameraImpulse({.2f, -.1f}, .6f);
+    assert(w.cameraShake >= .6f && std::fabs(w.cameraRecoil.x) > .15f);
+    for (int i = 0; i < 45; ++i)
+    {
+        g.Update(1.f / 60);
+    }
+    assert(w.cameraShake == 0.f && std::hypot(w.cameraRecoil.x, w.cameraRecoil.y) < .01f);
+    g.Reset();
+}
 } // namespace
 int main()
 {
@@ -197,8 +276,9 @@ int main()
     TestRateAndResponse();
     TestGameContextsAndInput();
     TestBikeDriftAndRecovery();
+    TestPhysicalDynamics();
 
     std::cout
-        << "Motion checks passed: start/stop/pivot, frame rates, world contexts, bike grip, resets at fixed "
-           "130% response.\n";
+        << "Motion checks passed: start/stop/pivot, frame rates, world contexts, bike grip, physical dynamics, "
+           "resets at fixed 130% response.\n";
 }

@@ -1449,8 +1449,17 @@ bool TrafficSystem::DamageVehicle(std::uint64_t id, int damage, bool playerOwned
     if (car->health <= 0)
     {
         car->speed = 0;
+        car->knockVelocity = {};
+        car->knockYawSpeed = 0.f;
         car->reservedFrom = car->reservedTo = -1;
         car->occupied = false;
+        auto &ws = Game::Get().GetState();
+        const float dist = Game::Distance(car->position, ws.playerPosition);
+        if (dist < 28.f)
+        {
+            const float proximity = 1.f - dist / 28.f;
+            ws.AddCameraImpulse({0.f, .06f * proximity}, Game::Clamp(.85f * proximity * proximity + .12f * proximity, .08f, .90f));
+        }
     }
     if (Game::Get().SurfaceTraffic())
     {
@@ -1472,6 +1481,22 @@ void TrafficSystem::StopForImpact(std::uint64_t id)
     }
     car->speed = 0;
     car->impactCooldown = (std::max)(car->impactCooldown, .6f);
+}
+void TrafficSystem::ApplyImpulse(std::uint64_t id, Vector2 impulseVel, float yawImpulse, float pitchKick,
+                                 float rollKick)
+{
+    auto car =
+        std::find_if(vehicles.begin(), vehicles.end(), [=](const TrafficVehicle &v) { return v.id == id; });
+    if (car == vehicles.end() || car->health <= 0)
+    {
+        return;
+    }
+    car->knockVelocity.x = Game::Clamp(car->knockVelocity.x + impulseVel.x, -9.f, 9.f);
+    car->knockVelocity.y = Game::Clamp(car->knockVelocity.y + impulseVel.y, -9.f, 9.f);
+    car->knockYawSpeed = Game::Clamp(car->knockYawSpeed + yawImpulse, -3.2f, 3.2f);
+    car->pitch = Game::Clamp(car->pitch + pitchKick, -.18f, .18f);
+    car->roll = Game::Clamp(car->roll + rollKick, -.18f, .18f);
+    car->impactCooldown = (std::max)(car->impactCooldown, .35f);
 }
 TrafficLight TrafficSystem::Light(int laneIndex, TrafficTurn turn) const
 {
@@ -2126,13 +2151,54 @@ void TrafficSystem::Step(GameState &world, float dt)
         {
             car.previousPosition = car.position;
             car.speed = 0;
+            car.knockVelocity = {};
+            car.knockYawSpeed = 0.f;
             car.occupied = false;
             car.wreckSeconds += dt;
             car.reservedFrom = car.reservedTo = -1;
+            const float decay = std::exp(-8.f * dt);
+            car.pitch *= decay;
+            car.roll *= decay;
+            car.previousSpeed = 0.f;
             continue;
         }
         car.previousPosition = car.position;
         car.previousYaw = car.yaw;
+        // Integrate transient mass-based collision knockback & spin with tire scrub friction.
+        const float knockSpd = std::hypot(car.knockVelocity.x, car.knockVelocity.y);
+        if (knockSpd > .03f || std::fabs(car.knockYawSpeed) > .02f)
+        {
+            const Vector2 shifted{car.position.x + car.knockVelocity.x * dt,
+                                  car.position.y + car.knockVelocity.y * dt};
+            if (!CivicJustice::Solid(shifted, .55f))
+            {
+                car.position = shifted;
+                const auto &ln = net.lanes[car.lane];
+                const float proj = (car.knockVelocity.x * ln.direction.x + car.knockVelocity.y * ln.direction.y) * dt;
+                if (car.turnDistance < 0)
+                {
+                    car.distance = Game::Clamp(car.distance + proj, 0.f, ln.length);
+                }
+            }
+            else
+            {
+                car.knockVelocity.x *= -.35f;
+                car.knockVelocity.y *= -.35f;
+            }
+            car.yaw = std::remainder(car.yaw + car.knockYawSpeed * dt, 2 * kPi);
+            const float drag = std::exp(-6.2f * dt);
+            car.knockVelocity.x *= drag;
+            car.knockVelocity.y *= drag;
+            car.knockYawSpeed *= std::exp(-7.5f * dt);
+            if (std::hypot(car.knockVelocity.x, car.knockVelocity.y) < .03f)
+            {
+                car.knockVelocity = {};
+            }
+            if (std::fabs(car.knockYawSpeed) < .02f)
+            {
+                car.knockYawSpeed = 0.f;
+            }
+        }
         const auto &lane = net.lanes[car.lane];
         float target = car.impactCooldown > 0 ? 0 : lane.speedLimit;
         float gap = 10000;
@@ -2345,6 +2411,21 @@ void TrafficSystem::Step(GameState &world, float dt)
         {
             car.yaw = MotionMath::Turn(car.yaw, std::atan2(lane.direction.y, lane.direction.x), 2.8f * dt);
         }
+        // Subtle chassis brake dive (+pitch), acceleration squat (-pitch), and outward cornering roll (+roll on right turn).
+        const float accel = dt > 1e-4f ? (car.speed - car.previousSpeed) / dt : 0.f;
+        const float yawRate = dt > 1e-4f ? std::remainder(car.yaw - car.previousYaw, 2 * kPi) / dt : 0.f;
+        const float targetPitch = car.speed < .05f && std::fabs(accel) < .2f
+                                      ? 0.f
+                                      : Game::Clamp(-accel * .0032f, -.032f, .038f);
+        const float targetRoll = car.speed < .1f ? 0.f : Game::Clamp(yawRate * car.speed * .0075f, -.055f, .055f);
+        const float attBlend = 1.f - std::exp(-8.5f * dt);
+        car.pitch += (targetPitch - car.pitch) * attBlend;
+        car.roll += (targetRoll - car.roll) * attBlend;
+        if (std::fabs(car.pitch) < 1e-4f && targetPitch == 0.f)
+            car.pitch = 0.f;
+        if (std::fabs(car.roll) < 1e-4f && targetRoll == 0.f)
+            car.roll = 0.f;
+        car.previousSpeed = car.speed;
     }
     vehicles.erase(
         std::remove_if(vehicles.begin(), vehicles.end(), [](const auto &car) { return car.departed; }),
@@ -2385,6 +2466,33 @@ void TrafficSystem::Step(GameState &world, float dt)
             if (speed < .15f)
             {
                 continue;
+            }
+            // Mass-based 2D momentum resolution between colliding traffic vehicles.
+            const float massA = VehicleMass(first.id), massB = VehicleMass(second.id);
+            const float invA = 1.f / massA, invB = 1.f / massB;
+            Vector2 sep = Sub(second.position, first.position);
+            const float sepLen = std::hypot(sep.x, sep.y);
+            const Vector2 normal = sepLen > 1e-4f ? Vector2{sep.x / sepLen, sep.y / sepLen} : ax;
+            const Vector2 vA{first.speed * ax.x + first.knockVelocity.x, first.speed * ax.y + first.knockVelocity.y};
+            const Vector2 vB{second.speed * bx.x + second.knockVelocity.x, second.speed * bx.y + second.knockVelocity.y};
+            const float relN = (vB.x - vA.x) * normal.x + (vB.y - vA.y) * normal.y;
+            const float impulseMag = relN < 0.f ? -(1.32f * relN) / (invA + invB) : speed * .45f / (invA + invB);
+            const float dvA = Game::Clamp(impulseMag * invA, 0.f, 6.5f);
+            const float dvB = Game::Clamp(impulseMag * invB, 0.f, 6.5f);
+            first.knockVelocity = {first.knockVelocity.x - normal.x * dvA, first.knockVelocity.y - normal.y * dvA};
+            second.knockVelocity = {second.knockVelocity.x + normal.x * dvB, second.knockVelocity.y + normal.y * dvB};
+            first.knockYawSpeed = Game::Clamp((ax.x * normal.y - ax.y * normal.x) * dvA * .45f, -2.2f, 2.2f);
+            second.knockYawSpeed = Game::Clamp(-(bx.x * normal.y - bx.y * normal.x) * dvB * .45f, -2.2f, 2.2f);
+            first.pitch = Game::Clamp(first.pitch + .04f * (dvA / 3.f), -.16f, .16f);
+            second.pitch = Game::Clamp(second.pitch + .04f * (dvB / 3.f), -.16f, .16f);
+            const float distToPlayer = (std::min)(Game::Distance(first.position, world.playerPosition),
+                                                  Game::Distance(second.position, world.playerPosition));
+            if (speed > 2.5f && distToPlayer < 22.f)
+            {
+                const float prox = 1.f - distToPlayer / 22.f;
+                Game::Get().GetState().AddCameraImpulse(
+                    {normal.x * .03f * prox, normal.y * .03f * prox},
+                    Game::Clamp((speed / 12.f) * prox * .55f, .06f, .52f));
             }
             for (auto *car : {&first, &second})
             {
@@ -2525,6 +2633,13 @@ bool AirTraffic::DamageAircraft(std::uint64_t id, int damage, bool playerOwned)
         const bool report = playerOwned && found->occupied;
         found->speed = 0;
         found->occupied = false;
+        auto &ws = Game::Get().GetState();
+        const float dist = Game::Distance(found->position, ws.playerPosition);
+        if (dist < 42.f)
+        {
+            const float prox = 1.f - dist / 42.f;
+            ws.AddCameraImpulse({0.f, .09f * prox}, Game::Clamp(.82f * prox * prox + .12f * prox, .10f, .86f));
+        }
         if (report)
         {
             CivicJustice::Report(Offense::VehicleDestruction, found->position);
@@ -3592,14 +3707,118 @@ bool PlanetTraffic::Damage(std::uint64_t id, int amount, bool playerOwned)
     {
         const bool report = playerOwned && found->occupied;
         found->speedMeters = 0;
+        found->knockVelocity = {};
+        found->knockYawSpeed = 0.f;
         found->farSeconds = 0;
         found->occupied = false;
+        if (const auto *surf = Game::Get().Surface(); surf && surf->Ready())
+        {
+            const double dist = TG::Distance(surf->Planet().radiusMeters, found->position, surf->Pose().origin);
+            if (dist < 56.0)
+            {
+                const float prox = float(1.0 - dist / 56.0);
+                Game::Get().GetState().AddCameraImpulse(
+                    {0.f, .07f * prox}, Game::Clamp(.90f * prox * prox + .12f * prox, .08f, .92f));
+            }
+        }
         if (report)
         {
             PlanetSecurity::Report(Offense::VehicleDestruction, found->position);
         }
     }
     return true;
+}
+void PlanetTraffic::ApplyImpulse(std::uint64_t id, Vector2 localImpulseMetersPerSec, float yawImpulse,
+                                 float pitchKick, float rollKick, const world::SurfaceSession &session)
+{
+    const auto found = std::find_if(state.actors.begin(), state.actors.end(),
+                                    [&](const auto &actor) { return actor.id == id; });
+    if (found == state.actors.end() || found->health <= 0 || found->airborne || found->city >= 0)
+    {
+        return;
+    }
+    found->knockVelocity.x = Game::Clamp(found->knockVelocity.x + localImpulseMetersPerSec.x, -16.f, 16.f);
+    found->knockVelocity.y = Game::Clamp(found->knockVelocity.y + localImpulseMetersPerSec.y, -16.f, 16.f);
+    found->knockYawSpeed = Game::Clamp(found->knockYawSpeed + yawImpulse, -3.5f, 3.5f);
+    found->pitch = Game::Clamp(found->pitch + pitchKick, -.18f, .18f);
+    found->bank = Game::Clamp(found->bank + rollKick, -.18f, .18f);
+    found->speedMeters = (std::min)(found->speedMeters, 1.5);
+    (void)session;
+}
+bool PlanetTraffic::PushByPlayerVehicle(const world::SurfaceSession &session, Vector2 playerLocalPos,
+                                        Vector2 &playerVelocity, float playerMassKg, float playerRadiusUnits, float dt)
+{
+    if (!planet || dt <= 0.f)
+    {
+        return false;
+    }
+    const double radius = planet->terrain.Planet().radiusMeters;
+    const auto &hero = session.Pose().origin;
+    const double playerSpeedUnits = std::hypot(playerVelocity.x, playerVelocity.y);
+    if (playerSpeedUnits < .25)
+    {
+        return false;
+    }
+    bool collided = false;
+    for (auto &actor : state.actors)
+    {
+        if (actor.city >= 0 || actor.airborne || actor.health <= 0)
+        {
+            continue;
+        }
+        if (std::abs(actor.position.altitudeMeters - hero.altitudeMeters) > 2.2 ||
+            TG::Distance(radius, actor.position, hero) > 14.0)
+        {
+            continue;
+        }
+        const auto aLocal = session.Local(actor.position);
+        const Vector2 actorPos{float(aLocal.x / 2.), float(aLocal.y / 2.)};
+        const Vector2 delta{actorPos.x - playerLocalPos.x, actorPos.y - playerLocalPos.y};
+        const float dist = std::hypot(delta.x, delta.y);
+        const float minSep = playerRadiusUnits + 1.05f;
+        if (dist >= minSep || dist < 1e-4f)
+        {
+            continue;
+        }
+        const Vector2 n{delta.x / dist, delta.y / dist};
+        // Convert actor heading/velocity into session.Origin() units/s (1 unit = 2 meters).
+        const float aYaw = float(std::atan2(TG::Dot(actor.heading, session.Origin().forward),
+                                            TG::Dot(actor.heading, session.Origin().right)));
+        const Vector2 vActorUnits{float(std::cos(aYaw) * actor.speedMeters * .5) + actor.knockVelocity.x * .5f,
+                                  float(std::sin(aYaw) * actor.speedMeters * .5) + actor.knockVelocity.y * .5f};
+        const Vector2 vRel{playerVelocity.x - vActorUnits.x, playerVelocity.y - vActorUnits.y};
+        const float vApproach = vRel.x * n.x + vRel.y * n.y;
+        if (vApproach <= .15f)
+        {
+            continue;
+        }
+        const float actorMass = VehicleMass(actor.id, false);
+        const float invP = 1.f / (std::max)(50.f, playerMassKg);
+        const float invA = 1.f / actorMass;
+        const float restitution = .32f;
+        const float j = (1.f + restitution) * vApproach / (invP + invA);
+        // Player velocity impulse (in world units/s).
+        const float dvPlayer = j * invP;
+        playerVelocity.x -= n.x * dvPlayer;
+        playerVelocity.y -= n.y * dvPlayer;
+        // Traffic actor impulse (converted to meters/s = 2 * units/s).
+        const float dvActorMeters = Game::Clamp(j * invA * 2.f, 0.f, 15.f);
+        const float cross = std::cos(aYaw) * n.y - std::sin(aYaw) * n.x;
+        ApplyImpulse(actor.id, {n.x * dvActorMeters, n.y * dvActorMeters},
+                     Game::Clamp(-cross * dvActorMeters * .28f, -2.6f, 2.6f),
+                     Game::Clamp(dvActorMeters * .008f, -.08f, .08f),
+                     Game::Clamp(cross * dvActorMeters * .014f, -.10f, .10f), session);
+        if (vApproach > 3.5f)
+        {
+            Damage(actor.id, int((vApproach - 2.f) * (playerMassKg / 320.f)), true);
+        }
+        Game::Get().GetState().AddCameraImpulse(
+            {-n.x * Game::Clamp(dvPlayer * .035f, .02f, .18f),
+             -n.y * Game::Clamp(dvPlayer * .035f, .02f, .18f)},
+            Game::Clamp(vApproach / 11.f, .18f, .88f));
+        collided = true;
+    }
+    return collided;
 }
 bool PlanetTraffic::Contains(const PlanetTrafficActor &actor, const world::SurfacePoint &point,
                              double padding) const
@@ -4698,15 +4917,40 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         }
     }
     const double nominalGround = planet->terrain.Height(next);
-    const double groundHeight = TG::Distance(radius, next, session.Pose().origin) < DetailedMeters + 40.
-        ? session.Stream().Contact(next).heightMeters
+    const bool nearDetail = TG::Distance(radius, next, session.Pose().origin) < DetailedMeters + 40.;
+    const auto surfaceContact = nearDetail ? session.Stream().Contact(next) : world::GroundContact{};
+    const double groundHeight = nearDetail
+        ? surfaceContact.heightMeters
         : !actor.airborne && IsProceduralCityTraffic(*route) && std::abs(next.altitudeMeters - nominalGround) >= 1.25
             ? next.altitudeMeters : nominalGround;
     next.altitudeMeters = (std::max)(::world::PlanetTerrain::SeaLevelMeters, groundHeight) +
                           actor.altitudeMeters;
+    // Compute true road grade directly from planet-space surface contact normal projected onto heading.
+    // On flat roads contact.normal == next.normal perpendicular to heading -> exact 0.0 pitch.
+    // Uphill tilts contact.normal backward (dot < 0) -> negative pitch lifts vehicle nose (+X) up.
+    float roadSlopePitch = 0.f;
+    if (!actor.airborne && nearDetail)
+    {
+        const float nFwd = float(TG::Dot(surfaceContact.normal, actor.heading));
+        roadSlopePitch = std::fabs(nFwd) < .025f ? 0.f : std::clamp(nFwd * .80f, -.22f, .22f);
+    }
+    auto settleGroundStop = [&]() {
+        if (!actor.airborne && seconds > 1e-4f)
+        {
+            const float ab = 1.f - std::exp(-9.f * seconds);
+            actor.pitch += (roadSlopePitch - actor.pitch) * ab;
+            actor.bank += (0.f - actor.bank) * ab;
+            if (std::fabs(actor.pitch - roadSlopePitch) < 1e-4f)
+                actor.pitch = roadSlopePitch;
+            if (std::fabs(actor.bank) < 1e-4f)
+                actor.bank = 0.f;
+        }
+        actor.previousSpeedMeters = actor.speedMeters;
+    };
     if (world.aircraft.Contains(session, next, actor.airborne ? 3 : 2))
     {
         actor.speedMeters = 0;
+        settleGroundStop();
         return;
     }
     if (!actor.airborne)
@@ -4718,6 +4962,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) || blockedRoad)
         {
             actor.speedMeters = 0;
+            settleGroundStop();
             return;
         }
         if (planet && story::StoryArc::Get().PointInLossZone(*planet, next, 6.0))
@@ -4728,12 +4973,14 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             actor.bypassRoute.clear();
             actor.bypassOffset = actor.incomingOffset = actor.stalledSeconds = 0.;
             actor.speedMeters = (std::min)(actor.speedMeters, 2.0);
+            settleGroundStop();
             return;
         }
         if (Game::Get().SurfaceCities() &&
             Game::Get().SurfaceCities()->OccupiedAt(world, session, next, route->portalCity))
         {
             actor.speedMeters = 0;
+            settleGroundStop();
             return;
         }
         const auto motion = TG::ToLocal(TG::Frame(actor.position), next, radius);
@@ -4762,6 +5009,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                         if (!mutualStalemate)
                         {
                             actor.speedMeters = 0;
+                            settleGroundStop();
                             return;
                         }
                     }
@@ -4773,6 +5021,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                 TG::Distance(radius, actor.position, *world.car.position))
         {
             actor.speedMeters = 0;
+            settleGroundStop();
             return;
         }
         bool playerContact = false;
@@ -4829,6 +5078,8 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             }
             if (auto *community = Game::Get().SurfaceCommunity())
             {
+                const float hitSpdUnits = Game::Clamp(float(actor.speedMeters) * .5f, 1.5f, 9.5f);
+                const auto actorOriginLocal = session.Local(actor.position);
                 for (const auto &site : community->State().sites)
                 {
                     for (const auto &person : site.residents)
@@ -4837,7 +5088,12 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                         {
                             if (actor.speedMeters > 2)
                             {
-                                community->Damage(person.id, int(8 + actor.speedMeters * 2), false);
+                                const auto pLocal = session.Local(person.position);
+                                Vector2 dir = Unit({float(pLocal.x - actorOriginLocal.x),
+                                                    float(pLocal.y - actorOriginLocal.y)});
+                                const float massFactor = VehicleMass(actor.id, false) / (VehicleMass(actor.id, false) + 75.f);
+                                community->Damage(person.id, int(12 + actor.speedMeters * 4.5), false,
+                                                  Mul(dir, hitSpdUnits * 1.15f * massFactor));
                             }
                             npcContact = true;
                         }
@@ -4849,7 +5105,12 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                     {
                         if (actor.speedMeters > 2)
                         {
-                            community->DamageDriver(drv.id, int(8 + actor.speedMeters * 2), false);
+                            const auto pLocal = session.Local(drv.position);
+                            Vector2 dir = Unit({float(pLocal.x - actorOriginLocal.x),
+                                                float(pLocal.y - actorOriginLocal.y)});
+                            const float massFactor = VehicleMass(actor.id, false) / (VehicleMass(actor.id, false) + 75.f);
+                            community->DamageDriver(drv.id, int(12 + actor.speedMeters * 4.5), false,
+                                                    Mul(dir, hitSpdUnits * 1.15f * massFactor));
                         }
                         npcContact = true;
                     }
@@ -4864,8 +5125,12 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                 {
                     if (actor.speedMeters > 2 && o->impact.invulnerability <= 0)
                     {
+                        const auto aLocal = session.Local(actor.position);
+                        const auto pLocal = session.Local(record.position);
+                        Vector2 dir = Unit({float(pLocal.x - aLocal.x), float(pLocal.y - aLocal.y)});
+                        const float hitSpdUnits = Game::Clamp(float(actor.speedMeters) * .55f, 2.5f, 9.5f);
                         CivicCombat::DamageOfficer(size_t(o - officers.begin()),
-                                                   int(8 + actor.speedMeters * 2), {}, false);
+                                                   int(12 + actor.speedMeters * 4.5), Mul(dir, hitSpdUnits), false);
                     }
                     npcContact = true;
                 }
@@ -4874,6 +5139,7 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         if (npcContact)
         {
             actor.speedMeters = 0;
+            settleGroundStop();
             return;
         }
         if (playerContact)
@@ -4882,9 +5148,14 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
             {
                 auto local = session.Local(actor.position);
                 Vector2 impulse = Unit(Sub(world.playerPosition, {float(local.x / 2), float(local.y / 2)}));
-                CivicCombat::DamagePlayer(int(8 + actor.speedMeters * 2), Mul(impulse, 3));
+                const float massVeh = VehicleMass(actor.id, false);
+                const float massPlayer = world.isBikeMounted ? 260.f : 75.f;
+                const float ratio = massVeh / (massVeh + massPlayer);
+                const float knockUnits = Game::Clamp(float(actor.speedMeters) * .62f * ratio, 3.0f, 9.5f);
+                CivicCombat::DamagePlayer(int(8 + actor.speedMeters * 2.5), Mul(impulse, knockUnits));
             }
             actor.speedMeters = 0;
+            settleGroundStop();
             return;
         }
     }
@@ -4908,11 +5179,85 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
         actor.heading = TG::Unit(TransitAdd(
             {frame.right.x * std::cos(yaw), frame.right.y * std::cos(yaw), frame.right.z * std::cos(yaw)},
             frame.forward, std::sin(yaw)));
+        if (!actor.airborne && seconds > 1e-4f)
+        {
+            const float turnRate = float(std::remainder(yaw - oldYaw, 2 * kPi) / seconds);
+            const float accel = float((actor.speedMeters - actor.previousSpeedMeters) / seconds);
+            const float accelPitch = actor.speedMeters < .05 && std::fabs(accel) < .2f
+                                         ? 0.f
+                                         : std::clamp(-accel * .0028f, -.032f, .038f);
+            const float tgtPitch = std::clamp(roadSlopePitch + accelPitch, -.24f, .24f);
+            const float tgtBank =
+                actor.speedMeters < .1 ? 0.f : std::clamp(turnRate * float(actor.speedMeters) * .0045f, -.055f, .055f);
+            const float ab = 1.f - std::exp(-8.5f * seconds);
+            actor.pitch += (tgtPitch - actor.pitch) * ab;
+            actor.bank += (tgtBank - actor.bank) * ab;
+            if (std::fabs(actor.pitch - tgtPitch) < 1e-4f && tgtPitch == 0.f)
+                actor.pitch = 0.f;
+            if (std::fabs(actor.bank) < 1e-4f && tgtBank == 0.f)
+                actor.bank = 0.f;
+        }
     }
     else
     {
         actor.heading = TG::Unit(TransitAdd(actor.heading, next.normal, -TG::Dot(actor.heading, next.normal)));
+        settleGroundStop();
     }
+    // Apply transient mass-based collision knockback & spin to ground PlanetTrafficActors.
+    if (!actor.airborne && seconds > 1e-4f)
+    {
+        const float knockMag = std::hypot(actor.knockVelocity.x, actor.knockVelocity.y);
+        if (knockMag > .05f || std::fabs(actor.knockYawSpeed) > .02f)
+        {
+            const auto oFrame = session.Origin();
+            const auto nFrame = TG::Frame(next);
+            const auto worldDir = TransitAdd(
+                {oFrame.right.x * actor.knockVelocity.x, oFrame.right.y * actor.knockVelocity.x,
+                 oFrame.right.z * actor.knockVelocity.x},
+                oFrame.forward, actor.knockVelocity.y);
+            const double dx = TG::Dot(worldDir, nFrame.right) * seconds;
+            const double dy = TG::Dot(worldDir, nFrame.forward) * seconds;
+            auto shifted = TG::Advance(nFrame, dx, dy, radius).origin;
+            shifted.altitudeMeters = (std::max)(::world::PlanetTerrain::SeaLevelMeters,
+                                                nearDetail ? session.Stream().Contact(shifted).heightMeters
+                                                           : planet->terrain.Height(shifted));
+            const bool blockedShift = nearDetail && session.ContentBlocked(shifted, .75);
+            if (!blockedShift)
+            {
+                next = shifted;
+                const double along = TG::Dot(worldDir, actor.heading) * seconds * actor.direction;
+                progress = std::clamp(progress + along, 0., route->lengthMeters);
+            }
+            else
+            {
+                actor.knockVelocity.x *= -.35f;
+                actor.knockVelocity.y *= -.35f;
+            }
+            if (std::fabs(actor.knockYawSpeed) > .02f)
+            {
+                const auto f = TG::Frame(next);
+                const double curYaw =
+                    std::atan2(TG::Dot(actor.heading, f.forward), TG::Dot(actor.heading, f.right));
+                const double ny = curYaw + actor.knockYawSpeed * seconds;
+                actor.heading = TG::Unit(TransitAdd(
+                    {f.right.x * std::cos(ny), f.right.y * std::cos(ny), f.right.z * std::cos(ny)},
+                    f.forward, std::sin(ny)));
+            }
+            const float drag = std::exp(-5.8f * seconds);
+            actor.knockVelocity.x *= drag;
+            actor.knockVelocity.y *= drag;
+            actor.knockYawSpeed *= std::exp(-7.2f * seconds);
+            if (std::hypot(actor.knockVelocity.x, actor.knockVelocity.y) < .05f)
+            {
+                actor.knockVelocity = {};
+            }
+            if (std::fabs(actor.knockYawSpeed) < .02f)
+            {
+                actor.knockYawSpeed = 0.f;
+            }
+        }
+    }
+    actor.previousSpeedMeters = actor.speedMeters;
     actor.distanceMeters = progress;
     actor.position = next;
     if (route != originalRoute || direction != actor.direction)
@@ -5189,6 +5534,9 @@ void PlanetTraffic::Update(GameState &world, const world::SurfaceSession &sessio
         {
             actor.occupied = false;
             actor.wreckSeconds += dt;
+            const float decay = std::exp(-8.f * dt);
+            actor.pitch *= decay;
+            actor.bank *= decay;
         }
         actor.farSeconds += dt;
         if (detailed || actor.farSeconds >= .5f)
@@ -6054,6 +6402,38 @@ void PlanetCommunity::Update(float dt, bool exterior)
                 person.lastThreat.reset();
                 person.speed = 0;
                 person.corpseSeconds = (std::min)(60.f, person.corpseSeconds + dt);
+                // Advance ballistic ragdoll flight & bounce on the planet surface for killed community NPCs.
+                if (person.impact.ragdoll && person.impact.seconds > 0.f)
+                {
+                    auto &bi = person.impact;
+                    bi.ragdollAge += dt;
+                    bi.seconds = (std::max)(0.f, bi.seconds - dt);
+                    const float hSpeed = std::hypot(bi.velocity.x, bi.velocity.y);
+                    if (hSpeed > .02f)
+                    {
+                        const auto &oFrame = g.Surface()->Origin();
+                        const auto pFrame = TG::Frame(person.position);
+                        const auto worldVel = TransitAdd(
+                            {oFrame.right.x * bi.velocity.x * 2., oFrame.right.y * bi.velocity.x * 2.,
+                             oFrame.right.z * bi.velocity.x * 2.},
+                            oFrame.forward, bi.velocity.y * 2.);
+                        const double dx = TG::Dot(worldVel, pFrame.right) * dt;
+                        const double dy = TG::Dot(worldVel, pFrame.forward) * dt;
+                        auto candidate = TG::Advance(pFrame, dx, dy, p.radiusMeters).origin;
+                        candidate.altitudeMeters = g.Surface()->Stream().Contact(candidate).heightMeters;
+                        if (g.Surface()->LandingClear(candidate, .28))
+                        {
+                            person.position = candidate;
+                        }
+                        else
+                        {
+                            bi.velocity.x *= -.42f;
+                            bi.velocity.y *= -.42f;
+                            bi.ragdollPitchVel *= .6f;
+                        }
+                    }
+                    bi.StepRagdollVertical(dt);
+                }
                 continue;
             }
             if (!exterior || distance > DetailedMeters || active >= ActiveLimit)
@@ -6861,6 +7241,36 @@ void PlanetCommunity::Update(float dt, bool exterior)
             drv.speed = 0;
             drv.corpseSeconds = (std::min)(60.f, drv.corpseSeconds + dt);
             drv.motion.Update({}, {}, dt);
+            if (drv.impact.ragdoll && drv.impact.seconds > 0.f)
+            {
+                auto &bi = drv.impact;
+                bi.ragdollAge += dt;
+                bi.seconds = (std::max)(0.f, bi.seconds - dt);
+                const float hSpeed = std::hypot(bi.velocity.x, bi.velocity.y);
+                if (hSpeed > .02f)
+                {
+                    const auto &oFrame = g.Surface()->Origin();
+                    const auto pFrame = TG::Frame(drv.position);
+                    const auto worldVel = TransitAdd(
+                        {oFrame.right.x * bi.velocity.x * 2., oFrame.right.y * bi.velocity.x * 2.,
+                         oFrame.right.z * bi.velocity.x * 2.},
+                        oFrame.forward, bi.velocity.y * 2.);
+                    auto candidate = TG::Advance(pFrame, TG::Dot(worldVel, pFrame.right) * dt,
+                                                 TG::Dot(worldVel, pFrame.forward) * dt, p.radiusMeters)
+                                         .origin;
+                    candidate.altitudeMeters = g.Surface()->Stream().Contact(candidate).heightMeters;
+                    if (g.Surface()->LandingClear(candidate, .28))
+                    {
+                        drv.position = candidate;
+                    }
+                    else
+                    {
+                        bi.velocity.x *= -.42f;
+                        bi.velocity.y *= -.42f;
+                    }
+                }
+                bi.StepRagdollVertical(dt);
+            }
             continue;
         }
         const double dHero = TG::Distance(p.radiusMeters, drv.position, hero);
@@ -7085,7 +7495,7 @@ void PlanetCommunity::SpawnEjectedDriver(const world::SurfacePoint &position, co
     drv.attackCooldown = .65f;
     transientDrivers.push_back(std::move(drv));
 }
-bool PlanetCommunity::DamageDriver(std::uint64_t id, int damage, bool playerOwned)
+bool PlanetCommunity::DamageDriver(std::uint64_t id, int damage, bool playerOwned, Vector2 impulse)
 {
     auto it = std::find_if(transientDrivers.begin(), transientDrivers.end(),
                            [&](const EjectedDriver &d) { return d.id == id; });
@@ -7096,6 +7506,16 @@ bool PlanetCommunity::DamageDriver(std::uint64_t id, int damage, bool playerOwne
     it->health = (std::max)(0, it->health - damage);
     it->hitFlash = .15f;
     it->speed = 0;
+    if (it->health == 0)
+    {
+        float yaw = 0.f;
+        if (const auto *surf = Game::Get().Surface(); surf && surf->Ready())
+        {
+            yaw = float(std::atan2(TG::Dot(it->heading, surf->Origin().forward),
+                                   TG::Dot(it->heading, surf->Origin().right)));
+        }
+        it->impact.StartRagdoll(impulse, yaw, float(it->id & 63u));
+    }
     if (playerOwned && it->reaction == EjectedDriver::Reaction::Flee)
     {
         PlanetSecurity::Report(it->health > 0 ? Offense::Assault : Offense::Homicide, it->position);
@@ -7157,7 +7577,7 @@ bool PlanetCommunity::Blocked(const world::SurfacePoint &point, double clearance
     }
     return false;
 }
-bool PlanetCommunity::Damage(const std::string &id, int damage, bool playerOwned)
+bool PlanetCommunity::Damage(const std::string &id, int damage, bool playerOwned, Vector2 impulse)
 {
     auto *person = Find(id);
     if (!person || person->health <= 0 || damage <= 0)
@@ -7173,6 +7593,16 @@ bool PlanetCommunity::Damage(const std::string &id, int damage, bool playerOwned
     }
     person->hitFlash = .15f;
     person->speed = 0;
+    if (person->health == 0)
+    {
+        float yaw = 0.f;
+        if (const auto *surf = Game::Get().Surface(); surf && surf->Ready())
+        {
+            yaw = float(std::atan2(TG::Dot(person->heading, surf->Origin().forward),
+                                   TG::Dot(person->heading, surf->Origin().right)));
+        }
+        person->impact.StartRagdoll(impulse, yaw, float(person->appearance & 63u));
+    }
     if (playerOwned)
     {
         if (person->hostile)
@@ -7224,7 +7654,8 @@ bool PlanetCommunity::Damage(const std::string &id, int damage, bool playerOwned
     }
     return true;
 }
-bool PlanetCommunity::Hit(const world::SurfacePoint &point, int damage, bool playerOwned, bool companionOwned)
+bool PlanetCommunity::Hit(const world::SurfacePoint &point, int damage, bool playerOwned, bool companionOwned,
+                          Vector2 impulse)
 {
     if (!planet)
     {
@@ -7242,7 +7673,7 @@ bool PlanetCommunity::Hit(const world::SurfacePoint &point, int damage, bool pla
                 point.altitudeMeters <= person.position.altitudeMeters + 1.9 &&
                 TG::Distance(planet->terrain.Planet().radiusMeters, point, person.position) < .7)
             {
-                return Damage(person.id, damage, playerOwned);
+                return Damage(person.id, damage, playerOwned, impulse);
             }
         }
     }
@@ -7256,7 +7687,7 @@ bool PlanetCommunity::Hit(const world::SurfacePoint &point, int damage, bool pla
             point.altitudeMeters <= drv.position.altitudeMeters + 1.9 &&
             TG::Distance(planet->terrain.Planet().radiusMeters, point, drv.position) < .7)
         {
-            return DamageDriver(drv.id, damage, playerOwned);
+            return DamageDriver(drv.id, damage, playerOwned, impulse);
         }
     }
     return false;
@@ -8151,6 +8582,7 @@ void Overworld::UpdateBike(GameState &state, float deltaSeconds)
     Vector2 sideAxis = {-forwardAxis.y, forwardAxis.x};
     float longitudinal = state.bikeVelocity.x * forwardAxis.x + state.bikeVelocity.y * forwardAxis.y;
     float lateral = state.bikeVelocity.x * sideAxis.x + state.bikeVelocity.y * sideAxis.y;
+    const float prevLong = longitudinal;
     longitudinal += Game::Clamp(targetSpeed - longitudinal, -acceleration * response * deltaSeconds,
                                 acceleration * response * deltaSeconds);
     // Retain a short lateral drift after steering, then regain traction automatically.
@@ -8165,9 +8597,20 @@ void Overworld::UpdateBike(GameState &state, float deltaSeconds)
         state.bikeVelocity.y *= limit / speed;
     }
     Vector2 requestedDelta = {state.bikeVelocity.x * deltaSeconds, state.bikeVelocity.y * deltaSeconds};
+    const float reqLen = std::hypot(requestedDelta.x, requestedDelta.y);
     Vector2 desired = {previous.x + requestedDelta.x, previous.y + requestedDelta.y};
     state.playerPosition = BodyCollision::Slide(previous, desired, blocked);
     float actual = Game::Distance(previous, state.playerPosition);
+    const Vector2 preImpactVel = state.bikeVelocity;
+    if (state.surfaceExploration)
+    {
+        if (auto *traffic = Game::Get().SurfaceTraffic(); traffic && Game::Get().Surface() && Game::Get().Surface()->Ready())
+        {
+            // Mass-based impulse exchange when the 260 kg hover-bike collides with surface traffic cars (1450-2400 kg).
+            traffic->PushByPlayerVehicle(*Game::Get().Surface(), desired, state.bikeVelocity, 260.f, .62f,
+                                         deltaSeconds);
+        }
+    }
     state.bikeVelocity = MotionMath::ContactVelocity(
         state.bikeVelocity, requestedDelta,
         {state.playerPosition.x - previous.x, state.playerPosition.y - previous.y});
@@ -8177,6 +8620,75 @@ void Overworld::UpdateBike(GameState &state, float deltaSeconds)
     {
         state.bikeElevation = RoadNetwork::Get().DriveElevation(state.playerPosition, state.bikeElevation);
     }
+    // Physical hover-bike attitude: turn banking, boost/brake pitch, terrain slope & spring-damper suspension.
+    const float safeDt = (std::min)(deltaSeconds, .05f);
+    float groundZ = state.bikeElevation;
+    float slopePitch = 0.f, slopeRoll = 0.f;
+    if (state.surfaceExploration)
+    {
+        if (auto *surf = Game::Get().Surface(); surf && surf->Ready())
+        {
+            const auto contact = surf->Stream().Contact(surf->Pose().origin);
+            groundZ = float(contact.heightMeters * .5);
+            // contact.normal is in planet 3D space: project onto local pose tangent plane first so flat ground is exact 0.
+            const auto pFrame = world::SurfaceGeometry::Frame(surf->Pose().origin);
+            const double nRx = world::SurfaceGeometry::Dot(contact.normal, pFrame.right);
+            const double nFy = world::SurfaceGeometry::Dot(contact.normal, pFrame.forward);
+            const auto nInOrigin = world::SurfaceGeometry::TransformDirection({nRx, nFy, 0.}, pFrame, surf->Origin());
+            const float nFwd = float(nInOrigin.x) * forwardAxis.x + float(nInOrigin.y) * forwardAxis.y;
+            const float nSide = float(nInOrigin.x) * sideAxis.x + float(nInOrigin.y) * sideAxis.y;
+            // Uphill tilts contact.normal backward (nFwd < 0) -> negative pitch lifts nose (+X) upward.
+            slopePitch = std::fabs(nFwd) < .02f ? 0.f : std::clamp(nFwd * .75f, -.24f, .24f);
+            slopeRoll = std::fabs(nSide) < .02f ? 0.f : std::clamp(-nSide * .55f, -.18f, .18f);
+        }
+    }
+    if (state.bikeHasLastGroundZ && safeDt > 1e-4f)
+    {
+        const float dz = groundZ - state.bikeLastGroundZ;
+        if (std::fabs(dz) < 1.5f)
+        {
+            state.bikeSuspensionVel -= dz * 12.f;
+        }
+    }
+    state.bikeLastGroundZ = groundZ;
+    state.bikeHasLastGroundZ = true;
+    // Collision jolt excites hover spring, pitch (+pitch = nose-dive on frontal impact), and camera trauma.
+    if (reqLen > .005f && actual < reqLen * .65f)
+    {
+        const float lostSpeed = (std::max)(0.f, std::hypot(preImpactVel.x, preImpactVel.y) - speed);
+        if (lostSpeed > 2.2f)
+        {
+            state.bikeSuspensionVel -= Game::Clamp(lostSpeed * .20f, .22f, 1.6f);
+            state.bikePitchVel += Game::Clamp(lostSpeed * .14f, .12f, .95f);
+            const Vector2 kick{-preImpactVel.x * .022f, -preImpactVel.y * .022f};
+            state.AddCameraImpulse(kick, Game::Clamp(lostSpeed / 12.f, .14f, .76f));
+        }
+    }
+    const float accelLong = safeDt > 1e-4f ? (longitudinal - prevLong) / safeDt : 0.f;
+    // Acceleration/boost squats rear (-pitch = nose up); braking dives front (+pitch = nose down).
+    const float dynPitch = std::fabs(speed) < .05f && std::fabs(accelLong) < .2f
+                               ? 0.f
+                               : std::clamp(-accelLong * .0045f, -.075f, .080f) -
+                                     (forward && state.pressedKeys[' '] && speed > 4.f ? .032f : 0.f);
+    const float targetPitch = std::clamp(slopePitch + dynPitch, -.26f, .26f);
+    const float lateralG = state.bikeYawSpeed * longitudinal;
+    // Hover-bike leans INWARD into turns (right turn yawSpeed > 0 -> negative roll tilts top toward +Y inside).
+    const float dynRoll = std::fabs(speed) < .08f
+                              ? 0.f
+                              : std::clamp(-lateralG * .024f - lateral * .025f, -.28f, .28f);
+    const float targetRoll = std::clamp(slopeRoll + dynRoll, -.32f, .32f);
+    // Critically-damped spring integration for smooth, comfortable hover chassis motion.
+    const float pitchAcc = 76.f * (targetPitch - state.bikePitch) - 15.5f * state.bikePitchVel;
+    state.bikePitchVel += pitchAcc * safeDt;
+    state.bikePitch = std::clamp(state.bikePitch + state.bikePitchVel * safeDt, -.30f, .30f);
+    const float rollAcc = 80.f * (targetRoll - state.bikeRoll) - 16.f * state.bikeRollVel;
+    state.bikeRollVel += rollAcc * safeDt;
+    state.bikeRoll = std::clamp(state.bikeRoll + state.bikeRollVel * safeDt, -.34f, .34f);
+    const float hoverTarget = std::sin(state.animationTimeSeconds * 3.6f) * (speed < 1.f ? .032f : .018f);
+    const float suspAcc = 70.f * (hoverTarget - state.bikeSuspensionOffset) - 13.f * state.bikeSuspensionVel;
+    state.bikeSuspensionVel += suspAcc * safeDt;
+    state.bikeSuspensionOffset =
+        std::clamp(state.bikeSuspensionOffset + state.bikeSuspensionVel * safeDt, -.08f, .20f);
     state.bikePosition = state.playerPosition;
     state.facingYaw = state.bikeYaw;
     state.movementSpeed = deltaSeconds > 0 ? actual / deltaSeconds : 0;

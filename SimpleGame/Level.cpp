@@ -704,9 +704,13 @@ void MineCombat::AdvanceBullet(Bullet &bullet, float movement)
                 {
                     state.player.health -= (std::max)(1, bullet.damage - state.player.defense);
                     world.InterruptDodge();
+                    world.AddCameraImpulse({bullet.direction.x * .08f, bullet.direction.y * .08f},
+                                           tutorial::Game::Clamp(.22f + float(bullet.damage) * .012f, .26f, .62f));
                     state.invulnerability = .40f;
                     if (state.player.health <= 0)
                     {
+                        tutorial::CivicJustice::State().playerImpact.StartRagdoll(
+                            {bullet.direction.x * 2.4f, bullet.direction.y * 2.4f}, world.facingYaw);
                         tutorial::HospitalRecovery::Begin();
                     }
                 }
@@ -766,6 +770,8 @@ void MineCombat::Attack()
     {
         return;
     }
+    const auto recoilDir = MineLevel::GetAimDirection(shot.angle);
+    world.AddCameraImpulse({-recoilDir.x * .038f, -recoilDir.y * .038f}, .12f);
     const bool focused = world.playerMotion.mobility.ConsumeFocus();
     if (focused)
     {
@@ -1551,11 +1557,16 @@ void MineCombat::UpdateEnemies(float deltaSeconds)
                  !tutorial::Game::Get().GetState().playerMotion.mobility.Invulnerable())
         {
             state.player.health -= (std::max)(1, meleeDamage - state.player.defense);
-            tutorial::Game::Get().GetState().InterruptDodge();
+            auto &ws = tutorial::Game::Get().GetState();
+            ws.InterruptDodge();
+            ws.AddCameraImpulse({0.f, .09f},
+                                enemy.kind == MineEnemyKind::RuinBoss ? .68f : .44f);
             enemy.attackCooldown = 1;
             state.invulnerability = .45f;
             if (state.player.health <= 0)
             {
+                tutorial::CivicJustice::State().playerImpact.StartRagdoll(
+                    {ws.playerPosition.x - enemy.position.x, ws.playerPosition.y - enemy.position.y}, ws.facingYaw);
                 tutorial::HospitalRecovery::Begin();
                 break;
             }
@@ -4672,6 +4683,7 @@ void FrontierCombat::Attack()
          finalDamage, true},
         ChapterTeam::Player};
     g.GetState().playerAnimation.Fire();
+    g.GetState().AddCameraImpulse({-projectile.shot.direction.x * .038f, -projectile.shot.direction.y * .038f}, .12f);
     auto muzzle = models::ModelRig::Muzzle(g.PlayerPose(1));
     Advance(projectile, std::hypot(muzzle.x, muzzle.y) * models::WorldScale::characterScale);
     if (projectile.shot.remaining > 0)
@@ -4759,6 +4771,7 @@ void FrontierCombat::Melee()
         closest->combat.health = (std::max)(0, closest->combat.health - meleeDamage);
         if (closest->combat.health == 0)
         {
+            closest->impact.StartRagdoll(impulse, closest->facing.yaw);
             GameLevels::Mine().AddExperience(kExperiencePerKill);
         }
     }
@@ -4901,9 +4914,14 @@ void FrontierCombat::Advance(ChapterProjectile &projectile, float distance)
                     {
                         state.hostile = true;
                         person.combat.health = (std::max)(0, person.combat.health - shot.damage);
-                        if (person.combat.health == 0 && projectile.team == ChapterTeam::Player)
+                        if (person.combat.health == 0)
                         {
-                            GameLevels::Mine().AddExperience(kExperiencePerKill);
+                            person.impact.StartRagdoll({shot.direction.x * 2.6f, shot.direction.y * 2.6f},
+                                                       person.facing.yaw);
+                            if (projectile.team == ChapterTeam::Player)
+                            {
+                                GameLevels::Mine().AddExperience(kExperiencePerKill);
+                            }
                         }
                         shot.remaining = 0;
                         break;
@@ -4935,6 +4953,34 @@ void FrontierCombat::Update(float deltaSeconds)
         Attack();
     }
     state.generatorArcPhase += deltaSeconds * 3.2f;
+    // Advance ragdoll physics for any fallen Frontier scrappers/survivors so they arc & settle naturally.
+    auto stepFrontierRagdoll = [&](FrontierPerson &p) {
+        if (p.combat.health <= 0 && p.impact.ragdoll && p.impact.seconds > 0.f)
+        {
+            const float hSpd = std::hypot(p.impact.velocity.x, p.impact.velocity.y);
+            if (hSpd > .02f)
+            {
+                const tutorial::Vector2 next{p.position.x + p.impact.velocity.x * deltaSeconds,
+                                             p.position.y + p.impact.velocity.y * deltaSeconds};
+                if (!level.IsBlocked(next))
+                {
+                    p.position = next;
+                }
+                else
+                {
+                    p.impact.velocity.x *= -.42f;
+                    p.impact.velocity.y *= -.42f;
+                }
+            }
+            p.impact.StepRagdollVertical(deltaSeconds);
+        }
+    };
+    for (auto &p : state.scrappers)
+        stepFrontierRagdoll(p);
+    for (auto &p : state.survivors)
+        stepFrontierRagdoll(p);
+    stepFrontierRagdoll(state.kain);
+    stepFrontierRagdoll(state.ria);
     // Peaceful pre-mission open-world exploration: do not trigger combat ambushes or hostile scrappers
     // until Chapter 1 (Frontier) has been formally accepted (or completed).
     if (world.surfaceExploration && !world.missions.Active(tutorial::MissionId::Frontier) &&

@@ -1356,6 +1356,17 @@ void WorldEncounters::Update(float dt)
         const float unitScale = enc.surfaceSpace ? 2.f : 1.f;
         for (auto &e : enc.enemies)
         {
+            if (e.health <= 0 && e.impact.ragdoll && e.impact.seconds > 0.f)
+            {
+                const float hSpd = std::hypot(e.impact.velocity.x, e.impact.velocity.y);
+                if (hSpd > .02f)
+                {
+                    e.offset.x += e.impact.velocity.x * unitScale * dt;
+                    e.offset.y += e.impact.velocity.y * unitScale * dt;
+                }
+                e.impact.StepRagdollVertical(dt);
+                continue;
+            }
             if (!e.active || e.health <= 0)
             {
                 continue;
@@ -1547,6 +1558,11 @@ void WorldEncounters::DamageEnemy(EncounterInstance &enc, EncounterEnemy &enemy,
     if (enemy.health <= 0)
     {
         enemy.active = false;
+        if (enemy.kind == EncounterEnemyKind::Human)
+        {
+            const float yaw = enemy.yaw;
+            enemy.impact.StartRagdoll({-std::cos(yaw) * 2.8f, -std::sin(yaw) * 2.8f}, yaw, float(enemy.id));
+        }
         auto &player = Game::Get().Player();
         game::GameLevels::Mine().AddExperience(enemy.isBoss ? 55 : 22);
         player.credits = (std::min)(game::PlayerStats::kMaximumCredits, player.credits + (enemy.isBoss ? 40 : 12));

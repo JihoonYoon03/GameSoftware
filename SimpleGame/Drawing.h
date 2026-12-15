@@ -48,7 +48,7 @@ class Drawing
                            float npcFlash = 0, bool downed = false, float locomotionSpeed = 2.1f,
                            float reloadProgress = -1, const MovementFacing *motion = nullptr,
                            const ai::SupportState *support = nullptr, float npcMeleeSeconds = 0,
-                           std::uint64_t appearanceSeed = 0);
+                           std::uint64_t appearanceSeed = 0, const BodyImpact *bodyImpact = nullptr);
     static void DrawHair(Vector2 screen, models::Point scale, const models::Transform3D &rotation,
                          float depth, const models::CharacterPose &pose, models::CharacterType type,
                          models::Gender gender, models::HairStyle hair, int *sharedSkinSlot = nullptr,
@@ -84,11 +84,13 @@ class Drawing
                             const models::Palette &palette = {}, float throttle = .5f, float direction = 1);
     static void DrawWorldVehicle(Vector2 position, float altitude, float scale, models::VehicleType type,
                                  const models::Palette &palette, float throttle, float yaw,
-                                 bool wreck = false, bool playerDriven = false, float damage = 0);
+                                 bool wreck = false, bool playerDriven = false, float damage = 0,
+                                 float pitch = 0, float roll = 0);
     static void DrawWorldBike(Vector2 position, float yaw, float throttle, bool mounted);
     static void DrawWorldAircraft(Vector2 position, float altitude, models::AircraftType type, bool alternate,
                                   float yaw, float bank, bool destroyed = false, float wreckOpacity = 1,
-                                  float damage = 0, float throttle = .65f, bool playerDriven = false);
+                                  float damage = 0, float throttle = .65f, bool playerDriven = false,
+                                  float pitch = 0);
     static void DrawProp(const models::Model &model, Vector2 position, models::Point scale = {1, 1, 1},
                          const models::Palette &palette = {}, float yaw = 0, float elevation = 0);
     // Shadow receiver height uses the same local model units as transform.position.z.

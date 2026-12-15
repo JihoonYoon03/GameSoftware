@@ -359,10 +359,30 @@ void LayeredAnimation::ClassifyRig(AnimationRig &rig)
         if (c == "leftupleg" || c == "thigh.l")
         {
             hasLeftUpLeg = true;
+            if (rig.thighL < 0)
+                rig.thighL = int(j);
         }
         if (c == "rightupleg" || c == "thigh.r")
         {
             hasRightUpLeg = true;
+            if (rig.thighR < 0)
+                rig.thighR = int(j);
+        }
+        if ((c == "leftleg" || c == "shin.l") && rig.shinL < 0)
+        {
+            rig.shinL = int(j);
+        }
+        if ((c == "rightleg" || c == "shin.r") && rig.shinR < 0)
+        {
+            rig.shinR = int(j);
+        }
+        if ((c == "leftarm" || c == "upper_arm.l" || c == "upperarm.l") && rig.upperArmL < 0)
+        {
+            rig.upperArmL = int(j);
+        }
+        if ((c == "rightarm" || c == "upper_arm.r" || c == "upperarm.r") && rig.upperArmR < 0)
+        {
+            rig.upperArmR = int(j);
         }
         if (c == "spine" && spine0 < 0)
         {
@@ -567,7 +587,7 @@ void LayeredAnimation::PrepareGraph(std::vector<ResourceClip> &clips, const Anim
         }
     };
     for (int index : {rig.idle, rig.walk, rig.run, rig.aim, rig.fire, rig.melee, rig.carryIdle, rig.carryWalk,
-                      rig.carryRun, rig.reload})
+                      rig.carryRun, rig.reload, rig.rideBase, rig.riderBrace})
     {
         require(index);
     }
@@ -627,12 +647,41 @@ void LayeredAnimation::Prepare(ResourceClip &clip, const AnimationRig &rig)
 void LayeredAnimation::Sample(const ResourceMesh &mesh, const CharacterPose &pose, SkinMatrices &skin)
 {
     const auto &rig = *mesh.rig;
+    PoseBuffer base{}, other{}, aimPose{};
+    if (pose.riding && rig.rideBase >= 0)
+    {
+        ClipPose(mesh, rig.rideBase, 0.f, false, base);
+        if (pose.recoil > 0.f && rig.riderBrace >= 0)
+        {
+            const float braceT = std::clamp(1.f - pose.recoil, 0.f, 1.f);
+            ClipPose(mesh, rig.riderBrace, braceT, false, other);
+            const float braceW = Smooth(std::clamp(pose.recoil * 3.f, 0.f, 1.f));
+            Mix(base, other, braceW, mesh.boneCount);
+        }
+        if (rig.spine >= 0 && size_t(rig.spine) < mesh.boneCount &&
+            (pose.motionForwardLean != 0.f || pose.motionSideLean != 0.f))
+        {
+            AnimationRotation pitch = {0, std::sin(pose.motionForwardLean * .5f), 0,
+                                       std::cos(pose.motionForwardLean * .5f)};
+            AnimationRotation roll = {std::sin(pose.motionSideLean * .5f), 0, 0,
+                                      std::cos(pose.motionSideLean * .5f)};
+            base[size_t(rig.spine)].rotation = Product(base[size_t(rig.spine)].rotation, Product(pitch, roll));
+        }
+        std::array<AnimationMatrix, kMaxSkinBones> world{};
+        Globals(rig, base, world);
+        const size_t boneLimit = (std::min)(size_t(mesh.boneCount), size_t(kMaxSkinBones));
+        for (size_t j = 0; j < boneLimit; ++j)
+        {
+            auto m = AnimationMath::Multiply(world[j], rig.inverseBind[j]);
+            std::copy(m.begin(), m.end(), skin.begin() + j * 16);
+        }
+        return;
+    }
     float speed = pose.blended   ? std::hypot(pose.moveLeft, pose.moveForward)
                   : pose.walking ? pose.locomotionSpeed * WorldScale::metersPerUnit
                                  : 0;
     float phase = pose.blended ? pose.locomotionPhase : pose.animationPhase / 10 * 1.5f;
     float aim = pose.blended ? pose.aimWeight : pose.armed ? 1.f : 0;
-    PoseBuffer base{}, other{}, aimPose{};
     if (speed <= 1.08f)
     {
         const float w = std::clamp(speed / 1.08f, 0.f, 1.f);
@@ -848,6 +897,41 @@ void LayeredAnimation::Sample(const ResourceMesh &mesh, const CharacterPose &pos
         AnimationRotation roll = {std::sin(pose.motionSideLean * leanWeight * .5f), 0, 0,
                                   std::cos(pose.motionSideLean * leanWeight * .5f)};
         base[size_t(rig.spine)].rotation = Product(base[size_t(rig.spine)].rotation, Product(pitch, roll));
+    }
+    if (pose.ragdollWeight > 0.f)
+    {
+        // Procedural limp/floppy ragdoll limb articulation: flails loosely while airborne and
+        // settles into an asymmetric sprawled pose on the ground.
+        const float w = std::clamp(pose.ragdollWeight, 0.f, 1.f);
+        const float air = std::clamp(pose.ragdollAirborne, 0.f, 1.f);
+        const float ph = pose.ragdollPhase * 9.5f + pose.ragdollSeed;
+        const float flail = air * std::exp(-pose.ragdollPhase * .35f);
+        const float s1 = std::sin(ph), c1 = std::cos(ph * 1.23f + .7f);
+        const float s2 = std::sin(ph * 1.41f + 1.9f), c2 = std::cos(ph * .87f + 2.4f);
+        const float asym = std::sin(pose.ragdollSeed * 3.7f);
+        auto twistBone = [&](int boneIdx, float rx, float ry, float rz) {
+            if (boneIdx < 0 || size_t(boneIdx) >= mesh.boneCount)
+            {
+                return;
+            }
+            const AnimationRotation qx = {std::sin(rx * w * .5f), 0, 0, std::cos(rx * w * .5f)};
+            const AnimationRotation qy = {0, std::sin(ry * w * .5f), 0, std::cos(ry * w * .5f)};
+            const AnimationRotation qz = {0, 0, std::sin(rz * w * .5f), std::cos(rz * w * .5f)};
+            base[size_t(boneIdx)].rotation = Product(base[size_t(boneIdx)].rotation, Product(qx, Product(qy, qz)));
+        };
+        twistBone(rig.spine, .12f * asym + .22f * flail * s1, -.18f - .28f * flail * c1, .14f * asym);
+        twistBone(rig.chest, -.10f * asym + .18f * flail * s2, -.12f + .22f * flail * c2, -.12f * asym);
+        twistBone(rig.head, .26f * asym + .32f * flail * c2, -.34f + .38f * flail * s2, .22f * asym);
+        // Splay arms outward and overhead/loose; bend forearms naturally.
+        twistBone(rig.upperArmL, .85f + .55f * flail * s1 + .25f * asym, -.45f + .45f * flail * c1, .35f);
+        twistBone(rig.upperArmR, -.92f + .55f * flail * c2 - .25f * asym, -.35f - .45f * flail * s2, -.35f);
+        twistBone(rig.forearmL, .55f + .45f * flail * c1, .30f, .15f);
+        twistBone(rig.forearmR, -.48f - .45f * flail * s2, .25f, -.15f);
+        // Splay thighs asymmetrically with limp bent knees.
+        twistBone(rig.thighL, .24f + .18f * asym + .42f * flail * s2, -.28f + .45f * flail * c1, .16f);
+        twistBone(rig.thighR, -.32f + .18f * asym - .42f * flail * c2, -.14f - .45f * flail * s1, -.22f);
+        twistBone(rig.shinL, .10f, .52f + .48f * flail * std::fabs(s1), 0.f);
+        twistBone(rig.shinR, -.08f, .34f + .52f * flail * std::fabs(c2), 0.f);
     }
     std::array<AnimationMatrix, kMaxSkinBones> world{};
     Globals(rig, base, world);

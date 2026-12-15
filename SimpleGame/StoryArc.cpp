@@ -2285,6 +2285,25 @@ void StoryArc::UpdateEnemies(float dt)
     const auto &w = Game::Get().GetState();
     for (auto &e : state.enemies)
     {
+        if (e.health <= 0 && e.impact.ragdoll && e.impact.seconds > 0.f)
+        {
+            const float hSpd = std::hypot(e.impact.velocity.x, e.impact.velocity.y);
+            if (hSpd > .02f)
+            {
+                const Vector2 next{e.position.x + e.impact.velocity.x * dt, e.position.y + e.impact.velocity.y * dt};
+                if (!IsPositionBlocked(next, .25f))
+                {
+                    e.position = next;
+                }
+                else
+                {
+                    e.impact.velocity.x *= -.42f;
+                    e.impact.velocity.y *= -.42f;
+                }
+            }
+            e.impact.StepRagdollVertical(dt);
+            continue;
+        }
         if (!e.active || e.health <= 0)
         {
             continue;
@@ -2579,6 +2598,7 @@ void StoryArc::DamagePlayer(int amount)
     if (w.car.mounted && w.car.health > 0)
     {
         w.car.health = (std::max)(0, w.car.health - (std::max)(1, amount / 2));
+        w.AddCameraImpulse({0.f, .06f}, w.car.health == 0 ? .85f : .26f);
         if (w.car.health == 0)
         {
             w.car.mounted = false;
@@ -2593,9 +2613,11 @@ void StoryArc::DamagePlayer(int amount)
     const int reduced = (std::max)(1, amount - player.defense / 3);
     player.health = (std::max)(0, player.health - reduced);
     w.InterruptDodge();
+    w.AddCameraImpulse({0.f, .07f}, Game::Clamp(.24f + float(reduced) * .014f, .26f, .64f));
     state.invulnerability = .45f;
     if (player.health <= 0)
     {
+        CivicJustice::State().playerImpact.StartRagdoll({}, w.facingYaw);
         Game::Get().ShowNotice("작전 중 부상으로 안전 거점 의료소로 긴급 이송됩니다.");
         HospitalRecovery::Begin();
     }
@@ -2621,10 +2643,19 @@ void StoryArc::DamageEnemy(OpEnemy &enemy, int damage, Vector2 from)
     if (enemy.health <= 0)
     {
         enemy.active = false;
+        if (enemy.kind != OpEnemyKind::CoreCoupling && enemy.kind != OpEnemyKind::ObservatoryDrone &&
+            enemy.kind != OpEnemyKind::RuinStalker && enemy.kind != OpEnemyKind::VoidSentinel)
+        {
+            const float dx = enemy.position.x - from.x, dy = enemy.position.y - from.y;
+            const float len = std::hypot(dx, dy);
+            const Vector2 imp = len > 1e-4f ? Vector2{dx / len * 2.8f, dy / len * 2.8f} : Vector2{};
+            enemy.impact.StartRagdoll(imp, enemy.yaw, float(enemy.id));
+        }
         RecordFieldDefeat(enemy.id);
         if (enemy.kind == OpEnemyKind::CoreCoupling)
         {
             ++state.couplingsDestroyed;
+            Game::Get().GetState().AddCameraImpulse({0.f, .12f}, .72f);
             Game::Get().ShowNotice("관문 핵심 결합부 파괴 (" + std::to_string(state.couplingsDestroyed) + "/4)");
             if (state.couplingsDestroyed == 2)
             {
@@ -2654,6 +2685,7 @@ void StoryArc::CheckCouplingShutdown()
     }
     state.coreStopped = true;
     state.pulseWaveRadius = 0.f;
+    Game::Get().GetState().AddCameraImpulse({0.f, .16f}, .88f);
     const float now = Game::Get().GetState().animationTimeSeconds;
     for (auto &e : state.enemies)
     {
@@ -2702,6 +2734,7 @@ bool StoryArc::TryAttack(Vector2 origin, Vector2 target)
     const float speed = (std::max)(22.f, shot.speed);
     const float life = (std::max)(.45f, shot.range / speed);
     game.GetState().playerAnimation.Fire();
+    game.GetState().AddCameraImpulse({-dir.x * .038f, -dir.y * .038f}, .12f);
     const auto muzzle = models::ModelRig::Muzzle(game.PlayerPose(1));
     const float muzzleDist = std::hypot(muzzle.x, muzzle.y) * models::WorldScale::characterScale;
     Vector2 spawn = origin;

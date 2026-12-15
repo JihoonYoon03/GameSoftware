@@ -569,7 +569,7 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
                          bool walking, float facingYaw, models::Gender gender, models::HairStyle hair,
                          bool npcArmed, float npcFlash, bool downed, float locomotionSpeed,
                          float reloadProgress, const MovementFacing *motion, const ai::SupportState *support,
-                         float npcMeleeSeconds, std::uint64_t appearanceSeed)
+                         float npcMeleeSeconds, std::uint64_t appearanceSeed, const BodyImpact *bodyImpact)
 {
     auto &world = Game::Get().GetState();
     Vector2 screen = WorldToScreen(position.x, position.y);
@@ -692,14 +692,63 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
     palette.body = {coat.r, coat.g, coat.b, coat.a};
     models::Transform3D rotation;
     rotation.yaw = yaw;
-    if (downed)
+    const BodyImpact *activeImpact =
+        bodyImpact ? bodyImpact : (isPlayer ? &CivicJustice::State().playerImpact : nullptr);
+    if (activeImpact && activeImpact->ragdoll)
     {
-        rotation.pitch = -1.35f;
+        // Full ballistic ragdoll flight & tumble: airborne height, dynamic 3-axis tumble, and limp limbs.
+        rotation.yaw = yaw + activeImpact->ragdollYawOffset;
+        rotation.pitch = activeImpact->ragdollPitch;
+        rotation.roll = activeImpact->ragdollRoll;
+        const float sinP = std::sin(activeImpact->ragdollPitch);
+        const float cosP = std::cos(activeImpact->ragdollPitch);
+        // Keep torso centered during tumble so the ragdoll never clips half-underground on impact.
+        const float pivot = -.42f * sinP;
+        rotation.position.x = std::cos(rotation.yaw) * pivot;
+        rotation.position.y = std::sin(rotation.yaw) * pivot;
+        const float groundFloor = .15f * std::fabs(sinP) + .04f * (1.f - std::fabs(cosP));
+        rotation.position.z = groundFloor + activeImpact->height;
+        pose.ragdollWeight = 1.f;
+        pose.ragdollAirborne =
+            Game::Clamp(activeImpact->height * 2.4f + std::fabs(activeImpact->verticalVelocity) * .38f, 0.f, 1.f);
+        pose.ragdollPhase = activeImpact->ragdollAge;
+        pose.ragdollSeed = activeImpact->ragdollSeed;
+    }
+    else if (downed)
+    {
+        float fallFrac = 1.f;
+        float hopZ = 0.f;
+        if (activeImpact && activeImpact->response == BodyResponse::Knockdown && activeImpact->seconds > 0.f)
+        {
+            // Smooth fall-down (0.60 -> 0.46), supine impact, and get-up recovery (0.16 -> 0.0).
+            const float elapsed = Game::Clamp(.6f - activeImpact->seconds, 0.f, .6f);
+            if (elapsed < .14f)
+            {
+                const float u = elapsed / .14f;
+                fallFrac = u * u * (3.f - 2.f * u);
+                hopZ = std::sin(u * kPi) * .22f;
+            }
+            else if (activeImpact->seconds < .16f)
+            {
+                const float u = activeImpact->seconds / .16f;
+                fallFrac = u * u * (3.f - 2.f * u);
+            }
+        }
+        rotation.pitch = -1.35f * fallFrac;
         // Offset along local forward so the supine body rests around its torso center rather than ankle origin.
-        constexpr float kSupinePivotOffset = .42f;
-        rotation.position.x = std::cos(yaw) * kSupinePivotOffset;
-        rotation.position.y = std::sin(yaw) * kSupinePivotOffset;
-        rotation.position.z = .16f;
+        const float pivot = .42f * fallFrac;
+        rotation.position.x = std::cos(yaw) * pivot;
+        rotation.position.y = std::sin(yaw) * pivot;
+        rotation.position.z = .16f * fallFrac + hopZ;
+    }
+    else if (activeImpact && activeImpact->response == BodyResponse::Stagger && activeImpact->seconds > 0.f)
+    {
+        const float s = Game::Clamp(activeImpact->seconds / .6f, 0.f, 1.f);
+        const float cy = std::cos(yaw), sy = std::sin(yaw);
+        const float vFwd = activeImpact->velocity.x * cy + activeImpact->velocity.y * sy;
+        const float vSide = -activeImpact->velocity.x * sy + activeImpact->velocity.y * cy;
+        rotation.pitch = Game::Clamp(vFwd * .085f * s, -.28f, .28f);
+        rotation.roll = Game::Clamp(-vSide * .085f * s, -.28f, .28f);
     }
     constexpr float bodyScale = models::WorldScale::characterScale;
     const models::Point scale{bodyScale, bodyScale, bodyScale};
@@ -1040,16 +1089,28 @@ models::Palette OcclusionPalette(const models::Model &model, Vector2 position, f
 } // namespace
 void Drawing::DrawWorldVehicle(Vector2 position, float altitude, float scale, models::VehicleType type,
                                const models::Palette &palette, float throttle, float yaw, bool wreck,
-                               bool playerDriven, float damage)
+                               bool playerDriven, float damage, float pitch, float roll)
 {
     const auto &vehicle = models::ModelLibrary::Get().vehicles.at(size_t(type));
     const float isoY = WorldCamera::IsoYScale();
     const float isoZ = (std::max)(1.f, WorldCamera::IsoZScale());
-    const float elevUnits = altitude / isoZ;
+    // Compute exact bounding clearance lift so pitched/rolled bumpers and rockers never clip into the ground.
+    float groundLiftUnits = 0.f;
+    if (std::fabs(pitch) > 1e-4f || std::fabs(roll) > 1e-4f)
+    {
+        const auto &mesh = models::ResourceAssets::Get(vehicle.body.resourceId);
+        const float halfLen = (std::max)(std::fabs(mesh.minimum.x), std::fabs(mesh.maximum.x)) * scale;
+        const float halfWid = (std::max)(std::fabs(mesh.minimum.y), std::fabs(mesh.maximum.y)) * scale;
+        groundLiftUnits = halfLen * std::sin(std::fabs(pitch)) + halfWid * std::sin(std::fabs(roll));
+    }
+    const float effectiveAltitude = altitude + groundLiftUnits * isoZ;
+    const float elevUnits = effectiveAltitude / isoZ;
     const float depthZ = elevUnits * (72.f * isoY / isoZ);
-    auto screen = WorldToScreen(position.x, position.y, altitude);
+    auto screen = WorldToScreen(position.x, position.y, effectiveAltitude);
     models::Transform3D rotation;
     rotation.yaw = yaw;
+    rotation.pitch = pitch;
+    rotation.roll = roll;
     auto pose = models::ModelRig::Pose(Game::Get().GetState().animationTimeSeconds * 10, throttle > .2f);
     auto visiblePalette = playerDriven || type == models::VehicleType::JetBike
                               ? palette
@@ -1079,10 +1140,11 @@ void Drawing::DrawProp(const models::Model &model, Vector2 position, models::Poi
 }
 void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::AircraftType type, bool alternate,
                                 float yaw, float bank, bool destroyed, float wreckOpacity, float damage,
-                                float throttle, bool playerDriven)
+                                float throttle, bool playerDriven, float pitch)
 {
     models::Transform3D transform;
     transform.yaw = yaw;
+    transform.pitch = pitch;
     transform.roll = bank;
     transform.position.z = altitude;
     const float clampedThrottle = Game::Clamp(throttle, 0.f, 1.f);
@@ -1120,24 +1182,45 @@ void Drawing::DrawWorldAircraft(Vector2 position, float altitude, models::Aircra
 }
 void Drawing::DrawWorldBike(Vector2 position, float yaw, float throttle, bool mounted)
 {
+    const auto &world = Game::Get().GetState();
     const float isoZ = WorldCamera::IsoZScale();
-    const float altitude = 5.4f + isoZ * Game::Get().GetState().bikeElevation;
+    const float pitch = mounted ? world.bikePitch : 0.f;
+    const float roll = mounted ? world.bikeRoll : 0.f;
+    const float suspPx = (mounted ? world.bikeSuspensionOffset : 0.f) * isoZ;
+    const float altitude = 5.4f + isoZ * world.bikeElevation + suspPx;
     DrawWorldVehicle(position, altitude, 1, models::VehicleType::JetBike, Overworld::BikePalette(),
-                     mounted ? throttle : 0, yaw);
+                     mounted ? throttle : 0, yaw, false, mounted, 0, pitch, roll);
     if (!mounted)
     {
         return;
     }
     const auto &vehicle = models::ModelLibrary::Get().vehicles[size_t(models::VehicleType::JetBike)];
-    const auto &world = Game::Get().GetState();
-    auto screen = WorldToScreen(position.x, position.y, altitude);
+    float groundLiftUnits = 0.f;
+    if (std::fabs(pitch) > 1e-4f || std::fabs(roll) > 1e-4f)
+    {
+        const auto &mesh = models::ResourceAssets::Get(vehicle.body.resourceId);
+        const float halfLen = (std::max)(std::fabs(mesh.minimum.x), std::fabs(mesh.maximum.x));
+        const float halfWid = (std::max)(std::fabs(mesh.minimum.y), std::fabs(mesh.maximum.y));
+        groundLiftUnits = halfLen * std::sin(std::fabs(pitch)) + halfWid * std::sin(std::fabs(roll));
+    }
+    const float effectiveAltitude = altitude + groundLiftUnits * isoZ;
+    auto screen = WorldToScreen(position.x, position.y, effectiveAltitude);
     const float isoY = WorldCamera::IsoYScale();
-    float depth = (position.x + position.y) * 36.f + (altitude / (std::max)(1.f, isoZ)) * (72.f * isoY / (std::max)(1.f, isoZ));
+    float depth = (position.x + position.y) * 36.f +
+                  (effectiveAltitude / (std::max)(1.f, isoZ)) * (72.f * isoY / (std::max)(1.f, isoZ));
     constexpr float bodyScale = models::WorldScale::characterScale;
     models::Transform3D rotation;
     rotation.yaw = yaw;
-    rotation.position = rotation.Apply({vehicle.seat.x, vehicle.seat.y, vehicle.seat.z - .17f * bodyScale});
-    auto pose = models::ModelRig::Pose(0, false, false, 0, true, world.playerGender);
+    rotation.pitch = pitch * .90f;
+    rotation.roll = roll * 1.05f;
+    // Align Ride_Base pelvis onto JetBike's packed saddle (min.z normalized to 0), boots on footrest pegs,
+    // and both hands onto the handlebars behind the windscreen.
+    rotation.position = rotation.Apply({-.055f, 0.f, -.155f});
+    const auto &impact = CivicJustice::State().playerImpact;
+    const float brace = impact.seconds > 0.f ? Game::Clamp(impact.seconds / .5f, 0.f, 1.f) : 0.f;
+    auto pose = models::ModelRig::Pose(0, false, false, brace, true, world.playerGender);
+    pose.motionForwardLean = Game::Clamp(-pitch * .35f + throttle * .08f, -.14f, .16f);
+    pose.motionSideLean = Game::Clamp(roll * .45f, -.18f, .18f);
     models::Palette clothing;
     clothing.body = {.55f, .68f, .72f, 1};
     DrawPlayerModel(screen, {bodyScale, bodyScale, bodyScale}, rotation, depth, clothing, pose);
