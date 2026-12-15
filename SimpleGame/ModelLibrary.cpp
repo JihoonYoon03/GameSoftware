@@ -265,6 +265,7 @@ void Generate(Library &library)
     {
         ResourceAssets::Bind(library.hairs[i], std::string("hair/") + kHairNames[i]);
     }
+    ResourceAssets::Bind(library.coilPistol, "weapon/coil_pistol");
     constexpr const char *buildings[] = {"Habitat",       "Terraced",        "Workshop",   "Dome",
                                          "Observatory",   "SpireHelix",      "TwinBridge", "ArcologyTerrace",
                                          "TransitAtrium", "CourtyardHabitat"};
@@ -429,7 +430,7 @@ bool Valid(const Library &library)
     }
     for (const Model *model :
          {&library.box, &library.drone, &library.salvage, &library.recoveryKit, &library.rock,
-          &library.telescope, &library.console, &library.bulkhead, &library.trafficGate})
+          &library.telescope, &library.console, &library.bulkhead, &library.trafficGate, &library.coilPistol})
     {
         if (!ModelFactory::ValidateModel(*model))
         {
@@ -562,6 +563,10 @@ NpcAppearance ModelLibrary::CharacterForNpc(CharacterType type, Gender gender, H
 const Model &ModelLibrary::Hair(HairStyle style)
 {
     return Get().hairs.at(size_t(style));
+}
+const Model &ModelLibrary::CoilPistol()
+{
+    return Get().coilPistol;
 }
 PlayerAppearance ModelLibrary::CharacterForPlayer(CharacterType type, Gender gender, HairStyle style,
                                                    bool previewHair)

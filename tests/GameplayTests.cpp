@@ -1843,7 +1843,7 @@ void WriteLegacyCheckpoint(const std::filesystem::path &current, const std::file
         return result;
     };
     const auto schema = number(8);
-    assert(schema >= 8 && schema <= 20 &&
+    assert(schema >= 8 && schema <= 21 &&
            ((version >= 1 && version <= 8) || version == 11 || version == 12 || version == 13 || version == 14 ||
             version == 15));
     const size_t schema16End =
@@ -3400,6 +3400,7 @@ void TestStageSelectionAndLoadout()
     assert(!mineState.loadout.Select(WeaponSlot::Secondary));
     for (int i = 0; i < int(TestStage::Count); ++i)
     {
+#if defined(_DEBUG) || defined(DEBUG)
         Hud::OpenMenu(i % 2 ? UiScreen::Pause : UiScreen::Title);
         press('s');
         press(13);
@@ -3411,6 +3412,23 @@ void TestStageSelectionAndLoadout()
             press('s');
         }
         press(13);
+#else
+        if (i == 0)
+        {
+            for (const UiScreen menu : {UiScreen::Title, UiScreen::Pause})
+            {
+                Hud::OpenMenu(menu);
+                const auto controls = Hud::Controls();
+                assert(std::none_of(controls.begin(), controls.end(), [](const UiControl &control) {
+                    return control.action == UiAction::Stages || control.action == UiAction::EnterStage;
+                }));
+            }
+            Hud::OpenMenu(UiScreen::Stages);
+            assert(w.ui.screen != UiScreen::Stages);
+            Hud::CloseMenu();
+        }
+        g.EnterTestStage(TestStage(i));
+#endif
         assert(w.ui.screen == UiScreen::None && !w.isPaused && !w.weaponWheel.visible);
         assert(w.surfaceExploration && g.Surface() != nullptr);
         assert(mineState.loadout.Selected() == WeaponSlot::Unarmed);
@@ -3452,6 +3470,13 @@ void TestStageSelectionAndLoadout()
                    mineState.quest.GetStage() == MineQuestStage::TravelToMine &&
                    world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, g.Surface()->Pose().origin,
                                                     mineAccess) < 6.0);
+#if !defined(_DEBUG) && !defined(DEBUG)
+            const auto beforeBracket = g.Surface()->Pose().origin;
+            press(']');
+            press('[');
+            assert(world::SurfaceGeometry::Distance(g.Surface()->Planet().radiusMeters, g.Surface()->Pose().origin,
+                                                    beforeBracket) < .01);
+#endif
         }
         if (i == int(TestStage::Mine))
         {
@@ -3564,7 +3589,13 @@ void TestUiMenusAndTransactions()
     Hud::OpenMenu(UiScreen::Title);
     assert(w.isPaused && !w.mouseFiring);
     auto title = Hud::Controls();
+#if defined(_DEBUG) || defined(DEBUG)
     assert(title.front().action == UiAction::Start && title.size() == 6);
+#else
+    assert(title.front().action == UiAction::Start && title.size() == 5);
+    assert(std::none_of(title.begin(), title.end(),
+                        [](const UiControl &c) { return c.action == UiAction::Stages; }));
+#endif
     Hud::OpenMenu(UiScreen::Options);
     auto slider = Hud::Controls().front();
     // Fit a 1280x800 canvas into a 1920x1080 window; input must share the same inverse transform.

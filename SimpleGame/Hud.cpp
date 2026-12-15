@@ -4218,6 +4218,12 @@ void Hud::DrawVitals()
 }
 void Hud::OpenMenu(UiScreen screen)
 {
+#if !defined(_DEBUG) && !defined(DEBUG)
+    if (screen == UiScreen::Stages)
+    {
+        return;
+    }
+#endif
     if (SaveSystem::Loading())
     {
         return;
@@ -4270,7 +4276,9 @@ std::vector<UiControl> Hud::Controls()
     {
     case UiScreen::Title:
         row(UiAction::Start, "시작하기");
+#if defined(_DEBUG) || defined(DEBUG)
         row(UiAction::Stages, "스테이지 목록 · 테스트");
+#endif
         row(UiAction::Options, "옵션");
         row(UiAction::Help, "조작 안내");
         row(UiAction::Quit, "종료");
@@ -4278,7 +4286,9 @@ std::vector<UiControl> Hud::Controls()
         break;
     case UiScreen::Pause:
         row(UiAction::Continue, "계속하기");
+#if defined(_DEBUG) || defined(DEBUG)
         row(UiAction::Stages, "스테이지 목록 · 테스트");
+#endif
         row(UiAction::Options, "옵션");
         row(UiAction::Summary, "보유 · 성장 정보");
         row(UiAction::Help, "조작 안내");
@@ -4311,6 +4321,7 @@ std::vector<UiControl> Hud::Controls()
         row(UiAction::Back, "뒤로");
         break;
     case UiScreen::Stages:
+#if defined(_DEBUG) || defined(DEBUG)
         for (int i = 0; i < int(TestStage::Count); ++i)
         {
             const int col = i < 7 ? 0 : 1;
@@ -4323,6 +4334,7 @@ std::vector<UiControl> Hud::Controls()
                                 i});
         }
         controls.push_back({UiAction::Back, {96, 678}, {170, 52}, "뒤로"});
+#endif
         break;
     case UiScreen::Options:
         row(UiAction::Background, "배경 불투명도");
@@ -4731,9 +4743,14 @@ void Hud::Activate(const UiControl &control, int direction)
         g.ManageMission(MissionId(control.choice));
         break;
     case UiAction::EnterStage:
+#if defined(_DEBUG) || defined(DEBUG)
         g.EnterTestStage(TestStage(control.choice));
+#endif
         break;
     case UiAction::Stages:
+#if !defined(_DEBUG) && !defined(DEBUG)
+        break;
+#endif
     case UiAction::Options:
     case UiAction::Summary:
     case UiAction::Help: {
@@ -5984,7 +6001,7 @@ void Hud::DrawMenu()
         }
         auto footer = Dialogue::Wrap(
             "비행체: W/S 전후진 · A/D 선회 · Space/C 상승·하강 · Shift+W 고속 순항 · X 제동 · E 착륙/하차  |  "
-            "I 보유 정보 · ? 도움말 · Esc 일시정지 · F5 저장 · F9 불러오기",
+            "I 보유 정보 · ? 도움말 · +/- 화면 줌 · Esc 일시정지 · F5 저장 · F9 불러오기",
             1072, 15);
         for (size_t line = 0; line < footer.size(); ++line)
         {
@@ -6083,11 +6100,17 @@ void PlanetHud::Draw()
     // CQ-12: Centered bottom control strip (x=328..952, y=758..786), strictly non-overlapping with Vitals & Weapon HUD.
     auto drawBottomControls = [](const char *text) {
         HudShift shift(WorldCamera::CenterOffsetX());
-        const float textW = RenderAssets::MeasureUtf8(text, 13);
+        int fontSize = 13;
+        float textW = RenderAssets::MeasureUtf8(text, fontSize);
+        if (textW > 608.f)
+        {
+            fontSize = 12;
+            textW = RenderAssets::MeasureUtf8(text, fontSize);
+        }
         const float boxW = (std::min)(636.f, textW + 28.f);
         const float boxX = 640.f - boxW * .5f;
         HudCard(boxX, 758.f, boxW, 28.f, {.36f, .82f, .80f}, false);
-        UiText(640.f - textW * .5f, 777.f, text, 13, {.78f, .90f, .89f}, true);
+        UiText(640.f - textW * .5f, 777.f, text, fontSize, {.78f, .90f, .89f}, true);
     };
     const auto &state = Game::Get().GetState();
     if (mode == WorldMode::SurfaceFacility)
@@ -6110,7 +6133,7 @@ void PlanetHud::Draw()
             mode == WorldMode::SurfaceInterior ? "헤일로 · 거주지" : "헤일로 · 전망대";
         Hud::DrawActivityObjective(area + " · E 대화·조사 / M 지도");
         CityHud::DrawInteractionPrompt();
-        drawBottomControls("WASD 이동 · E 상호작용 · J 조사 기록 · Esc 메뉴");
+        drawBottomControls("WASD 이동 · E 상호작용 · +/- 줌 · J 조사 기록 · Esc 메뉴");
         return;
     }
     auto location = Game::Get().PlanetLocation().value_or(session->Location());
@@ -6133,10 +6156,10 @@ void PlanetHud::Draw()
     HudCard(20.f, 134.f, coordW, 26.f, {.36f, .78f, .78f}, false);
     UiText(34, 152, coordinates, 13, {.72f, .88f, .86f}, true);
     const char *controls =
-        state.aircraft.mounted ? "W/S 이동 · A/D 조향 · Shift 순항 · Space/C 고도 · X 제동 · E 착륙/하차"
-        : state.car.mounted    ? "W 가속 · S 제동/후진 · A/D 조향 · E 하차 · M 지도"
-        : state.isBikeMounted  ? "W 가속 · S 제동/후진 · A/D 조향 · Space 부스트 · E 하차 · M 지도"
-                               : "Shift 달리기 · Space 회피 · E 조사 · F 신호 탐색 · J 기록 · V 경로 · M 지도 · R 재장전 · G 회복";
+        state.aircraft.mounted ? "W/S 이동 · A/D 조향 · Shift 순항 · Space/C 고도 · X 제동 · E 하차 · +/- 줌"
+        : state.car.mounted    ? "W 가속 · S 제동/후진 · A/D 조향 · E 하차 · M 지도 · +/- 줌"
+        : state.isBikeMounted  ? "W 가속 · S 제동/후진 · A/D 조향 · Space 부스트 · E 하차 · M 지도 · +/- 줌"
+                               : "Shift 달리기 · Space 회피 · E 조사 · F 탐색 · J 기록 · V 경로 · M 지도 · R 재장전 · G 회복 · +/- 줌";
     drawBottomControls(controls);
 }
 void PlanetHud::DrawMap(bool full)

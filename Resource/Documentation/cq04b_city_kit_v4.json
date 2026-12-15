@@ -4101,6 +4101,2349 @@
           ]
         }
       }
+    },
+    "junc_cross_6x2": {
+      "lod0_cap": 1500,
+      "lods": {
+        "LOD0": {
+          "file": "junc_cross_6x2_LOD0.glb",
+          "triangles": 290,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -14.0,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_cross_6x2_LOD1.glb",
+          "triangles": 254,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -14.0,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_cross_6x2_LOD2.glb",
+          "triangles": 94,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -14.0,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_cross_6x2_ShadowProxy.glb",
+          "triangles": 74,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -14.0,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -7.4,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            7.4,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            -14,
+            0
+          ],
+          "outward": [
+            0,
+            -1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_2x2": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_2x2_LOD0.glb",
+          "triangles": 156,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -5.4,
+              0.0
+            ],
+            [
+              7.4,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_2x2_LOD1.glb",
+          "triangles": 108,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -5.4,
+              0.0
+            ],
+            [
+              7.4,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_2x2_LOD2.glb",
+          "triangles": 76,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -5.4,
+              0.0
+            ],
+            [
+              7.4,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_2x2_ShadowProxy.glb",
+          "triangles": 36,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -5.4,
+              0.0
+            ],
+            [
+              7.4,
+              7.4,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            7.4,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            7.4,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_2x4": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_2x4_LOD0.glb",
+          "triangles": 146,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_2x4_LOD1.glb",
+          "triangles": 128,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_2x4_LOD2.glb",
+          "triangles": 42,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_2x4_ShadowProxy.glb",
+          "triangles": 30,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -10.8,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            7.4,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_2x4": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_2x4_LOD0.glb",
+          "triangles": 188,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_2x4_LOD1.glb",
+          "triangles": 128,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_2x4_LOD2.glb",
+          "triangles": 88,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_2x4_ShadowProxy.glb",
+          "triangles": 36,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -5.4,
+              0.0
+            ],
+            [
+              10.8,
+              7.4,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            7.4,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_2x6": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_2x6_LOD0.glb",
+          "triangles": 174,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_2x6_LOD1.glb",
+          "triangles": 156,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_2x6_LOD2.glb",
+          "triangles": 54,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_2x6_ShadowProxy.glb",
+          "triangles": 42,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -14,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            7.4,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_2x6": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_2x6_LOD0.glb",
+          "triangles": 284,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_2x6_LOD1.glb",
+          "triangles": 188,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_2x6_LOD2.glb",
+          "triangles": 124,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_2x6_ShadowProxy.glb",
+          "triangles": 60,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -5.4,
+              0.0
+            ],
+            [
+              14.0,
+              7.4,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        },
+        {
+          "point_m": [
+            0,
+            7.4,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_4x2": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_4x2_LOD0.glb",
+          "triangles": 188,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -8.8,
+              0.0
+            ],
+            [
+              7.4,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_4x2_LOD1.glb",
+          "triangles": 128,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -8.8,
+              0.0
+            ],
+            [
+              7.4,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_4x2_LOD2.glb",
+          "triangles": 88,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -8.8,
+              0.0
+            ],
+            [
+              7.4,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_4x2_ShadowProxy.glb",
+          "triangles": 36,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -8.8,
+              0.0
+            ],
+            [
+              7.4,
+              10.8,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            7.4,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            0,
+            10.8,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_4x4": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_4x4_LOD0.glb",
+          "triangles": 178,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_4x4_LOD1.glb",
+          "triangles": 160,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_4x4_LOD2.glb",
+          "triangles": 42,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_4x4_ShadowProxy.glb",
+          "triangles": 30,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -10.8,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            0,
+            10.8,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_4x4": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_4x4_LOD0.glb",
+          "triangles": 220,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_4x4_LOD1.glb",
+          "triangles": 152,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_4x4_LOD2.glb",
+          "triangles": 88,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_4x4_ShadowProxy.glb",
+          "triangles": 36,
+          "sections": [
+            "surface",
+            "rounded_corner_curb"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -8.8,
+              0.0
+            ],
+            [
+              10.8,
+              10.8,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            0,
+            10.8,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_4x6": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_4x6_LOD0.glb",
+          "triangles": 206,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_4x6_LOD1.glb",
+          "triangles": 188,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_4x6_LOD2.glb",
+          "triangles": 54,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_4x6_ShadowProxy.glb",
+          "triangles": 42,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -14,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            0,
+            10.8,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_4x6": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_4x6_LOD0.glb",
+          "triangles": 316,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_4x6_LOD1.glb",
+          "triangles": 212,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_4x6_LOD2.glb",
+          "triangles": 124,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_4x6_ShadowProxy.glb",
+          "triangles": 60,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -8.8,
+              0.0
+            ],
+            [
+              14.0,
+              10.8,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        },
+        {
+          "point_m": [
+            0,
+            10.8,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_6x2": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_6x2_LOD0.glb",
+          "triangles": 218,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_6x2_LOD1.glb",
+          "triangles": 200,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_6x2_LOD2.glb",
+          "triangles": 66,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_6x2_ShadowProxy.glb",
+          "triangles": 54,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -7.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -7.4,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            7.4,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_6x2": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_6x2_LOD0.glb",
+          "triangles": 284,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_6x2_LOD1.glb",
+          "triangles": 188,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_6x2_LOD2.glb",
+          "triangles": 124,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_6x2_ShadowProxy.glb",
+          "triangles": 60,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median"
+          ],
+          "bounds_m": [
+            [
+              -5.4,
+              -12.5,
+              0.0
+            ],
+            [
+              7.4,
+              14.0,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            7.4,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_6x4": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_6x4_LOD0.glb",
+          "triangles": 234,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_6x4_LOD1.glb",
+          "triangles": 216,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_6x4_LOD2.glb",
+          "triangles": 66,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_6x4_ShadowProxy.glb",
+          "triangles": 54,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -10.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -10.8,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_6x4": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_6x4_LOD0.glb",
+          "triangles": 316,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_6x4_LOD1.glb",
+          "triangles": 212,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_6x4_LOD2.glb",
+          "triangles": 124,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_6x4_ShadowProxy.glb",
+          "triangles": 60,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median"
+          ],
+          "bounds_m": [
+            [
+              -8.8,
+              -12.5,
+              0.0
+            ],
+            [
+              10.8,
+              14.0,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            10.8,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 17.6,
+          "paved_width_m": 12.8
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_tee_6x6": {
+      "lod0_cap": 1600,
+      "lods": {
+        "LOD0": {
+          "file": "junc_tee_6x6_LOD0.glb",
+          "triangles": 262,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_tee_6x6_LOD1.glb",
+          "triangles": 244,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint",
+            "crosswalk_paint",
+            "turn_guide_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_tee_6x6_LOD2.glb",
+          "triangles": 78,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends",
+            "stop_line_paint"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.145
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_tee_6x6_ShadowProxy.glb",
+          "triangles": 66,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median_ends"
+          ],
+          "bounds_m": [
+            [
+              -14.0,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.145
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            -14,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "junc_corner_6x6": {
+      "lod0_cap": 1800,
+      "lods": {
+        "LOD0": {
+          "file": "junc_corner_6x6_LOD0.glb",
+          "triangles": 348,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "junc_corner_6x6_LOD1.glb",
+          "triangles": 236,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "junc_corner_6x6_LOD2.glb",
+          "triangles": 124,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "junc_corner_6x6_ShadowProxy.glb",
+          "triangles": 60,
+          "sections": [
+            "surface",
+            "rounded_corner_curb",
+            "median"
+          ],
+          "bounds_m": [
+            [
+              -12.5,
+              -12.5,
+              0.0
+            ],
+            [
+              14.0,
+              14.0,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            14,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            0,
+            14,
+            0
+          ],
+          "outward": [
+            0,
+            1,
+            0
+          ],
+          "width_m": 25.0,
+          "paved_width_m": 19.4
+        }
+      ],
+      "source": "Source/CQ04B_Junctions.blend"
+    },
+    "road_taper_6to2_32m": {
+      "lod0_cap": 1200,
+      "lods": {
+        "LOD0": {
+          "file": "road_taper_6to2_32m_LOD0.glb",
+          "triangles": 163,
+          "sections": [
+            "surface",
+            "markings",
+            "drains"
+          ],
+          "bounds_m": [
+            [
+              0.0,
+              -12.5,
+              0.0
+            ],
+            [
+              32.0,
+              12.5,
+              0.15
+            ]
+          ]
+        },
+        "LOD1": {
+          "file": "road_taper_6to2_32m_LOD1.glb",
+          "triangles": 51,
+          "sections": [
+            "surface",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              0.0,
+              -12.5,
+              0.0
+            ],
+            [
+              32.0,
+              12.5,
+              0.15
+            ]
+          ]
+        },
+        "LOD2": {
+          "file": "road_taper_6to2_32m_LOD2.glb",
+          "triangles": 23,
+          "sections": [
+            "surface",
+            "markings"
+          ],
+          "bounds_m": [
+            [
+              0.0,
+              -12.5,
+              0.0
+            ],
+            [
+              32.0,
+              12.5,
+              0.15
+            ]
+          ]
+        },
+        "ShadowProxy": {
+          "file": "road_taper_6to2_32m_ShadowProxy.glb",
+          "triangles": 15,
+          "sections": [
+            "surface"
+          ],
+          "bounds_m": [
+            [
+              0.0,
+              -12.5,
+              0.0
+            ],
+            [
+              32.0,
+              12.5,
+              0.15
+            ]
+          ]
+        }
+      },
+      "ports": [
+        {
+          "point_m": [
+            0,
+            0,
+            0
+          ],
+          "outward": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 25,
+          "paved_width_m": 19.4
+        },
+        {
+          "point_m": [
+            32,
+            0,
+            0
+          ],
+          "outward": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 10.8,
+          "paved_width_m": 6.0
+        }
+      ],
+      "lanes_at_start": 6,
+      "lanes_at_end": 2,
+      "source": "Source/CQ04B_Junctions.blend"
     }
   }
 }

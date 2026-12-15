@@ -46,6 +46,8 @@ struct RoadRibbon
     double elevationOffsetMeters = 0;
     bool hasMedian = false;
     bool hasLeftPocket = false;
+    bool startDeadEnd = false;
+    bool endDeadEnd = false;
 };
 // ============================================================================
 // SurfaceChunk — immutable CPU terrain, contact grid and clipped route publication

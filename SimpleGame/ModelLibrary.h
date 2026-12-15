@@ -313,6 +313,7 @@ struct Library
     std::array<Model, static_cast<size_t>(CharacterType::Count)> characters;
     std::array<Model, static_cast<size_t>(CharacterType::Count)> femaleCharacters;
     std::array<Model, static_cast<size_t>(HairStyle::Count)> hairs;
+    Model coilPistol;
     std::array<Model, static_cast<size_t>(BuildingType::Count)> buildings;
     std::array<Model, static_cast<size_t>(MeasuredBuildingType::Count)> measuredBuildings;
 };
@@ -339,6 +340,7 @@ class ModelLibrary
     static PlayerAppearance CharacterForPlayer(CharacterType type, Gender gender, HairStyle hair,
                                                bool previewHair = false);
     static const Model &Hair(HairStyle style);
+    static const Model &CoilPistol();
     static const Model &Aircraft(AircraftType type, bool alternate = false);
     static const Model &Scenery(SceneryType type);
     static const char *SceneryName(SceneryType type);

@@ -101,6 +101,10 @@ void TestMixamoRigAndSockets()
     const auto explorerId = ResourceAssets::Find("character/Male/Explorer");
     const auto &explorer = ResourceAssets::Get(explorerId);
     assert(explorer.rig && explorer.rig->preset == RigPreset::LegacyHuman7H);
+    const auto pistolId = ResourceAssets::Find("weapon/coil_pistol");
+    const auto &pistol = ResourceAssets::Get(pistolId);
+    assert(pistol.TriangleCount() > 0 && pistol.rig && pistol.rig->names.size() == explorer.rig->names.size());
+    assert(ResourceAssets::TriangleVertex(pistol, 0).visibility == 1);
     const auto &legacy = *explorer.rig;
     assert(legacy.SocketBone(RigSocket::Pelvis) >= 0);
     assert(legacy.SocketBone(RigSocket::Chest) >= 0);
@@ -437,7 +441,7 @@ int main()
     }
     assert(rejected);
     TestMixamoRigAndSockets();
-    // 5) CQ04B 35-module road, junction, traffic signal, and sidewalk streetscape kit + ColonyV4 buildings & props.
+    // 5) CQ04B 53-module road, junction, traffic signal, and sidewalk streetscape kit + ColonyV4 buildings & props.
     for (const char *assetId : {"cq04b/road_local_2lane_16m", "cq04b/road_collector_4lane_16m",
                                 "cq04b/road_arterial_6lane_16m", "cq04b/road_ring_4lane_16m",
                                 "cq04b/road_highway_regional_16m_guardrail", "cq04b/elevated_viaduct_4lane_16m",
@@ -461,6 +465,23 @@ int main()
         assert(id != 0);
         const auto &asset = ResourceAssets::Get(id);
         assert(asset.TriangleCount(LodLevel::Lod0) > 0);
+    }
+    for (const char *shape : {"corner", "tee"})
+        for (int a : {2, 4, 6})
+            for (int b : {2, 4, 6})
+            {
+                const auto id = ResourceAssets::TryFind("cq04b/junc_" + std::string(shape) + "_" +
+                                                        std::to_string(a) + "x" + std::to_string(b));
+                assert(id != 0);
+                const auto &asset = ResourceAssets::Get(id);
+                for (auto tier : {LodLevel::Lod0, LodLevel::Lod1, LodLevel::Lod2, LodLevel::ShadowProxy})
+                    assert(asset.TriangleCount(tier) > 0);
+            }
+    for (const char *key : {"cq04b/junc_cross_6x2", "cq04b/road_taper_6to2_32m"})
+    {
+        const auto id = ResourceAssets::TryFind(key);
+        assert(id != 0);
+        assert(ResourceAssets::Get(id).TriangleCount(LodLevel::Lod0) > 0);
     }
     std::cout << "Resource asset loading, Mixamo rig/socket, CQ04B, ColonyV4 and animation regression checks passed.\n";
 }

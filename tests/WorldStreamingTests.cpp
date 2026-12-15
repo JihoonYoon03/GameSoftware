@@ -805,6 +805,77 @@ void SphericalTravelAndOrigin()
         },
         "Planet preparation supports cooperative cancellation");
 }
+void RoadDeadEndAndTaperChecks()
+{
+    const auto plan =
+        PlanetGenerator::Erma({LegacyWorldAdapter::ErmaExterior().Anchor("mine_entrance", "mq00_mine", {128, 18, 0})})
+            .Generate();
+    const auto &planet = plan.terrain.Planet();
+    const auto level = StreamSettings{}.Level(planet);
+    std::atomic_bool cancel{false};
+    unsigned chunksChecked = 0, pavedChecked = 0, deadEndsFound = 0, tapersChecked = 0;
+    for (const char *regionId : {"asterion", "halo_07", "cinder", "frontier"})
+    {
+        const auto &region = plan.Region(regionId);
+        std::set<ChunkKey> keys;
+        for (int dx = -2; dx <= 2; ++dx)
+        {
+            for (int dy = -2; dy <= 2; ++dy)
+            {
+                const auto pt = G::Advance(region.frame, dx * 95., dy * 95., planet.radiusMeters).origin;
+                keys.insert(CubeSphere::Address(planet, pt, level));
+            }
+        }
+        for (const auto &key : keys)
+        {
+            auto chunk = SurfaceChunk::Build(plan, key, StreamSettings{}.cells, cancel);
+            Check(bool(chunk), "Chunk builds cleanly for dead-end and taper verification");
+            ++chunksChecked;
+            for (const auto &road : chunk->roads)
+            {
+                if (road.points.size() < 2)
+                    continue;
+                if (road.kind == StreetKind::Taper)
+                {
+                    ++tapersChecked;
+                    Check(road.startWidthMeters > 0.5 && road.widthMeters > 0.5 &&
+                              std::fabs(road.startWidthMeters - road.widthMeters) > 0.5,
+                          "Published Taper street retains intact start/end widths");
+                }
+                if (road.surface != RoadSurface::Paved)
+                    continue;
+                ++pavedChecked;
+                auto verifyEndpoint = [&](bool flagged, const SurfacePoint &pt) {
+                    if (!flagged)
+                        return;
+                    ++deadEndsFound;
+                    for (const auto &inter : chunk->contactIntersections)
+                    {
+                        const double minClear =
+                            inter.radiusMeters + (inter.control == IntersectionControl::Roundabout ? 10. : 7.);
+                        Check(G::Distance(planet.radiusMeters, pt, inter.center) > minClear,
+                              "Dead-end barrier never triggers at an intersection or roundabout approach");
+                    }
+                    for (const auto &other : chunk->roads)
+                    {
+                        if (&other == &road || other.points.size() < 2)
+                            continue;
+                        for (const auto &op : other.points)
+                        {
+                            Check(G::Distance(planet.radiusMeters, pt, op) > 4.0,
+                                  "Dead-end barrier never triggers where another road connects");
+                        }
+                    }
+                };
+                verifyEndpoint(road.startDeadEnd, road.points.front());
+                verifyEndpoint(road.endDeadEnd, road.points.back());
+            }
+        }
+    }
+    std::cout << "Road dead-end & taper checks: chunks=" << chunksChecked << " paved=" << pavedChecked
+              << " tapers=" << tapersChecked << " trueDeadEnds=" << deadEndsFound << "\n";
+    Check(chunksChecked >= 20 && pavedChecked >= 50, "Sampled major cities and frontier road chunks");
+}
 } // namespace
 int main()
 {
@@ -818,6 +889,7 @@ int main()
         SphericalTravelAndOrigin();
         ContentContracts();
         AuthoredCoreContracts();
+        RoadDeadEndAndTaperChecks();
         std::cout << "World streaming tests passed: " << checks << " checks\n";
         return 0;
     }

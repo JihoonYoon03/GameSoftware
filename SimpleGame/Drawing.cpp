@@ -763,6 +763,15 @@ void Drawing::DrawPerson(Vector2 position, ColorRGBA coat, bool isPlayer, models
         int skinSlot = -1;
         DrawModel3D(appearance.model, screen, scale, rotation, depth, palette, &pose, 0, 0, &skinSlot);
         DrawHair(screen, scale, rotation, depth, pose, type, gender, appearance.hair, &skinSlot);
+        if (pose.armed)
+        {
+            models::Palette weaponPalette;
+            weaponPalette.emission = type == models::CharacterType::HeavyCombat
+                                         ? std::array<float, 4>{1.f, .62f, .24f, 1.f}
+                                         : std::array<float, 4>{.24f, .88f, 1.f, 1.f};
+            DrawModel3D(models::ModelLibrary::CoilPistol(), screen, scale, rotation, depth, weaponPalette, &pose, 0,
+                        0, &skinSlot);
+        }
         if (carryingSupply && appearance.model.resourceId)
         {
             const auto hand = models::ResourceAssets::HandR(appearance.model.resourceId, pose);
@@ -817,6 +826,15 @@ void Drawing::DrawPlayerModel(Vector2 screen, models::Point scale, const models:
     DrawModel3D(look.body, screen, scale, rotation, depth, palette, &pose, 0, 0, &slot, 0, forceLod0);
     if (look.hair)
         DrawHairPart(*look.hair, screen, scale, rotation, depth, pose, world.playerHair, &slot, forceLod0);
+    if (pose.armed)
+    {
+        models::Palette weaponPalette;
+        weaponPalette.emission = game.Loadout().IsPrimaryEquipped()
+                                     ? std::array<float, 4>{.34f, 1.f, .82f, 1.f}
+                                     : std::array<float, 4>{.24f, .88f, 1.f, 1.f};
+        DrawModel3D(models::ModelLibrary::CoilPistol(), screen, scale, rotation, depth, weaponPalette, &pose, 0, 0,
+                    &slot, 0, forceLod0);
+    }
 }
 void Drawing::DrawModularCharacter(const models::ModularCharacter &character, Vector2 worldPosition,
                                    float facingYaw, const models::CharacterPose &pose,

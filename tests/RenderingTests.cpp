@@ -1977,7 +1977,7 @@ void CaptureRoadDelivery(const std::filesystem::path &output)
         Save(output / names[i]);
     }
 }
-void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
+void CaptureSurfaceRoadSignals(const std::filesystem::path &output, bool roadConnections = false)
 {
     using G = world::SurfaceGeometry;
     auto &g = Game::Get();
@@ -2001,12 +2001,14 @@ void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
             if (plan->regions[key.region].definition.id != region.definition.id)
                 continue;
             for (const auto &inter : world::ContentLayout::Generate(*plan, key).intersections)
-                if (inter.control == world::IntersectionControl::Signalized)
+                if (inter.control == world::IntersectionControl::Signalized ||
+                    (roadConnections && inter.control == world::IntersectionControl::Unsignalized))
                     candidates.push_back({G::Distance(radius, inter.center, g.Surface()->Pose().origin), inter.center});
         }
     }
     std::sort(candidates.begin(), candidates.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
     std::optional<world::SurfacePoint> junction;
+    std::array<std::optional<world::SurfacePoint>, 3> connections;
     std::atomic_bool cancel{false};
     const auto level = world::StreamSettings{}.Level(plan->terrain.Planet());
     for (const auto &[distance, point] : candidates)
@@ -2015,6 +2017,38 @@ void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
         auto patch = world::ContentLayout::Publish(*plan, cell, 180., cancel);
         for (const auto &inter : patch.intersections)
         {
+            if (roadConnections && G::Distance(radius, point, inter.center) < 2. &&
+                inter.control != world::IntersectionControl::GradeSeparated &&
+                inter.control != world::IntersectionControl::Roundabout)
+            {
+                std::vector<int> arms;
+                for (int arm=0; arm<4; ++arm)
+                    if (inter.approachWidths[size_t(arm)] > 0.) arms.push_back(arm);
+                if (arms.size()==2)
+                {
+                    const int type = arms[1]-arms[0]==2 ? 0 : 1;
+                    if (!connections[type])
+                    {
+                        connections[type]=inter.center;
+                        std::cout << "Road connection " << inter.id << " widths:";
+                        for (auto width : inter.approachWidths) std::cout << ' ' << width;
+                        std::cout << std::endl;
+                    }
+                }
+                if (arms.size()==3 && !connections[2])
+                {
+                    const int missing=6-arms[0]-arms[1]-arms[2];
+                    const double stem=inter.approachWidths[(missing+2)%4];
+                    const double bar=(std::max)(inter.approachWidths[(missing+1)%4],inter.approachWidths[(missing+3)%4]);
+                    if (stem>9. || bar>15.)
+                    {
+                        connections[2]=inter.center;
+                        std::cout << "Wide tee " << inter.id << " stem " << stem << " bar " << bar << std::endl;
+                    }
+                }
+                if (connections[0] && connections[1] && connections[2]) break;
+                continue;
+            }
             if (inter.control == world::IntersectionControl::Signalized && inter.arms >= 3 &&
                 G::Distance(radius, point, inter.center) < 2.)
             {
@@ -2022,8 +2056,39 @@ void CaptureSurfaceRoadSignals(const std::filesystem::path &output)
                 break;
             }
         }
-        if (junction)
+        if (roadConnections ? bool(connections[0] && connections[1] && connections[2]) : bool(junction))
             break;
+    }
+    if (roadConnections)
+    {
+        const char *names[]={"through", "corner", "wide-tee"};
+        for (int i=0; i<3; ++i)
+        {
+            if (!connections[i])
+            {
+                std::cout << "No " << names[i] << " node found in the sampled region\n";
+                continue;
+            }
+            auto p=G::Advance(G::Frame(*connections[i]),1,1,radius).origin;
+            assert(g.RelocateSurfaceSurvey(p));
+            auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(15);
+            while (!g.Surface()->Stream().Detailed(p,45.) && std::chrono::steady_clock::now()<limit)
+            {
+                g.Update(0);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            assert(g.Surface()->Stream().Detailed(p,45.));
+            g.GetState().cameraPosition={};
+            Begin();
+            game::SceneManager::Get(game::SceneKind::Planet).Draw();
+            GameRenderer::Get().Backend().EndScene(0);
+            assert(glGetError()==GL_NO_ERROR);
+            Save(output / (std::string("road-")+names[i]+".bmp"));
+            std::cout << "Captured " << names[i] << std::endl;
+        }
+        assert(connections[0] || connections[1] || connections[2]);
+        g.Reset();
+        return;
     }
     assert(junction);
     auto p = G::Advance(G::Frame(*junction), 1, 1, radius).origin;
@@ -2900,10 +2965,12 @@ void CaptureDeliveredUi(const std::filesystem::path &output)
     g.Reset();
     Hud::OpenMenu(UiScreen::Title);
     draw("ui-title.bmp");
+#if defined(_DEBUG) || defined(DEBUG)
     Hud::OpenMenu(UiScreen::Stages);
     draw("ui-stages.bmp");
     w.ui.focus = int(TestStage::WeaponUnlocked);
     draw("ui-stages-weapon-unlocked.bmp");
+#endif
     Hud::OpenMenu(UiScreen::Pause);
     draw("ui-pause.bmp");
     Hud::OpenMenu(UiScreen::Options);
@@ -3673,13 +3740,13 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    if (argc > 2 && std::string(argv[1]) == "--surface-signals")
+    if (argc > 2 && (std::string(argv[1]) == "--surface-signals" || std::string(argv[1]) == "--road-connections"))
     {
         OffscreenContext context;
         GameRenderer::Get().Initialize();
         const std::filesystem::path output = argv[2];
         std::filesystem::create_directories(output);
-        CaptureSurfaceRoadSignals(output);
+        CaptureSurfaceRoadSignals(output, std::string(argv[1]) == "--road-connections");
         GameRenderer::Get().Shutdown();
         return 0;
     }

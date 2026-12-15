@@ -2632,6 +2632,7 @@ void Game::KeyDown(unsigned char key, int, int)
                 state.mapDragging = false;
             }
         }
+#if defined(_DEBUG) || defined(DEBUG)
         else if ((key == '[' || key == ']') && !repeated && !state.mapVisible && !IsSurfaceMine() &&
                  !state.IsInsideAny() && surface && surface->Ready())
         {
@@ -2665,6 +2666,7 @@ void Game::KeyDown(unsigned char key, int, int)
                 }
             }
         }
+#endif
         else if (key == 'e' && !state.mapVisible && (state.IsInsideAny() || (surface && surface->Ready())))
         {
             InteractWithNearbyTarget();

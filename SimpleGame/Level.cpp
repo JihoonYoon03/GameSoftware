@@ -3154,9 +3154,9 @@ world::CityCore FrontierSurface::Describe()
     road(4, 7, {24.5f, 20.5f}, {24.5f, 30.5f});
     road(7, 8, {24.5f, 30.5f}, {24.5f, 43.5f});
     road(7, 9, {24.5f, 30.5f}, {47.5f, 30.5f});
-    // Frontier outskirts construction zones: terminate every outer road stub cleanly with barricades,
-    // rubble/rock piles, excavation equipment, cargo containers, and buildings under construction.
-    auto constructionStub = [&](std::string tag, tutorial::Vector2 endPos, float roadYaw, bool leaveVehicleGap) {
+    // Frontier outskirts construction zones: terminate only genuine outer dead-end stubs with barricades;
+    // leave open convoy/approach exits (stub_n, stub_w, stub_e) unobstructed by roadway barriers.
+    auto constructionStub = [&](std::string tag, tutorial::Vector2 endPos, float roadYaw, bool isOpenExit) {
         const float c = std::cos(roadYaw), s = std::sin(roadYaw);
         const float nx = -s, ny = c;
         auto rel = [&](float fwd, float side) -> tutorial::Vector2 {
@@ -3169,20 +3169,14 @@ world::CityCore FrontierSurface::Describe()
         const auto &tripod = models::ModelLibrary::Scenery(S::SurveyTripod);
         const auto &shelter = models::ModelLibrary::Scenery(S::FieldShelter);
         const float perpYaw = roadYaw + tutorial::kPi * .5f;
-        if (leaveVehicleGap)
-        {
-            // Staggered construction chicane: visually closes the unfinished road while leaving center clear for convoys.
-            model(tag + "_bar_l", F::Scenery, unsigned(S::CrashBarrier), barrier, rel(-0.4f, 1.9f), {1, 1, 1}, true, {}, perpYaw);
-            model(tag + "_bar_r", F::Scenery, unsigned(S::CrashBarrier), barrier, rel(0.4f, -1.9f), {1, 1, 1}, true, {}, perpYaw);
-        }
-        else
+        if (!isOpenExit)
         {
             model(tag + "_bar_l", F::Scenery, unsigned(S::CrashBarrier), barrier, rel(0.2f, 1.15f), {1, 1, 1}, true, {}, perpYaw);
             model(tag + "_bar_r", F::Scenery, unsigned(S::CrashBarrier), barrier, rel(0.2f, -1.15f), {1, 1, 1}, true, {}, perpYaw);
             model(tag + "_rubble_c", F::Rock, 0, library.rock, rel(2.4f, 0.2f), {1.5f, 1.4f, 1.1f}, true, {}, roadYaw);
+            model(tag + "_bol_l", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, 2.3f), {1, 1, 1}, false, {}, roadYaw);
+            model(tag + "_bol_r", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, -2.3f), {1, 1, 1}, false, {}, roadYaw);
         }
-        model(tag + "_bol_l", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, 2.3f), {1, 1, 1}, false, {}, roadYaw);
-        model(tag + "_bol_r", F::Scenery, unsigned(S::Bollard), bollard, rel(-1.1f, -2.3f), {1, 1, 1}, false, {}, roadYaw);
         model(tag + "_rock_a", F::Rock, 0, library.rock, rel(3.8f, 2.4f), {1.6f, 1.4f, 1.2f}, true, {}, roadYaw + .4f);
         model(tag + "_rock_b", F::Rock, 0, library.rock, rel(2.8f, -3.0f), {1.4f, 1.6f, 1.0f}, true, {}, roadYaw - .5f);
         model(tag + "_cargo", F::Scenery, unsigned(S::CargoContainer), container, rel(1.4f, 5.4f), {.9f, .9f, .9f}, true, {}, roadYaw);

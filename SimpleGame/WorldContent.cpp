@@ -1041,24 +1041,35 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
             Vector3d pos{};
             unsigned degree = 0;
             unsigned maxLanes = 2;
+            unsigned minLanes = 6;
+            Vector3d firstDirection{}, lastDirection{}, mainDirection{};
+            bool StraightContinuation() const
+            {
+                return degree == 2 && minLanes == maxLanes && Norm(Add(firstDirection, lastDirection)) < .005;
+            }
         };
         std::map<std::uint32_t, CoreNodeInfo> coreNodes;
         if (p.layoutRevision >= 5)
         {
             for (const auto &edge : city.roads)
             {
-                auto &nf = coreNodes[edge.from];
-                nf.pos = edge.start;
-                ++nf.degree;
-                nf.maxLanes = (std::max)(nf.maxLanes, edge.lanes);
-                auto &nt = coreNodes[edge.to];
-                nt.pos = edge.end;
-                ++nt.degree;
-                nt.maxLanes = (std::max)(nt.maxLanes, edge.lanes);
+                const auto direction = Mul(Sub(edge.end, edge.start), 1. / Norm(Sub(edge.end, edge.start)));
+                auto add = [&](unsigned node, Vector3d point, Vector3d outward) {
+                    auto &info = coreNodes[node];
+                    info.pos = point;
+                    if (!info.degree) info.firstDirection = outward;
+                    info.lastDirection = outward;
+                    if (!info.degree || edge.lanes > info.maxLanes) info.mainDirection = outward;
+                    ++info.degree;
+                    info.maxLanes = (std::max)(info.maxLanes, edge.lanes);
+                    info.minLanes = (std::min)(info.minLanes, edge.lanes);
+                };
+                add(edge.from, edge.start, direction);
+                add(edge.to, edge.end, Mul(direction, -1.));
             }
             for (const auto &[nodeId, info] : coreNodes)
             {
-                if (info.degree < 2)
+                if (info.degree < 2 || info.StraightContinuation())
                 {
                     continue;
                 }
@@ -1077,7 +1088,9 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
                 inter.radiusMeters = info.maxLanes >= 6 ? 14.0 : info.maxLanes >= 4 ? 10.8 : 7.4;
                 inter.control = (info.degree >= 3) ? IntersectionControl::Signalized
                                                    : IntersectionControl::Unsignalized;
-                inter.mainAxisYaw = grid.yaw;
+                const auto axisPoint = At(p, r, Add(info.pos, Mul(info.mainDirection, 8.)));
+                const auto axis = G::ToLocal(inter.frame, axisPoint, p.terrain.Planet().radiusMeters);
+                inter.mainAxisYaw = std::atan2(axis.y, axis.x);
                 inter.cycleSeconds = (inter.control == IntersectionControl::Signalized) ? 56. : 0.;
                 cellAt(info.pos).intersections.push_back(std::move(inter));
             }
@@ -1115,11 +1128,13 @@ void CityCorePlan::Prepare(GeneratedPlanet &p, const std::atomic_bool *cancel)
             double trimA = 0., trimB = 0.;
             if (p.layoutRevision >= 5)
             {
-                if (auto it = coreNodes.find(edge.from); it != coreNodes.end() && it->second.degree >= 2)
+                if (auto it = coreNodes.find(edge.from); it != coreNodes.end() && it->second.degree >= 2 &&
+                    !it->second.StraightContinuation())
                 {
                     trimA = it->second.maxLanes >= 6 ? 14.0 : it->second.maxLanes >= 4 ? 10.8 : 7.4;
                 }
-                if (auto it = coreNodes.find(edge.to); it != coreNodes.end() && it->second.degree >= 2)
+                if (auto it = coreNodes.find(edge.to); it != coreNodes.end() && it->second.degree >= 2 &&
+                    !it->second.StraightContinuation())
                 {
                     trimB = it->second.maxLanes >= 6 ? 14.0 : it->second.maxLanes >= 4 ? 10.8 : 7.4;
                 }
@@ -2999,7 +3014,7 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
     {
         return result;
     }
-    struct RoadEnd { SurfacePoint end, inner; double width; };
+    struct RoadEnd { SurfacePoint end, inner; double width, sidewalk; };
     std::vector<RoadEnd> roadEnds;
     for (auto cellKey : Near(p, CubeSphere::Center(key), radius + 40))
     {
@@ -3028,8 +3043,21 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
                 street.kind != StreetKind::Underpass && street.kind != StreetKind::Elevated)
             {
                 roadEnds.push_back({street.points.front(), street.points[1],
-                                    street.startWidthMeters > 0 ? street.startWidthMeters : street.widthMeters});
-                roadEnds.push_back({street.points.back(), street.points[street.points.size() - 2], street.widthMeters});
+                                    street.startWidthMeters > 0 ? street.startWidthMeters : street.widthMeters,
+                                    street.sidewalkMeters});
+                roadEnds.push_back({street.points.back(), street.points[street.points.size() - 2], street.widthMeters,
+                                    street.sidewalkMeters});
+            }
+            if (street.kind == StreetKind::Taper && street.points.size() >= 2)
+            {
+                // Keep width-transition tapers atomic in the chunk owning their midpoint so authored
+                // road_taper_* 3D modules span the full start->end width change without chunk-seam jumps.
+                const auto &midPt = street.points[street.points.size() / 2];
+                if (CubeSphere::Address(planet, midPt, key.level) == key)
+                {
+                    result.streets.push_back(street);
+                }
+                continue;
             }
             auto makePart = [&] {
                 SurfaceStreet s;
@@ -3095,6 +3123,14 @@ SurfaceContentPatch ContentLayout::Publish(const GeneratedPlanet &p, const Chunk
             const double fromAxis = std::remainder(std::atan2(end.y, end.x) - junction.mainAxisYaw, 2 * G::Pi);
             const int arm = (int(std::round(fromAxis / (G::Pi * .5))) + 4) % 4;
             junction.approachWidths[size_t(arm)] = (std::max)(junction.approachWidths[size_t(arm)], road.width);
+            auto &port = junction.approachPortMeters[size_t(arm)];
+            if (port == 0. || distance < port)
+            {
+                port = distance;
+                junction.approachSidewalkMeters[size_t(arm)] = road.sidewalk;
+                junction.approachSegmentMeters[size_t(arm)] = std::hypot(inner.x-end.x, inner.y-end.y);
+                junction.approachDeckAltitudes[size_t(arm)] = road.end.altitudeMeters;
+            }
         }
         junction.arms = 0;
         for (size_t arm = 0; arm < junction.approachWidths.size(); ++arm)
@@ -3148,6 +3184,54 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
         if (inserted)
             it->second = GenerateCell(p, {regionIndex, x, y}, nullptr, true);
         return it->second;
+    };
+    const double planetRadius = p.terrain.Planet().radiusMeters;
+    auto maxTrimAt = [&](std::int64_t gx, std::int64_t gy) -> double {
+        const auto &c = cellAt(gx, gy);
+        const auto nodePos = grid.Node(gx, gy);
+        for (const auto &inter : c.intersections)
+        {
+            const auto ic = G::ToLocal(r.frame, inter.center, planetRadius);
+            if (Norm(Sub(ic, nodePos)) < 3.0)
+            {
+                if (inter.control == IntersectionControl::Roundabout)
+                    return inter.radiusMeters + 7.0;
+                if (inter.control == IntersectionControl::GradeSeparated)
+                    return 2.5;
+                return inter.radiusMeters + 2.0;
+            }
+        }
+        // Without a physical intersection pad at (gx, gy), a road stopping short leaves an unpaved gap.
+        return 2.5;
+    };
+    auto blockedByCoreLot = [&](Vector3d la, Vector3d lb, double roadWidthMeters) -> bool {
+        if (!core || core->lots.empty())
+            return false;
+        const double clear = (std::max)(0.5, roadWidthMeters * .5 - 1.5);
+        const double segLen = Norm(Sub(lb, la));
+        const int samples = (std::max)(2, int(std::ceil(segLen / 3.0)));
+        for (int s = 0; s <= samples; ++s)
+        {
+            const double t = double(s) / double(samples);
+            const auto pt = Add(la, Mul(Sub(lb, la), t));
+            for (const auto &lot : core->lots)
+            {
+                if (!lot.solid || lot.sizeMeters.x <= 3.0 || lot.sizeMeters.y <= 3.0)
+                    continue;
+                const double dx = pt.x - lot.positionMeters.x;
+                const double dy = pt.y - lot.positionMeters.y;
+                const double c = std::cos(lot.yaw), si = std::sin(lot.yaw);
+                const double lx = dx * c + dy * si;
+                const double ly = -dx * si + dy * c;
+                const double frontage = r.definition.id == "halo_07" && lot.id == "building_0" ? 5.0 : 0.0;
+                if (std::fabs(lx) < lot.sizeMeters.x * .5 + clear + frontage &&
+                    std::fabs(ly) < lot.sizeMeters.y * .5 + clear + frontage)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     };
     struct TrafficNodeKey
     {
@@ -3213,7 +3297,10 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
             const double lengthSq = G::Dot(delta, delta);
             const double length = std::sqrt(lengthSq);
             const auto radius = p.terrain.Planet().radiusMeters;
-            // Only build a traffic link if both trimmed ends belong to the same continuous road ribbon.
+            const double trimMaxA = maxTrimAt(cx, cy);
+            const double trimMaxB = maxTrimAt(nx, ny);
+            // Only build a traffic link if both trimmed ends belong to the same continuous road ribbon
+            // and reach the true intersection/node boundary (never bridging across landmark/building gaps).
             const auto road = std::find_if(cell.streets.begin(), cell.streets.end(), [&](const auto &street) {
                 if (street.points.size() < 2 || street.kind == StreetKind::PedestrianPlaza)
                     return false;
@@ -3222,11 +3309,12 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                 const double ta = G::Dot(Sub(a, la), delta) / lengthSq;
                 const double tb = G::Dot(Sub(b, la), delta) / lengthSq;
                 return SegmentDistance(a, la, lb) < 1. && SegmentDistance(b, la, lb) < 1. &&
-                       (std::min)(ta, tb) * length < 29. &&
-                       (1. - (std::max)(ta, tb)) * length < 29.;
+                       (std::min)(ta, tb) * length <= trimMaxA &&
+                       (1. - (std::max)(ta, tb)) * length <= trimMaxB;
             });
             const bool blockedCore = road == cell.streets.end() ||
-                (authoredCore && (Norm(la) < coreClear || Norm(lb) < coreClear));
+                (authoredCore && (Norm(la) < coreClear || Norm(lb) < coreClear)) ||
+                blockedByCoreLot(la, lb, road->widthMeters);
             const bool insideFootprint = Inside(r, mid, 4.);
             auto pa = At(p, r, la), pb = At(p, r, lb);
             if (blockedCore || !insideFootprint || pa.altitudeMeters < PlanetTerrain::SeaLevelMeters + 1. ||
@@ -3365,8 +3453,10 @@ std::vector<UrbanTrafficRoute> ContentLayout::TrafficRoutes(const GeneratedPlane
                 if (from == to) continue;
                 const auto fromCenter = At(p,r,grid.Node(from.first,from.second));
                 const auto toCenter = At(p,r,grid.Node(to.first,to.second));
-                if (G::Distance(radius,fromCenter,street.points.front()) > 29. ||
-                    G::Distance(radius,toCenter,street.points.back()) > 29.) continue;
+                if (G::Distance(radius,fromCenter,street.points.front()) > maxTrimAt(from.first, from.second) ||
+                    G::Distance(radius,toCenter,street.points.back()) > maxTrimAt(to.first, to.second) ||
+                    blockedByCoreLot(grid.Node(from.first, from.second), grid.Node(to.first, to.second),
+                                     street.widthMeters)) continue;
                 // Avoid doubling the existing arterial on its horizontal or vertical axis.
                 if ((from.first == to.first && std::binary_search(axisCoords.begin(),axisCoords.end(),from.first)) ||
                     (from.second == to.second && std::binary_search(axisCoords.begin(),axisCoords.end(),from.second))) continue;

@@ -1024,6 +1024,10 @@ for (const [role, [asset, originalGender]] of Object.entries(characterFits)) for
         });
     }
 }
+convert('weapon/coil_pistol', 'Characters/Player_Explorer', 'human', {
+    meshSource: 'Modules/Weapon_CoilPistol_35cm',
+    tintable: false,
+});
 const coupeProtoStem = 'Prototypes/LegacyPolish/Coupe_Prototype/Coupe_Prototype';
 const hasCoupeProto = fs.existsSync(path.join(resources, 'Export', coupeProtoStem + '_LOD0.glb'));
 for (const vehicle of ['Coupe', 'Shuttle', 'Hauler', 'Patrol', 'JetBike']) {
@@ -1193,7 +1197,10 @@ if (fs.existsSync(cq04bCatalogPath)) {
         const lod0File = entry?.lods?.LOD0?.file;
         if (!lod0File) continue;
         const stem = lod0File.replace(/\.glb$/i, '');
-        convert('cq04b/' + id, 'CQ04B/' + stem, 'prop');
+        const authored = entry.source === 'Source/CQ04B_Junctions.blend';
+        convert('cq04b/' + id, 'CQ04B/' + stem, 'prop', authored ? {
+            lods: ['LOD1', 'LOD2', 'ShadowProxy'].map(tier => 'CQ04B/' + entry.lods[tier].file.replace(/\.glb$/i, '')),
+        } : {});
         if (id === 'signal_gantry_4aspect') {
             for (const [state, signalAspects] of Object.entries({
                 red: ['red'], amber: ['amber'], green: ['through_green'],

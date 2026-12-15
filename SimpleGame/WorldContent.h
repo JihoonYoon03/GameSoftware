@@ -129,6 +129,10 @@ struct SurfaceIntersection
     double mainAxisYaw = 0.;
     int missingArm = -1;
     std::array<double, 4> approachWidths{}; // Full carriageway widths in crossing-frame arm order.
+    std::array<double, 4> approachPortMeters{}; // Distance from the junction centre to the connected road end.
+    std::array<double, 4> approachSidewalkMeters{};
+    std::array<double, 4> approachSegmentMeters{}; // Adjacent segment length for consistent straight-road paint spacing.
+    std::array<double, 4> approachDeckAltitudes{}; // Connected road deck height in world metres.
     double cycleSeconds = 56.;
     double greenWaveOffsetSeconds = 0.;
     bool hasAllWalk = false;

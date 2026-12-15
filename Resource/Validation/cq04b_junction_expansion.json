@@ -1,0 +1,474 @@
+{
+  "modules": 18,
+  "files": 72,
+  "assets": {
+    "junc_cross_6x2": {
+      "LOD0": {
+        "triangles": 290,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 254,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 94,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 74,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_2x2": {
+      "LOD0": {
+        "triangles": 156,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 108,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 76,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 36,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_2x4": {
+      "LOD0": {
+        "triangles": 146,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 128,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 42,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 30,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_2x4": {
+      "LOD0": {
+        "triangles": 188,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 128,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 88,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 36,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_2x6": {
+      "LOD0": {
+        "triangles": 174,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 156,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 54,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 42,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_2x6": {
+      "LOD0": {
+        "triangles": 284,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 188,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 124,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 60,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_4x2": {
+      "LOD0": {
+        "triangles": 188,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 128,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 88,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 36,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_4x4": {
+      "LOD0": {
+        "triangles": 178,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 160,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 42,
+        "materials": 4,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 30,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_4x4": {
+      "LOD0": {
+        "triangles": 220,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 152,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 88,
+        "materials": 5,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 36,
+        "materials": 3,
+        "embedded_images": 6,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_4x6": {
+      "LOD0": {
+        "triangles": 206,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 188,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 54,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 42,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_4x6": {
+      "LOD0": {
+        "triangles": 316,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 212,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 124,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 60,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_6x2": {
+      "LOD0": {
+        "triangles": 218,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 200,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 66,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 54,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_6x2": {
+      "LOD0": {
+        "triangles": 284,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 188,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 124,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 60,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_6x4": {
+      "LOD0": {
+        "triangles": 234,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 216,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 66,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 54,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_6x4": {
+      "LOD0": {
+        "triangles": 316,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 212,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 124,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 60,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_tee_6x6": {
+      "LOD0": {
+        "triangles": 262,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 244,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 78,
+        "materials": 5,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 66,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "junc_corner_6x6": {
+      "LOD0": {
+        "triangles": 348,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 236,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 124,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 60,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    },
+    "road_taper_6to2_32m": {
+      "LOD0": {
+        "triangles": 163,
+        "materials": 8,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD1": {
+        "triangles": 51,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "LOD2": {
+        "triangles": 23,
+        "materials": 6,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      },
+      "ShadowProxy": {
+        "triangles": 15,
+        "materials": 4,
+        "embedded_images": 9,
+        "max_texture_dimension": 512
+      }
+    }
+  }
+}

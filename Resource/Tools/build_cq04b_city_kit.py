@@ -83,7 +83,7 @@ def swept(g, rows, width, height, outward, material):
             g.strip(rows,y-width,y-width,0,height,material)
 
 
-def road_section(g, rows, clear, median, sidewalks, lanes, lod, *, taper=False, rural=False, bay=None):
+def road_section(g, rows, clear, median, sidewalks, lanes, lod, *, taper=False, rural=False, bay=None, end_lanes=None):
     def limits(x):
         return clear(x) if callable(clear) else clear
     def center(x):
@@ -129,6 +129,8 @@ def road_section(g, rows, clear, median, sidewalks, lanes, lod, *, taper=False, 
                 edge=lambda x:sign*(center(x)+(limits(x)-center(x))*lane/(lanes/2))
                 for i in range(2 if lod==1 else 4):
                     t=(i+.38)/(2 if lod==1 else 4)
+                    if end_lanes is not None and lane>=end_lanes//2 and t>.70-.13*(lane-1):
+                        continue
                     q=t+.084
                     seg=[(start[0]+(end[0]-start[0])*w,start[1]+(end[1]-start[1])*w,
                           start[2]+(end[2]-start[2])*w) for w in (t,q)]
@@ -155,7 +157,7 @@ def road_section(g, rows, clear, median, sidewalks, lanes, lod, *, taper=False, 
 
 
 def street(g, lod, length, widths, lanes, clear, median=0, *, rural=False, taper=False, ring=False,
-           roadside=None):
+           roadside=None,end_lanes=None):
     start,end=widths
     rows=[(0,start/2,0),(length,end/2,0)]
     bay=None
@@ -168,7 +170,7 @@ def street(g, lod, length, widths, lanes, clear, median=0, *, rural=False, taper
         return lambda x: a+(b-a)*x/length
     road_section(g,rows,along(clear) if isinstance(clear,tuple) else clear,
                  along(median) if isinstance(median,tuple) else median,not rural,lanes,lod,
-                 taper=taper,rural=rural,bay=bay)
+                 taper=taper,rural=rural,bay=bay,end_lanes=end_lanes)
     if rural:
         g.section="shoulders"
         for a,b in ((-1,-clear),(clear,1)):
@@ -262,6 +264,83 @@ def cross(g,lod,a,b,tee=False):
                     s=t+.085
                     stroke(g,(sign*(.7+(x-.7)*cos(t)),(y-.9)*sin(t)),
                            (sign*(.7+(x-.7)*cos(s)),(y-.9)*sin(s)),.11,.005,WHITE)
+
+
+def corner(g,lod,a,b):
+    """90-degree road with +X and +Y ports and continuous curved markings."""
+    x,y,ex,ey=junction_dimensions(a,b)
+    walk_x=ROAD_WIDTHS[b][1]/2-x
+    walk_y=ROAD_WIDTHS[a][1]/2-y
+    steps=(16,10,6,4)[lod]
+    rounding=1.4
+    inner=[(x+rounding-rounding*sin(i*pi/(2*steps)),
+            y+rounding-rounding*cos(i*pi/(2*steps))) for i in range(steps+1)]
+    road=[(-x,-y),(ex,-y),(ex,y),*inner,(x,ey),(-x,ey)]
+    g.polygon(road,0,ASPHALT)
+    g.section="rounded_corner_curb"
+    g.polygon([(-x-walk_x,-y-walk_y),(ex,-y-walk_y),(ex,-y),(-x,-y),(-x,ey),(-x-walk_x,ey)],.145,CONCRETE)
+    g.polygon([*inner,(x,ey),(x+walk_x,ey),(x+walk_x,y+walk_y),(ex,y+walk_y),(ex,y)],.145,CONCRETE)
+    for u,v in zip(road,road[1:]+road[:1]):
+        if ((u[0]==v[0]==ex) or (u[1]==v[1]==ey)):
+            continue
+        g.face(((*u,0),(*v,0),(*v,.145),(*u,.145)),CURB)
+
+    def curve(t,offset):
+        angle=t*pi/2
+        px,py=ex*(1-sin(angle)),ey*(1-cos(angle))
+        dx,dy=-ex*cos(angle),ey*sin(angle)
+        length=(dx*dx+dy*dy)**.5
+        return px-dy*offset/length,py+dx*offset/length
+
+    def band(offset,width,z,material,dashed=False):
+        for i in range(steps):
+            if dashed and i%4>=2:
+                continue
+            t,u=i/steps,(i+1)/steps
+            w0,w1=width(t),width(u)
+            d0,d1=offset(t),offset(u)
+            g.face(((*curve(t,d0-w0),z),(*curve(u,d1-w1),z),
+                    (*curve(u,d1+w1),z),(*curve(t,d0+w0),z)),material)
+
+    def lerp(s,e,t):
+        return s+(e-s)*t
+
+    median_a=.70 if a==6 else 0.
+    median_b=.70 if b==6 else 0.
+    median=lambda t: lerp(median_a,median_b,t)
+    if median_a or median_b:
+        g.section="median"
+        band(lambda t:0.,lambda t:max(.001,median(t)),.145,PLANT)
+        for side in (-1,1):
+            band(lambda t:side*median(t),lambda t:.06,.15,CURB)
+    if lod==3:
+        return
+    g.section="markings"
+    if a==b==2:
+        band(lambda t:0.,lambda t:.043,.006,YELLOW)
+    else:
+        # On a two-lane approach, the two marks converge into the single centreline
+        # of the straight road. Keep the full offset of the six-lane median at its port.
+        mark_a={2:.022,4:.194,6:.975}[a]
+        mark_b={2:.022,4:.194,6:.975}[b]
+        for side in (-1,1):
+            band(lambda t:side*lerp(mark_a,mark_b,t),
+                 lambda t:lerp(.022 if a==2 else .048,.022 if b==2 else .048,t),.006,YELLOW)
+    if lod<=1:
+        # Markings remain inside the deck as lanes merge into the narrower arm.
+        for lane in range(1,min(a,b)//2):
+            for side in (-1,1):
+                band(lambda t:side*(median(t)+lerp(y-median_a,x-median_b,t)*lane/(min(a,b)/2)),
+                     lambda t:.055,.006,WHITE,True)
+    # Edge lines follow the actual curb rather than a widened circular arc.
+    for i in range(len(road)):
+        p,q=road[i],road[(i+1)%len(road)]
+        if p==q or (p[0]==q[0]==ex) or (p[1]==q[1]==ey):
+            continue
+        dx,dy=q[0]-p[0],q[1]-p[1]
+        length=(dx*dx+dy*dy)**.5
+        nx,ny=-dy/length*.15,dx/length*.15
+        stroke(g,(p[0]+nx,p[1]+ny),(q[0]+nx,q[1]+ny),.09,.006,WHITE)
 
 
 def disk(r,n):
@@ -498,16 +577,19 @@ def recipes():
     add("road_collector_4lane_16m",900,street,16,(17.6,17.6),4,12.8/17.6)
     add("road_arterial_6lane_16m",1400,street,16,(25,25),6,19.4/25,1.4/25)
     add("road_taper_6to4_32m",1200,street,32,(25,17.6),6,(19.4/25,12.8/17.6),(1.4/25,0),taper=True)
+    add("road_taper_6to2_32m",1200,street,32,(25,10.8),6,(19.4/25,6/10.8),(1.4/25,0),taper=True,end_lanes=2)
     add("road_taper_4to2_24m",1200,street,24,(17.6,10.8),4,(12.8/17.6,6/10.8),taper=True)
     add("road_highway_regional_16m",700,street,16,(10.7,10.7),2,9/10.7,rural=True)
     add("road_ring_4lane_16m",900,street,16,(17.6,17.6),4,12.8/17.6,ring=True)
     add("road_arterial_6lane_16m_turn_bay",1400,street,16,(25,25),6,19.4/25,1.4/25,roadside="turn")
     add("road_arterial_6lane_16m_transit_bay",1400,street,16,(25,25),6,19.4/25,1.4/25,roadside="transit")
     add("road_highway_regional_16m_guardrail",700,street,16,(10.7,10.7),2,9/10.7,rural=True,roadside="guardrail")
-    for a,b in ((2,2),(4,2),(4,4),(6,4),(6,6)):
+    for a,b in ((2,2),(4,2),(4,4),(6,2),(6,4),(6,6)):
         add(f"junc_cross_{a}x{b}",1500,cross,a,b)
-    for a,b in ((2,2),(4,2)):
-        add(f"junc_tee_{a}x{b}",1100,cross,a,b,True)
+    for a in (2,4,6):
+        for b in (2,4,6):
+            add(f"junc_tee_{a}x{b}",1600,cross,a,b,True)
+            add(f"junc_corner_{a}x{b}",1800,corner,a,b)
     add("junc_roundabout_1lane",2200,roundabout,13,7,1)
     add("junc_roundabout_2lane",3200,roundabout,20.5,11,2)
     add("elevated_viaduct_4lane_16m",2000,grade,"viaduct",16,14.4,8.4)
@@ -538,20 +620,22 @@ def ports_for(key, maker, args, options):
         length,widths,lanes,*_=args
         if options.get("rural"):
             return [port(0,0,0,-1,0,widths[0]),port(length,0,0,1,0,widths[1])]
-        final=4 if "6to4" in key else 2 if "4to2" in key else lanes
+        final=4 if "6to4" in key else 2 if "to2" in key else lanes
         return [port(0,0,0,-1,0,widths[0],ROAD_WIDTHS[lanes][0]),
                 port(length,0,0,1,0,widths[1],ROAD_WIDTHS[final][0])]
     if maker is grade:
         mode,length,width,rise=args
         start=0 if mode in ("up","down") else rise
         return [port(0,0,start,-1,0,width),port(length,0,rise,1,0,width)]
-    if maker is cross:
+    if maker is cross or maker is corner:
         a,b,*mode=args
         _,_,ex,ey=junction_dimensions(a,b)
         p,w=ROAD_WIDTHS[a]
         q,h=ROAD_WIDTHS[b]
-        ports=[port(-ex,0,0,-1,0,w,p),port(ex,0,0,1,0,w,p),port(0,ey,0,0,1,h,q)]
-        if not mode:
+        ports=[port(ex,0,0,1,0,w,p),port(0,ey,0,0,1,h,q)]
+        if maker is cross:
+            ports.insert(0,port(-ex,0,0,-1,0,w,p))
+        if maker is cross and not mode:
             ports.append(port(0,-ey,0,0,-1,h,q))
         return ports
     if maker is roundabout:
@@ -748,8 +832,57 @@ def review(scene, source, target, ports=None):
     scene.render.filepath=f"//../Preview/{filename}"
 
 
+def junction_gallery(source):
+    scene=bpy.data.scenes.new("CQ-04B | junction expansion review")
+    bpy.context.window.scene=scene
+    keys=sorted(source, key=lambda key: (not key.startswith("junc_corner_"), key))
+    for i,key in enumerate(keys):
+        x,y=(i%6-2.5)*39,(1-i//6)*39
+        for original in source[key]:
+            obj=original.copy()
+            scene.collection.objects.link(obj)
+            obj.location=(x-16 if key.startswith("road_taper_") else x,y,0)
+            obj.hide_set(False)
+        data=bpy.data.curves.new(key+" label","FONT")
+        data.body=key.replace("junc_", "").replace("road_", "").replace("_", " ").upper()
+        data.align_x="CENTER"
+        data.size=1.65
+        obj=bpy.data.objects.new(key+" label",data)
+        scene.collection.objects.link(obj)
+        obj.location=(x,y-17,.1)
+    world=bpy.data.worlds.new("Junction gallery")
+    world.use_nodes=True
+    world.node_tree.nodes["Background"].inputs[0].default_value=(.16,.20,.25,1)
+    world.node_tree.nodes["Background"].inputs[1].default_value=.6
+    scene.world=world
+    camera=bpy.data.objects.new("Orthographic module review",bpy.data.cameras.new("Orthographic module review"))
+    camera.location=(0,0,240)
+    camera.rotation_euler=(0,0,0)
+    camera.data.type="ORTHO"
+    camera.data.ortho_scale=244
+    scene.collection.objects.link(camera)
+    scene.camera=camera
+    light=bpy.data.objects.new("Sun",bpy.data.lights.new("Sun","SUN"))
+    scene.collection.objects.link(light)
+    light.rotation_euler=(.45,-.28,0)
+    light.data.energy=2.8
+    scene.render.engine="CYCLES"
+    scene.cycles.samples=12
+    scene.cycles.use_denoising=True
+    scene.render.resolution_x,scene.render.resolution_y=1920,1080
+    preview=ROOT/"Preview/CQ04B_Junctions.png"
+    preview.parent.mkdir(exist_ok=True)
+    scene.render.filepath=str(preview)
+    bpy.ops.render.render(write_still=True)
+    scene.render.filepath="//../Preview/CQ04B_Junctions.png"
+    return scene
+
+
 def main():
     output=Path(sys.argv[sys.argv.index("--")+1]).resolve()
+    expansion="--junction-expansion" in sys.argv
+    new_recipes={key for key in recipes() if key.startswith("junc_corner_") or key in ("junc_cross_6x2","road_taper_6to2_32m") or
+                 key.startswith("junc_tee_") and key not in ("junc_tee_2x2","junc_tee_4x2")}
     output.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     library=bpy.context.scene
@@ -759,6 +892,8 @@ def main():
     records={}
     first={}
     for key,(cap,maker,args,kwargs) in recipes().items():
+        if expansion and key not in new_recipes:
+            continue
         lods={}
         ports=ports_for(key,maker,args,kwargs)
         for index,tier in enumerate(TIERS):
@@ -792,8 +927,29 @@ def main():
         if maker is street:
             lanes=args[2]
             records[key]["lanes_at_start"]=lanes
-            records[key]["lanes_at_end"]=4 if "6to4" in key else 2 if "4to2" in key else lanes
-    assert len(records)==35
+            records[key]["lanes_at_end"]=4 if "6to4" in key else 2 if "to2" in key else lanes
+    if expansion:
+        assert set(records)==new_recipes
+        for key,record in records.items():
+            record["source"]="Source/CQ04B_Junctions.blend"
+        # The library retains independent modules at their original pivots, while the default
+        # review scene displays every LOD0 module without coincident/overlapping geometry.
+        junction_gallery(first)
+        for screen in bpy.data.screens:
+            for area in screen.areas:
+                if area.type=="VIEW_3D":
+                    area.spaces.active.region_3d.view_distance=250
+                    area.spaces.active.region_3d.view_location=(0,0,0)
+        bpy.ops.file.pack_all()
+        bpy.context.preferences.filepaths.save_version=0
+        bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/"Source/CQ04B_Junctions.blend"),compress=True)
+        catalog=ROOT/"Documentation/cq04b_city_kit_v4.json"
+        data=json.loads(catalog.read_text(encoding="utf8"))
+        data["assets"].update(records)
+        catalog.write_text(json.dumps(data,indent=2)+"\n",encoding="utf8")
+        print("CQ04B JUNCTION EXPANSION",len(records))
+        return
+    assert len(records)==53
     fixed={
         "elevated_viaduct_4lane_16m":{"deck_clearance_m":8.0,"deck_height_m":8.4,"fade_section":"deck","vertical_collision_section":"pier"},
         "elevated_ramp_4lane_100m":{"length_m":100,"rise_m":8.4,"max_grade":.084},

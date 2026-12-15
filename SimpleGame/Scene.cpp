@@ -3210,6 +3210,129 @@ std::array<float, 4> SmoothTerrainColor(const world::TerrainVertex &vertex, std:
     col = mixCol(col, cCoast, coastW);
     return col;
 }
+struct UrbanJunctionArt
+{
+    const models::Model *model = nullptr;
+    int firstArm = 0;
+    int lanesX = 2, lanesY = 2;
+    float sx = 1, sy = 1, startMeters = 0;
+    double portX = 0, portY = 0;
+    bool straight = false, taper = false;
+};
+
+int JunctionLanes(double width) { return width > 15.0 ? 6 : width > 9.0 ? 4 : 2; }
+double JunctionPavedWidth(int lanes) { return lanes >= 6 ? 19.4 : lanes >= 4 ? 12.8 : 6.; }
+double JunctionTotalWidth(int lanes) { return lanes >= 6 ? 25. : lanes >= 4 ? 17.6 : 10.8; }
+double JunctionPort(int crossLanes) { return (std::min)(14.0, JunctionPavedWidth(crossLanes) * .5 + 4.4); }
+
+const models::Model *JunctionStreet(int lanes)
+{
+    return models::ModelLibrary::Cq04b(lanes >= 6 ? "road_arterial_6lane_16m" :
+                                      lanes >= 4 ? "road_collector_4lane_16m" : "road_local_2lane_16m");
+}
+
+double ApproachPort(const world::SurfaceIntersection &inter, int arm)
+{
+    const double port = inter.approachPortMeters[size_t(arm)];
+    return port > 0. ? port : inter.radiusMeters;
+}
+
+double ApproachTotalWidth(const world::SurfaceIntersection &inter, int arm)
+{
+    const double w = inter.approachWidths[size_t(arm)];
+    const double sidewalk = inter.approachSidewalkMeters[size_t(arm)];
+    return w + 2. * (sidewalk > 0. ? sidewalk : JunctionLanes(w) == 6 ? 2.8 : 2.4);
+}
+
+UrbanJunctionArt JunctionArtFor(const world::SurfaceIntersection &inter)
+{
+    UrbanJunctionArt art;
+    if (inter.control == world::IntersectionControl::GradeSeparated ||
+        inter.control == world::IntersectionControl::Roundabout) return art;
+    std::vector<int> arms;
+    for (int arm = 0; arm < 4; ++arm)
+        if (inter.approachWidths[size_t(arm)] > 0.) arms.push_back(arm);
+    if (arms.empty())
+    {
+        // Preserve the original crossing rendering for legacy, unmeasured intersection records.
+        if (inter.arms < 3) return art;
+        auto authored = inter;
+        const int missing = inter.missingArm >= 0 ? inter.missingArm : 3;
+        for (int arm = 0; arm < 4; ++arm)
+        {
+            if (inter.arms == 3 && arm == missing) continue;
+            const int lanes = inter.arms == 3 ? (arm % 2 == missing % 2 ? 2 : int(inter.maxLanes)) :
+                              int(arm % 2 == 0 ? inter.lanesX : inter.lanesY);
+            authored.approachWidths[size_t(arm)] = JunctionPavedWidth(lanes);
+            authored.approachSidewalkMeters[size_t(arm)] = lanes >= 6 ? 2.8 : 2.4;
+        }
+        authored.missingArm = inter.arms == 3 ? missing : -1;
+        return JunctionArtFor(authored);
+    }
+    const auto width = [&](int arm) { return inter.approachWidths[size_t(arm % 4)]; };
+    const auto lanePair = [&](int arm) { return JunctionLanes((std::max)(width(arm), width(arm + 2))); };
+    if (arms.size() == 1 || (arms.size() == 2 && (arms[1] - arms[0]) == 2))
+    {
+        // These nodes connect roads, not crosswalk intersections. Continue the same road deck and markings.
+        art.straight = true;
+        art.firstArm = arms[0];
+        if (arms.size() == 2 && width(arms[0]) > width(arms[1])) art.firstArm = arms[1];
+        const int opposite = (art.firstArm + 2) % 4;
+        const int endLanes = JunctionLanes(width(art.firstArm));
+        const int startLanes = arms.size() == 2 ? JunctionLanes(width(opposite)) : endLanes;
+        art.lanesX = startLanes;
+        art.model = JunctionStreet(startLanes);
+        if (startLanes != endLanes)
+        {
+            art.taper = true;
+            art.model = models::ModelLibrary::Cq04b("road_taper_" + std::to_string(startLanes) + "to" +
+                                                    std::to_string(endLanes) + (startLanes == 4 ? "_24m" : "_32m"));
+        }
+        if (!art.model) art.model = JunctionStreet(startLanes);
+        if (!art.model) return art;
+        const auto &mesh = models::ResourceAssets::Get(art.model->resourceId);
+        const double back = arms.size() == 2 ? ApproachPort(inter, opposite) : 0.;
+        art.startMeters = float(-back);
+        art.sx = float((back + ApproachPort(inter, art.firstArm)) * .5 /
+                      (mesh.maximum.x - mesh.minimum.x));
+        const int startArm = arms.size() == 2 ? opposite : art.firstArm;
+        art.sy = float(ApproachTotalWidth(inter, startArm) / JunctionTotalWidth(startLanes));
+        return art;
+    }
+    std::string shape;
+    if (arms.size() == 2)
+    {
+        shape = "corner";
+        art.firstArm = arms[0];
+        if ((art.firstArm + 1) % 4 != arms[1]) art.firstArm = arms[1];
+    }
+    else if (arms.size() == 3)
+    {
+        shape = "tee";
+        const int missing = (6 - arms[0] - arms[1] - arms[2]);
+        art.firstArm = (missing + 1) % 4; // authored T is open on -Y
+    }
+    else
+    {
+        shape = "cross";
+        art.firstArm = lanePair(1) > lanePair(0) ? 1 : 0;
+    }
+    art.lanesX = lanePair(art.firstArm);
+    art.lanesY = lanePair(art.firstArm + 1);
+    art.model = models::ModelLibrary::Cq04b("junc_" + shape + "_" + std::to_string(art.lanesX) + "x" +
+                                            std::to_string(art.lanesY));
+    const auto maxTotal = [&](int arm) {
+        const int reverse = (arm + 2) % 4;
+        return (std::max)(width(arm) > 0. ? ApproachTotalWidth(inter, arm % 4) : 0.,
+                          width(reverse) > 0. ? ApproachTotalWidth(inter, reverse) : 0.);
+    };
+    art.sx = float(maxTotal(art.firstArm + 1) / JunctionTotalWidth(art.lanesY));
+    art.sy = float(maxTotal(art.firstArm) / JunctionTotalWidth(art.lanesX));
+    art.portX = JunctionPort(art.lanesY) * art.sx;
+    art.portY = JunctionPort(art.lanesX) * art.sy;
+    return art;
+}
+
 std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, double radius, bool skirts,
                                             bool cutawayUnderpass = false)
 {
@@ -3494,7 +3617,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             {
                 continue;
             }
-            if (cr.a.z >= vz - .20 && cr.b.z >= vz - .20)
+            if (cr.a.z >= vz - .02 && cr.b.z >= vz - .02)
             {
                 continue;
             }
@@ -3916,10 +4039,17 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
         }
         return bestZ;
     };
-    // Elevated roadways use flush-origin road_collector_4lane_16m for the driving deck so ramps join
-    // surface intersections at exact 0.0m height, while SurfaceModel owns the 3D concrete box girder,
-    // solid ramp embankments, 3D parapet guardrails, ground cast shadow, and twin support piers.
+    // Detailed chunks render all paved roads, plazas, tapers, bridges, elevated viaducts, and underpass decks
+    // with authored 3D CQ-04B / ColonyV4 models; SurfaceModel only supplies coarse distant-LOD strips (!skirts)
+    // plus terrain-matched open-cut ramp collars, buried tunnel caps, and lower ramp embankments.
     const bool hasFlushDeckModel = models::ModelLibrary::Cq04b("road_collector_4lane_16m") != nullptr;
+    const bool hasBridgeModel = models::ModelLibrary::Cq04b("bridge_4lane_32m") != nullptr ||
+                                models::ModelLibrary::Cq04b("bridge_2lane_32m") != nullptr;
+    const bool hasPlazaModel = models::ModelLibrary::Cq04b("plaza_tile_8m") != nullptr;
+    const bool hasElevAuthored = models::ModelLibrary::ColonyV4("Elevated_GirderPier_v4") != nullptr &&
+                                 models::ModelLibrary::ColonyV4("Elevated_Parapet_v4") != nullptr;
+    const bool hasUnderpassAuthored = models::ModelLibrary::ColonyV4("Underpass_Portal_v4") != nullptr &&
+                                      models::ModelLibrary::ColonyV4("Underpass_TunnelWall_v4") != nullptr;
     for (const auto &road : chunk.roads)
     {
         if (road.points.size() < 2)
@@ -4038,6 +4168,10 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             };
             if (road.kind == world::StreetKind::PedestrianPlaza)
             {
+                if (skirts && hasPlazaModel)
+                {
+                    continue; // Authored plaza_tile_8m 3D modules own detailed pedestrian plazas.
+                }
                 taperedStrip(wStart, wEnd, 0, 0, .01, {.46f, .51f, .52f, 1});
                 taperedStrip(wStart * .92, wEnd * .92, 0, 0, .022, {.54f, .59f, .60f, 1});
                 continue;
@@ -4048,18 +4182,23 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 // above (zero floating road ribbon quads!).
                 continue;
             }
-            if (road.sidewalkMeters > 0)
+            if (skirts && hasBridgeModel && isBridge)
             {
-                const double deckBias = (isElevated && skirts && hasFlushDeckModel) ? -.03 : 0.;
-                taperedStrip(wStart + road.sidewalkMeters * 2, wEnd + road.sidewalkMeters * 2, 0, 0, deckBias,
-                             roadApron);
+                continue; // Authored CQ-04B bridge_2lane_32m / bridge_4lane_32m own bridge deck and parapets.
             }
+            if (skirts && hasFlushDeckModel && !isElevated && !isBridge && !isUnderpass)
             {
-                const double deckBias = (isElevated && skirts && hasFlushDeckModel) ? -.025 : .001;
-                taperedStrip(wStart, wEnd, 0, 0, deckBias, roadAsphalt);
+                continue; // Authored CQ-04B 3D road/taper modules own detailed paved surface roads completely.
             }
-            if (skirts && !isElevated && !isBridge && !isUnderpass)
-                continue; // Detailed pavement already owns its authored markings and curbs.
+            if (!skirts || !hasFlushDeckModel)
+            {
+                if (road.sidewalkMeters > 0)
+                {
+                    taperedStrip(wStart + road.sidewalkMeters * 2, wEnd + road.sidewalkMeters * 2, 0, 0, 0.,
+                                 roadApron);
+                }
+                taperedStrip(wStart, wEnd, 0, 0, .001, roadAsphalt);
+            }
             if (isUnderpass)
             {
                 // Open-cut ramp mouths (depth < 3.35 m) display 3D concrete retaining walls and parapet copings;
@@ -4068,8 +4207,10 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 const double gZA = groundMetersAt(a.x, a.y, a.z + 5.4);
                 const double gZB = groundMetersAt(b.x, b.y, b.z + 5.4);
                 const double depthA = gZA - a.z, depthB = gZB - b.z;
+                const double midDepth = (depthA + depthB) * .5;
                 const bool coveredA = !cutawayUnderpass && depthA >= 3.35;
                 const bool coveredB = !cutawayUnderpass && depthB >= 3.35;
+                const bool authoredBuried = skirts && hasUnderpassAuthored && midDepth >= 2.9;
                 const double topZA = cutawayUnderpass ? (a.z + 1.55) : (std::max)(a.z + .75, gZA + (coveredA ? .02 : .46));
                 const double topZB = cutawayUnderpass ? (b.z + 1.55) : (std::max)(b.z + .75, gZB + (coveredB ? .02 : .46));
                 const double nxA = miterX[i - 1], nyA = miterY[i - 1];
@@ -4101,6 +4242,10 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                 };
                 for (double side : {-1., 1.})
                 {
+                    if (authoredBuried)
+                    {
+                        break; // Authored Underpass_Portal_v4 / Underpass_TunnelWall_v4 own the buried walls & cyan strips.
+                    }
                     const models::Point inN{float(-side * nxA), float(-side * nyA), 0.f};
                     const models::Point outN{float(side * nxA), float(side * nyA), 0.f};
                     const models::Point upN{0.f, 0.f, 1.f};
@@ -4151,8 +4296,8 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                         const std::array<float, 4> curbCol{.40f, .46f, .48f, 1};
                         quad(ptM(oxA, oyA, gZA - .02), ptM(cxA, cyA, gZA - .02), ptM(cxB, cyB, gZB - .02),
                              ptM(oxB, oyB, gZB - .02), upN, curbCol);
-                        const auto tc = chunk.vertices.empty() ? std::array<float, 4>{.33f, .64f, .51f, 1.f}
-                                                               : TerrainColor(chunk.vertices[chunk.vertices.size() / 2].biome);
+                        const auto tc = vertCol.empty() ? std::array<float, 4>{.33f, .64f, .51f, 1.f}
+                                                        : vertCol[vertCol.size() / 2];
                         const std::array<float, 4> skirtCol{tc[0], tc[1], tc[2], 1.f};
                         quad(ptM(cxA, cyA, gZA - .04), ptM(sxA, syA, gZA - .14), ptM(sxB, syB, gZB - .14),
                              ptM(cxB, cyB, gZB - .04), upN, skirtCol);
@@ -4165,9 +4310,9 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                     const models::Point upN{0.f, 0.f, 1.f};
                     const double roofZA = (std::min)(gZA - .05, topZA);
                     const double roofZB = (std::min)(gZB - .05, topZB);
-                    const auto tc = chunk.vertices.empty()
+                    const auto tc = vertCol.empty()
                                         ? std::array<float, 4>{.33f, .64f, .51f, 1.f}
-                                        : TerrainColor(chunk.vertices[chunk.vertices.size() / 2].biome);
+                                        : vertCol[vertCol.size() / 2];
                     const std::array<float, 4> roofCol{tc[0], tc[1], tc[2], 1.f};
                     const double capA = outerA + 13.5 * miterScale[i - 1];
                     const double capB = outerB + 13.5 * miterScale[i];
@@ -4176,7 +4321,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                          ptM(b.x - nxB * capB, b.y - nyB * capB, roofZB),
                          ptM(b.x + nxB * capB, b.y + nyB * capB, roofZB), upN, roofCol);
                 }
-                else if (coveredA != coveredB)
+                else if (coveredA != coveredB && !(skirts && hasUnderpassAuthored))
                 {
                     // Crisp concrete tunnel portal headwall & lintel arch where the open ramp enters the covered tunnel!
                     const double px = coveredB ? b.x : a.x, py = coveredB ? b.y : a.y;
@@ -4209,6 +4354,10 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                          ptM(px - pnx * pOut, py - pny * pOut, lintelTop),
                          ptM(px + thickX - pnx * pOut, py + thickY - pny * pOut, lintelTop),
                          ptM(px + thickX + pnx * pOut, py + thickY + pny * pOut, lintelTop), upN, capCol);
+                }
+                if (skirts && hasFlushDeckModel)
+                {
+                    continue; // Authored road_collector_4lane_16m owns the underpass/ramp driving surface & markings.
                 }
             }
             else if (isElevated || isBridge)
@@ -4245,8 +4394,9 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                         triangle({p0, p3, p2}, {n, n, n}, col);
                     }
                 };
-                // 3D Concrete side parapet guardrails rising 0.78m above the elevated deck
-                if (midClear > .25 || isBridge)
+                const bool authoredSpan = skirts && hasElevAuthored && isElevated && midClear > 3.5;
+                // 3D Concrete side parapet guardrails rising 0.78m above lower ramp deck (authored Elevated_Parapet_v4 owns viaduct span)
+                if (!authoredSpan && (midClear > .25 || isBridge))
                 {
                     const double railH = std::clamp(midClear * .65, .28, .78);
                     const double railInA = (wStart * .5 + road.sidewalkMeters - .45) * miterScale[i - 1];
@@ -4271,22 +4421,25 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                              ptM(oxB, oyB, b.z + railH), outN, railSide);
                     }
                 }
-                for (double side : {-1., 1.})
+                if (!authoredSpan)
                 {
-                    const models::Point outN{float(side * nxA), float(side * nyA), 0.f};
-                    const double sxA = a.x + nxA * (side * halfA), syA = a.y + nyA * (side * halfA);
-                    const double sxB = b.x + nxB * (side * halfB), syB = b.y + nyB * (side * halfB);
-                    // Solid ramp embankment walls extend all the way down to ground when clearance < 3.2m;
-                    // high viaduct span switches cleanly to a 1.35m deep concrete box girder above piers.
-                    const double botZA = clearA < 3.2 ? (gZA - .20) : (std::max)(gZA - .15, a.z - girderDepth);
-                    const double botZB = clearB < 3.2 ? (gZB - .20) : (std::max)(gZB - .15, b.z - girderDepth);
-                    const auto fasciaCol =
-                        side > 0 ? std::array<float, 4>{.34f, .40f, .44f, 1} : std::array<float, 4>{.22f, .26f, .30f, 1};
-                    quad(ptM(sxA, syA, a.z), ptM(sxB, syB, b.z), ptM(sxB, syB, botZB), ptM(sxA, syA, botZA), outN,
-                         fasciaCol);
+                    for (double side : {-1., 1.})
+                    {
+                        const models::Point outN{float(side * nxA), float(side * nyA), 0.f};
+                        const double sxA = a.x + nxA * (side * halfA), syA = a.y + nyA * (side * halfA);
+                        const double sxB = b.x + nxB * (side * halfB), syB = b.y + nyB * (side * halfB);
+                        // Solid ramp embankment walls extend all the way down to ground when clearance < 3.2m;
+                        // high viaduct span switches cleanly to a 1.35m deep concrete box girder above piers.
+                        const double botZA = clearA < 3.2 ? (gZA - .20) : (std::max)(gZA - .15, a.z - girderDepth);
+                        const double botZB = clearB < 3.2 ? (gZB - .20) : (std::max)(gZB - .15, b.z - girderDepth);
+                        const auto fasciaCol =
+                            side > 0 ? std::array<float, 4>{.34f, .40f, .44f, 1} : std::array<float, 4>{.22f, .26f, .30f, 1};
+                        quad(ptM(sxA, syA, a.z), ptM(sxB, syB, b.z), ptM(sxB, syB, botZB), ptM(sxA, syA, botZA), outN,
+                             fasciaCol);
+                    }
                 }
                 // Ground-level cast shadow strip + vertical concrete support piers when well above ground.
-                if (midClear > 2.4)
+                if (!authoredSpan && midClear > 2.4)
                 {
                     const models::Point upN{0.f, 0.f, 1.f};
                     const std::array<float, 4> shadowCol{.09f, .13f, .14f, 1};
@@ -4300,7 +4453,7 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
                               ptM(b.x - nxB * shB, b.y - nyB * shB, gZB + .04)},
                              {upN, upN, upN}, shadowCol);
                 }
-                if (isElevated && midClear > 3.2 && (i % 2 == 1))
+                if (!authoredSpan && isElevated && midClear > 3.2 && (i % 2 == 1))
                 {
                     const double mx = (a.x + b.x) * .5, my = (a.y + b.y) * .5;
                     const double deckZ = (a.z + b.z) * .5 - girderDepth + .1;
@@ -4389,32 +4542,14 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             }
         }
     }
-    // CQ-04B: Render explicit slope-conforming SurfaceIntersection pads for GradeSeparated, Roundabout,
-    // 2-arm 90-degree L-corners, and wide 3-arm T-junctions (4L/6L stem where no CQ-04B tee mesh exists).
+    // CQ-04B: All planar cross, T, corner, straight, and taper junctions are rendered by authored 3D CQ-04B
+    // models in PlanetScene::Draw, and GradeSeparated crossings let the lower/upper road decks span continuously.
+    // SurfaceModel only provides rural unpaved roundabout discs and subtle approach neck aprons under roundabouts.
     const bool hasCq04bJunc = models::ModelLibrary::Cq04b("junc_cross_4x4") != nullptr;
-    auto isWideProceduralTee = [](const world::SurfaceIntersection &inter) -> bool {
-        if (inter.arms != 3 || inter.missingArm < 0 ||
-            inter.control == world::IntersectionControl::GradeSeparated ||
-            inter.control == world::IntersectionControl::Roundabout)
-        {
-            return false;
-        }
-        const int stemArm = (inter.missingArm + 2) % 4;
-        const int barA = (inter.missingArm + 1) % 4;
-        const int barB = (inter.missingArm + 3) % 4;
-        const double stemW = inter.approachWidths[size_t(stemArm)];
-        const double barW = (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]);
-        return stemW > 9.0 || barW > 15.0;
-    };
     for (const auto &inter : chunk.intersections)
     {
-        const bool wideTee = isWideProceduralTee(inter);
-        if (hasCq04bJunc && inter.arms >= 3 && !wideTee &&
-            inter.control != world::IntersectionControl::GradeSeparated &&
-            inter.control != world::IntersectionControl::Roundabout)
-        {
+        if (inter.control != world::IntersectionControl::Roundabout || inter.islandRadiusMeters <= 1.)
             continue;
-        }
         const auto c = SurfaceProjection(inter.center, chunk.frame, radius);
         // Sit slightly above road deck/markings and tilt along local hillside slope so zero clipping occurs.
         const double cx = c.x / 2., cy = c.y / 2., cz = (c.z + .108) / 2.;
@@ -4452,308 +4587,57 @@ std::unique_ptr<models::Model> SurfaceModel(const world::SurfaceChunk &chunk, do
             }
         };
         const double rWorld = inter.radiusMeters * .5;
-        auto squarePad = [&](double halfSpan, double lift, std::array<float, 4> col, double rotYaw) {
-            const double ca = std::cos(rotYaw), sa = std::sin(rotYaw);
-            auto pt = [&](double lx, double ly) -> models::Point {
-                const double wx = cx + lx * ca - ly * sa;
-                const double wy = cy + lx * sa + ly * ca;
-                return {float(wx), float(wy), padZ(wx, wy, lift)};
-            };
-            const models::Point p0 = pt(-halfSpan, -halfSpan);
-            const models::Point p1 = pt(halfSpan, -halfSpan);
-            const models::Point p2 = pt(halfSpan, halfSpan);
-            const models::Point p3 = pt(-halfSpan, halfSpan);
-            triangle({p0, p1, p2}, {n, n, n}, col);
-            triangle({p0, p2, p3}, {n, n, n}, col);
-        };
-        if (inter.control == world::IntersectionControl::Roundabout && inter.islandRadiusMeters > 1.)
+        const double islW = inter.islandRadiusMeters * .5;
+        const bool isRuralTurnout = inter.id.find("hwy.inter.") != std::string::npos;
+        const std::array<float, 4> padCol =
+            isRuralTurnout ? std::array<float, 4>{.49f, .42f, .33f, 1}
+                           : std::array<float, 4>{.16f, .2f, .23f, 1};
+        const models::Surface padSurf =
+            isRuralTurnout ? models::Surface::TerrainSoilDirt : models::Surface::Default;
+        disc(rWorld * .65, rWorld + .65, -.053, 48, padCol, 0., padSurf);
+        // Fill the gap between the road's square end and the circular edge under both modules.
+        for (const auto &road : chunk.roads)
         {
-            const double islW = inter.islandRadiusMeters * .5;
-            const bool isRuralTurnout = inter.id.find("hwy.inter.") != std::string::npos;
-            const std::array<float, 4> padCol =
-                isRuralTurnout ? std::array<float, 4>{.49f, .42f, .33f, 1}
-                               : std::array<float, 4>{.16f, .2f, .23f, 1};
-            const models::Surface padSurf =
-                isRuralTurnout ? models::Surface::TerrainSoilDirt : models::Surface::Default;
-            disc(rWorld * .65, rWorld + .65, -.053, 48, padCol, 0., padSurf);
-            // Fill the gap between the road's square end and the circular edge under both modules.
-            for (const auto &road : chunk.roads)
+            if (road.points.size() < 2 || (road.kind != world::StreetKind::Surface &&
+                road.kind != world::StreetKind::RingRoad && road.kind != world::StreetKind::Taper))
             {
-                if (road.points.size() < 2 || (road.kind != world::StreetKind::Surface &&
-                    road.kind != world::StreetKind::RingRoad && road.kind != world::StreetKind::Taper))
-                {
+                continue;
+            }
+            for (bool start : {true, false})
+            {
+                const auto a = SurfaceProjection(start ? road.points.front() : road.points.back(), chunk.frame, radius);
+                const auto b = SurfaceProjection(road.points[start ? 1 : road.points.size() - 2], chunk.frame, radius);
+                const double ax = a.x * .5, ay = a.y * .5;
+                const double endRadius = std::hypot(ax - cx, ay - cy);
+                const double length = std::hypot(b.x - a.x, b.y - a.y);
+                if (std::abs(endRadius - rWorld) > 2.2 || length < .1)
                     continue;
-                }
-                for (bool start : {true, false})
-                {
-                    const auto a = SurfaceProjection(start ? road.points.front() : road.points.back(), chunk.frame, radius);
-                    const auto b = SurfaceProjection(road.points[start ? 1 : road.points.size() - 2], chunk.frame, radius);
-                    const double ax = a.x * .5, ay = a.y * .5;
-                    const double endRadius = std::hypot(ax - cx, ay - cy);
-                    const double length = std::hypot(b.x - a.x, b.y - a.y);
-                    if (std::abs(endRadius - rWorld) > 2.2 || length < .1)
-                        continue;
-                    const double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
-                    if (dx * (ax - cx) + dy * (ay - cy) < rWorld * .75)
-                        continue;
-                    const double width = start && road.startWidthMeters > 0 ? road.startWidthMeters : road.widthMeters;
-                    const double halfWidth = width * .25;
-                    const double neck = (std::min)(halfWidth, rWorld * .58);
-                    const double overlap = endRadius - std::sqrt(rWorld * rWorld - neck * neck) + .52;
-                    auto vertex = [&](double advance, double side, bool ring) {
-                        const double x = ax + advance * dx - side * dy, y = ay + advance * dy + side * dx;
-                        const float z = ring ? padZ(x, y, -.054)
-                                             : float(a.z * .5 + advance * (b.z - a.z) / length - .004);
-                        return models::Point{float(x), float(y), z};
-                    };
-                    const auto q0 = vertex(-overlap, -neck, true), q1 = vertex(.28, -halfWidth, false);
-                    const auto q2 = vertex(.28, halfWidth, false), q3 = vertex(-overlap, neck, true);
-                    triangle({q0, q1, q2}, {n, n, n}, padCol, padSurf);
-                    triangle({q0, q2, q3}, {n, n, n}, padCol, padSurf);
-                }
-            }
-            if (!hasCq04bJunc || isRuralTurnout)
-            {
-                disc(islW, rWorld, -.052, 48, padCol, 0., padSurf);
-                disc(0., islW, -.016, 32,
-                     isRuralTurnout ? std::array<float, 4>{.34f, .42f, .29f, 1}
-                                    : std::array<float, 4>{.24f, .44f, .33f, 1},
-                     0., isRuralTurnout ? models::Surface::TerrainGrass : models::Surface::Default);
+                const double dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+                if (dx * (ax - cx) + dy * (ay - cy) < rWorld * .75)
+                    continue;
+                const double width = start && road.startWidthMeters > 0 ? road.startWidthMeters : road.widthMeters;
+                const double halfWidth = width * .25;
+                const double neck = (std::min)(halfWidth, rWorld * .58);
+                const double overlap = endRadius - std::sqrt(rWorld * rWorld - neck * neck) + .52;
+                auto vertex = [&](double advance, double side, bool ring) {
+                    const double x = ax + advance * dx - side * dy, y = ay + advance * dy + side * dx;
+                    const float z = ring ? padZ(x, y, -.054)
+                                         : float(a.z * .5 + advance * (b.z - a.z) / length - .004);
+                    return models::Point{float(x), float(y), z};
+                };
+                const auto q0 = vertex(-overlap, -neck, true), q1 = vertex(.28, -halfWidth, false);
+                const auto q2 = vertex(.28, halfWidth, false), q3 = vertex(-overlap, neck, true);
+                triangle({q0, q1, q2}, {n, n, n}, padCol, padSurf);
+                triangle({q0, q2, q3}, {n, n, n}, padCol, padSurf);
             }
         }
-        else if (wideTee)
+        if (!hasCq04bJunc || isRuralTurnout)
         {
-            // Flush CQ-04B-matched procedural T-junction for 4L x 4L / 6L x 4L 3-arm crossings
-            // (eliminates green grass gaps caused by undersized junc_tee_4x2).
-            const int stemArm = (inter.missingArm + 2) % 4;
-            const int barA = (inter.missingArm + 1) % 4;
-            const int barB = (inter.missingArm + 3) % 4;
-            const double stemW = (std::max)(6.0, inter.approachWidths[size_t(stemArm)]);
-            const double barW =
-                (std::max)(6.0, (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]));
-            const double halfBar = barW * .25;
-            const double halfStem = stemW * .25;
-            const double swBar = barW > 15. ? 1.4 : 1.2;
-            const double swStem = stemW > 15. ? 1.4 : 1.2;
-            auto portW = [](double w) { return w > 15. ? 7.0 : w > 9. ? 5.4 : 3.7; };
-            const double trimU = portW(stemW) + .12;
-            const double trimV = portW(barW) + .12;
-            // +u along bar (+X of T-junction), +v along stem (+Y of T-junction, opposite missingArm).
-            const double barAngle = inter.mainAxisYaw + double((inter.missingArm + 1) % 4) * (kPi * .5);
-            const auto uDir = world::SurfaceGeometry::TransformDirection(
-                {std::cos(barAngle), std::sin(barAngle), 0}, inter.frame, chunk.frame);
-            const auto vDir = world::SurfaceGeometry::TransformDirection(
-                {-std::sin(barAngle), std::cos(barAngle), 0}, inter.frame, chunk.frame);
-            auto quadUV = [&](double u0, double v0, double u1, double v1, double lift, std::array<float, 4> col,
-                              models::Surface surf) {
-                auto pt = [&](double u, double v) -> models::Point {
-                    const double wx = cx + uDir.x * u + vDir.x * v;
-                    const double wy = cy + uDir.y * u + vDir.y * v;
-                    return {float(wx), float(wy), padZ(wx, wy, lift)};
-                };
-                const auto p0 = pt(u0, v0), p1 = pt(u1, v0), p2 = pt(u1, v1), p3 = pt(u0, v1);
-                triangle({p0, p1, p2}, {n, n, n}, col, surf);
-                triangle({p0, p2, p3}, {n, n, n}, col, surf);
-            };
-            const std::array<float, 4> asphalt{.18f, .20f, .22f, 1};
-            const std::array<float, 4> sidewalk{.60f, .63f, .64f, 1};
-            const std::array<float, 4> curbCol{.46f, .49f, .51f, 1};
-            const std::array<float, 4> stripeW{.86f, .88f, .89f, 1};
-            const std::array<float, 4> yellow{.88f, .74f, .24f, 1};
-            // Asphalt deck matching roadMod deck height (lift = -0.012 => terrain + 0.042 WU).
-            quadUV(-trimU, -halfBar, trimU, halfBar, -.012, asphalt, models::Surface::TerrainRoad);
-            quadUV(-halfStem, 0., halfStem, trimV, -.012, asphalt, models::Surface::TerrainRoad);
-            // Continuous concrete sidewalks (lift = +0.060 => terrain + 0.114 WU, flush with CQ-04B curbs).
-            quadUV(-trimU, -halfBar - swBar, trimU, -halfBar, .060, sidewalk, models::Surface::Default);
-            quadUV(-trimU, -halfBar - .10, trimU, -halfBar, .061, curbCol, models::Surface::Default);
-            quadUV(-trimU, halfBar, -halfStem, trimV, .060, sidewalk, models::Surface::Default);
-            quadUV(halfStem, halfBar, trimU, trimV, .060, sidewalk, models::Surface::Default);
-            // White zebra crosswalk stripes on all 3 active arms (-u, +u, +v).
-            for (double side : {-1., 1.})
-            {
-                const double uMid = side * (trimU - 1.25);
-                for (double v = -halfBar + .45; v <= halfBar - .45; v += .85)
-                {
-                    quadUV(uMid - .58, v - .20, uMid + .58, v + .20, -.008, stripeW, models::Surface::Default);
-                }
-                // Stop line on approaching half.
-                const double uStop = side * (trimU - .42);
-                const double vA = side < 0. ? -halfBar + .15 : .15;
-                const double vB = side < 0. ? -.15 : halfBar - .15;
-                quadUV(uStop - .10, vA, uStop + .10, vB, -.008, stripeW, models::Surface::Default);
-            }
-            {
-                const double vMid = trimV - 1.25;
-                for (double u = -halfStem + .45; u <= halfStem - .45; u += .85)
-                {
-                    quadUV(u - .20, vMid - .58, u + .20, vMid + .58, -.008, stripeW, models::Surface::Default);
-                }
-                const double vStop = trimV - .42;
-                quadUV(.15, vStop - .10, halfStem - .15, vStop + .10, -.008, stripeW, models::Surface::Default);
-            }
-            // Subtle dashed turn guide curve inside T-junction.
-            quadUV(-trimU, -.10, -trimU + .45, -.02, -.008, yellow, models::Surface::Default);
-            quadUV(-trimU, .02, -trimU + .45, .10, -.008, yellow, models::Surface::Default);
-            quadUV(trimU - .45, -.10, trimU, -.02, -.008, yellow, models::Surface::Default);
-            quadUV(trimU - .45, .02, trimU, .10, -.008, yellow, models::Surface::Default);
-        }
-        else if (inter.arms < 3 && inter.id.find("/e/inter.") != std::string::npos &&
-                 inter.control != world::IntersectionControl::GradeSeparated)
-        {
-            // Clean CQ-04B-matched 90-degree L-corner with basalt asphalt, continuous outer & inner sidewalks,
-            // and smooth curved double-yellow centerline (replaces bare untextured blue-grey circular pad).
-            int activeArms[2] = {-1, -1};
-            int activeCount = 0;
-            for (int arm = 0; arm < 4 && activeCount < 2; ++arm)
-            {
-                if (inter.approachWidths[size_t(arm)] > 0.)
-                {
-                    activeArms[activeCount++] = arm;
-                }
-            }
-            const std::array<float, 4> asphalt{.18f, .20f, .22f, 1};
-            const std::array<float, 4> sidewalk{.60f, .63f, .64f, 1};
-            const std::array<float, 4> curbCol{.46f, .49f, .51f, 1};
-            const std::array<float, 4> yellow{.88f, .74f, .24f, 1};
-            const std::array<float, 4> whiteLine{.74f, .78f, .79f, 1};
-            const bool isCorner90 = (activeCount == 2 && ((activeArms[1] - activeArms[0]) % 2 != 0));
-            if (isCorner90)
-            {
-                // Order arms so armV is +90 deg CCW from armU.
-                int armU = activeArms[0], armV = activeArms[1];
-                if ((armU + 1) % 4 != armV)
-                {
-                    std::swap(armU, armV);
-                }
-                const double wU = inter.approachWidths[size_t(armU)];
-                const double wV = inter.approachWidths[size_t(armV)];
-                const double halfCwU = wU * .25;
-                const double halfCwV = wV * .25;
-                const double swU = wU > 15. ? 1.4 : 1.2;
-                const double swV = wV > 15. ? 1.4 : 1.2;
-                auto portW = [](double w) { return w > 15. ? 7.0 : w > 9. ? 5.4 : 3.7; };
-                const double trimU = (std::max)(portW(wV), halfCwV + swV) + .14;
-                const double trimV = (std::max)(portW(wU), halfCwU + swU) + .14;
-                const double angU = inter.mainAxisYaw + double(armU) * (kPi * .5);
-                const auto uDir = world::SurfaceGeometry::TransformDirection(
-                    {std::cos(angU), std::sin(angU), 0}, inter.frame, chunk.frame);
-                const auto vDir = world::SurfaceGeometry::TransformDirection(
-                    {-std::sin(angU), std::cos(angU), 0}, inter.frame, chunk.frame);
-                auto ptUV = [&](double u, double v, double lift) -> models::Point {
-                    const double wx = cx + uDir.x * u + vDir.x * v;
-                    const double wy = cy + uDir.y * u + vDir.y * v;
-                    return {float(wx), float(wy), padZ(wx, wy, lift)};
-                };
-                auto quadUV = [&](double u0, double v0, double u1, double v1, double lift, std::array<float, 4> col,
-                                  models::Surface surf) {
-                    const auto p0 = ptUV(u0, v0, lift), p1 = ptUV(u1, v0, lift);
-                    const auto p2 = ptUV(u1, v1, lift), p3 = ptUV(u0, v1, lift);
-                    triangle({p0, p1, p2}, {n, n, n}, col, surf);
-                    triangle({p0, p2, p3}, {n, n, n}, col, surf);
-                };
-                // Asphalt carriageway filling the L-bend flush with both connecting roads.
-                quadUV(-halfCwV, -halfCwU, trimU, halfCwU, -.012, asphalt, models::Surface::TerrainRoad);
-                quadUV(-halfCwV, halfCwU, halfCwV, trimV, -.012, asphalt, models::Surface::TerrainRoad);
-                // Continuous concrete outer L-sidewalk + curb lip wrapping cleanly around the outside corner.
-                quadUV(-halfCwV - swV, -halfCwU - swU, trimU, -halfCwU, .060, sidewalk, models::Surface::Default);
-                quadUV(-halfCwV - swV, -halfCwU, -halfCwV, trimV, .060, sidewalk, models::Surface::Default);
-                quadUV(-halfCwV, -halfCwU - .10, trimU, -halfCwU, .061, curbCol, models::Surface::Default);
-                quadUV(-halfCwV - .10, -halfCwU, -halfCwV, trimV, .061, curbCol, models::Surface::Default);
-                // Inner corner concrete sidewalk pad flush with both inner sidewalks.
-                if (trimU > halfCwV + .05 && trimV > halfCwU + .05)
-                {
-                    quadUV(halfCwV, halfCwU, trimU, trimV, .060, sidewalk, models::Surface::Default);
-                    quadUV(halfCwV, halfCwU, trimU, halfCwU + .10, .061, curbCol, models::Surface::Default);
-                    quadUV(halfCwV, halfCwU, halfCwV + .10, trimV, .061, curbCol, models::Surface::Default);
-                }
-                // Smooth quadratic-Bezier curved double-yellow centerline connecting both roads tangentially.
-                constexpr int kArcSegs = 10;
-                auto evalCurve = [&](double t, double latOff, double &outU, double &outV) {
-                    const double omt = 1. - t;
-                    const double pu = omt * omt * trimU;
-                    const double pv = t * t * trimV;
-                    double du = -2. * omt * trimU, dv = 2. * t * trimV;
-                    const double dl = std::hypot(du, dv);
-                    if (dl > 1e-6)
-                    {
-                        du /= dl;
-                        dv /= dl;
-                    }
-                    // Left-hand normal (-dv, du).
-                    outU = pu - dv * latOff;
-                    outV = pv + du * latOff;
-                };
-                auto drawCurveStrip = [&](double latOff, double halfThickness, std::array<float, 4> col) {
-                    for (int s = 0; s < kArcSegs; ++s)
-                    {
-                        const double t0 = double(s) / kArcSegs, t1 = double(s + 1) / kArcSegs;
-                        double u0a, v0a, u0b, v0b, u1a, v1a, u1b, v1b;
-                        evalCurve(t0, latOff - halfThickness, u0a, v0a);
-                        evalCurve(t0, latOff + halfThickness, u0b, v0b);
-                        evalCurve(t1, latOff - halfThickness, u1a, v1a);
-                        evalCurve(t1, latOff + halfThickness, u1b, v1b);
-                        const auto p0 = ptUV(u0a, v0a, -.008), p1 = ptUV(u1a, v1a, -.008);
-                        const auto p2 = ptUV(u1b, v1b, -.008), p3 = ptUV(u0b, v0b, -.008);
-                        triangle({p0, p1, p2}, {n, n, n}, col, models::Surface::Default);
-                        triangle({p0, p2, p3}, {n, n, n}, col, models::Surface::Default);
-                    }
-                };
-                drawCurveStrip(-.09, .045, yellow);
-                drawCurveStrip(.09, .045, yellow);
-                // Crisp outer white shoulder line along the curved bend.
-                const double edgeOff = (std::min)(halfCwU, halfCwV) - .18;
-                if (edgeOff > .5)
-                {
-                    drawCurveStrip(-edgeOff, .04, whiteLine);
-                    drawCurveStrip(edgeOff, .04, whiteLine);
-                }
-            }
-            else
-            {
-                // Straight 1-arm or 2-arm collinear stub: clean basalt rectangle + matching sidewalks (no circular pad).
-                for (size_t arm = 0; arm < inter.approachWidths.size(); ++arm)
-                {
-                    const double halfWidth = inter.approachWidths[arm] * .25;
-                    if (halfWidth <= 0.)
-                        continue;
-                    const double sw = inter.approachWidths[arm] > 15. ? 1.4 : 1.2;
-                    const double angle = inter.mainAxisYaw + arm * kPi * .5;
-                    const auto axis = world::SurfaceGeometry::TransformDirection(
-                        {std::cos(angle), std::sin(angle), 0}, inter.frame, chunk.frame);
-                    auto edge = [&](double along, double across, double lift) {
-                        const double x = cx + axis.x * along - axis.y * across;
-                        const double y = cy + axis.y * along + axis.x * across;
-                        return models::Point{float(x), float(y), padZ(x, y, lift)};
-                    };
-                    auto rect = [&](double a0, double a1, double c0, double c1, double lift, std::array<float, 4> col,
-                                    models::Surface surf) {
-                        const auto p0 = edge(a0, c0, lift), p1 = edge(a1, c0, lift);
-                        const auto p2 = edge(a1, c1, lift), p3 = edge(a0, c1, lift);
-                        triangle({p0, p1, p2}, {n, n, n}, col, surf);
-                        triangle({p0, p2, p3}, {n, n, n}, col, surf);
-                    };
-                    rect(-halfWidth, rWorld + .18, -halfWidth, halfWidth, -.012, asphalt, models::Surface::TerrainRoad);
-                    rect(-halfWidth, rWorld + .18, -halfWidth - sw, -halfWidth, .060, sidewalk, models::Surface::Default);
-                    rect(-halfWidth, rWorld + .18, halfWidth, halfWidth + sw, .060, sidewalk, models::Surface::Default);
-                }
-            }
-        }
-        else if (inter.control == world::IntersectionControl::GradeSeparated && inter.underpassBelow)
-        {
-            // Covered tunnel roof: intact terrain and crossing surface street span seamlessly over the -5.4m
-            // underpass box culvert without protruding bridge aprons.
-        }
-        else
-        {
-            // Subtle inset sub-base beneath 1:1 CQ04B 3D junc_cross_*/junc_tee_* modules (never peeking past curbs).
-            const auto axis = world::SurfaceGeometry::TransformDirection(
-                {std::cos(inter.mainAxisYaw), std::sin(inter.mainAxisYaw), 0}, inter.frame, chunk.frame);
-            const double chunkYaw = std::atan2(axis.y, axis.x);
-            const std::array<float, 4> apronCol =
-                inter.maxLanes >= 4 ? std::array<float, 4>{.38f, .43f, .43f, 1}
-                                    : std::array<float, 4>{.33f, .38f, .39f, 1};
-            squarePad((std::max)(1.0, rWorld - 0.15), -.012, apronCol, chunkYaw);
-            squarePad((std::max)(0.8, rWorld - 0.35), -.008, {.16f, .2f, .23f, 1}, chunkYaw);
+            disc(islW, rWorld, -.052, 48, padCol, 0., padSurf);
+            disc(0., islW, -.016, 32,
+                 isRuralTurnout ? std::array<float, 4>{.34f, .42f, .29f, 1}
+                                : std::array<float, 4>{.24f, .44f, .33f, 1},
+                 0., isRuralTurnout ? models::Surface::TerrainGrass : models::Surface::Default);
         }
     }
     model->count = std::uint32_t(model->parts.size());
@@ -7078,8 +6962,12 @@ void PlanetScene::Draw()
         const auto *mRoadArterial = models::ModelLibrary::Cq04b("road_arterial_6lane_16m");
         const auto *mRoadRing = models::ModelLibrary::Cq04b("road_ring_4lane_16m");
         const auto *mRoadHighway = models::ModelLibrary::Cq04b("road_highway_regional_16m_guardrail");
+        const auto *mTaper6to4 = models::ModelLibrary::Cq04b("road_taper_6to4_32m");
+        const auto *mTaper4to2 = models::ModelLibrary::Cq04b("road_taper_4to2_24m");
+        const auto *mTaper6to2 = models::ModelLibrary::Cq04b("road_taper_6to2_32m");
         const auto *mViaduct = models::ModelLibrary::Cq04b("elevated_viaduct_4lane_16m");
-        const auto *mBridge = models::ModelLibrary::Cq04b("bridge_4lane_32m");
+        const auto *mBridge4 = models::ModelLibrary::Cq04b("bridge_4lane_32m");
+        const auto *mBridge2 = models::ModelLibrary::Cq04b("bridge_2lane_32m");
         const auto *mPlaza = models::ModelLibrary::Cq04b("plaza_tile_8m");
         const auto *mRound1 = models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_1Lane")
                                   ? models::ModelLibrary::ColonyV4("Roundabout_Modular_v4_1Lane")
@@ -7096,85 +6984,11 @@ void PlanetScene::Draw()
         const auto *mElevParapet = models::ModelLibrary::ColonyV4("Elevated_Parapet_v4");
         const auto *mElevRampParapet = models::ModelLibrary::ColonyV4("Elevated_Parapet_v4_RampEnd");
         const auto *mFrontierRoadCap = models::ModelLibrary::ColonyV4("Frontier_RoadEndCap_v4");
-        const auto *mCross2x2 = models::ModelLibrary::Cq04b("junc_cross_2x2");
-        const auto *mCross4x2 = models::ModelLibrary::Cq04b("junc_cross_4x2");
-        const auto *mCross4x4 = models::ModelLibrary::Cq04b("junc_cross_4x4");
-        const auto *mCross6x4 = models::ModelLibrary::Cq04b("junc_cross_6x4");
-        const auto *mCross6x6 = models::ModelLibrary::Cq04b("junc_cross_6x6");
-        const auto *mTee2x2 = models::ModelLibrary::Cq04b("junc_tee_2x2");
-        const auto *mTee4x2 = models::ModelLibrary::Cq04b("junc_tee_4x2");
         const auto playerWorld = session->Pose().origin;
         auto lightCol = [](TrafficLight l) {
             return l == TrafficLight::Green   ? ColorRGBA(.18f, 1.f, .76f)
                    : l == TrafficLight::Amber ? ColorRGBA(1.f, .72f, .16f)
                                               : ColorRGBA(.96f, .22f, .28f);
-        };
-        // Pre-collect visible intersections, paved endpoints, and unpaved rural road points so every
-        // genuine urban dead-end (not meeting a corner, intersection, or outer country road) gets a clean
-        // physical end-cap barrier instead of ending abruptly in blank grass.
-        struct GlobalInter
-        {
-            world::SurfacePoint center;
-            double radius;
-        };
-        struct GlobalPavedEnd
-        {
-            world::SurfacePoint pt;
-            const world::RoadRibbon *owner;
-        };
-        std::vector<GlobalInter> allVisibleInters;
-        std::vector<GlobalPavedEnd> allPavedEnds;
-        std::vector<world::SurfacePoint> allUnpavedPts;
-        for (const auto &vch : visible)
-        {
-            for (const auto &vi : vch->intersections)
-            {
-                allVisibleInters.push_back({vi.center, vi.radiusMeters});
-            }
-            for (const auto &vr : vch->roads)
-            {
-                if (vr.points.size() < 2 || vr.kind == world::StreetKind::PedestrianPlaza)
-                {
-                    continue;
-                }
-                if (vr.surface == world::RoadSurface::Paved)
-                {
-                    allPavedEnds.push_back({vr.points.front(), &vr});
-                    allPavedEnds.push_back({vr.points.back(), &vr});
-                }
-                else
-                {
-                    for (size_t k = 0; k < vr.points.size(); k += (std::max)(size_t(1), vr.points.size() / 6))
-                    {
-                        allUnpavedPts.push_back(vr.points[k]);
-                    }
-                    allUnpavedPts.push_back(vr.points.back());
-                }
-            }
-        }
-        auto isUrbanDeadEnd = [&](const world::SurfacePoint &pt, const world::RoadRibbon *owner) -> bool {
-            for (const auto &gi : allVisibleInters)
-            {
-                if (world::SurfaceGeometry::Distance(planetRadius, pt, gi.center) <= gi.radius + 5.0)
-                {
-                    return false;
-                }
-            }
-            for (const auto &pe : allPavedEnds)
-            {
-                if (pe.owner != owner && world::SurfaceGeometry::Distance(planetRadius, pt, pe.pt) <= 6.5)
-                {
-                    return false;
-                }
-            }
-            for (const auto &up : allUnpavedPts)
-            {
-                if (world::SurfaceGeometry::Distance(planetRadius, pt, up) <= 22.0)
-                {
-                    return false;
-                }
-            }
-            return true;
         };
         for (const auto &chunk : visible)
         {
@@ -7232,7 +7046,8 @@ void PlanetScene::Draw()
                 if (road.kind == world::StreetKind::Underpass || road.kind == world::StreetKind::UnderpassRamp)
                 {
                     // Place authored Stage 4 Underpass_Portal_v4 / Underpass_TunnelWall_v4 (and Cutaway variants)
-                    // directly along the buried tunnel & portal transitions while SurfaceModel provides the floor.
+                    // directly along the buried tunnel & portal transitions, then fall through to render the
+                    // real 3D CQ-04B road_collector_4lane_16m driving deck along the entire ramp & tunnel floor.
                     if (mUnderpassPortal || mUnderpassWall)
                     {
                         for (size_t i = 1; i < road.points.size(); ++i)
@@ -7275,10 +7090,9 @@ void PlanetScene::Draw()
                             const float uSpanX = (std::max)(0.5f, uRes.maximum.x - uRes.minimum.x);
                             const float uMidX = (uRes.minimum.x + uRes.maximum.x) * .5f;
                             const float sX = segLenW / uSpanX;
-                            const float dxU = (bx - ax) / segLenW;
-                            const float dyU = (by - ay) / segLenW;
-                            const float ux = mx - dxU * (uMidX * sX);
-                            const float uy = my - dyU * (uMidX * sX);
+                            const float fx = std::cos(yaw), fy = std::sin(yaw);
+                            const float ux = mx - fx * (uMidX * sX);
+                            const float uy = my - fy * (uMidX * sX);
                             models::Transform3D tr;
                             tr.yaw = yaw;
                             tr.position.z = gMidZ;
@@ -7286,7 +7100,6 @@ void PlanetScene::Draw()
                                                  (ux + uy) * 36.f, {});
                         }
                     }
-                    continue;
                 }
                 if (road.surface != world::RoadSurface::Paved)
                 {
@@ -7294,20 +7107,142 @@ void PlanetScene::Draw()
                     // without asphalt GLB overlays, guardrails, or urban streetlights.
                     continue;
                 }
+                // Render width-transition Taper streets with authored CQ-04B road_taper_{6to4,4to2,6to2} models
+                // (plus wide/narrow straight street extensions when the edge exceeds the canonical taper length).
+                if (road.kind == world::StreetKind::Taper && road.startWidthMeters > 0.1)
+                {
+                    const int startLanes = JunctionLanes(road.startWidthMeters);
+                    const int endLanes = JunctionLanes(road.widthMeters);
+                    if (startLanes != endLanes)
+                    {
+                        const int wideLanes = (std::max)(startLanes, endLanes);
+                        const int narrowLanes = (std::min)(startLanes, endLanes);
+                        const bool reversed = startLanes < endLanes;
+                        const models::Model *taperMod =
+                            (wideLanes == 6 && narrowLanes == 2)   ? mTaper6to2
+                            : (wideLanes == 6 && narrowLanes == 4) ? mTaper6to4
+                                                                   : mTaper4to2;
+                        if (taperMod && taperMod->resourceId)
+                        {
+                            const auto &pStart = reversed ? road.points.back() : road.points.front();
+                            const auto &pEnd = reversed ? road.points.front() : road.points.back();
+                            const auto pa = SurfaceProjection(pStart, session->Origin(), planetRadius);
+                            const auto pb = SurfaceProjection(pEnd, session->Origin(), planetRadius);
+                            const float ax = float(pa.x * .5), ay = float(pa.y * .5), az = float(pa.z * .5);
+                            const float bx = float(pb.x * .5), by = float(pb.y * .5), bz = float(pb.z * .5);
+                            const float fullLenW = std::hypot(bx - ax, by - ay);
+                            const float isoZNow = WorldCamera::IsoZScale();
+                            const auto mScr = Drawing::WorldToScreen((ax + bx) * .5f, (ay + by) * .5f,
+                                                                     ((az + bz) * .5f) * isoZNow);
+                            if (fullLenW >= 0.2f && frustum.Visible(mScr, 760.f, 760.f, 560.f, 560.f))
+                            {
+                                const float dx = (bx - ax) / fullLenW, dy = (by - ay) / fullLenW;
+                                const float yaw = std::atan2(dy, dx);
+                                const float pitch = -std::atan2(bz - az, fullLenW);
+                                const float wideWidthM = reversed ? float(road.widthMeters) : float(road.startWidthMeters);
+                                const float narrowWidthM = reversed ? float(road.startWidthMeters) : float(road.widthMeters);
+                                const float wideTargetW = float((wideWidthM + road.sidewalkMeters * 2.) * .5);
+                                const float narrowTargetW = float((narrowWidthM + road.sidewalkMeters * 2.) * .5);
+                                const auto &tRes = models::ResourceAssets::Get(taperMod->resourceId);
+                                const float tSpanX = (std::max)(0.5f, tRes.maximum.x - tRes.minimum.x);
+                                const float tSpanY = (std::max)(0.5f, tRes.maximum.y - tRes.minimum.y);
+                                auto drawSpan = [&](const models::Model *mod, float d0, float d1, float targetW) {
+                                    if (!mod || !mod->resourceId || d1 <= d0 + 0.05f)
+                                        return;
+                                    const auto &res = models::ResourceAssets::Get(mod->resourceId);
+                                    const float spX = (std::max)(0.5f, res.maximum.x - res.minimum.x);
+                                    const float spY = (std::max)(0.5f, res.maximum.y - res.minimum.y);
+                                    const float minX = res.minimum.x;
+                                    const float midY = (res.minimum.y + res.maximum.y) * .5f;
+                                    const float segW = (d1 - d0) + 0.08f;
+                                    const int tiles = (mod == taperMod) ? 1 : (std::max)(1, int(std::round(segW / spX)));
+                                    const float step = segW / float(tiles);
+                                    const float sX = step / (spX * std::cos(pitch));
+                                    const float sY = targetW / spY;
+                                    const float nx = -dy, ny = dx;
+                                    for (int t = 0; t < tiles; ++t)
+                                    {
+                                        const float dStart = (d0 - 0.04f) + float(t) * step;
+                                        const float frac = std::clamp(dStart / fullLenW, 0.f, 1.f);
+                                        const float zStart = az + (bz - az) * frac + 0.002f;
+                                        const float shiftX = -minX * sX;
+                                        const float shiftY = -midY * sY;
+                                        const Vector2 pos{ax + dx * (dStart + shiftX) + nx * shiftY,
+                                                          ay + dy * (dStart + shiftX) + ny * shiftY};
+                                        models::Transform3D tr;
+                                        tr.yaw = yaw;
+                                        tr.pitch = pitch;
+                                        tr.position.z = zStart;
+                                        Drawing::DrawModel3D(*mod, Drawing::WorldToScreen(pos.x, pos.y),
+                                                             {sX, sY, 1.f}, tr, (pos.x + pos.y) * 36.f, {});
+                                    }
+                                };
+                                if (fullLenW > tSpanX + 2.0f)
+                                {
+                                    const float ext = (fullLenW - tSpanX) * .5f;
+                                    drawSpan(JunctionStreet(wideLanes), 0.f, ext, wideTargetW);
+                                    drawSpan(taperMod, ext, ext + tSpanX, wideTargetW);
+                                    drawSpan(JunctionStreet(narrowLanes), ext + tSpanX, fullLenW, narrowTargetW);
+                                }
+                                else
+                                {
+                                    drawSpan(taperMod, 0.f, fullLenW, wideTargetW);
+                                }
+                                // Keep genuine dead-end check for Taper endpoints too (handled below if needed).
+                                if (road.startDeadEnd)
+                                {
+                                    const auto p0 = SurfaceProjection(road.points.front(), session->Origin(), planetRadius);
+                                    const auto p1 = SurfaceProjection(road.points[1], session->Origin(), planetRadius);
+                                    const float eyaw = std::atan2(float(p1.y - p0.y), float(p1.x - p0.x)) + kPi;
+                                    const float capScale = std::clamp(float(road.startWidthMeters) / 7.5f, .78f, 1.75f);
+                                    if (mFrontierRoadCap)
+                                    {
+                                        models::Transform3D cTr;
+                                        cTr.yaw = eyaw;
+                                        cTr.position.z = float(p0.z * .5) + 0.01f;
+                                        Drawing::DrawModel3D(*mFrontierRoadCap,
+                                                             Drawing::WorldToScreen(float(p0.x * .5), float(p0.y * .5)),
+                                                             {1.f, capScale, 1.f}, cTr,
+                                                             float(p0.x * .5 + p0.y * .5) * 36.f, {});
+                                    }
+                                }
+                                if (road.endDeadEnd)
+                                {
+                                    const auto p0 = SurfaceProjection(road.points[road.points.size() - 2], session->Origin(), planetRadius);
+                                    const auto p1 = SurfaceProjection(road.points.back(), session->Origin(), planetRadius);
+                                    const float eyaw = std::atan2(float(p1.y - p0.y), float(p1.x - p0.x));
+                                    const float capScale = std::clamp(float(road.widthMeters) / 7.5f, .78f, 1.75f);
+                                    if (mFrontierRoadCap)
+                                    {
+                                        models::Transform3D cTr;
+                                        cTr.yaw = eyaw;
+                                        cTr.position.z = float(p1.z * .5) + 0.01f;
+                                        Drawing::DrawModel3D(*mFrontierRoadCap,
+                                                             Drawing::WorldToScreen(float(p1.x * .5), float(p1.y * .5)),
+                                                             {1.f, capScale, 1.f}, cTr,
+                                                             float(p1.x * .5 + p1.y * .5) * 36.f, {});
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
                 const models::Model *roadMod = nullptr;
                 if (road.kind == world::StreetKind::PedestrianPlaza)
                 {
                     roadMod = mPlaza;
                 }
-                else if (road.kind == world::StreetKind::Elevated || road.kind == world::StreetKind::ElevatedRamp)
+                else if (road.kind == world::StreetKind::Elevated || road.kind == world::StreetKind::ElevatedRamp ||
+                         road.kind == world::StreetKind::Underpass || road.kind == world::StreetKind::UnderpassRamp)
                 {
-                    // Use flush-origin 4-lane road deck (z = 0) so ElevatedRamp connects seamlessly to 0m surface
-                    // intersections and climbs smoothly to +8.4m without the +8.4m double-offset of mViaduct.
+                    // Use flush-origin 4-lane road deck (z = 0) so ramps join surface intersections seamlessly
+                    // and underpass/elevated spans carry full PBR asphalt & lane markings without procedural strips.
                     roadMod = mRoadCollector ? mRoadCollector : mViaduct;
                 }
                 else if (road.kind == world::StreetKind::Bridge)
                 {
-                    roadMod = mBridge;
+                    roadMod = (road.lanes <= 2 && road.widthMeters < 9.5 && mBridge2) ? mBridge2 : mBridge4;
                 }
                 else if (road.kind == world::StreetKind::RingRoad)
                 {
@@ -7472,40 +7407,66 @@ void PlanetScene::Draw()
                         Drawing::DrawModel3D(*roadMod, Drawing::WorldToScreen(pos.x, pos.y), {scaleX, scaleY, 1.f},
                                              tr, (pos.x + pos.y) * 36.f, segPal);
                     }
-                    // Stage 4 authored Elevated viaduct piers/girders & parapets + Frontier road end-caps!
+                    // Stage 4 authored Elevated viaduct piers/girders & parapets aligned to exact segment origin!
                     if (road.kind == world::StreetKind::Elevated && (mElevGirder || mElevParapet))
                     {
                         const double gMid = sampleGround(pA);
                         const double elevClear = midAlt - gMid;
                         if (elevClear > 3.5)
                         {
-                            models::Transform3D eTr;
-                            eTr.yaw = yaw;
-                            eTr.position.z = float((gMid - session->Origin().origin.altitudeMeters) * .5);
-                            if (mElevParapet)
+                            // Anchor authored viaduct parts to the deck height (model deck sits at Z = +8.4m = +4.2 WU).
+                            const float deckBaseZ = mz - 4.2f;
+                            if (mElevParapet && mElevParapet->resourceId)
                             {
-                                Drawing::DrawModel3D(*mElevParapet, Drawing::WorldToScreen(mx, my),
-                                                     {segLenW / 8.f, 1.f, 1.f}, eTr, (mx + my) * 36.f, segPal);
+                                const auto &pRes = models::ResourceAssets::Get(mElevParapet->resourceId);
+                                const float pSpanX = (std::max)(0.5f, pRes.maximum.x - pRes.minimum.x);
+                                const float pSX = (segLenW + 0.08f) / pSpanX;
+                                const float shiftX = -0.04f - pRes.minimum.x * pSX;
+                                const float pxE = ax + dx * shiftX, pyE = ay + dy * shiftX;
+                                models::Transform3D eTr;
+                                eTr.yaw = yaw;
+                                eTr.position.z = deckBaseZ;
+                                Drawing::DrawModel3D(*mElevParapet, Drawing::WorldToScreen(pxE, pyE),
+                                                     {pSX, 1.f, 1.f}, eTr, (pxE + pyE) * 36.f, segPal);
                             }
-                            if (mElevGirder && (i % 2 == 1))
+                            if (mElevGirder && mElevGirder->resourceId)
                             {
-                                Drawing::DrawModel3D(*mElevGirder, Drawing::WorldToScreen(mx, my),
-                                                     {1.f, 1.f, 1.f}, eTr, (mx + my) * 36.f, segPal);
+                                const auto &gRes = models::ResourceAssets::Get(mElevGirder->resourceId);
+                                const float gSpanX = (std::max)(0.5f, gRes.maximum.x - gRes.minimum.x);
+                                const float gSX = segLenW / gSpanX;
+                                const float shiftX = -gRes.minimum.x * gSX;
+                                const float gxE = ax + dx * shiftX, gyE = ay + dy * shiftX;
+                                if ((i % 2 == 1) && clearOfIntersections({mx, my}, 3.5f))
+                                {
+                                    models::Transform3D eTr;
+                                    eTr.yaw = yaw;
+                                    eTr.position.z = deckBaseZ;
+                                    Drawing::DrawModel3D(*mElevGirder, Drawing::WorldToScreen(gxE, gyE),
+                                                         {gSX, 1.f, 1.f}, eTr, (gxE + gyE) * 36.f, segPal);
+                                }
                             }
                         }
                     }
                     else if (road.kind == world::StreetKind::ElevatedRamp && mElevRampParapet &&
-                             (i == 1 || i + 1 == road.points.size()))
+                             mElevRampParapet->resourceId && (i == 1 || i + 1 == road.points.size()))
                     {
                         const double gMid = sampleGround(pA);
                         const double elevClear = midAlt - gMid;
                         if (elevClear > 6.5)
                         {
+                            const auto &rpRes = models::ResourceAssets::Get(mElevRampParapet->resourceId);
+                            const float rpSpanX = (std::max)(0.5f, rpRes.maximum.x - rpRes.minimum.x);
+                            const float rpSX = segLenW / rpSpanX;
+                            const bool desc = bz < az;
+                            const float rYaw = yaw + (desc ? kPi : 0.f);
+                            const float rDx = std::cos(rYaw), rDy = std::sin(rYaw);
+                            const float sxE = (desc ? bx : ax) - rDx * (rpRes.minimum.x * rpSX);
+                            const float syE = (desc ? by : ay) - rDy * (rpRes.minimum.x * rpSX);
                             models::Transform3D rTr;
-                            rTr.yaw = yaw + (bz < az ? kPi : 0.f);
-                            rTr.position.z = float((gMid - session->Origin().origin.altitudeMeters) * .5);
-                            Drawing::DrawModel3D(*mElevRampParapet, Drawing::WorldToScreen(mx, my), {1.f, 1.f, 1.f},
-                                                 rTr, (mx + my) * 36.f, segPal);
+                            rTr.yaw = rYaw;
+                            rTr.position.z = (std::max)(az, bz) - 4.2f;
+                            Drawing::DrawModel3D(*mElevRampParapet, Drawing::WorldToScreen(sxE, syE),
+                                                 {rpSX, 1.f, 1.f}, rTr, (sxE + syE) * 36.f, segPal);
                         }
                     }
                     else if ((road.kind == world::StreetKind::Surface || road.kind == world::StreetKind::RingRoad ||
@@ -7515,9 +7476,11 @@ void PlanetScene::Draw()
                         // Close any genuine paved dead-end with a physical road end-cap + hazard bollards so
                         // urban streets never terminate abruptly into blank grass.
                         auto drawDeadEndBarrier = [&](float ex, float ey, float ez, float eyaw) {
-                            const float capScale = std::clamp(float(road.widthMeters) / 7.5f, .78f, 1.75f);
-                            if (mFrontierRoadCap)
+                            // Use Frontier_RoadEndCap_v4 only on narrow 2-lane dirt-edge stubs (never stretched
+                            // across wide 4/6-lane urban avenues where its side blocks float out into grass).
+                            if (mFrontierRoadCap && road.widthMeters <= 7.5)
                             {
+                                const float capScale = std::clamp(float(road.widthMeters) / 6.0f, .85f, 1.15f);
                                 models::Transform3D cTr;
                                 cTr.yaw = eyaw;
                                 cTr.position.z = ez + 0.01f;
@@ -7528,18 +7491,20 @@ void PlanetScene::Draw()
                             {
                                 const float halfSpan = float(road.widthMeters * .22);
                                 const float bnx = -std::sin(eyaw), bny = std::cos(eyaw);
-                                for (float frac : {-0.75f, 0.f, 0.75f})
+                                const int count = road.widthMeters >= 15. ? 5 : road.widthMeters >= 9.5 ? 4 : 3;
+                                for (int bi = 0; bi < count; ++bi)
                                 {
+                                    const float frac = -0.82f + 1.64f * float(bi) / float(count - 1);
                                     Drawing::DrawProp(*mBollard, {ex + bnx * halfSpan * frac, ey + bny * halfSpan * frac},
                                                       {1.f, 1.f, 1.f}, segPal, eyaw, ez + 0.04f);
                                 }
                             }
                         };
-                        if (i == 1 && isUrbanDeadEnd(pA, &road))
+                        if (i == 1 && road.startDeadEnd)
                         {
                             drawDeadEndBarrier(ax, ay, az, yaw + kPi);
                         }
-                        if (i + 1 == road.points.size() && isUrbanDeadEnd(pB, &road))
+                        if (i + 1 == road.points.size() && road.endDeadEnd)
                         {
                             drawDeadEndBarrier(bx, by, bz, yaw);
                         }
@@ -7670,64 +7635,75 @@ void PlanetScene::Draw()
                 }
                 else
                 {
-                    const models::Model *juncMod = nullptr;
-                    bool proceduralWideTee = false;
-                    int lanesX = int(inter.lanesX > 0 ? inter.lanesX : 2);
-                    int lanesY = int(inter.lanesY > 0 ? inter.lanesY : 2);
-                    if (inter.arms < 3)
-                        continue;
-                    if (inter.arms == 3)
-                    {
-                        const int stemArm = inter.missingArm >= 0 ? (inter.missingArm + 2) % 4 : 1;
-                        const int barA = inter.missingArm >= 0 ? (inter.missingArm + 1) % 4 : 0;
-                        const int barB = inter.missingArm >= 0 ? (inter.missingArm + 3) % 4 : 2;
-                        const double stemW = inter.approachWidths[size_t(stemArm)];
-                        const double barW = (std::max)(inter.approachWidths[size_t(barA)], inter.approachWidths[size_t(barB)]);
-                        if (stemW > 9.0 || barW > 15.0)
-                        {
-                            // Rendered flush by SurfaceModel as a CQ-04B-matched wide T-junction; still emit signals below!
-                            proceduralWideTee = true;
-                            lanesX = barW > 15.0 ? 6 : 4;
-                            lanesY = stemW > 15.0 ? 6 : 4;
-                        }
-                        else
-                        {
-                            lanesX = (barW > 9.0 || inter.maxLanes >= 4) && mTee4x2 ? 4 : 2;
-                            lanesY = 2;
-                            juncMod = lanesX == 4 ? mTee4x2 : mTee2x2;
-                        }
-                    }
-                    else if (lanesX >= 6 || inter.maxLanes >= 6)
-                    {
-                        lanesX = 6;
-                        lanesY = (lanesY >= 6 && mCross6x6) ? 6 : 4;
-                        juncMod = lanesY == 6 ? mCross6x6 : mCross6x4;
-                    }
-                    else if (lanesX >= 4 || inter.maxLanes >= 4)
-                    {
-                        lanesX = 4;
-                        lanesY = (lanesY >= 4 && mCross4x4) ? 4 : 2;
-                        juncMod = lanesY == 4 ? mCross4x4 : mCross4x2;
-                    }
-                    else
-                    {
-                        lanesX = lanesY = 2;
-                        juncMod = mCross2x2;
-                    }
-                    if (!proceduralWideTee && (!juncMod || !juncMod->resourceId))
-                        continue;
+                    const auto art = JunctionArtFor(inter);
+                    if (!art.model || !art.model->resourceId) continue;
                     using G = world::SurfaceGeometry;
-                    const int teeRotation = inter.arms == 3 && inter.missingArm >= 0 ? inter.missingArm - 3 : 0;
-                    const double localYaw = inter.mainAxisYaw + teeRotation * kPi * .5;
+                    const double localYaw = inter.mainAxisYaw + art.firstArm * kPi * .5;
                     const auto axis = G::TransformDirection({std::cos(localYaw), std::sin(localYaw), 0},
                                                             inter.frame, session->Origin());
                     const float yaw = float(std::atan2(axis.y, axis.x));
-                    // Draw CQ-04B intersection modules at exact 1:1 scale (zero asymmetric stretching/shrinking).
-                    constexpr float sx = 1.f, sy = 1.f;
-                    if (!proceduralWideTee)
+                    const float sx = art.sx, sy = art.sy;
+                    const int lanesX = art.lanesX, lanesY = art.lanesY;
+                    const Vector2 artOrigin{px + float(axis.x * art.startMeters * .5),
+                                            py + float(axis.y * art.startMeters * .5)};
+                    // Street decks are generated 8cm above ground (4cm in render units).
+                    const float deckZ = pz + .042f;
+                    if (art.straight)
                     {
-                        Drawing::DrawProp(*juncMod, {px, py}, {sx, sy, 1.f}, {}, yaw, pz + .002f);
+                        const auto &mesh = models::ResourceAssets::Get(art.model->resourceId);
+                        const float spanX = mesh.maximum.x-mesh.minimum.x;
+                        const int endArm=art.firstArm, startArm=(endArm+2)%4;
+                        const float roadLength=spanX*sx;
+                        const auto sample=[&](int arm) { return inter.approachSegmentMeters[size_t(arm)]; };
+                        const double segA=sample(startArm), segB=sample(endArm);
+                        const float tileLength=float(.5*(segA>0. && segB>0. ? (segA+segB)*.5 :
+                                                           segA>0. ? segA : segB>0. ? segB : 8.));
+                        const int tiles=art.taper ? 1 : (std::max)(1, int(std::round(roadLength/(std::max)(tileLength,1.f))));
+                        const float step=roadLength/float(tiles);
+                        const auto zAt=[&](int arm) {
+                            return sample(arm)>0. ? pz+float((inter.approachDeckAltitudes[size_t(arm)]-
+                                                            inter.center.altitudeMeters)*.5)+.002f : deckZ;
+                        };
+                        const float za=zAt(startArm), zb=zAt(endArm);
+                        const float pitch=-std::atan2(zb-za,roadLength);
+                        for (int i=0; i<tiles; ++i)
+                        {
+                            constexpr float pad=.045f;
+                            const float offset=i*step-pad;
+                            const float scaleX=(step+2*pad)/(spanX*std::cos(pitch));
+                            const float shift=offset-mesh.minimum.x*scaleX;
+                            const Vector2 pos{artOrigin.x+float(axis.x)*shift,artOrigin.y+float(axis.y)*shift};
+                            models::Transform3D tr;
+                            tr.yaw=yaw;
+                            tr.pitch=pitch;
+                            tr.position.z=za+(zb-za)*offset/roadLength;
+                            Drawing::DrawModel3D(*art.model, Drawing::WorldToScreen(pos.x,pos.y), {scaleX,sy,1.f},
+                                                 tr,(pos.x+pos.y)*36.f,{});
+                        }
+                        continue;
                     }
+                    Drawing::DrawProp(*art.model, artOrigin, {sx, sy, 1.f}, {}, yaw, deckZ);
+                    // Core streets and cardinal gateways can stop farther out than a canonical junction port.
+                    // Cover the intervening length with the same asphalt, median and sidewalk as the approach.
+                    for (int arm = 0; arm < 4; ++arm)
+                    {
+                        const int actual = (art.firstArm + arm) % 4;
+                        const double width = inter.approachWidths[size_t(actual)];
+                        if (width <= 0.) continue;
+                        const double outer = arm % 2 == 0 ? art.portX : art.portY;
+                        const double gap = ApproachPort(inter, actual) - outer;
+                        if (gap <= .08) continue;
+                        const int lanes = JunctionLanes(width);
+                        const auto *street = JunctionStreet(lanes);
+                        if (!street || !street->resourceId) continue;
+                        const auto &mesh = models::ResourceAssets::Get(street->resourceId);
+                        const float a = yaw + arm * kPi * .5f;
+                        const Vector2 pos{px + std::cos(a) * float(outer * .5), py + std::sin(a) * float(outer * .5)};
+                        const float length = float(gap * .5 / (mesh.maximum.x - mesh.minimum.x));
+                        const float lateral = float(ApproachTotalWidth(inter, actual) / JunctionTotalWidth(lanes));
+                        Drawing::DrawProp(*street, pos, {length, lateral, 1.f}, {}, a, deckZ);
+                    }
+                    if (inter.arms < 3) continue;
                     const auto half = [](int lanes) { return lanes == 6 ? 9.7f : lanes == 4 ? 6.4f : 3.f; };
                     auto place = [&](Vector2 d, Vector2 n, float along, float across) {
                         return Vector2{px + d.x * along + n.x * across, py + d.y * along + n.x * 0.f + n.y * across};
@@ -7774,7 +7750,7 @@ void PlanetScene::Draw()
                         if (inter.arms == 3 && arm == 3)
                             continue;
                         const bool alongX = arm % 2 == 0;
-                        const bool isMain = (arm + teeRotation) % 2 == 0;
+                        const bool isMain = (arm + art.firstArm) % 2 == 0;
                         const float ang = yaw + arm * kPi * .5f;
                         const Vector2 d{std::cos(ang), std::sin(ang)}, n{-d.y, d.x};
                         const float alongScale = (alongX ? sx : sy) * .5f;

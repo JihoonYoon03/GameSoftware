@@ -844,8 +844,42 @@ void WritePreview(const GeneratedPlanet &plan, const char *path)
     file << "]}";
     Check(bool(file), "Write preview manifest");
 }
+void TestAuthoredCoreRoadContinuation(const GeneratedPlanet &plan)
+{
+    // A collinear six-lane authoring vertex must not reserve an empty junction pad.
+    auto fixturePlanet=plan;
+    // Use an isolated terrain: the production plan already has protected story/settlement pads.
+    fixturePlanet.terrain=PlanetTerrain(plan.terrain.Planet(), {}, plan.terrain.Homeland());
+    CityCorePlan fixture;
+    CityCore core;
+    core.regionId="frontier";
+    core.radiusMeters=180.;
+    core.roads={{1,2,{-90,0,0},{0,0,0},6}, {2,3,{0,0,0},{90,0,0},6},
+                {3,4,{90,0,0},{90,75,0},6}};
+    fixture.cities.push_back(core);
+    fixture.Prepare(fixturePlanet);
+    const auto &prepared=fixture.cities.front();
+    const auto &region=fixturePlanet.Region(core.regionId);
+    const auto center=G::FromLocal(region.frame,{0,0,0},fixturePlanet.terrain.Planet().radiusMeters);
+    unsigned exactEnds=0, trueCorners=0;
+    for (const auto &[address,cell] : prepared.cells)
+    {
+        for (const auto &street : cell.streets)
+            for (const auto &point : street.points)
+                if (G::Distance(fixturePlanet.terrain.Planet().radiusMeters, point, center)<.01) ++exactEnds;
+        for (const auto &inter : cell.intersections)
+        {
+            Check(inter.id.find("core.inter.2")==std::string::npos,"Collinear road node is not a blank intersection");
+            if (inter.id.find("core.inter.3")!=std::string::npos) ++trueCorners;
+        }
+    }
+    Check(exactEnds==2,"Both six-lane segments meet at the untrimmed through vertex");
+    Check(trueCorners==1,"A genuine road bend still reserves one junction module");
+}
+
 void TestCq04bUrbanAndSignals(const GeneratedPlanet &plan)
 {
+    TestAuthoredCoreRoadContinuation(plan);
     // 1) Multi-portal perimeter nodes & settlement terracing pads exist in Layout Revision 5.
     unsigned portalNodes = 0;
     for (const auto &node : plan.nodes)
@@ -1013,6 +1047,12 @@ int main(int argc, char **argv)
         RuralRoadJunctions();
         auto start = std::chrono::steady_clock::now();
         const auto &plan = tutorial::Overworld::PlanetPlan();
+        if (argc > 1 && std::string(argv[1]) == "--road-continuity")
+        {
+            TestAuthoredCoreRoadContinuation(plan);
+            std::cout << "Authored core road continuity checks passed\n";
+            return EXIT_SUCCESS;
+        }
         const auto &adapter = LegacyWorldAdapter::ErmaExterior();
         Check(Distance(plan, plan.Region("frontier").access.position,
                        adapter.Locate("frontier", {22000 * WorldCatalog::ExplorationDistanceScale,

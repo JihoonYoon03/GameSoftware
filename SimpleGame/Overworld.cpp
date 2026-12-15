@@ -2100,6 +2100,14 @@ void TrafficSystem::Step(GameState &world, float dt)
         {
             return false;
         }
+        if (from == other.reservedFrom && to == other.reservedTo)
+        {
+            // Allow same-lane platoons to follow smoothly through a green light once the lead car
+            // has moved forward (only hold if the lead car is stalled inside the box).
+            const bool leadMoving = other.health > 0 && other.speed > .3f;
+            const bool leadClearedEntry = other.lane == to || other.turnDistance >= 2.2f;
+            return !(leadMoving && leadClearedEntry);
+        }
         if (to == other.reservedTo)
         {
             return true;
@@ -2222,13 +2230,26 @@ void TrafficSystem::Step(GameState &world, float dt)
         if (car.turnDistance < 0)
         {
             bool exitBlocked = false;
+            float minExitDist = net.lanes[car.nextLane].length;
+            int incomingToExit = 0;
             for (const auto &other : vehicles)
             {
-                if (other.id != car.id && other.lane == car.nextLane && other.distance < 6.5f)
+                if (other.id == car.id)
                 {
-                    exitBlocked = true;
-                    break;
+                    continue;
                 }
+                if (other.lane == car.nextLane && other.turnDistance < 0)
+                {
+                    minExitDist = (std::min)(minExitDist, other.distance);
+                }
+                else if (other.reservedTo == car.nextLane && other.lane != car.nextLane)
+                {
+                    ++incomingToExit;
+                }
+            }
+            if (minExitDist - float(incomingToExit) * 5.8f < 6.5f)
+            {
+                exitBlocked = true;
             }
             bool red = !committed && Light(car.lane, car.turn) != TrafficLight::Green;
             if (car.distance >= lane.length - 4.1f && car.speed < .08f)
@@ -4537,12 +4558,19 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                     other.direction > 0 ? r->lengthMeters - other.distanceMeters : other.distanceMeters;
                 const double traveled =
                     other.direction > 0 ? other.distanceMeters : r->lengthMeters - other.distanceMeters;
-                const bool crossing = start == junction && traveled >= 0 && traveled < clearMeters;
+                const bool sameApproachQueue = r == route && other.direction == actor.direction;
+                const bool sameApproachLead = other.incomingRoute == actor.routeId &&
+                                              other.incomingDirection == actor.direction && other.health > 0 &&
+                                              other.speedMeters >= .4;
+                const bool crossing = start == junction && traveled >= 0 && traveled < clearMeters && !sameApproachLead;
                 const bool ahead =
-                    end == junction && otherRemaining >= 0 && otherRemaining < detectMeters &&
+                    !sameApproachQueue && end == junction && otherRemaining >= 0 && otherRemaining < detectMeters &&
                     (otherRemaining < remaining - .1 || (std::abs(otherRemaining - remaining) <= .1 && other.id < actor.id));
+                const bool otherOnRouteAhead =
+                    sameApproachQueue && end == junction && otherRemaining >= 0 && otherRemaining < remaining - .1 &&
+                    otherRemaining < detectMeters;
                 queued |= crossing || ahead;
-                following |= ahead && other.health > 0 && r == route && other.direction == actor.direction;
+                following |= otherOnRouteAhead && other.health > 0;
                 activeCrossing |= other.health > 0 && other.speedMeters > .5 &&
                                   (crossing || (ahead && r != route && otherRemaining < 12.));
             }
@@ -4726,6 +4754,29 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
                         if (!other.incomingRoute.empty() &&
                             (other.direction > 0 ? otherRoad->from : otherRoad->to) == junction)
                         {
+                            const bool sameApproachPlatoon =
+                                other.incomingRoute == actor.routeId && other.incomingDirection == actor.direction;
+                            if (sameApproachPlatoon)
+                            {
+                                // Allow following vehicles from the same green-phase lane to enter right behind
+                                // the lead car as a multi-car platoon, holding only if the lead car is stalled
+                                // inside the box (prevent gridlock) or too close ahead.
+                                const double distToLead = TG::Distance(radius, actor.position, other.position);
+                                const bool leadStalledInBox =
+                                    other.speedMeters < .45 &&
+                                    TG::Distance(radius, other.position, inter.center) < inter.radiusMeters + 1.5;
+                                if (leadStalledInBox)
+                                {
+                                    wait = true;
+                                    break;
+                                }
+                                if (distToLead < 14.)
+                                {
+                                    nodeTravel = (std::min)(nodeTravel, (std::max)(0., distToLead - 6.0));
+                                    target = (std::min)(target, (std::max)(0., (distToLead - 6.5) * 1.35));
+                                }
+                                continue;
+                            }
                             if (const auto *previous = Find(other.incomingRoute))
                             {
                                 const auto path = Connect(*previous, other.incomingDirection, *otherRoad, other.direction);
@@ -4956,11 +5007,95 @@ void PlanetTraffic::Advance(PlanetTrafficActor &actor, float seconds, const Game
     if (!actor.airborne)
     {
         profiling::Scope contactTimer(profiling::Timer::PlanetTrafficContacts);
+        const bool inDetailedRange = TG::Distance(radius, next, session.Pose().origin) < DetailedMeters;
         const bool blockedRoad =
-            TG::Distance(radius, next, session.Pose().origin) < DetailedMeters &&
-            (IsProceduralCityTraffic(*route) ? session.ContentBlocked(next, .72) : !session.LandingClear(next, .8));
-        if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) || blockedRoad)
+            inDetailedRange &&
+            (IsProceduralCityTraffic(*route) ? session.ContentBlocked(next, 1.05) : !session.LandingClear(next, .8));
+        bool brokenOrDeadEndRoad = false;
+        if (inDetailedRange && IsProceduralCityTraffic(*route))
         {
+            const auto snap = session.Stream().Snapshot();
+            bool foundChunk = false, onPhysicalRoad = false;
+            const auto key = world::CubeSphere::Address(session.Planet(), next,
+                                                        session.Stream().Settings().Level(session.Planet()));
+            for (const auto &ch : snap->chunks)
+            {
+                if (TG::Distance(radius, ch->frame.origin, next) > ch->radiusMeters + 16.)
+                    continue;
+                for (const auto &rd : ch->roads)
+                {
+                    if (rd.points.size() < 2)
+                        continue;
+                    auto checkDeadEnd = [&](bool flagged, const world::SurfacePoint &ep) {
+                        if (!flagged)
+                            return false;
+                        const double d = TG::Distance(radius, next, ep);
+                        if (d > 5.5)
+                            return false;
+                        const auto toEp = TG::ToLocal(TG::Frame(actor.position), ep, radius);
+                        const double fwd = toEp.x * TG::Dot(actor.heading, TG::Frame(actor.position).right) +
+                                           toEp.y * TG::Dot(actor.heading, TG::Frame(actor.position).forward);
+                        return fwd > -0.5;
+                    };
+                    if (checkDeadEnd(rd.startDeadEnd, rd.points.front()) ||
+                        checkDeadEnd(rd.endDeadEnd, rd.points.back()))
+                    {
+                        brokenOrDeadEndRoad = true;
+                        break;
+                    }
+                }
+                if (brokenOrDeadEndRoad)
+                    break;
+                if (ch->key == key)
+                {
+                    foundChunk = true;
+                    const auto loc = TG::ToLocal(ch->frame, next, radius);
+                    for (const auto &cr : ch->contactRoads)
+                    {
+                        const double dx = cr.b.x - cr.a.x, dy = cr.b.y - cr.a.y;
+                        const double l2 = dx * dx + dy * dy;
+                        if (l2 < 1e-4)
+                            continue;
+                        const double t = std::clamp(((loc.x - cr.a.x) * dx + (loc.y - cr.a.y) * dy) / l2, 0., 1.);
+                        const double px = cr.a.x + dx * t, py = cr.a.y + dy * t;
+                        const double halfW = (std::max)(cr.halfWidth, cr.startHalfWidth) + cr.sidewalk + 3.0;
+                        if (std::hypot(loc.x - px, loc.y - py) <= halfW)
+                        {
+                            onPhysicalRoad = true;
+                            break;
+                        }
+                    }
+                    if (!onPhysicalRoad)
+                    {
+                        const auto &jList =
+                            ch->contactIntersections.empty() ? ch->intersections : ch->contactIntersections;
+                        for (const auto &inter : jList)
+                        {
+                            if (TG::Distance(radius, next, inter.center) <= inter.radiusMeters + 5.5)
+                            {
+                                onPhysicalRoad = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (foundChunk && !onPhysicalRoad)
+            {
+                brokenOrDeadEndRoad = true;
+            }
+        }
+        if ((route->portalCity < 0 && !IsProceduralCityTraffic(*route) && InsideCore(next)) || blockedRoad ||
+            brokenOrDeadEndRoad)
+        {
+            if (brokenOrDeadEndRoad || (blockedRoad && IsProceduralCityTraffic(*route)))
+            {
+                // Turn around cleanly instead of driving through dead-end bollards, missing road gaps, or buildings.
+                actor.direction = -actor.direction;
+                actor.incomingRoute.clear();
+                actor.bypassRoute.clear();
+                actor.bypassOffset = actor.incomingOffset = actor.stalledSeconds = 0.;
+            }
             actor.speedMeters = 0;
             settleGroundStop();
             return;

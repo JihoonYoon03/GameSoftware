@@ -1000,6 +1000,152 @@ std::shared_ptr<const SurfaceChunk> SurfaceChunk::Build(const GeneratedPlanet &p
                                             segmentHasPier(st.kind, i, a2, b2)});
         }
     }
+    // Authoritatively mark true paved road dead-ends using complete chunk-independent topology
+    // (neighbor streets, neighbor intersections/roundabouts, intercity rural roads, and portal nodes)
+    // so barriers never spawn at chunk borders, roundabout approaches, junctions, or gateway roads.
+    if (!cancel.load() && !result->roads.empty())
+    {
+        auto pointToSegDist2D = [](double px, double py, double ax, double ay, double bx, double by) -> double {
+            const double dx = bx - ax, dy = by - ay;
+            const double l2 = dx * dx + dy * dy;
+            if (l2 < 1e-6)
+                return std::hypot(px - ax, py - ay);
+            const double t = std::clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0., 1.);
+            return std::hypot(px - (ax + dx * t), py - (ay + dy * t));
+        };
+        struct LocalSeg
+        {
+            double ax, ay, bx, by, reach;
+            const RoadRibbon *owner;
+        };
+        std::vector<LocalSeg> allSegs;
+        allSegs.reserve(result->contactRoads.size() + 64);
+        for (const auto &r : result->roads)
+        {
+            if (r.points.size() < 2)
+                continue;
+            const double reach =
+                (std::max)(8.0, (std::max)(r.widthMeters, r.startWidthMeters) * .5 + r.sidewalkMeters + 3.0);
+            for (size_t i = 1; i < r.points.size(); ++i)
+            {
+                const auto a = G::ToLocal(result->frame, r.points[i - 1], p.radiusMeters);
+                const auto b = G::ToLocal(result->frame, r.points[i], p.radiusMeters);
+                allSegs.push_back({a.x, a.y, b.x, b.y, reach, &r});
+            }
+        }
+        std::vector<LocalSeg> nearbySegs;
+        for (const auto &st : nearbyStreets)
+        {
+            if (st.points.size() < 2)
+                continue;
+            const double reach =
+                (std::max)(7.5, (std::max)(st.widthMeters, st.startWidthMeters) * .5 + st.sidewalkMeters + 2.5);
+            for (size_t i = 1; i < st.points.size(); ++i)
+            {
+                const auto a = G::ToLocal(result->frame, st.points[i - 1], p.radiusMeters);
+                const auto b = G::ToLocal(result->frame, st.points[i], p.radiusMeters);
+                nearbySegs.push_back({a.x, a.y, b.x, b.y, reach, nullptr});
+            }
+        }
+        // Pre-collect nearby rural/intercity road segments and portal nodes once per chunk.
+        std::vector<std::array<double, 4>> ruralSegs;
+        const double ruralCosLimit = std::cos((std::min)(G::Pi * .99, (result->radiusMeters + 90.) / p.radiusMeters));
+        for (const auto &edge : plan.SurfaceRoutes())
+        {
+            if (edge.mode != RouteMode::Road || edge.points.size() < 2)
+                continue;
+            for (size_t i = 1; i < edge.points.size(); ++i)
+            {
+                const auto &ea = edge.points[i - 1];
+                const auto &eb = edge.points[i];
+                const auto midN = G::Unit(Add(ea.normal, eb.normal));
+                const double segCap = std::cos((std::min)(
+                    G::Pi * .99, (result->radiusMeters + 90. + Distance(p, ea, eb) * .5) / p.radiusMeters));
+                if (G::Dot(result->frame.origin.normal, midN) < segCap)
+                    continue;
+                const auto a = G::ToLocal(result->frame, ea, p.radiusMeters);
+                const auto b = G::ToLocal(result->frame, eb, p.radiusMeters);
+                ruralSegs.push_back({a.x, a.y, b.x, b.y});
+            }
+        }
+        std::vector<SurfacePoint> nearbyPortals;
+        for (const auto &node : plan.nodes)
+        {
+            if (node.location.space == SpaceKind::Surface &&
+                G::Dot(result->frame.origin.normal, node.location.position.normal) >= ruralCosLimit)
+            {
+                nearbyPortals.push_back(node.location.position);
+            }
+        }
+        auto isTrueDeadEnd = [&](const RoadRibbon &road, bool atStart) -> bool {
+            if (road.surface != RoadSurface::Paved || road.points.size() < 2)
+                return false;
+            if (road.kind != StreetKind::Surface && road.kind != StreetKind::RingRoad &&
+                road.kind != StreetKind::Taper)
+                return false;
+            const auto &pt = atStart ? road.points.front() : road.points.back();
+            const auto &inner = atStart ? road.points[1] : road.points[road.points.size() - 2];
+            for (const auto &inter : result->contactIntersections)
+            {
+                const double reach =
+                    inter.radiusMeters + (inter.control == IntersectionControl::Roundabout ? 12.0 : 8.5);
+                if (G::Distance(p.radiusMeters, pt, inter.center) <= reach)
+                    return false;
+            }
+            for (const auto &portal : nearbyPortals)
+            {
+                if (G::Distance(p.radiusMeters, pt, portal) <= 45.0)
+                    return false;
+            }
+            const auto locPt = G::ToLocal(result->frame, pt, p.radiusMeters);
+            const auto locIn = G::ToLocal(result->frame, inner, p.radiusMeters);
+            const double dx = locPt.x - locIn.x, dy = locPt.y - locIn.y;
+            const double dLen = std::hypot(dx, dy);
+            const double outX = dLen > 1e-4 ? dx / dLen : 1.;
+            const double outY = dLen > 1e-4 ? dy / dLen : 0.;
+            const double probe14X = locPt.x + outX * 14.0, probe14Y = locPt.y + outY * 14.0;
+            const double probe18X = locPt.x + outX * 18.0, probe18Y = locPt.y + outY * 18.0;
+            for (const auto &seg : allSegs)
+            {
+                if (seg.owner == &road)
+                    continue;
+                if (pointToSegDist2D(locPt.x, locPt.y, seg.ax, seg.ay, seg.bx, seg.by) <= seg.reach ||
+                    pointToSegDist2D(probe14X, probe14Y, seg.ax, seg.ay, seg.bx, seg.by) <= seg.reach)
+                    return false;
+            }
+            auto belongsToSelf = [&](const LocalSeg &seg) -> bool {
+                const double mx = (seg.ax + seg.bx) * .5, my = (seg.ay + seg.by) * .5;
+                for (const auto &own : allSegs)
+                {
+                    if (own.owner != &road)
+                        continue;
+                    if (pointToSegDist2D(mx, my, own.ax, own.ay, own.bx, own.by) <= 0.45)
+                        return true;
+                }
+                return false;
+            };
+            for (const auto &seg : nearbySegs)
+            {
+                if (belongsToSelf(seg))
+                    continue;
+                if (pointToSegDist2D(locPt.x, locPt.y, seg.ax, seg.ay, seg.bx, seg.by) <= seg.reach ||
+                    pointToSegDist2D(probe14X, probe14Y, seg.ax, seg.ay, seg.bx, seg.by) <= seg.reach)
+                    return false;
+            }
+            for (const auto &rseg : ruralSegs)
+            {
+                if (pointToSegDist2D(locPt.x, locPt.y, rseg[0], rseg[1], rseg[2], rseg[3]) <= 32.0 ||
+                    pointToSegDist2D(probe18X, probe18Y, rseg[0], rseg[1], rseg[2], rseg[3]) <= 32.0)
+                    return false;
+            }
+            return true;
+        };
+        for (auto &road : result->roads)
+        {
+            road.startDeadEnd = isTrueDeadEnd(road, true);
+            road.endDeadEnd = isTrueDeadEnd(road, false);
+        }
+    }
     // Populate open overworld chunks between settlements/regions with deterministic biome flora,
     // boulders, crystal outcrops, and occasional wilderness vignettes (runs on worker thread; zero main-thread cost).
     if (!cancel.load() && plan.layoutRevision >= 5)
